@@ -1,0 +1,439 @@
+// world/play-mode.js
+// 三個遊樂設施怎麼玩（2026-11-29 家長決定，第 3 段）。走到建築前面按「盪鞦韆」「溜滑梯」「溜索」（空白鍵）開始。
+//   盪鞦韆（節奏版）：坐上去自己盪；盪到後面最高點、黃圈亮的時候按空白鍵（平板點畫面或「用力盪」）越盪越高，
+//     太早太晚加得少；下方有高度條、最高紀錄，破紀錄跳「新紀錄！」。「下來」（Esc）。
+//   溜滑梯：走到後面爬梯子、溜下來、落地有煙塵；「再溜一次」（空白鍵）「不玩了」（Esc）。
+//     附近自己的狗跑到底下等（world/main.js 的 dogsWait、dogsLanded）。
+//   溜索：爬上高台、抓住把手溜到對面（比走路快 3 倍）、走下樓梯。兩頭都能溜。
+// 玩不花也不給歐巴幣。數字在 config/toys.json 的 play，規則在 engine/playground.js，模型尺寸在 world/crafts.js。
+// 小公主這時候不照走路的規則動，由這裡直接擺位置；玩完由 ctx.finish 放回地上。
+import { swingStart, swingStep, swingPump, swingAngle, heightOf, ringOn, zipSeconds, cycleOf } from '../engine/playground.js';
+import { SWING_GEO, SLIDE_GEO, ZIP_GEO, makeRing, makeDust } from './crafts.js';
+
+const TOP = 0.9;
+const fill = (s, vals) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String(vals[k] ?? ''));
+const lerp = (a, b, k) => a + (b - a) * k;
+
+/** 建築自己的座標 → 世界座標。rc：{ cx, cz, a }（世界座標的方塊） */
+export function toWorld(rc, x, y, z) {
+  const c = Math.cos(rc.a || 0);
+  const s = Math.sin(rc.a || 0);
+  return { x: rc.cx + x * c + z * s, y: TOP + y, z: rc.cz - x * s + z * c };
+}
+
+export function createPlayMode(ctx) {
+  const { scene, canvas, hud, root, rules, touch } = ctx;
+  const T = () => ctx.text() || {};
+  const L = (k) => (touch && T()[k + 'Touch']) || T()[k] || '';
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
+  const P = () => ctx.princess(); // 小公主的模型 { group, parts, animate }
+
+  let state = null;
+  const ring = makeRing();
+  scene.add(ring);
+  const dust = makeDust();
+  scene.add(dust.group);
+
+  // ---------- 下方的操作列 ----------
+  const bar = el('div', 'playbar');
+  bar.hidden = true;
+  const status = el('p', 'play-status');
+  status.setAttribute('aria-live', 'polite');
+  const meter = el('div', 'play-meter');
+  const fillBar = el('span', 'play-fill');
+  const bestMark = el('span', 'play-best');
+  meter.append(fillBar, bestMark);
+  meter.hidden = true;
+  const note = el('p', 'play-note');
+  const btns = el('div', 'play-btns');
+  bar.append(note, status, meter, btns);
+  root.append(bar);
+  function setButtons(list) {
+    btns.replaceChildren(...list.map(([label, cls, fn]) => {
+      const b = el('button', 'btn ' + cls, label);
+      b.type = 'button';
+      b.addEventListener('click', (e) => { e.preventDefault(); fn(); });
+      return b;
+    }));
+  }
+  let noteUntil = 0;
+  function say(text, ms = 900, cls = '') {
+    note.textContent = text;
+    note.className = 'play-note show ' + cls;
+    noteUntil = performance.now() + ms;
+  }
+
+  // ---------- 小公主照著一段一段的路線走（建築自己的座標換成世界座標） ----------
+  /** steps：[{ to: {x,y,z}, dur, walk（擺腳）, face（固定面向，沒給就面向走的方向）, ease, then() }] */
+  function run(steps, done) {
+    const g = P().group;
+    state.path = { list: steps, i: 0, t: 0, from: { x: g.position.x, y: g.position.y, z: g.position.z }, done };
+  }
+  function stepPath(dt) {
+    const p = state?.path;
+    if (!p) return false;
+    const g = P().group;
+    const s = p.list[p.i];
+    if (!s) { state.path = null; p.done?.(); return true; }
+    p.t += dt;
+    const k = Math.min(1, s.dur > 0 ? p.t / s.dur : 1);
+    const e = s.ease === 'in' ? k * k : s.ease === 'out' ? 1 - (1 - k) * (1 - k) : k;
+    const x = lerp(p.from.x, s.to.x, e);
+    const z = lerp(p.from.z, s.to.z, e);
+    const y = lerp(p.from.y, s.to.y, e) + (s.hop ? Math.sin(k * Math.PI) * s.hop : 0);
+    const dx = s.to.x - p.from.x;
+    const dz = s.to.z - p.from.z;
+    const heading = s.face ?? (Math.hypot(dx, dz) > 0.05 ? Math.atan2(dx, dz) : g.rotation.y);
+    g.position.set(x, y, z);
+    g.rotation.y = heading;
+    state.heading = heading;
+    state.moving = s.walk ? (ctx.speed() || 3) : 0;
+    s.each?.(e);
+    if (k >= 1) {
+      p.i += 1;
+      p.t = 0;
+      p.from = { x: s.to.x, y: s.to.y, z: s.to.z };
+      s.then?.();
+    }
+    return true;
+  }
+  const walkDur = (a, b, speed) => Math.hypot(b.x - a.x, b.z - a.z, (b.y - a.y) * 0.5) / Math.max(0.3, speed);
+  /** 走路：從現在的位置一點一點走過去（pts 是世界座標） */
+  function walkSteps(pts, speed, from) {
+    let prev = from;
+    return pts.map((q) => { const s = { to: q, dur: walkDur(prev, q, speed), walk: true }; prev = q; return s; });
+  }
+  const here = () => { const g = P().group.position; return { x: g.x, y: g.y, z: g.z }; };
+  /** 地上能站的地方（建築、樹旁邊推開一點），玩完放回去的位置 */
+  const spot = (p) => { const r = ctx.resolve({ x: p.x, z: p.z }); return { x: r.x, y: TOP, z: r.z }; };
+
+  function enterUI(kind) {
+    bar.hidden = false;
+    bar.dataset.mode = kind;
+    meter.hidden = kind !== 'swing';
+    note.textContent = '';
+    note.className = 'play-note';
+    ctx.followPrincess();
+  }
+  function exitUI() {
+    bar.hidden = true;
+    ring.visible = false;
+    state = null;
+    ctx.restoreHint();
+  }
+
+  // ---------- 盪鞦韆 ----------
+  function startSwing(door) {
+    const info = ctx.craftOf(door);
+    if (!info) return false;
+    const geo = SWING_GEO(info.size.d);
+    const seats = [];
+    info.obj.traverse((o) => { if (o.name === 'seat') seats.push(o); });
+    if (!seats.length) return false;
+    // 坐門口那一邊的鞦韆（+z）
+    const seat = seats.reduce((a, b) => ((b.userData.z ?? b.position.z) > (a.userData.z ?? a.position.z) ? b : a));
+    const sz = seat.userData.z ?? seat.position.z;
+    const sc = P().group.scale.x || 1;
+    state = {
+      kind: 'swing', door, info, geo, seat, sz, sc, s: swingStart(rules), phase: 'walk', moving: 0, heading: 0,
+      best: ctx.best(), told: false, exit: { ...spot(door), heading: door.face },
+    };
+    enterUI('swing');
+    ctx.setHint(L('playSwingHint'));
+    setButtons([]);
+    setStatus();
+    const rc = info.rect;
+    const start = here();
+    const stand = toWorld(rc, 0, 0, sz + 0.55);
+    run([...walkSteps([toWorld(rc, 0, 0, geo.seats[1] + 1.6), stand], ctx.speed(), start)], () => {
+      state.phase = 'sit';
+      ctx.onFirst('swing');
+      setButtons([[L('playPump'), 'go pump', pump], [L('playOff'), 'ghost off', stop]]);
+    });
+    return true;
+  }
+  function seatPoint(st, th) {
+    const { geo, sz, sc } = st;
+    const x = geo.drop * Math.sin(th);
+    const y = geo.H - geo.drop * Math.cos(th) - 0.47 * sc;
+    return toWorld(st.info.rect, x, y, sz);
+  }
+  function stepSwing(dt, t) {
+    const st = state;
+    if (st.phase !== 'sit') return;
+    swingStep(st.s, dt, rules);
+    const th = swingAngle(st.s);
+    st.seat.rotation.z = th;
+    const p = seatPoint(st, th);
+    const g = P().group;
+    g.position.set(p.x, p.y, p.z);
+    g.rotation.y = (st.info.rect.a || 0) + Math.PI / 2;
+    st.heading = g.rotation.y;
+    st.moving = 0;
+    // 黃圈：在後面最高點的地方
+    const on = ringOn(st.s, rules);
+    ring.visible = on;
+    if (on) {
+      const q = seatPoint(st, -st.s.amp * Math.PI / 180);
+      ring.position.set(q.x, q.y + 0.75 * st.sc, q.z);
+      ring.rotation.y = st.info.rect.a || 0;
+      const k = 1 + Math.sin(t * 14) * 0.08;
+      ring.scale.set(k, k, k);
+    }
+    bar.classList.toggle('ring', on);
+    if (!st.told && st.best > 0 && st.s.top > st.best) { st.told = true; say(fill(T().playNewBest, { cm: st.s.top }), 2200, 'best'); }
+    setStatus();
+  }
+  function setStatus() {
+    const st = state;
+    if (!st) return;
+    if (st.kind === 'swing') {
+      const now = heightOf(st.s.amp, rules.swing.rope); // 這一下盪多高
+      const best = Math.max(st.best, st.s.top);
+      const txt = fill(T().playHeight, { cm: now }) + '・' + (best > 0 ? fill(T().playBest, { cm: best }) : T().playNoBest || '');
+      if (status.textContent !== txt) status.textContent = txt;
+      const max = heightOf(rules.swing.max, rules.swing.rope) || 1;
+      fillBar.style.width = Math.round((now / max) * 100) + '%';
+      bestMark.style.left = Math.round((best / max) * 100) + '%';
+      bestMark.hidden = !(best > 0);
+    }
+  }
+  function pump() {
+    const st = state;
+    if (st?.kind !== 'swing' || st.phase !== 'sit') return false;
+    const r = swingPump(st.s, rules);
+    if (r === 'wait') return false;
+    ctx.active();
+    const key = { great: 'playGreat', early: 'playEarly', late: 'playLate', miss: 'playMiss' }[r];
+    say(T()[key] || '', r === 'miss' ? 1200 : 800, r);
+    return r;
+  }
+
+  // ---------- 溜滑梯 ----------
+  function startSlide(door) {
+    const info = ctx.craftOf(door);
+    if (!info) return false;
+    const geo = SLIDE_GEO(info.size.d);
+    state = { kind: 'slide', door, info, geo, phase: 'walk', moving: 0, heading: 0, n: 0, exit: { ...spot(door), heading: door.face } };
+    enterUI('slide');
+    ctx.setHint(L('playSlideHint'));
+    slideOnce();
+    return true;
+  }
+  function slideOnce() {
+    const st = state;
+    const { geo, info } = st;
+    const rc = info.rect;
+    const hw = info.size.w / 2 + 0.75;
+    const hd = info.size.d / 2 + 0.6;
+    const start = here();
+    // 從前面繞到後面（走靠近的那一邊）
+    const loc = { x: (start.x - rc.cx) * Math.cos(rc.a || 0) - (start.z - rc.cz) * Math.sin(rc.a || 0) };
+    const side = loc.x < 0 ? -hw : hw;
+    st.phase = 'walk';
+    status.textContent = T().playClimb || '';
+    setButtons([[L('playStop'), 'ghost off', stop]]);
+    ctx.dogsWait(toWorld(rc, 0, 0, geo.z1 + 1.1), (rc.a || 0));
+    const pts = [toWorld(rc, side, 0, Math.min(hd, geo.z1 + 0.9)), toWorld(rc, side, 0, -hd), toWorld(rc, 0, 0, -hd), toWorld(rc, 0, 0, geo.ladderBottom - 0.15)];
+    const face = rc.a || 0;
+    const top = 0.1;
+    run([
+      ...walkSteps(pts, rules.slide.walk, start),
+      { to: toWorld(rc, 0, geo.H + top, geo.ladderTop + 0.1), dur: rules.slide.climb, walk: true, face, then: () => { st.phase = 'climb'; } },
+      { to: toWorld(rc, 0, geo.H + top, geo.z0 - 0.15), dur: 0.45, walk: true, face },
+      { to: toWorld(rc, 0, 0.28, geo.z1), dur: rules.slide.slide, ease: 'in', face, then: () => {} },
+      { to: toWorld(rc, 0, 0, geo.z1 + 0.9), dur: 0.28, face, hop: 0.25 },
+    ], landed);
+    // 開始溜的時候說「咻——！」
+    const s3 = state.path.list[state.path.list.length - 2];
+    s3.each = (e) => { if (e > 0 && st.phase !== 'slide') { st.phase = 'slide'; status.textContent = T().playWhee || ''; ctx.onFirst('slide'); } };
+  }
+  function landed() {
+    const st = state;
+    if (!st) return;
+    st.n += 1;
+    st.phase = 'land';
+    const g = P().group.position;
+    dust.puff(g.x, g.y, g.z);
+    ctx.dogsLanded();
+    status.textContent = fill(T().playLanded, { n: st.n });
+    st.wait = rules.slide.land;
+    setButtons([[L('playAgain'), 'go again', again], [L('playStop'), 'ghost off', stop]]);
+  }
+  function again() {
+    const st = state;
+    if (st?.kind !== 'slide' || st.phase !== 'land' || st.wait > 0) return false;
+    ctx.active();
+    slideOnce();
+    return true;
+  }
+
+  // ---------- 溜索 ----------
+  function startZip(door) {
+    const z = ctx.zipOf(door);
+    if (!z) return false;
+    const geo = ZIP_GEO(z.size.d);
+    const sc = P().group.scale.x || 1;
+    const far = spot(z.door);
+    state = { kind: 'zipline', door, z, geo, phase: 'up', moving: 0, heading: 0, exit: { ...spot(door), heading: door.face } };
+    enterUI('zipline');
+    ctx.setHint(L('playZipHint'));
+    setButtons([]);
+    status.textContent = T().playZipUp || '';
+    const A = z.from;
+    const B = z.to;
+    const deckY = geo.H + 0.11;
+    const face = A.a || 0;
+    const hang = 0.72 + 1.68 * sc; // 把手下面的橫桿到小公主腳底
+    const secs = zipSeconds(z.len, ctx.speed(), rules);
+    const ride = { to: { x: z.end.x, y: z.end.y - hang, z: z.end.z }, dur: secs, face: Math.atan2(z.end.x - z.start.x, z.end.z - z.start.z) };
+    ride.each = (e) => { z.setHandle(e); state.hang = true; };
+    run([
+      ...walkSteps([toWorld(A, 0, 0, geo.stairBottom - 0.2)], ctx.speed(), here()),
+      { to: toWorld(A, 0, deckY, geo.stairTop + 0.15), dur: rules.zipline.climb, walk: true, face },
+      { to: toWorld(A, 0, deckY, geo.edge), dur: 0.5, walk: true, face, then: () => { ctx.onFirst('zipline'); status.textContent = T().playZipGo || ''; state.phase = 'ride'; z.setHandle(0); } },
+      { to: { x: z.start.x, y: z.start.y - hang, z: z.start.z }, dur: 0.3, face: ride.face, each: () => { state.hang = true; } },
+      { ...ride, then: () => { state.hang = false; state.phase = 'down'; status.textContent = T().playZipDown || ''; state.exit = { x: far.x, z: far.z, heading: (B.a || 0) + Math.PI }; } },
+      { to: toWorld(B, 0, deckY, geo.edge), dur: 0.35, face: (B.a || 0) + Math.PI },
+      { to: toWorld(B, 0, deckY, geo.stairTop + 0.15), dur: 0.5, walk: true, face: (B.a || 0) + Math.PI },
+      { to: toWorld(B, 0, 0, geo.stairBottom - 0.2), dur: rules.zipline.down, walk: true, face: (B.a || 0) + Math.PI },
+      ...walkSteps([far], ctx.speed(), toWorld(B, 0, 0, geo.stairBottom - 0.2)),
+    ], () => {
+      const toName = z.toName;
+      finish(true);
+      hud.flash(fill(T().playZipDone, { to: toName }), 4500);
+    });
+    return true;
+  }
+
+  // ---------- 開始、結束 ----------
+  function start(door) {
+    if (state || !door || door.kind !== 'play') return false;
+    if (!ctx.canPlay()) { hud.flash(T().playBusy || '', 3000); return false; }
+    const fn = { swing: startSwing, slide: startSlide, zipline: startZip }[door.craft];
+    return fn ? fn(door) : false;
+  }
+  /** 結束：小公主放回地上（ok = 正常玩完；false = 被打斷） */
+  function finish(ok = true) {
+    const st = state;
+    if (!st) return;
+    if (st.kind === 'swing') {
+      st.seat.rotation.z = 0;
+      if (ok && st.s.top > st.best) ctx.onBest(st.s.top);
+    }
+    if (st.kind === 'slide') ctx.dogsRelease(rules.slide.dogStay);
+    const exit = st.exit;
+    exitUI();
+    ctx.finish(exit);
+  }
+  /** 「下來」「不玩了」（Esc）：走回門口再結束；溜索溜到一半不能停 */
+  function stop() {
+    const st = state;
+    if (!st || st.kind === 'zipline') return false;
+    if (st.leaving) return true;
+    st.leaving = true;
+    ring.visible = false;
+    setButtons([]);
+    if (st.kind === 'swing') {
+      const top = st.s.top;
+      const best = top > st.best && top > 0;
+      if (top > 0) say(fill(best ? T().playSwingByeBest : T().playSwingBye, { cm: top }), 2500, best ? 'best' : '');
+      st.phase = 'off';
+      st.seat.rotation.z = 0;
+      const rc = st.info.rect;
+      run(walkSteps([toWorld(rc, 0, 0, st.sz + 0.6), toWorld(rc, 0, 0, st.geo.seats[1] + 1.6), st.exit], ctx.speed(), seatPoint(st, 0)), () => finish(true));
+      // 坐著的地方先放回地面高度，才不會從空中滑下來
+      const g = P().group;
+      const p0 = seatPoint(st, 0);
+      g.position.set(p0.x, TOP, p0.z);
+      state.path.from = { x: p0.x, y: TOP, z: p0.z };
+      return true;
+    }
+    // 溜滑梯：在地上就走回前面；爬到一半、溜到一半就直接放到滑梯前面
+    const face = (st.info.rect.a || 0) + Math.PI;
+    if (st.phase === 'land') { st.exit = { ...spot(here()), heading: face }; finish(true); return true; }
+    const p = spot(toWorld(st.info.rect, 0, 0, st.geo.z1 + 0.9));
+    P().group.position.set(p.x, TOP, p.z);
+    st.exit = { x: p.x, z: p.z, heading: face };
+    finish(true);
+    return true;
+  }
+
+  // ---------- 鍵盤、點畫面 ----------
+  window.addEventListener('keydown', (e) => {
+    if (!state) return;
+    const tg = e.target;
+    if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || ctx.blocked()) return;
+    let used = true;
+    if (e.code === 'Space' || e.code === 'Enter') {
+      if (tg && tg.tagName === 'BUTTON') return; // 焦點在按鈕上：讓按鈕自己處理
+      if (!e.repeat) { if (state.kind === 'swing') pump(); else if (state.kind === 'slide') again(); }
+    } else if (e.code === 'Escape') stop();
+    else if (/^(Arrow|Key[WASD]$)/.test(e.code)) { /* 玩的時候方向鍵不走路 */ }
+    else used = false;
+    if (used) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, { capture: true });
+  canvas.addEventListener('pointerdown', (e) => {
+    if (state?.kind === 'swing' && state.phase === 'sit' && (e.pointerType !== 'mouse' || touch)) pump();
+  });
+
+  return {
+    active: () => !!state,
+    kind: () => state?.kind || '',
+    moving: () => state?.moving || 0,
+    start,
+    pump,
+    again,
+    stop,
+    /** 島要重畫了（換小孩、雲端合併）、按地圖：馬上結束，放回門口 */
+    abort() { if (state) { if (state.kind === 'swing') state.seat.rotation.z = 0; finish(false); } },
+    /** 每一格：小公主的位置和動作 */
+    update(dt, t) {
+      dust.update(dt);
+      if (!state) return;
+      if (noteUntil && performance.now() > noteUntil) { noteUntil = 0; note.className = 'play-note'; }
+      if (state.wait > 0) state.wait -= dt;
+      const moved = stepPath(dt);
+      if (!moved && state.kind === 'swing') stepSwing(dt, t);
+    },
+    /** 小公主擺好動作（在 princess.animate 之後叫）：坐鞦韆腳往前伸、溜索手舉高 */
+    pose() {
+      if (!state) return;
+      const p = P().parts;
+      if (!p) return;
+      if (state.kind === 'swing' && state.phase === 'sit') {
+        const th = swingAngle(state.s);
+        p.legL.rotation.x = -1.35 - th * 0.4;
+        p.legR.rotation.x = -1.35 - th * 0.4;
+        p.armL.rotation.x = -0.5;
+        p.armR.rotation.x = -0.5;
+      } else if (state.kind === 'slide' && state.phase === 'slide' && state.path) {
+        p.legL.rotation.x = -1.3;
+        p.legR.rotation.x = -1.3;
+        p.armL.rotation.x = -2.6;
+        p.armR.rotation.x = -2.6;
+      } else if (state.kind === 'zipline' && state.hang) {
+        p.armL.rotation.x = Math.PI;
+        p.armR.rotation.x = Math.PI;
+        p.legL.rotation.x = -0.35;
+        p.legR.rotation.x = -0.2;
+      }
+    },
+    debug: () => {
+      if (!state) return { mode: '' };
+      const base = { mode: state.kind, phase: state.phase, status: status.textContent, note: note.textContent, step: state.path ? state.path.i : -1 };
+      if (state.kind === 'swing') return { ...base, amp: state.s.amp, angle: swingAngle(state.s), top: state.s.top, best: state.best, ring: ring.visible, cycle: state.s.cycle };
+      if (state.kind === 'slide') return { ...base, n: state.n, wait: state.wait || 0 };
+      return { ...base, hang: !!state.hang, len: state.z.len, to: state.z.toName };
+    },
+    /** 檢查用：把盪鞦韆轉到後面最高點前 sec 秒（負的是過了） */
+    seek(sec) {
+      if (state?.kind !== 'swing') return;
+      const s = state.s;
+      const base = (cycleOf(s.phase) + 1) * Math.PI * 2; // 下一輪
+      s.phase = base + (3 * Math.PI) / 2 - (sec / rules.swing.period) * Math.PI * 2;
+      s.cycle = cycleOf(s.phase);
+    },
+  };
+}

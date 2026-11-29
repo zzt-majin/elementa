@@ -1,5 +1,5 @@
 // engine/diary.js
-// 日記：小孩完成里程碑的那一天記一筆。現在的里程碑是「蓋好第幾座橋」「蓋好公路」「買了寵物」「累計登入 50、100…天」「打開寶箱拿到裝備」「三樣工具都拿到、可以用魔杖蓋建築」「用魔杖蓋了盪鞦韆（溜滑梯、溜索）」，直接從建設本算出來
+// 日記：小孩完成里程碑的那一天記一筆。現在的里程碑是「蓋好第幾座橋」「蓋好公路」「買了寵物」「累計登入 50、100…天」「打開寶箱拿到裝備」「三樣工具都拿到、可以用魔杖蓋建築」「用魔杖蓋了盪鞦韆（溜滑梯、溜索）」「第一次玩盪鞦韆（溜滑梯、溜索）」，直接從建設本算出來
 // （哪一天蓋了第幾座），所以不用另外存：建設本已經會存到試算表，換裝置也看得到。
 // 之後別的里程碑（例如打倒魔王）也在這裡加一種。純計算，不碰畫面。
 import { effectiveBuilds } from './build.js';
@@ -7,6 +7,7 @@ import { localDate } from './lunar.js';
 import { loginSummary } from './login.js';
 import { wandReadyAt } from './harvest.js';
 import { parseCraft } from './craft.js';
+import { firstPlayType } from './playground.js';
 
 const NUM = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
 /** 1 → 一、12 → 十二 */
@@ -67,6 +68,15 @@ export function milestones({ builds = [], plan = [], names = {}, text = {}, time
       const vals = { m: d.month, d: d.day, name: crafts[c.type] || '', island: names[c.island] || '', from: names[p.from] || '', to: names[p.to] || '' };
       const body = c.type === 'zipline' && text.zipBody ? text.zipBody : text.craftBody;
       out.push({ id: b.key, day: dayOf(d), at: b.at, art: 'craft', title: fill(text.craftTitle, vals), body: fill(body, vals), line: fill(text.craftDiary, vals) });
+      continue;
+    }
+    if (b.kind === 'place') {
+      // 第一次玩盪鞦韆（溜滑梯、溜索）（2026-11-29 第 3 段）：「11/29 第一次玩盪鞦韆！」；調整位置、最高紀錄不寫日記
+      const type = firstPlayType(b);
+      if (!type || !text.playTitle) continue;
+      const d = localDate(b.at, timeZone);
+      const vals = { m: d.month, d: d.day, name: crafts[type] || '' };
+      out.push({ id: b.key, day: dayOf(d), at: b.at, art: 'craft', title: fill(text.playTitle, vals), body: fill(text.playBody, vals), line: fill(text.playDiary, vals) });
       continue;
     }
     if (b.kind === 'road') {

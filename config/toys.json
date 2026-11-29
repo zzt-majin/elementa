@@ -86,6 +86,12 @@
     },
     "ghost": { "ok": "#43c46b", "bad": "#e53935", "opacity": 0.5, "grid": "#ffffff", "gridOpacity": 0.45, "glow": "#ffd166" }
   },
+  "play": {
+    "_說明": "三個遊樂設施怎麼玩（2026-11-29 家長決定，第 3 段）；玩不花也不給歐巴幣，第一次玩寫日記。swing（盪鞦韆節奏版）：盪一來一回 period 秒；一坐上去自己盪 start 度，慢慢變小（每秒少 decay 度，不會小於 min）；盪到後面最高點的前後 good 秒內黃圈亮，按空白鍵（點畫面）：前後 great 秒內加 boostGreat 度，其他時候加 boostGood 度（早了、晚了一點）；最多 max 度。高度＝繩子 rope 公尺盪起來比最低點高幾公分。slide（溜滑梯）：走到梯子 walk 公尺／秒、爬梯子 climb 秒、溜下來 slide 秒、落地停 land 秒；dogRange 公尺內自己的狗（貓、肚子餓的不來）跑到底下等，最後一次落地後 dogStay 秒回去亂跑。zipline（溜索）：比小公主走路快 times 倍；爬樓梯 climb 秒、下樓梯 down 秒。",
+    "swing": { "period": 2.4, "start": 14, "min": 10, "max": 80, "great": 0.16, "good": 0.36, "boostGreat": 8, "boostGood": 4, "decay": 1, "rope": 1.92 },
+    "slide": { "walk": 2.6, "climb": 1.6, "slide": 1.1, "land": 0.7, "dogRange": 15, "dogStay": 12 },
+    "zipline": { "times": 3, "climb": 2.2, "down": 1.6 }
+  },
   "bell": {
     "_說明": "寵物鈴鐺（2026-11-29 家長決定）：拿在手上按 R（平板按右下角的 R）搖鈴，叮鈴鈴響 ringSeconds 秒。自己的寵物（肚子餓的不來）都跑過來，圍在小公主旁邊一圈（離她 radius 公尺＋寵物的身體），跑的時候快 hurry 倍、會自己過橋；小公主走開超過 follow 公尺就跟上去。到了坐 stay 秒再回去亂跑；giveUp 秒還走不到就放棄。",
     "ringSeconds": 1.2,

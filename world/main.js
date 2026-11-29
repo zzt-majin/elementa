@@ -31,6 +31,8 @@ import { createHarvestView } from './harvest.js';
 import { createHandTools } from './tools.js';
 import { craftRules, layoutOf, sizeOf, dims, rectOf, turnOf, ziplineRects, toLocal, craftRecord, ziplineRecord, placeRecord, lackOf, seqOf, ORIGINALS } from '../engine/craft.js';
 import { makeCable, ZIP_TOP } from './crafts.js';
+import { playRules, playRecord, bestRecord, playsOf } from '../engine/playground.js';
+import { createPlayMode } from './play-mode.js';
 import { createCraftMode } from './craft-mode.js';
 import { createBell } from './bell.js';
 import { createEquip, itemPicture } from './equip.js';
@@ -168,9 +170,13 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const zipGroup = new THREE.Group(); // 溜索的鋼索（兩頭的高台在島上）
   view.scene.add(zipGroup);
   const craftConf = craftRules(toysConfig?.craft);
+  const playConf = playRules(toysConfig?.play); // 三個遊樂設施怎麼玩（第 3 段）
   let layoutNow = { originals: {}, crafts: [], ziplines: [] }; // 建築擺在哪裡（engine/craft.js 的 layoutOf）
   let buriedIds = new Set(); // 被建築蓋住的樹和石頭：不長回來
   let craft = null; // 用魔杖蓋建築、調整位置（world/craft-mode.js），下面建好
+  let playMode = null; // 玩盪鞦韆、溜滑梯、溜索（world/play-mode.js，第 3 段），下面建好
+  let needRebuild = false; // 玩到一半雲端合併進來的建設：玩完再重畫島
+  const zipInfo = new Map(); // 溜索的鋼索：橋的 key → { a, b（兩頭綁鋼索的地方）, cable }
   // 沙灘邊的海浪（一圈一圈白色浪花往外推）和小公主在沙灘上的足跡（3 秒後慢慢消失）
   const waves = createShoreWaves(view.scene, world.shore);
   const footprints = createFootprints(view.scene, world.footprints);
@@ -462,8 +468,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     g.t += dt;
     if (g.phase === 'run') {
       if (g.t > toyConf.bell.giveUp) { end(); return false; }
-      // 小公主走開了：跟上去
-      if (Math.hypot(walker.x - g.center.x, walker.z - g.center.z) > toyConf.bell.follow) { regather(); }
+      // 小公主走開了：跟上去（在溜滑梯底下等的狗 fixed，不跟）
+      if (!g.fixed && Math.hypot(walker.x - g.center.x, walker.z - g.center.z) > toyConf.bell.follow) { regather(); }
       if (!p.walker.target && g.spot && Math.hypot(g.spot.x - p.walker.x, g.spot.z - p.walker.z) > 1.2 && (g.tries || 0) < 4) {
         // 被擋住停下來了、還離很遠：再走一次
         g.tries = (g.tries || 0) + 1;
@@ -479,8 +485,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       return true;
     }
     p.walker.update(dt, null, pa); // 坐著也會被推開
-    p.model.group.rotation.y = Math.atan2(walker.x - p.walker.x, walker.z - p.walker.z);
-    if (g.t > toyConf.bell.stay) end();
+    const look = g.look || walker;
+    p.model.group.rotation.y = Math.atan2(look.x - p.walker.x, look.z - p.walker.z);
+    if (g.t > (g.stay ?? toyConf.bell.stay)) end();
     return true;
   }
   /** 每一格：狗狗亂跑（肚子餓就坐著）、留腳印；正在追飛盤、咬回來的（busy）照 world/frisbee.js 給的目標走 */
@@ -701,7 +708,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     throwBtn.addEventListener('contextmenu', (e) => e.preventDefault());
   }
   /** 現在能不能丟：走路模式、沒有打開面板、不是在作答、不是在蓋橋 */
-  const canThrow = () => mode === 'walk' && !paused && !hud.isOpen() && !growing && !calendar.isOpen() && !craft?.active();
+  const canThrow = () => mode === 'walk' && !paused && !hud.isOpen() && !growing && !calendar.isOpen() && !craft?.active() && !playMode?.active();
   let throwShown = false;
   function syncThrow() {
     if (!throwBtn) return;
@@ -737,7 +744,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 搖鈴後，排好每隻要站哪裡（小公主走開了也叫這個重排） */
   function regather() {
-    const list = [...petViews.values()].filter((p) => p.gather && p.gather.phase === 'run');
+    const list = [...petViews.values()].filter((p) => p.gather && p.gather.phase === 'run' && !p.gather.fixed);
     const spots = gatherSpots(walker, walker.heading, list.map((p) => ({ id: p.id, body: petBody(p.look) })), toyConf);
     for (const p of list) {
       const sp = spots.get(p.id);
@@ -765,6 +772,41 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     hud.flash(fill(T.bellCome, { n: come.length }), 4000);
     return true;
   }
+  // ---------- 溜滑梯：狗狗跑到底下等（2026-11-29 第 3 段）----------
+  /** 自己的狗（貓、肚子餓的、正在玩飛盤的不來）在 dogRange 公尺內的，跑到滑梯底下 point 旁邊等 */
+  function dogsWait(point, heading) {
+    if (hungry || onVisit) return [];
+    const near = [...petViews.values()].filter((p) => !p.visit && p.placed && p.look.look !== 'cat' && !p.busy && !p.gather?.fixed
+      && Math.hypot(p.walker.x - point.x, p.walker.z - point.z) <= playConf.slide.dogRange);
+    if (!near.length) return [];
+    const all = [...petViews.values()].filter((p) => p.gather?.fixed).concat(near);
+    const spots = gatherSpots(point, heading, all.map((p) => ({ id: p.id, body: petBody(p.look) })), toyConf);
+    for (const p of near) {
+      const sp = spots.get(p.id);
+      p.gather = { phase: 'run', t: 0, center: { x: point.x, z: point.z }, fixed: true, look: { x: point.x, z: point.z }, stay: Infinity, spot: { x: sp.x, z: sp.z }, tries: 0 };
+      p.walker.goTo(sp, area?.pets);
+      p.walker.boost = toyConf.bell.hurry;
+    }
+    hud.flash(fill(TY().playDogs, { names: near.map((p) => p.pet.name).join('、') }), 4000);
+    return near.map((p) => p.pet.name);
+  }
+  let landBarks = 0; // 檢查用：落地時狗叫了幾聲
+  /** 小公主落地：等在底下的狗跳一跳、叫一聲 */
+  function dogsLanded() {
+    let i = 0;
+    for (const p of petViews.values()) {
+      if (!p.gather?.fixed || p.gather.phase !== 'sit') continue;
+      p.model.hop?.();
+      setTimeout(() => p.model.hop?.(), 450);
+      const k = i++;
+      setTimeout(() => { landBarks += 1; bark(p, 1); }, 150 + k * 260);
+    }
+  }
+  /** 不玩了：再等 stay 秒就回去亂跑 */
+  function dogsRelease(stay) {
+    for (const p of petViews.values()) if (p.gather?.fixed) { p.gather.stay = stay; if (p.gather.phase === 'sit') p.gather.t = 0; }
+  }
+
   // 平板：拿著鈴鐺時右下角的大 R 按鈕
   const ringBtn = hudRoot.querySelector('#ring');
   if (ringBtn) {
@@ -1088,7 +1130,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 有還沒祝賀的里程碑就跳出來（一次一個，按了再跳下一個） */
   function checkCelebrate() {
-    if (!started || !kid || paused || growing || calendar.isOpen()) return;
+    if (!started || !kid || paused || growing || calendar.isOpen() || playMode?.active()) return; // 玩到一半不跳，玩完再跳
     if (checkGift()) return; // 送的寵物先問，領了或關掉再跳祝賀
     const done = celebrated();
     const next = allMilestones().find((m) => !done.has(m.id));
@@ -1441,6 +1483,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 重新蓋自己的五座島（建築、樹、石頭）和溜索的鋼索；小公主不動 */
   function buildOwnIslands() {
     craft?.abort();
+    playMode?.abort();
     islandsGroup.clear();
     zipGroup.clear();
     const lay = kid ? layoutOf(builds.effective(kid)) : { originals: {}, crafts: [], ziplines: [] };
@@ -1458,7 +1501,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         const loc = toLocal(rc, d.position[0], d.position[1]);
         (zipParts[code] ||= []).push({ target: z.target, type: 'zipline', bridge: b.key, end, x: loc.cx, z: loc.cz, ry: rc.a, rect: loc, size: { w: zt.w * craftConf.cell, d: zt.h * craftConf.cell }, colors: zt.colors, name: zt.name });
       }
-      cables.push([rr.a, rr.b]);
+      cables.push([rr.a, rr.b, b.key]);
     }
     for (const def of subjects.islands) {
       const info = levelsFor(levels, { kid, subject: def.subject });
@@ -1477,7 +1520,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     // 鋼索：兩頭高台上綁鋼索的地方（世界座標）
     const top = ZIP_TOP(zt.h * craftConf.cell);
     const anchor = (rc) => ({ x: rc.cx + Math.sin(rc.a) * top.z, y: 0.9 + top.y, z: rc.cz + Math.cos(rc.a) * top.z });
-    for (const [a, b] of cables) zipGroup.add(makeCable(anchor(a), anchor(b), zt.colors));
+    zipInfo.clear();
+    for (const [a, b, key] of cables) {
+      const cable = makeCable(anchor(a), anchor(b), zt.colors);
+      zipGroup.add(cable);
+      zipInfo.set(key, { a: anchor(a), b: anchor(b), cable });
+    }
     buriedIds = new Set(islandsGroup.children.flatMap((g) => g.userData.walk?.buried || []));
     // 砍掉的樹、撿走的石頭照樣藏起來（換小孩時換成那個小孩的）
     harvestView.attach(islandsGroup, kid ? natureNow().cut.map((c) => c.id) : []);
@@ -1799,6 +1847,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 切換「跟著小公主」和「地圖」 */
   function setMode(m) {
     if (craft?.active()) craft.cancel();
+    playMode?.abort();
     mode = m;
     focused = null;
     lastBuilding = null;
@@ -1820,12 +1869,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     else if (door.kind === 'road') openRoad();
     else if (door.kind === 'chest') openChest(door.item);
     else if (door.kind === 'chop' || door.kind === 'dig') harvestOne(door.target);
-    else if (door.kind === 'play') hud.flash(fill(TY().playSoon, { name: door.name || '' }), 5000); // 第 3 段才能玩
+    else if (door.kind === 'play') { if (playMode.start(door)) { door = null; hud.setEnter(null); } } // 盪鞦韆、溜滑梯、溜索（第 3 段）
     else openBuilding(door.island, door.kind, !!door.visit);
   }
 
   const controls = createControls({
-    enabled: () => mode === 'walk' && !paused && !hud.isOpen() && !calendar.isOpen() && !craft?.active(),
+    enabled: () => mode === 'walk' && !paused && !hud.isOpen() && !calendar.isOpen() && !craft?.active() && !playMode?.active(),
     onAction: enterDoor,
     // T：拿著飛盤時按住蓄力、放開丟出去
     onThrowDown: () => (canThrow() ? play.press() : false),
@@ -1834,7 +1883,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     onRing: () => (heldItem() === 'bell' ? ringBell() : false),
     onPutAway: () => (heldItem() ? putAway() : false),
     onEscape() {
-      if (paused || craft?.active()) return; // 作答、看卡時交給那個畫面自己處理；蓋建築、調整位置時 world/craft-mode.js 自己處理
+      if (paused || craft?.active() || playMode?.active()) return; // 玩遊樂設施時 world/play-mode.js 自己處理 Esc；作答、看卡時交給那個畫面自己處理；蓋建築、調整位置時 world/craft-mode.js 自己處理
       if (calendar.isOpen()) { calendar.close(); return; }
       if (hud.isOpen()) backToAll();
       else if (mode === 'map') setMode('walk');
@@ -2023,10 +2072,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     ghost: toysConfig?.craft?.ghost || {},
     touch,
     text: TY,
-    canBuild: (o = {}) => !!kid && heldItem() === 'wand' && toolsReady(ownedItems(builds.effective(kid))) && !onVisit && mode === 'walk' && !paused && (o.panel || !hud.isOpen()) && !growing && !harvesting && !calendar.isOpen() && !!area,
+    canBuild: (o = {}) => !!kid && heldItem() === 'wand' && toolsReady(ownedItems(builds.effective(kid))) && !onVisit && mode === 'walk' && !paused && (o.panel || !hud.isOpen()) && !growing && !harvesting && !calendar.isOpen() && !!area && !playMode?.active(),
     hasKid: () => !!kid,
-    showAdjust: () => !!kid && mode === 'walk' && !paused && !growing && !!area,
-    canAdjust: () => (!kid || !area ? 'adjustBusy' : onVisit ? 'adjustNoVisit' : mode !== 'walk' || paused || growing || harvesting || calendar.isOpen() ? 'adjustBusy' : ''),
+    showAdjust: () => !!kid && mode === 'walk' && !paused && !growing && !!area && !playMode?.active(),
+    canAdjust: () => (!kid || !area ? 'adjustBusy' : onVisit ? 'adjustNoVisit' : mode !== 'walk' || paused || growing || harvesting || calendar.isOpen() || playMode?.active() ? 'adjustBusy' : ''),
     mats: () => materialsNow(),
     princess: () => ({ x: walker.x, z: walker.z, heading: walker.heading }),
     princessIsland,
@@ -2062,6 +2111,84 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     restore: () => refreshOwn(),
   });
 
+  // ---------- 玩盪鞦韆、溜滑梯、溜索（2026-11-29 第 3 段；engine/playground.js、world/play-mode.js）----------
+  /** 門口那一棟（魔杖蓋的）：模型、世界座標的方塊、大小 */
+  function craftOf(d) {
+    for (const g of islandsGroup.children) {
+      const r = (g.userData.walk?.rects || []).find((x) => x.target === d.target && (!d.end || x.end === d.end));
+      if (r) return { obj: r.obj, rect: { cx: r.cx + g.position.x, cz: r.cz + g.position.z, a: r.a || 0 }, size: { w: r.hw * 2, d: r.hh * 2 }, island: g.userData.island };
+    }
+    return null;
+  }
+  /** 溜索：這一頭、對面那一頭的高台、綁鋼索的地方、把手 */
+  function zipOf(d) {
+    const info = zipInfo.get(d.bridge);
+    const b = plan.find((x) => x.key === d.bridge);
+    if (!info || !b || (d.end !== 'a' && d.end !== 'b')) return null;
+    const other = d.end === 'a' ? 'b' : 'a';
+    const from = craftOf(d);
+    const to = craftOf({ target: d.target, end: other });
+    const far = area?.doors.find((x) => x.kind === 'play' && x.target === d.target && x.end === other);
+    if (!from || !to || !far) return null;
+    const start = info[d.end];
+    const end = info[other];
+    const len = Math.hypot(end.x - start.x, end.z - start.z);
+    const handle = info.cable.getObjectByName('handle');
+    const z0 = (d.end === 'a' ? -1 : 1) * (len / 2 - 0.4);
+    return {
+      from: from.rect, to: to.rect, size: from.size, start, end, len, door: { x: far.x, z: far.z },
+      toName: islandNames[other === 'a' ? b.from : b.to] || '',
+      setHandle: (k) => { if (handle) handle.position.z = z0 + (-2 * z0) * k; },
+    };
+  }
+  playMode = createPlayMode({
+    scene: view.scene,
+    canvas,
+    hud,
+    root: hudRoot,
+    rules: playConf,
+    touch,
+    text: TY,
+    princess: () => princessModel,
+    speed: () => Number(av.speed) || 4.2,
+    canPlay: () => !!kid && mode === 'walk' && !paused && !hud.isOpen() && !growing && !harvesting && !calendar.isOpen() && !craft?.active() && !onVisit,
+    blocked: () => paused || hud.isOpen() || calendar.isOpen(),
+    craftOf,
+    zipOf,
+    resolve: (pt) => (area ? resolveWalk(pt, area, Number(av.body) || 0.35) : pt),
+    best: () => (kid ? playsOf(builds.effective(kid)).best : 0),
+    onFirst(type) {
+      if (!kid || type in playsOf(builds.effective(kid)).first) return;
+      const now = Date.now();
+      const rec = playRecord({ id: newEntryId(now), at: now, type });
+      if (!rec || !builds.add(kid, rec)) return;
+      try { hooks.onBuild?.(kid, { ...rec, name: fill(TY().playSheet || '第一次玩{name}', { name: craftConf.types[type]?.name || type }) }); } catch (err) { console.error(err); }
+    },
+    onBest(cm) {
+      if (!kid) return;
+      const now = Date.now();
+      const rec = bestRecord({ id: newEntryId(now), at: now, cm });
+      if (!rec || !builds.add(kid, rec)) return;
+      try { hooks.onBuild?.(kid, { ...rec, name: fill(TY().playBestSheet || '盪鞦韆最高紀錄 {cm} 公分', { cm }) }); } catch (err) { console.error(err); }
+    },
+    active: () => { markActive(); lastInput = Date.now(); },
+    dogsWait,
+    dogsLanded,
+    dogsRelease,
+    followPrincess: () => { if (mode === 'walk') rig.follow(playerPoint); },
+    setHint: (t) => hud.setHint(t),
+    restoreHint: () => hud.setHint(mode === 'map' ? (W.hintMap || text.hint) : touch ? (W.hintTouch || text.hint) : text.hint),
+    finish(exit) {
+      // 玩完：小公主放回地上（門口），鏡頭跟著她；玩到一半雲端合併進來的建設現在重畫
+      walker.stop();
+      walker.place({ x: exit.x, z: exit.z, heading: exit.heading ?? walker.heading });
+      door = null;
+      if (needRebuild) { needRebuild = false; refreshOwn(); }
+      if (mode === 'walk') rig.follow(playerPoint);
+      setTimeout(checkCelebrate, 700); // 第一次玩：「第一次玩盪鞦韆！」，寫進日記
+    },
+  });
+
   const api = {
     progress,
     text,
@@ -2074,7 +2201,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     /** 雲端合併建設後呼叫：重畫橋、重算走得到的島和歐巴幣 */
     refreshBuilds(k = kid) {
       if ((k !== kid && k !== otherKid()) || growing) { showWallet(); return; }
-      if (k === kid) buildOwnIslands(); // 別台裝置蓋的建築、調整的位置
+      if (k === kid) { if (playMode?.active()) needRebuild = true; else buildOwnIslands(); } // 別台裝置蓋的建築、調整的位置（玩到一半等玩完再重畫）
       drawBridges();
       area = computeArea();
       showWallet();
@@ -2102,6 +2229,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (roadView?.view.buoy) roadView.view.buoy.position.y = Math.sin(t * 1.4) * 0.15;
     for (const g of visitIslands.children) g.traverse((o) => { if (o.name === 'flag') o.rotation.y = Math.sin(t * 3 + (g.userData.phase || 0)) * 0.35; });
     stepGrowing(dt);
+    playMode?.update(dt, t);
     stepPrincess(dt);
     stepPets(dt, t);
     for (const v of chestViews.values()) v.update(dt, t);
@@ -2121,6 +2249,16 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
 
   /** 每一格：小公主走路、動畫、門口按鈕 */
   function stepPrincess(dt) {
+    if (playMode?.active()) {
+      // 玩遊樂設施：小公主的位置由 world/play-mode.js 擺；門口按鈕先藏起來
+      princessModel.animate(dt, playMode.moving());
+      playMode.pose();
+      syncThrow();
+      syncPutAway();
+      craft?.sync();
+      if (door) { door = null; hud.setEnter(null); }
+      return;
+    }
     const free = mode === 'walk' && !hud.isOpen() && !growing && !harvesting && !craft?.active(); // 蓋橋動畫、砍樹、蓋建築、調整位置時先不能走
     if (area) {
       const ax = controls.axis();
@@ -2168,7 +2306,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     ...api, openIsland, openBuilding, backToAll, setMode, mode: () => mode, quiz, cards: cardsUI, race: raceUI, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
     /** 檢查用（自動測試讀小公主在哪、走得到哪些島）；網站本身不用 */
     debug: { footprints: () => footprints.count(), walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,
-      pets: () => [...petViews.values()].map((p) => ({ key: p.pet.key, name: p.pet.name, gift: !!p.pet.gift, look: p.look.look, voice: p.look.voice, x: p.walker.x, z: p.walker.z, moving: p.walker.moving, tag: p.tagText, target: !!p.walker.target, size: p.look.size, speed: p.look.speed, body: petBody(p.look), palette: p.pet.palette || 0, color: p.look.colors.body, gather: p.gather?.phase || '' })),
+      pets: () => [...petViews.values()].map((p) => ({ key: p.pet.key, name: p.pet.name, gift: !!p.pet.gift, look: p.look.look, voice: p.look.voice, x: p.walker.x, z: p.walker.z, moving: p.walker.moving, tag: p.tagText, target: !!p.walker.target, size: p.look.size, speed: p.look.speed, body: petBody(p.look), palette: p.pet.palette || 0, color: p.look.colors.body, gather: p.gather?.phase || '', wait: !!p.gather?.fixed, cat: p.look.look === 'cat' })),
       bell: () => ({ held: bell.held, ringing: bell.ringing, played: bell.played }), ringBell, putShown: () => putShown, ringShown: () => ringShown, princessAt: () => ({ x: walker.x, z: walker.z, heading: walker.heading }),
       petGroup: (key) => [...petViews.values()].find((p) => p.pet.key === key)?.model.group || null,
       barked: () => voice.played, barkSoon: () => { for (const p of petViews.values()) p.nextBark = 0; },
@@ -2178,7 +2316,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       chests: () => [...chestViews].map(([code, v]) => ({ code, shown: v.shown, busy: v.busy, x: v.group.position.x, z: v.group.position.z, door: v.door() })),
       harvest: () => ({ targets: harvestView.targets().map((t) => ({ ...t, cut: harvestView.isCut(t.id) })), bag: kid ? bagOf() : null, nature: natureMem ? JSON.parse(JSON.stringify(natureMem)) : null, mats: kid ? materialsNow() : null, busy: !!harvesting, held: handTools.held, floats: harvestView.floating() }),
       harvestOne: (id) => harvestOne(id),
-      craft: () => craft.debug(), craftMode: craft, layout: () => JSON.parse(JSON.stringify(layoutNow)), buried: () => [...buriedIds],
+      craft: () => craft.debug(), craftMode: craft, play: () => playMode.debug(), playMode, landBarks: () => landBarks, placePet: (key, x, z) => { const p = [...petViews.values()].find((q) => q.pet.key === key && !q.visit); if (p) { p.walker.place({ x, z, heading: 0 }); p.placed = true; } return !!p; }, plays: () => (kid ? playsOf(builds.effective(kid)) : null), zipHandle: (key) => zipInfo.get(key)?.cable.getObjectByName('handle')?.position.z ?? null, layout: () => JSON.parse(JSON.stringify(layoutNow)), buried: () => [...buriedIds],
       rects: (code) => (islandsGroup.children.find((g) => g.userData.island === code)?.userData.walk.rects || []).map(({ obj, ...r }) => r),
       zipCables: () => zipGroup.children.length,
       tickNature: (secs) => { lastInput = Date.now(); for (let i = 0; i < secs; i++) stepNature(1, true); },

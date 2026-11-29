@@ -28,7 +28,7 @@ function legYZ(r, x, y1, z1, y2, z2, material) {
 }
 const plate = (w, d, color) => mesh(new THREE.BoxGeometry(w, 0.06, d), mat(color), 0, 0.03, 0);
 
-/** 盪鞦韆：1×3 格（寬 w、長 d 公尺），兩個 A 字架、上面一根橫樑、兩個鞦韆（名字 'seat'，第 3 段要盪） */
+/** 盪鞦韆：1×3 格（寬 w、長 d 公尺），兩個 A 字架、上面一根橫樑（沿著 z）、兩個鞦韆（名字 'seat'，往 ±x 盪） */
 export function makeSwing(c = {}, { w = 2, d = 6 } = {}) {
   const g = new THREE.Group();
   g.add(plate(w - 0.1, d - 0.1, c.base || '#f8bbd0'));
@@ -45,7 +45,8 @@ export function makeSwing(c = {}, { w = 2, d = 6 } = {}) {
   const rope = mat(c.rope || '#f4e4c1');
   for (const z of [-zEnd * 0.45, zEnd * 0.45]) {
     const seat = new THREE.Group();
-    seat.name = 'seat';
+    seat.name = 'seat'; // 第 3 段：轉 rotation.z 就會盪（橫樑是 z 方向，鞦韆往 ±x 盪）
+    seat.userData.z = z;
     seat.position.set(0, H, z);
     for (const dz of [-0.32, 0.32]) seat.add(mesh(new THREE.CylinderGeometry(0.02, 0.02, H - 0.7, 4), rope, 0, -(H - 0.7) / 2, dz));
     seat.add(mesh(new THREE.BoxGeometry(0.4, 0.07, 0.78), mat(c.seat || '#4aa3df'), 0, -(H - 0.68), 0));
@@ -128,6 +129,59 @@ export function makeZipPlatform(c = {}, { w = 6, d = 8 } = {}) {
   g.add(mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), mat(c.cable || '#4a4a4a'), 0, H + 0.95, tz + 1.1));
   return g;
 }
+/**
+ * 第 3 段（怎麼玩）用的尺寸，在模型自己的座標（原點在地面正中間，+z 是前面）。和上面畫的一樣，改模型要一起改。
+ * 盪鞦韆：H 橫樑多高、drop 橫樑到座位多遠、seats 兩個鞦韆的 z。
+ * 溜滑梯：H 平台多高、ladderTop／ladderBottom 梯子上下兩頭的 z、deck 平台中心、z0／z1 滑道上下兩頭的 z。
+ * 溜索高台：H 平台多高、deck 平台中心的 z、stairTop／stairBottom 樓梯上下兩頭的 z、edge 平台前緣（抓把手的地方）。
+ */
+export const SWING_GEO = (d = 6) => { const zEnd = d / 2 - 0.4; return { H: 2.6, drop: 2.6 - 0.68, seats: [-zEnd * 0.45, zEnd * 0.45] }; };
+export const SLIDE_GEO = (d = 8) => { const dz = -d / 2 + 1.9; return { H: 2.4, deck: dz, ladderTop: dz - 1.0, ladderBottom: dz - 1.9, z0: dz + 0.95, z1: d / 2 - 0.5 }; };
+export const ZIP_GEO = (d = 8) => { const tz = d / 2 - 1.8; return { H: 4.2, deck: tz, stairTop: tz - 1.35, stairBottom: -d / 2 + 0.4, edge: tz + 0.9 }; };
+
+/** 盪鞦韆的黃圈（盪到後面最高點時亮，第 3 段） */
+export function makeRing(color = '#ffd166') {
+  const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.07, 8, 24), m);
+  ring.raycast = () => {};
+  ring.renderOrder = 3;
+  ring.visible = false;
+  return ring;
+}
+
+/** 溜滑梯落地的煙塵：幾顆白色小球，變大、變淡（第 3 段） */
+export function makeDust() {
+  const g = new THREE.Group();
+  const puffs = [];
+  for (let i = 0; i < 7; i++) {
+    const m = new THREE.MeshBasicMaterial({ color: '#f5efe6', transparent: true, opacity: 0, depthWrite: false });
+    const p = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 5), m);
+    const a = (i / 7) * Math.PI * 2;
+    p.userData.dir = { x: Math.cos(a), z: Math.sin(a) };
+    p.raycast = () => {};
+    puffs.push(p);
+    g.add(p);
+  }
+  g.visible = false;
+  let t = -1;
+  return {
+    group: g,
+    puff(x, y, z) { g.position.set(x, y, z); g.visible = true; t = 0; },
+    update(dt) {
+      if (t < 0) return;
+      t += dt;
+      const k = Math.min(1, t / 0.8);
+      for (const p of puffs) {
+        p.position.set(p.userData.dir.x * (0.3 + k * 0.9), 0.15 + k * 0.35, p.userData.dir.z * (0.3 + k * 0.9));
+        p.scale.setScalar(0.6 + k * 1.4);
+        p.material.opacity = 0.75 * (1 - k);
+      }
+      if (k >= 1) { t = -1; g.visible = false; }
+    },
+    get active() { return t >= 0; },
+  };
+}
+
 /** 溜索高台上綁鋼索的地方，在模型自己的座標（給 world/main.js 算世界座標） */
 export const ZIP_TOP = (d = 8) => ({ y: 4.2 + 0.95, z: d / 2 - 1.8 + 1.1 });
 

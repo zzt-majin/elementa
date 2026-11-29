@@ -50,3 +50,7 @@
 #hud.phone .craftbar { bottom: 40px; }
 #hud.phone .craft-status { font-size: 13px; padding: 6px 12px; }
 #hud.phone .craft-btns .btn { min-height: 46px; font-size: 15px; padding: 0 14px; }
+#hud.phone .playbar { bottom: 40px; }
+#hud.phone .play-status { font-size: 13px; padding: 6px 12px; }
+#hud.phone .play-btns .btn { min-height: 46px; font-size: 15px; padding: 0 14px; }
+#hud.phone .play-note { font-size: 18px; }
