@@ -1,5 +1,5 @@
 {
-  "_說明": "寶箱、裝備和飛盤（2026-11-28 家長決定，規則在 docs/寶箱和飛盤.md）。文字在 config/text.json 的 toys。改這裡就好，不用動程式。",
+  "_說明": "寶箱、裝備、飛盤和寵物鈴鐺（2026-11-28／11-29 家長決定；items 寫了 price 的放在商店「道具」賣，規則在 docs/寶箱和飛盤.md）。文字在 config/text.json 的 toys。改這裡就好，不用動程式。",
   "slots": 4,
   "chest": {
     "_說明": "寶箱：蓋好 afterBridges 座橋以後，出現在第一座橋另一頭的島上（下橋往前 forward 公尺、往旁邊 side 公尺，不擋路），裡面是 item。reach 是小公主走到離寶箱多近會跳「打開寶箱」。openSeconds 是箱蓋打開、飛盤飛起來的動畫秒數。",
@@ -16,8 +16,25 @@
       "name": "飛盤",
       "blurb": "紅藍同心圓、中間一顆白色星星的飛盤。拿在手上，按住 T 蓄力、放開就丟出去；附近的狗狗會跑去接，再咬回來還你！",
       "colors": { "outer": "#d32f2f", "inner": "#1e6fd9", "star": "#ffffff", "rim": "#a82424" }
+    },
+    {
+      "code": "bell",
+      "name": "寵物鈴鐺",
+      "price": 300,
+      "shopBlurb": "金色的小鈴鐺。拿在手上按 R 搖一搖，你的寵物都會跑到你身邊！",
+      "blurb": "金色的小鈴鐺。拿在手上按 R 搖一搖，叮鈴鈴！你的寵物都會跑到你身邊（肚子餓的不會來）。",
+      "colors": { "bell": "#f4c430", "shine": "#fff3b0", "dark": "#c9971a", "ribbon": "#e2557a" }
     }
   ],
+  "bell": {
+    "_說明": "寵物鈴鐺（2026-11-29 家長決定）：拿在手上按 R（平板按右下角的 R）搖鈴，叮鈴鈴響 ringSeconds 秒。自己的寵物（肚子餓的不來）都跑過來，圍在小公主旁邊一圈（離她 radius 公尺＋寵物的身體），跑的時候快 hurry 倍、會自己過橋；小公主走開超過 follow 公尺就跟上去。到了坐 stay 秒再回去亂跑；giveUp 秒還走不到就放棄。",
+    "ringSeconds": 1.2,
+    "radius": 1.6,
+    "stay": 10,
+    "hurry": 1.6,
+    "follow": 2.5,
+    "giveUp": 40
+  },
   "frisbee": {
     "_說明": "丟飛盤：按住 T（平板按右下角的 T）蓄力，chargeSeconds 秒蓄滿；輕按丟 minDistance 公尺、按滿丟 maxDistance 公尺，往小公主面對的方向。flySpeed 每秒飛幾公尺、height 飛多高。小公主 dogRange 公尺內自己的狗（貓不接、肚子餓的不接）都跑去追，離飛盤 catchRadius 公尺內就接住；咬回來走到小公主 returnDistance 公尺內還給她。沒有狗接：小公主走到 pickupRadius 公尺內自己撿起來。giveUp 秒內狗狗都碰不到飛盤（被擋住）就換小公主自己撿。",
     "chargeSeconds": 1.5,

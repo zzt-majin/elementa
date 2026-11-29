@@ -1,7 +1,8 @@
 // 用 Node 跑：node tests/toys.test.mjs
-// 寶箱、裝備和飛盤的規則（engine/toys.js、avatar/frisbee-play.js）。
+// 寶箱、裝備、飛盤和寵物鈴鐺的規則（engine/toys.js、avatar/frisbee-play.js）。
 import { readFileSync } from 'node:fs';
-import { toyRules, itemRecord, ownedItems, chestState, chestSpot, chargeOf, throwDistance, itemKey } from '../engine/toys.js';
+import { toyRules, itemRecord, ownedItems, chestState, chestSpot, chargeOf, throwDistance, itemKey, shopItems, itemShopState, gatherSpots } from '../engine/toys.js';
+import { computeWallet, economyRules } from '../engine/economy.js';
 import { onLand, landingOf, goddessSpot, pickChasers, firstCatch, flightAt } from '../avatar/frisbee-play.js';
 import { cleanBuild, effectiveBuilds } from '../engine/build.js';
 import { milestones } from '../engine/diary.js';
@@ -105,6 +106,26 @@ ok(it && it.line === '1/1 打開寶箱，拿到飛盤！' && it.art === 'chest',
 // Apps Script 認得「裝備」
 const gs = readFileSync(new URL('../backend/Code.gs', import.meta.url), 'utf8');
 ok(/'裝備':\s*'item'/.test(gs), 'Apps Script 的建設類型有「裝備」');
+
+// 2026-11-29 寵物鈴鐺：商店「道具」賣 300 歐巴幣
+const bellIt = R.items.find((i) => i.code === 'bell');
+ok(bellIt && bellIt.price === 300 && bellIt.name === '寵物鈴鐺', '寵物鈴鐺 300 歐巴幣');
+ok(shopItems(R).map((i) => i.code).join() === 'bell' && R.items[0].price === 0, '商店只賣鈴鐺（飛盤是寶箱裡的）');
+ok(R.bell.stay === 10 && R.bell.radius > 0 && R.bell.hurry > 1, '鈴鐺：坐 10 秒、跑快一點');
+const bRec = itemRecord({ id: 'bell1', at: 5, code: 'bell', coins: 300 });
+ok(bRec.kind === 'item' && bRec.key === 'item-bell' && bRec.coins === 300 && cleanBuild(bRec)?.coins === 300, '買的那一筆 coins 是 300');
+ok(ownedItems([bRec]).includes('bell'), '買了就在裝備裡');
+ok(itemShopState(bellIt, { kid: '姐姐', coins: 299, builds: [] }).state === 'short' && itemShopState(bellIt, { kid: '姐姐', coins: 299, builds: [] }).short === 1, '錢不夠：還差 1');
+ok(itemShopState(bellIt, { kid: '姐姐', coins: 300, builds: [] }).state === 'ready' && itemShopState(bellIt, { kid: '姐姐', coins: 0, builds: [bRec] }).state === 'owned' && itemShopState(bellIt, { kid: null, coins: 999, builds: [] }).state === 'locked', '可以買／已經有了／沒登入');
+ok(computeWallet({ history: [], spends: [bRec], rules: economyRules({ earn: { firstLoginGift: 400 } }) }).coins === 100, '扣 300 歐巴幣');
+ok(milestones({ builds: [bRec], text: { itemTitle: 'x', itemBody: 'x', itemDiary: 'x' }, items: { bell: '寵物鈴鐺' }, timeZone: 'Asia/Taipei' }).length === 0, '商店買的鈴鐺不寫「打開寶箱」日記');
+ok(chestState([bridge, bRec], R).show, '買了鈴鐺，寶箱的飛盤還在');
+const sp = gatherSpots({ x: 0, z: 0 }, 0, [{ id: 'a', body: 0.25 }, { id: 'b', body: 0.5 }, { id: 'c', body: 0.25 }], R);
+const pa = sp.get('a'); const pb = sp.get('b'); const pc = sp.get('c');
+ok(near(Math.hypot(pb.x, pb.z), R.bell.radius + 0.5) && near(Math.hypot(pa.x, pa.z), R.bell.radius + 0.25), '圍在小公主旁邊一圈（大的狗站遠一點）');
+ok(Math.hypot(pa.x - pc.x, pa.z - pc.z) > 1 && Math.hypot(pa.x - pb.x, pa.z - pb.z) > 1, '不會擠在同一個地方');
+ok(near(pb.x, 0) && pb.z > 0, '一隻排在小公主面前');
+ok(near(Math.atan2(0 - pa.x, 0 - pa.z), pa.face), '面向小公主');
 
 console.log(`toys: ${pass} 項通過` + (fail.length ? `，${fail.length} 項失敗：\n  ` + fail.join('\n  ') : ''));
 if (fail.length) process.exit(1);

@@ -2,7 +2,8 @@
 // 寶箱和裝備（飛盤）：純邏輯，不碰畫面、不含小孩名字。
 // 拿到的裝備記在建設本（engine/build.js，kind 'item'，key 'item-<代號>'，coins 0），會存到試算表「建設」工作表，
 // 換裝置也看得到。寶箱在不在：蓋好第一座橋、還沒拿過寶箱裡的東西，就在。
-// 「拿在手上」（使用中）只記在這台裝置，不上傳。
+// 「拿在手上」（使用中）只記在這台裝置，不上傳。手上一次只拿一樣。
+// 商店也賣裝備（2026-11-29 寵物鈴鐺）：items 寫了 price 的就放在商店「道具」，買的那一筆 coins 是價錢。
 import { effectiveBuilds } from './build.js';
 
 export const ITEM_PREFIX = 'item-';
@@ -21,7 +22,8 @@ export function toyRules(raw = {}) {
   const g = isObj(r.goddess) ? r.goddess : {};
   const items = (Array.isArray(r.items) ? r.items : [])
     .filter((i) => isObj(i) && /^[a-z0-9-]{1,30}$/.test(String(i.code || '')))
-    .map((i) => ({ code: i.code, name: String(i.name || i.code), blurb: String(i.blurb || ''), colors: isObj(i.colors) ? { ...i.colors } : {} }));
+    .map((i) => ({ code: i.code, name: String(i.name || i.code), blurb: String(i.blurb || ''), shopBlurb: String(i.shopBlurb || ''), price: Math.round(num(i.price, 0, 0, 100000)), colors: isObj(i.colors) ? { ...i.colors } : {} }));
+  const bl = isObj(r.bell) ? r.bell : {};
   const minD = num(f.minDistance, 3, 0.5, 100);
   return {
     slots: Math.round(num(r.slots, 4, 1, 12)),
@@ -46,6 +48,14 @@ export function toyRules(raw = {}) {
       pickupRadius: num(f.pickupRadius, 1, 0.2, 5),
       giveUp: num(f.giveUp, 8, 1, 60),
     },
+    bell: {
+      ringSeconds: num(bl.ringSeconds, 1.2, 0.1, 10),
+      radius: num(bl.radius, 1.6, 0.5, 10),
+      stay: num(bl.stay, 10, 0, 120),
+      hurry: num(bl.hurry, 1.6, 1, 5),
+      follow: num(bl.follow, 2.5, 0.5, 30),
+      giveUp: num(bl.giveUp, 40, 5, 300),
+    },
     goddess: {
       bubbleSeconds: num(g.bubbleSeconds, 0.4, 0, 10),
       riseSeconds: num(g.riseSeconds, 0.6, 0.05, 10),
@@ -62,10 +72,39 @@ export function toyRules(raw = {}) {
 /** 裝備的代號 → 建設本的 key：frisbee → item-frisbee */
 export const itemKey = (code) => ITEM_PREFIX + code;
 
-/** 收下寶箱裡的東西：建設本的一筆（coins 0） */
-export function itemRecord({ id, at, code }) {
+/** 收下寶箱裡的東西（coins 0）、或在商店買的（coins 是價錢）：建設本的一筆 */
+export function itemRecord({ id, at, code, coins = 0 }) {
   if (!/^[a-z0-9-]{1,30}$/.test(String(code || ''))) return null;
-  return { id, at, kind: 'item', key: itemKey(code), coins: 0, gems: {} };
+  return { id, at, kind: 'item', key: itemKey(code), coins: Math.max(0, Math.round(Number(coins) || 0)), gems: {} };
+}
+
+/** 商店賣的裝備（price 大於 0 的） */
+export const shopItems = (rules) => (rules?.items || []).filter((i) => i.price > 0);
+
+/** 商店裡一樣裝備的狀態：'owned' 已經有了、'ready' 可以買、'short' 錢不夠、'locked' 沒登入。回傳 { state, short } */
+export function itemShopState(item, { kid, coins, builds }) {
+  if (ownedItems(builds).includes(item.code)) return { state: 'owned', short: 0 };
+  if (!kid) return { state: 'locked', short: 0 };
+  const short = Math.max(0, item.price - (Number(coins) || 0));
+  return { state: short ? 'short' : 'ready', short };
+}
+
+/**
+ * 搖鈴：每隻寵物要圍在小公主旁邊的哪裡。n 隻排成一圈（半徑 radius ＋ 身體大小），從小公主面前開始。
+ * pets：[{ id, body }]；回傳 Map(id → { x, z, face（面向小公主） })
+ */
+export function gatherSpots(center, heading, pets, rules) {
+  const R = rules?.bell?.radius ?? 1.6;
+  const out = new Map();
+  const n = pets.length;
+  pets.forEach((p, i) => {
+    const a = (heading || 0) + (n === 1 ? 0 : (i - (n - 1) / 2) * Math.min(1.1, (Math.PI * 2) / n));
+    const r = R + (p.body || 0.3);
+    const x = center.x + Math.sin(a) * r;
+    const z = center.z + Math.cos(a) * r;
+    out.set(p.id, { x, z, face: Math.atan2(center.x - x, center.z - z) });
+  });
+  return out;
 }
 
 /** 這個小孩有哪些裝備（代號，照拿到的順序） */

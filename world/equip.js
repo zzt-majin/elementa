@@ -29,10 +29,21 @@ function starPoints(cx, cy, R, r) {
   return pts.join(' ');
 }
 
-/** 裝備的圖（自己畫的）：飛盤 = 外圈紅、內圈藍、正中央白色五角星 */
+/** 裝備的圖（自己畫的）：飛盤 = 外圈紅、內圈藍、正中央白色五角星；寵物鈴鐺 = 金色鐘形鈴鐺＋粉紅蝴蝶結 */
 export function itemPicture(item, size = 64) {
   const c = item?.colors || {};
   const svg = svgEl('svg', { viewBox: '0 0 64 64', width: size, height: size, 'aria-hidden': 'true', class: 'item-pic' });
+  if (item?.code === 'bell') {
+    svg.append(
+      svgEl('path', { d: 'M32 12c-10 0-15 8-15 18v8l-5 8h40l-5-8v-8c0-10-5-18-15-18z', fill: c.bell || '#f4c430', stroke: c.dark || '#c9971a', 'stroke-width': 2.5, 'stroke-linejoin': 'round' }),
+      svgEl('rect', { x: 10, y: 45, width: 44, height: 5, rx: 2.5, fill: c.dark || '#c9971a' }),
+      svgEl('circle', { cx: 32, cy: 54, r: 5, fill: c.dark || '#c9971a' }),
+      svgEl('ellipse', { cx: 25, cy: 27, rx: 3, ry: 6, fill: c.shine || '#fff3b0', opacity: 0.9 }),
+      svgEl('path', { d: 'M32 12l-11-7v12zM32 12l11-7v12z', fill: c.ribbon || '#e2557a', stroke: '#b8355a', 'stroke-width': 1.5, 'stroke-linejoin': 'round' }),
+      svgEl('circle', { cx: 32, cy: 12, r: 3.5, fill: c.ribbon || '#e2557a', stroke: '#b8355a', 'stroke-width': 1.5 }),
+    );
+    return svg;
+  }
   svg.append(
     svgEl('circle', { cx: 32, cy: 33.5, r: 29, fill: c.rim || '#a82424' }),
     svgEl('circle', { cx: 32, cy: 32, r: 29, fill: c.outer || '#d32f2f', stroke: c.rim || '#a82424', 'stroke-width': 2 }),

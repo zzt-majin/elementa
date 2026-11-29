@@ -262,3 +262,45 @@ export function makeSplash() {
     },
   };
 }
+
+/**
+ * 3D 的寵物鈴鐺（2026-11-29）：金色的鐘形鈴鐺、下面一顆小鈴舌、上面一個粉紅蝴蝶結。size 是高度（公尺）。
+ * 回傳 { group, swing }：swing 是會擺動的那一塊（搖鈴時轉它）。
+ */
+export function makeBell(colors = {}, size = 0.32) {
+  const group = new THREE.Group();
+  group.name = 'bell';
+  const swing = new THREE.Group();
+  group.add(swing);
+  const gold = new THREE.MeshStandardMaterial({ color: colors.bell || '#f4c430', roughness: 0.35, metalness: 0.4, flatShading: true });
+  const dark = new THREE.MeshStandardMaterial({ color: colors.dark || '#c9971a', roughness: 0.5, flatShading: true });
+  const h = size;
+  // 鐘形：從頂端往下張開的輪廓
+  const pts = [[0.02, 0], [0.16, -0.04], [0.22, -0.2], [0.25, -0.55], [0.34, -0.85], [0.36, -0.92], [0.0, -0.92]].map(([x, y]) => new THREE.Vector2(x * h, y * h));
+  const body = new THREE.Mesh(new THREE.LatheGeometry(pts, 18), gold);
+  body.castShadow = true;
+  swing.add(body);
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(0.35 * h, 0.035 * h, 6, 18), dark);
+  lip.rotation.x = Math.PI / 2;
+  lip.position.y = -0.9 * h;
+  swing.add(lip);
+  const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.09 * h, 10, 8), dark);
+  clapper.position.y = -0.98 * h;
+  swing.add(clapper);
+  const shine = new THREE.Mesh(new THREE.SphereGeometry(0.05 * h, 8, 6), new THREE.MeshBasicMaterial({ color: colors.shine || '#fff3b0' }));
+  shine.position.set(0.14 * h, -0.4 * h, 0.17 * h);
+  swing.add(shine);
+  // 蝴蝶結
+  const rib = new THREE.MeshStandardMaterial({ color: colors.ribbon || '#e2557a', roughness: 0.6, flatShading: true });
+  for (const s of [-1, 1]) {
+    const loop = new THREE.Mesh(new THREE.ConeGeometry(0.1 * h, 0.22 * h, 4), rib);
+    loop.rotation.z = (s * Math.PI) / 2;
+    loop.position.set(s * 0.12 * h, 0.02 * h, 0);
+    group.add(loop);
+  }
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.06 * h, 8, 6), rib);
+  knot.position.y = 0.02 * h;
+  group.add(knot);
+  group.traverse((o) => { o.raycast = () => {}; });
+  return { group, swing };
+}

@@ -1,6 +1,7 @@
 // world/controls.js
 // 鍵盤：方向鍵和 WASD 走路（照畫面方向），空白鍵（或 Enter）＝畫面下方的「進入」按鈕，Esc 關掉面板。
 // T：拿著飛盤時按住蓄力、放開丟出去（onThrowDown／onThrowUp；視窗失去焦點時 onThrowUp(true) 取消）。
+// R：拿著寵物鈴鐺時搖鈴（onRing）；Q：手上的東西收起來（onPutAway）。
 // enabled() 回傳 false 時（作答、看卡、面板打開、地圖模式）不攔鍵盤，方向鍵照常捲動頁面。
 const KEYS = {
   ArrowUp: [0, 1], KeyW: [0, 1],
@@ -9,7 +10,7 @@ const KEYS = {
   ArrowRight: [1, 0], KeyD: [1, 0],
 };
 
-export function createControls({ enabled = () => true, onAction = () => {}, onEscape = () => {}, onThrowDown = () => {}, onThrowUp = () => {} } = {}) {
+export function createControls({ enabled = () => true, onAction = () => {}, onEscape = () => {}, onThrowDown = () => {}, onThrowUp = () => {}, onRing = () => false, onPutAway = () => false } = {}) {
   const down = new Set();
   const typing = (e) => {
     const t = e.target;
@@ -21,6 +22,10 @@ export function createControls({ enabled = () => true, onAction = () => {}, onEs
     if (!enabled()) { down.clear(); return; }
     if (e.code === 'KeyT') {
       if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && onThrowDown() !== false) e.preventDefault();
+      return;
+    }
+    if ((e.code === 'KeyR' || e.code === 'KeyQ') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (!e.repeat && (e.code === 'KeyR' ? onRing() : onPutAway()) !== false) e.preventDefault();
       return;
     }
     if (KEYS[e.code]) {

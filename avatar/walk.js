@@ -244,13 +244,15 @@ export function turnToward(from, to, k) {
 
 /**
  * 一個會走路的角色：鍵盤直接走，或點地面後自己走過去，卡住會停下來。
- * opts = { speed, body, arrive }
+ * opts = { speed, body, arrive, sidestep }
+ * sidestep：被擋住走不動時，試試往左前方或右前方繞過去（寵物用，正面撞到小公主或別隻寵物時才不會卡住）
  */
 export function createWalker(start, opts = {}) {
   const speed = opts.speed ?? 4;
   const body = opts.body ?? 0.35;
   const arrive = opts.arrive ?? 0.15;
-  const s = { x: start.x, z: start.z, heading: start.heading ?? Math.PI, target: null, via: [], stuck: 0, moving: 0 };
+  const sidestep = !!opts.sidestep;
+  const s = { x: start.x, z: start.z, heading: start.heading ?? Math.PI, target: null, via: [], stuck: 0, moving: 0, boost: 1 };
   return {
     get x() { return s.x; },
     get z() { return s.z; },
@@ -258,6 +260,9 @@ export function createWalker(start, opts = {}) {
     /** 這一格每秒走了多遠（動畫用） */
     get moving() { return s.moving; },
     get target() { return s.target; },
+    /** 暫時跑快幾倍（寵物聽到鈴鐺跑過來）；1 是平常 */
+    get boost() { return s.boost; },
+    set boost(v) { s.boost = Number(v) > 0 ? Number(v) : 1; },
     place(p) { s.x = p.x; s.z = p.z; if (p.heading !== undefined) s.heading = p.heading; s.target = null; s.via = []; s.moving = 0; },
     /** 點地面：走過去。face：到了以後要面向哪裡（例如門口要面向建築） */
     goTo(t, area, face) {
@@ -287,8 +292,21 @@ export function createWalker(start, opts = {}) {
           arrived = true;
         } else {
           move = { x: dx / d, z: dz / d };
-          const want = Math.min(d, speed * speedFactor(s, area) * dt);
-          const next = step(s, move, want, area, body);
+          const want = Math.min(d, speed * s.boost * speedFactor(s, area) * dt);
+          let next = step(s, move, want, area, body);
+          if (sidestep && Math.hypot(next.x - s.x, next.z - s.z) < want * 0.3) {
+            // 正面被擋住：往左前方、右前方各試一下，挑離目標比較近的
+            let best = next;
+            let bestD = Math.hypot(s.target.x - next.x, s.target.z - next.z);
+            for (const a of [1.1, -1.1]) {
+              const c = Math.cos(a); const sn = Math.sin(a);
+              const tryDir = { x: move.x * c - move.z * sn, z: move.x * sn + move.z * c };
+              const q = step(s, tryDir, want, area, body);
+              const qd = Math.hypot(s.target.x - q.x, s.target.z - q.z);
+              if (Math.hypot(q.x - s.x, q.z - s.z) > want * 0.3 && qd < bestD + want * 0.5) { best = q; bestD = qd; break; }
+            }
+            next = best;
+          }
           const got = Math.hypot(next.x - s.x, next.z - s.z);
           s.stuck = got < want * 0.3 ? s.stuck + dt : 0;
           if (s.stuck > 0.4) { s.target = null; s.via = []; } // 被擋住走不過去，就停下來
@@ -304,7 +322,7 @@ export function createWalker(start, opts = {}) {
         s.moving = 0;
         return { arrived };
       }
-      const next = step(s, move, speed * speedFactor(s, area) * dt, area, body);
+      const next = step(s, move, speed * s.boost * speedFactor(s, area) * dt, area, body);
       s.moving = dt ? Math.hypot(next.x - s.x, next.z - s.z) / dt : 0;
       s.heading = turnToward(s.heading, headingOf(move), Math.min(1, dt * 12));
       s.x = next.x; s.z = next.z;

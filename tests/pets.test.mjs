@@ -1,7 +1,7 @@
 // 用 Node 跑：node tests/pets.test.mjs
-// 商店的寵物：每種一隻、最多三隻、每天費用從隔天開始算（台灣時間）、錢不夠變負的、日記、名字最多 16 個字、送的臺灣土狗。
+// 商店的寵物：同一種可以買好幾隻、最多三隻＋增加寵物額度、改顏色、每天費用從隔天開始算（台灣時間）、錢不夠變負的、日記、名字最多 16 個字、送的臺灣土狗。
 import { readFileSync } from 'node:fs';
-import { petRules, ownedPets, petFees, feeSpends, shopState, petRecord, dailyFee, dayNumber, isHungry, pendingGift, giftRecord, petKey } from '../engine/pets.js';
+import { petRules, ownedPets, petFees, feeSpends, shopState, petRecord, dailyFee, dayNumber, isHungry, pendingGift, giftRecord, petKey, nextPetKey, petMax, slotPrice, slotRecord, slotState, slotsBought, lookRecord, parseLook, petPalettes, recolorState, paletteSet } from '../engine/pets.js';
 import { cleanBuild, createBuildBook, cleanName } from '../engine/build.js';
 import { computeWallet, economyRules } from '../engine/economy.js';
 import { milestones } from '../engine/diary.js';
@@ -70,7 +70,7 @@ ok(isHungry(-10) && !isHungry(0), '負的才是肚子餓');
 
 // 商店的狀態
 const owned = ownedPets(one, rules);
-ok(shopState(B('tudog'), { kid: '姐姐', coins: 999, owned }).state === 'owned', '已經有了');
+ok(shopState(B('tudog'), { kid: '姐姐', coins: 999, owned }).state === 'ready' && shopState(B('tudog'), { kid: '姐姐', coins: 999, owned }).mine.length === 1, '同一種可以再買一隻（mine 是已經有的）');
 ok(shopState(B('shepherd'), { kid: '姐姐', coins: 420, owned }).state === 'ready', '錢夠');
 const s = shopState(B('husky'), { kid: '姐姐', coins: 420, owned });
 ok(s.state === 'short' && s.short === 80, '還差 80');
@@ -80,7 +80,7 @@ ok(shopState(B('husky'), { kid: null, coins: 999, owned: [] }).state === 'locked
 const three = [rec, petRecord({ id: 'q2', at: 5, breed: B('tabby'), name: '咪咪', rules }), petRecord({ id: 'q3', at: 6, breed: B('shepherd'), name: '阿勇', rules })];
 const own3 = ownedPets(three, rules);
 ok(shopState(B('husky'), { kid: '姐姐', coins: 9999, owned: own3, max: 3 }).state === 'full', '買滿三隻，第四種不能買');
-ok(shopState(B('tabby'), { kid: '姐姐', coins: 9999, owned: own3, max: 3 }).state === 'owned', '買過的還是寫「已經有了」');
+ok(shopState(B('tabby'), { kid: '姐姐', coins: 9999, owned: own3, max: 3 }).state === 'full', '買滿了，同一種也不能再買');
 
 // 送的臺灣土狗
 const tz2 = 'Asia/Taipei';
@@ -113,6 +113,68 @@ ok(m[0].title === '恭喜有了新朋友！' && m[0].body === '臺灣土狗「�
 ok(m[0].id === 'pet-tudog' && m[0].day === '2026-11-28', '記在 11/28');
 const mixed = milestones({ builds: [rec, { id: 'b', at: 2, kind: 'bridge', key: 'math-chinese', coins: 1, gems: {} }], plan: [{ key: 'math-chinese', from: 'math', to: 'chinese' }], names: { math: '數學島', chinese: '國語島' }, text, timeZone: tz, breeds: { tudog: '臺灣土狗' } });
 ok(mixed.find((x) => x.id === 'bridge-1')?.title === '恭喜完成第一座橋！', '寵物不算成第幾座橋');
+
+// 2026-11-29：大小和速度（以臺灣土狗為 1）
+const rel = (c, k) => Math.round((B(c)[k] / B('tudog')[k]) * 100) / 100;
+ok(rel('shepherd', 'size') === 1.5 && rel('husky', 'size') === 1.5 && rel('lab', 'size') === 2, '狼犬、哈士奇 1.5 倍大，拉不拉多 2 倍大');
+ok(rel('shepherd', 'speed') === 1 && rel('husky', 'speed') === 1.5 && rel('lab', 'speed') === 0.7 && B('tabby').speed === 1, '哈士奇快 1.5 倍、狼犬和土狗一樣、拉不拉多 0.7 倍');
+ok(petRules({ breeds: [{ code: 'a', name: 'A', price: 1, speed: 99 }] }).breeds[0].speed === 1, '速度不合理用 1');
+
+// 同一種買好幾隻
+const h1 = petRecord({ id: 'h1', at: 10, breed: B('husky'), name: '小白', rules, builds: [] });
+const h2 = petRecord({ id: 'h2', at: 11, breed: B('husky'), name: '小灰', rules, builds: [h1] });
+const h3 = petRecord({ id: 'h3', at: 12, breed: B('husky'), name: '小藍', rules, builds: [h1, h2] });
+ok(h1.key === 'pet-husky' && h2.key === 'pet-husky-2' && h3.key === 'pet-husky-3', '第二隻 pet-husky-2、第三隻 pet-husky-3');
+ok(petKey('pet-husky-2').code === 'husky' && petKey('pet-husky-2').n === 2 && !petKey('pet-husky-2').gift, '拆得開第幾隻');
+ok(petKey('pet-husky-1') === null && petKey('pet-husky-2-gift') === null && petKey('pet-') === null, '奇怪的 key 不收');
+ok(nextPetKey('tudog', [gift]) === 'pet-tudog', '送的土狗不佔「pet-tudog」');
+const hb = createBuildBook({ d: {}, load() { return this.d; }, save(x) { this.d = x; } });
+ok(hb.add('姐姐', h1) && hb.add('姐姐', h2) && hb.add('姐姐', h3), '建設本收得下三隻哈士奇');
+const ho = ownedPets(hb.effective('姐姐'), rules);
+ok(ho.length === 3 && ho.every((p) => p.code === 'husky' && p.fee === 50) && ho.map((p) => p.name).join() === '小白,小灰,小藍', '三隻都是哈士奇、各扣 50');
+ok(petFees({ builds: [h1, h2], rules, now: 10 + 86400000 * 2, timeZone: 'UTC' }).total === 200, '兩隻都照天數扣');
+const hm = milestones({ builds: [h2], text, timeZone: tz, breeds: { husky: '哈士奇' } });
+ok(hm[0]?.line?.includes('哈士奇小灰'), '第二隻的日記也寫得出種類：' + hm[0]?.line);
+
+// 增加寵物額度：500、1000、1500…，買滿了才出現
+ok(rules.slots.coins === 500 && rules.slots.step === 500, '額度 500 起、每次多 500');
+const s1 = slotRecord({ id: 's1', at: 20, builds: own3.map((p) => p.build), rules });
+ok(s1.kind === 'slot' && s1.key === 'slot-1' && s1.coins === 500, '第 1 個 500');
+ok(cleanBuild(s1)?.key === 'slot-1', '建設本收得下額度');
+const withS1 = [...three, s1];
+ok(slotsBought(withS1) === 1 && petMax(withS1, rules) === 4 && slotPrice(withS1, rules) === 1000, '買 1 個：最多 4 隻、下一個 1000');
+const s2 = slotRecord({ id: 's2', at: 21, builds: withS1, rules });
+ok(s2.key === 'slot-2' && s2.coins === 1000 && slotPrice([...withS1, s2], rules) === 1500, '第 2 個 1000、第 3 個 1500');
+ok(!slotState({ kid: '姐姐', coins: 9999, builds: three.slice(0, 2), rules }).show, '還沒買滿：不出現');
+const ss = slotState({ kid: '姐姐', coins: 300, builds: three, rules });
+ok(ss.show && ss.state === 'short' && ss.short === 200 && ss.nth === 1, '買滿了才出現，錢不夠寫還差幾枚');
+ok(!slotState({ kid: '姐姐', coins: 9999, builds: withS1, rules }).show, '買了額度、還有空位：不出現');
+ok(shopState(B('husky'), { kid: '姐姐', coins: 9999, owned: ownedPets(withS1, rules), max: petMax(withS1, rules) }).state === 'ready', '買了額度可以買第四隻');
+ok(slotState({ kid: '姐姐', coins: 300, builds: [gift, ...three], rules }).show, '送的不算：買的三隻就滿');
+const sw = computeWallet({ history: [], spends: [s1], rules: economyRules({ earn: { firstLoginGift: 600 } }) });
+ok(sw.coins === 100, '額度要扣歐巴幣');
+
+// 改變寵物顏色：20 組（狗、貓各一套），每次 10 鑽石
+ok(rules.palettes.dog.length === 20 && rules.palettes.cat.length === 20, '狗 20 組、貓 20 組');
+ok(paletteSet(B('tabby'), rules) === rules.palettes.cat && paletteSet(B('lab'), rules) === rules.palettes.dog, '貓用貓的顏色');
+ok(rules.recolor.gems.math === 10, '每次 10 鑽石');
+const pet0 = ownedPets([rec], rules)[0];
+const l1 = lookRecord({ id: 'l1', at: 1764300000000, pet: pet0, palette: 7, rules });
+ok(l1.kind === 'look' && l1.coins === 0 && l1.gems.math === 10 && parseLook(l1.key)?.pet === 'pet-tudog' && parseLook(l1.key)?.palette === 7, '改顏色的紀錄：第 7 組、花 10 鑽石');
+ok(cleanBuild(l1)?.key === l1.key && l1.key.length <= 60, '建設本收得下（key 不超過 60 字）');
+ok(lookRecord({ id: 'x', at: 1, pet: pet0, palette: 21, rules }) === null && lookRecord({ id: 'x', at: 1, pet: pet0, palette: -1, rules }) === null, '沒有第 21 組');
+const pc = ownedPets([rec, l1], rules)[0];
+ok(pc.palette === 7 && pc.look.colors.body === rules.palettes.dog[6].body && pc.look.colors.eye === B('tudog').colors.eye && B('tudog').colors.body === '#e0a85a', '換成第 7 組（眼睛不換、設定不被改掉）');
+const l2 = lookRecord({ id: 'l2', at: 1764300009000, pet: pc, palette: 0, rules });
+ok(ownedPets([rec, l1, l2], rules)[0].palette === 0 && ownedPets([rec, l1, l2], rules)[0].look.colors.body === B('tudog').colors.body, '換回原本的顏色（照最後一次）');
+const hk2 = ownedPets([h1, h2], rules)[1];
+const l3 = lookRecord({ id: 'l3', at: 1764300001000, pet: hk2, palette: 3, rules });
+ok(parseLook(l3.key).pet === 'pet-husky-2' && petPalettes([h1, h2, l3]).get('pet-husky-2') === 3 && ownedPets([h1, h2, l3], rules)[0].palette === 0, '只換第二隻哈士奇');
+const lw = computeWallet({ history: [], spends: [l1, l2], rules: economyRules({ earn: { firstLoginGift: 0 } }) });
+ok(lw.gems.math === -20, '每換一次扣 10 鑽石');
+ok(recolorState({ kid: '姐姐', gems: { math: 9 }, rules }).state === 'short' && recolorState({ kid: '姐姐', gems: { math: 9 }, rules }).short.math === 1, '鑽石不夠：還差 1');
+ok(recolorState({ kid: '姐姐', gems: { math: 10 }, rules }).state === 'ready' && recolorState({ kid: null, gems: {}, rules }).state === 'locked', '夠了可以換、沒登入不能換');
+ok(milestones({ builds: [rec, s1, l1], text, timeZone: tz, breeds: { tudog: '臺灣土狗' } }).length === 1, '額度和改顏色不寫日記');
 
 console.log(`pets: ${pass} 項通過` + (fail.length ? `，${fail.length} 項失敗：\n  ` + fail.join('\n  ') : ''));
 if (fail.length) process.exit(1);

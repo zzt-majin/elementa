@@ -52,5 +52,34 @@ for (let t = 0; t < 10; t += 0.05) hb.update(0.05, area, false);
 ok(Math.hypot(h.x - at.x, h.z - at.z) > 0.5, '吃飽（錢變回正的）又會跑');
 ok(brain.update(0.05, null, false).resting === true, '還沒有地也不會壞');
 
+// 2026-11-29：寵物不會穿過小公主（main.js 把小公主當成會動的擋路圓放進寵物的 area）
+{
+  const princess = { x: 5, z: 5, r: 0.35 };
+  const body = 0.5; // 拉不拉多
+  const dog = createWalker({ x: 1, z: 5 }, { speed: 3, body });
+  const withP = () => ({ ...area, obstacles: [...area.obstacles, { x: princess.x, z: princess.z, r: princess.r }] });
+  dog.goTo({ x: 9, z: 5 }, withP()); // 目的地在小公主的另一邊
+  let closest = 99;
+  for (let i = 0; i < 200; i++) { dog.update(0.03, null, withP()); closest = Math.min(closest, Math.hypot(dog.x - princess.x, dog.z - princess.z)); }
+  ok(closest >= princess.r + body - 1e-6, '跑過小公主旁邊不會穿過去（最近 ' + closest.toFixed(2) + '）');
+  // 小公主走過來：停著的寵物被推開
+  const sit = createWalker({ x: 5, z: 8 }, { speed: 3, body: 0.25 });
+  princess.z = 7.9;
+  sit.update(0.03, null, withP());
+  ok(Math.hypot(sit.x - princess.x, sit.z - princess.z) >= princess.r + 0.25 - 1e-6, '小公主走過來，坐著的寵物會讓開');
+  // 正面直直撞到小公主：會往旁邊繞過去（sidestep）
+  const head = createWalker({ x: 5, z: 2 }, { speed: 3, body: 0.5, sidestep: true });
+  princess.z = 5;
+  head.goTo({ x: 5, z: 9 }, withP());
+  for (let i = 0; i < 200 && head.target; i++) head.update(0.03, null, withP());
+  ok(Math.hypot(head.x - 5, head.z - 9) < 0.3, '正面撞到小公主也會繞過去，走到另一邊（' + head.x.toFixed(2) + ', ' + head.z.toFixed(2) + '）');
+  // 跑得快的寵物（boost）
+  const fast = createWalker({ x: 0, z: 10 }, { speed: 2, body: 0.25 });
+  fast.boost = 1.5;
+  fast.goTo({ x: 10, z: 10 }, area);
+  fast.update(1, null, area);
+  ok(Math.abs(fast.x - 3) < 0.05, '暫時跑快 1.5 倍：一秒 3 公尺');
+}
+
 console.log(`pet-walk: ${pass} 項通過` + (fail.length ? `，${fail.length} 項失敗：\n  ` + fail.join('\n  ') : ''));
 if (fail.length) process.exit(1);

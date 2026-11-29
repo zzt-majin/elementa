@@ -39,12 +39,14 @@ export function milestones({ builds = [], plan = [], names = {}, text = {}, time
       // 買了寵物：「11/28 買了臺灣土狗小黃！」；送的（key 結尾 -gift）：「11/28 收到禮物臺灣土狗小黃！」
       const d = localDate(b.at, timeZone);
       const gift = b.key.endsWith('-gift');
-      const code = b.key.replace(/^pet-/, '').replace(/-gift$/, '');
+      const code = b.key.replace(/^pet-/, '').replace(/-gift$/, '').replace(/-\d+$/, ''); // 同一種第二隻：pet-husky-2
       const vals = { m: d.month, d: d.day, breed: breeds[code] || '', name: b.name || '' };
       const line = gift ? (text.giftDiary || text.petDiary) : text.petDiary;
       out.push({ id: b.key, day: dayOf(d), at: b.at, title: fill(text.petTitle, vals), body: fill(text.petBody, vals), line: fill(line, vals) });
       continue;
     }
+    // 增加寵物額度、改顏色、商店買的裝備（寵物鈴鐺）不寫日記（2026-11-29）
+    if (b.kind === 'slot' || b.kind === 'look' || (b.kind === 'item' && b.coins > 0)) continue;
     if (b.kind === 'item') {
       // 打開寶箱拿到裝備：「11/28 打開寶箱，拿到飛盤！」（items：裝備代號 → 名字）
       const d = localDate(b.at, timeZone);

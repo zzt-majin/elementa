@@ -271,6 +271,27 @@ button:focus-visible { outline: 3px solid var(--deep); outline-offset: 2px; }
 .shop-tab { padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 14px; }
 .shop-tab.on { background: var(--main); color: #fff; }
 .shop-tab.off { background: #f2ecef; color: #8a7a80; }
+button.shop-tab { border: 2px solid var(--main); background: #fff; color: var(--main); cursor: pointer; font-family: inherit; }
+button.shop-tab.on { background: var(--main); color: #fff; }
+/* 增加寵物額度、道具、改變寵物造型（2026-11-29） */
+.btn.sure { background: #e2557a; }
+.slot-box { margin: 4px 0 12px; padding: 10px 14px; border-radius: 18px; background: #fff7e0; border: 2px solid #f4c430; display: grid; gap: 4px; }
+.slot-box p { margin: 0; }
+.slot-act { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.item-row .pet-pic { display: grid; place-items: center; }
+.looks-q { margin: 6px 0 4px; font-weight: 700; }
+.look-pets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.look-pet { display: grid; justify-items: center; gap: 2px; padding: 6px 8px; border-radius: 16px; border: 2px solid #eadde2; background: #fff; cursor: pointer; font: inherit; }
+.look-pet.on { border-color: var(--main); background: #fff4f8; }
+.look-pet-name { font-size: 13px; font-weight: 700; max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.look-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 4px 0 8px; }
+.look-act { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.look-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+.look-swatch { position: relative; display: grid; justify-items: center; gap: 2px; padding: 6px 4px; border-radius: 14px; border: 2px solid #eadde2; background: #fff; cursor: pointer; font: inherit; }
+.look-swatch.on { border-color: var(--main); box-shadow: 0 0 0 2px var(--main) inset; }
+.look-dot { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #3b2a30; }
+.look-name { font-size: 12px; }
+.look-now { position: absolute; top: -6px; right: -4px; font-size: 11px; background: #9fdc8c; color: #22441a; border-radius: 999px; padding: 0 6px; }
 .shop-intro { margin: 0 0 8px; font-size: 15px; line-height: 1.6; }
 .shop-hungry { margin: 0 0 8px; padding: 8px 12px; border-radius: 12px; background: #e4f0fb; color: #2f5f8a; font-weight: 700; line-height: 1.55; }
 .pet-list { display: grid; gap: 10px; margin-top: 6px; }
@@ -322,3 +343,9 @@ button:focus-visible { outline: 3px solid var(--deep); outline-offset: 2px; }
 .throw-btn { position: absolute; right: 22px; bottom: 26px; width: 92px; height: 92px; border: 0; border-radius: 50%; background: #d32f2f; color: #fff; font: 900 44px "Noto Sans TC", sans-serif; box-shadow: 0 6px 0 #a82424, 0 12px 26px rgba(90, 30, 30, .3); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .throw-btn[hidden] { display: none; }
 .throw-btn.down { transform: translateY(4px); box-shadow: 0 2px 0 #a82424; background: #e2453a; }
+/* 寵物鈴鐺的 R（平板）和「收起來」按鈕（2026-11-29） */
+.ring-btn { background: #f0b400; box-shadow: 0 6px 0 #b98600, 0 12px 26px rgba(90, 70, 10, .3); }
+.ring-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #b98600; }
+.putaway-btn { position: absolute; right: 22px; bottom: 136px; z-index: 3; }
+.putaway-btn.low { bottom: 26px; }
+.putaway-btn[hidden] { display: none; }

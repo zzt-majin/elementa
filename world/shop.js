@@ -1,5 +1,5 @@
 // world/shop.js
-// 商店（時鐘左邊的按鈕）：目前只有「寵物商店」，「更衣室」之後開。
+// 商店（時鐘左邊的按鈕）：「寵物商店」（含增加寵物額度）、「道具」（寵物鈴鐺）、「改變寵物造型」（換毛色），「更衣室」之後開。
 // 這裡只管畫面；買不買得起、每天多少錢由 engine/pets.js 算，買下去由 world/main.js 記到建設本。
 // 所有從資料來的文字（狗的名字、小孩取的名字）都用 textContent 放進畫面，不會被當成 HTML。
 
@@ -133,54 +133,185 @@ const cut = (s, max) => Array.from(s).slice(0, max).join('');
  *   state = { kid, coins, coin（歐巴幣的名字）, breeds, owned, shopState(breed), fee(breed), totalFee, hungry, nameMax, maxOwned, onBuy(breed, name) }
  *   showGift(gift, onClaim(name), onLater)：送寵物的視窗；gift = { breed, coin, fee, nameMax, maxOwned }
  */
-export function createShop({ button, root, hud, text = {}, onOpen = () => {} }) {
+export function createShop({ button, root, hud, text = {}, onOpen = () => {}, itemPicture = null }) {
   if (button) {
     button.replaceChildren(shopIcon(), el('span', '', text.button || ''));
     button.addEventListener('click', () => onOpen());
   }
 
-  function show(st, onBack) {
+  /**
+   * 按兩次才買（第一次變成「確定嗎？再按一次」）：避免小孩不小心按到。
+   * 回傳按鈕；disabled 是 true 時不能按。
+   */
+  function twice(cls, label, disabled, onGo) {
+    const b = el('button', 'btn ' + cls, label);
+    b.type = 'button';
+    b.disabled = !!disabled;
+    let armed = false;
+    b.addEventListener('click', () => {
+      if (!armed) { armed = true; b.textContent = text.sure || label; b.classList.add('sure'); return; }
+      b.disabled = true;
+      onGo();
+    });
+    return b;
+  }
+
+  /**
+   * tab：'pets' 寵物商店、'items' 道具、'looks' 改變寵物造型。pick：改造型時選的那一隻（寵物的 key）。
+   */
+  function show(st, onBack, tab = 'pets', pick = '') {
     const T = text;
     const coin = st.coin;
     const nodes = [el('h2', '', T.title)];
     const tabs = el('div', 'shop-tabs');
-    const on = el('span', 'shop-tab on', T.tabPets);
+    for (const [code, label] of [['pets', T.tabPets], ['items', T.tabItems], ['looks', T.tabLooks]]) {
+      const b = el('button', 'shop-tab' + (code === tab ? ' on' : ''), label);
+      b.type = 'button';
+      b.dataset.tab = code;
+      b.setAttribute('aria-pressed', String(code === tab));
+      b.addEventListener('click', () => { if (code !== tab) show(st, onBack, code); });
+      tabs.append(b);
+    }
     const off = el('span', 'shop-tab off', T.tabCloset);
     off.setAttribute('aria-disabled', 'true');
-    tabs.append(on, off);
-    nodes.push(tabs, el('p', 'shop-intro', T.intro));
+    tabs.append(off);
+    nodes.push(tabs);
+    if (tab === 'items') nodes.push(...itemsTab(st));
+    else if (tab === 'looks') nodes.push(...looksTab(st, onBack, pick));
+    else nodes.push(...petsTab(st));
+    hud.showPanel(nodes, onBack);
+    const first = root.querySelector('#panel .pet-buy:not(:disabled), #panel .item-buy:not(:disabled), #panel .slot-buy:not(:disabled), #panel .look-pet.on');
+    (first || root.querySelector('#panel .shop-tab.on'))?.focus();
+  }
+
+  function petsTab(st) {
+    const T = text;
+    const coin = st.coin;
+    const nodes = [el('p', 'shop-intro', T.intro)];
     if (st.hungry && st.owned.length) nodes.push(el('p', 'shop-hungry', fill(T.hungry, { coin })));
     if (st.totalFee > 0) nodes.push(el('p', 'muted', fill(T.total, { n: st.totalFee, coin })));
     if (st.kid) nodes.push(el('p', 'muted pet-max', fill(T.maxLine, { max: st.maxOwned, n: st.owned.filter((p) => !p.gift).length })));
     const gifts = st.owned.filter((p) => p.gift);
     for (const g of gifts) nodes.push(el('p', 'pet-gift-line', fill(T.giftOwned, { breed: g.breed, name: g.name })));
+    // 增加寵物額度：買滿了才出現
+    if (st.kid && st.slot?.show) {
+      const box = el('section', 'slot-box');
+      box.append(el('b', 'slot-title', T.slotTitle), el('p', '', fill(T.slotBody, { max: st.maxOwned, coin })));
+      const row = el('div', 'slot-act');
+      row.append(twice('slot-buy', fill(T.slotBuy, { n: st.slot.nth, price: st.slot.price, coin }), st.slot.state !== 'ready', () => st.onBuySlot()));
+      if (st.slot.state === 'short') row.append(el('span', 'pet-short', fill(T.short, { n: st.slot.price - st.coins, coin })));
+      box.append(row);
+      nodes.push(box);
+    }
     const list = el('div', 'pet-list');
     for (const b of st.breeds) {
       const s = st.shopState(b);
-      const row = el('section', 'pet-row' + (s.state === 'owned' ? ' owned' : s.state === 'ready' ? '' : ' dim'));
+      const mine = (s.mine || []).filter((p) => !p.gift);
+      const row = el('section', 'pet-row' + (mine.length ? ' owned' : '') + (s.state === 'ready' ? '' : ' dim'));
       const pic = el('div', 'pet-pic');
       pic.append(petPicture(b, 92));
       const info = el('div', 'pet-info');
       info.append(el('b', 'pet-name', b.name), el('span', 'pet-blurb', b.blurb), el('span', 'pet-fee', fill(T.feeLine, { fee: st.fee(b), coin })));
       const act = el('div', 'pet-act');
-      if (s.state === 'owned') {
-        act.append(el('span', 'pet-owned', fill(T.owned, { name: s.owned.name })));
-      } else {
-        const go = el('button', 'btn pet-buy', fill(T.buy, { price: b.price, coin }));
-        go.type = 'button';
-        go.disabled = s.state !== 'ready';
-        go.addEventListener('click', () => confirmBuy(st, b));
-        act.append(go);
-        if (s.state === 'short') act.append(el('span', 'pet-short', fill(T.short, { n: s.short, coin })));
-        if (s.state === 'locked') act.append(el('span', 'pet-short', T.locked));
-        if (s.state === 'full') act.append(el('span', 'pet-short', fill(T.full, { max: st.maxOwned })));
+      if (mine.length) act.append(el('span', 'pet-owned', fill(T.ownedList, { names: mine.map((p) => p.name).join('、') })));
+      const go = el('button', 'btn pet-buy', fill(mine.length ? T.buyMore : T.buy, { price: b.price, coin }));
+      go.type = 'button';
+      go.disabled = s.state !== 'ready';
+      go.addEventListener('click', () => confirmBuy(st, b));
+      act.append(go);
+      if (s.state === 'short') act.append(el('span', 'pet-short', fill(T.short, { n: s.short, coin })));
+      if (s.state === 'locked') act.append(el('span', 'pet-short', T.locked));
+      if (s.state === 'full') act.append(el('span', 'pet-short', fill(T.full, { max: st.maxOwned })));
+      row.append(pic, info, act);
+      list.append(row);
+    }
+    nodes.push(list);
+    return nodes;
+  }
+
+  function itemsTab(st) {
+    const T = text;
+    const coin = st.coin;
+    const nodes = [el('p', 'shop-intro', T.itemsIntro)];
+    const list = el('div', 'pet-list');
+    for (const it of st.items || []) {
+      const row = el('section', 'pet-row item-row' + (it.state === 'owned' ? ' owned' : it.state === 'ready' ? '' : ' dim'));
+      row.dataset.item = it.item.code;
+      const pic = el('div', 'pet-pic');
+      if (itemPicture) pic.append(itemPicture(it.item, 72));
+      const info = el('div', 'pet-info');
+      info.append(el('b', 'pet-name', it.item.name), el('span', 'pet-blurb', it.item.shopBlurb || it.item.blurb));
+      const act = el('div', 'pet-act');
+      if (it.state === 'owned') act.append(el('span', 'pet-owned', T.itemOwned));
+      else {
+        act.append(twice('item-buy', fill(T.itemBuy, { price: it.item.price, coin }), it.state !== 'ready', () => st.onBuyItem(it.item.code)));
+        if (it.state === 'short') act.append(el('span', 'pet-short', fill(T.short, { n: it.short, coin })));
+        if (it.state === 'locked') act.append(el('span', 'pet-short', T.locked));
       }
       row.append(pic, info, act);
       list.append(row);
     }
     nodes.push(list);
-    hud.showPanel(nodes, onBack);
-    root.querySelector('#panel .pet-buy:not(:disabled)')?.focus();
+    return nodes;
+  }
+
+  function looksTab(st, onBack, pick) {
+    const T = text;
+    const R = st.recolor;
+    const price = R.price.map((g) => g.n + ' ' + g.name).join('＋');
+    const nodes = [el('p', 'shop-intro', fill(T.looksIntro, { price }))];
+    if (!st.kid) { nodes.push(el('p', 'pet-short', T.lockedLooks)); return nodes; }
+    if (!st.owned.length) { nodes.push(el('p', 'muted', T.looksNone)); return nodes; }
+    const pet = st.owned.find((p) => p.key === pick) || st.owned[0];
+    nodes.push(el('p', 'looks-q', T.looksPick));
+    const pets = el('div', 'look-pets');
+    for (const p of st.owned) {
+      const b = el('button', 'look-pet' + (p === pet ? ' on' : ''));
+      b.type = 'button';
+      b.dataset.key = p.key;
+      b.setAttribute('aria-pressed', String(p === pet));
+      b.append(petPicture(p.look, 64), el('span', 'look-pet-name', p.name));
+      b.addEventListener('click', () => show(st, onBack, 'looks', p.key));
+      pets.append(b);
+    }
+    nodes.push(pets);
+    // 顏色：第 0 個是原本的，後面 20 組
+    const sets = R.palettes(pet);
+    let chosen = pet.palette || 0;
+    const grid = el('div', 'look-grid');
+    const preview = el('div', 'pet-pic big look-preview');
+    const act = el('div', 'look-act');
+    const nameOf = (n) => (n ? sets[n - 1]?.name || '' : T.paletteOriginal);
+    function paint() {
+      preview.replaceChildren(petPicture(R.preview(pet, chosen), 132));
+      for (const c of grid.children) {
+        const on = Number(c.dataset.n) === chosen;
+        c.classList.toggle('on', on);
+        c.setAttribute('aria-pressed', String(on));
+      }
+      act.replaceChildren();
+      if (chosen === (pet.palette || 0)) { act.append(el('span', 'pet-owned', T.recolorSame)); return; }
+      act.append(twice('look-buy', fill(T.recolorBuy, { color: nameOf(chosen), price }), R.state !== 'ready', () => st.onRecolor(pet, chosen)));
+      if (R.state === 'short') act.append(el('span', 'pet-short', fill(T.recolorShort, { short: R.price.filter((g) => R.short[g.code]).map((g) => R.short[g.code] + ' ' + g.name).join('、') })));
+    }
+    for (let n = 0; n <= sets.length; n++) {
+      const c = el('button', 'look-swatch');
+      c.type = 'button';
+      c.dataset.n = String(n);
+      const col = n ? sets[n - 1] : (R.preview(pet, 0)?.colors || {});
+      const dot = el('span', 'look-dot');
+      dot.style.background = 'linear-gradient(135deg, ' + col.body + ' 0 55%, ' + col.dark + ' 55% 78%, ' + col.light + ' 78%)';
+      c.append(dot, el('span', 'look-name', nameOf(n)));
+      if (n === (pet.palette || 0)) c.append(el('span', 'look-now', T.paletteNow));
+      c.setAttribute('aria-label', nameOf(n));
+      c.addEventListener('click', () => { chosen = n; paint(); });
+      grid.append(c);
+    }
+    paint();
+    const box = el('section', 'look-box');
+    box.append(preview, act);
+    nodes.push(box, grid);
+    return nodes;
   }
 
   /** 「你要確定要買臺灣土狗嗎？」：取名字（最多 nameMax 個字），按「確定要買」才買 */

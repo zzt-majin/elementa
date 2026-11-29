@@ -9,7 +9,7 @@ import { createCameraRig } from './camera.js';
 import { buildIsland, whatWasHit, walkAreaOf } from './islands.js';
 import { createControls } from './controls.js';
 import { makePrincess } from '../avatar/princess.js';
-import { createWalker, screenToGround, nearestDoor, surfaceAt, groundAt as groundUnder } from '../avatar/walk.js';
+import { createWalker, screenToGround, nearestDoor, surfaceAt, groundAt as groundUnder, resolve as resolveWalk } from '../avatar/walk.js';
 import { createShoreWaves, createFootprints } from './shore.js';
 import { bridgeConfig, bridgeLine, bridgeStrip, makeBridge, makeBridgeSite, makeMist } from './bridges.js';
 import { bridgePlan, reachable, canStart, createBuildBook, bridgePrice, roadPrice, ROAD_KEY } from '../engine/build.js';
@@ -20,13 +20,14 @@ import { clockText, msToNextMinute } from './clock.js';
 import { createCalendar } from './calendar.js';
 import { createPhoneUi } from './phone.js';
 import { milestones } from '../engine/diary.js';
-import { petRules, ownedPets, feeSpends, shopState, petRecord, dailyFee, isHungry, pendingGift, giftRecord } from '../engine/pets.js';
+import { petRules, ownedPets, feeSpends, shopState, petRecord, dailyFee, isHungry, pendingGift, giftRecord, petMax, slotState, slotRecord, recolorState, lookRecord, paletteSet, recolored } from '../engine/pets.js';
 import { loginRules, loginSummary, loginRecord, loginKey, nextReward } from '../engine/login.js';
 import { makePet } from '../avatar/pet.js';
 import { createPetBrain } from '../avatar/pet-walk.js';
 import { createShop } from './shop.js';
-import { toyRules, itemRecord, ownedItems, chestState, chestSpot } from '../engine/toys.js';
-import { createEquip } from './equip.js';
+import { toyRules, itemRecord, ownedItems, chestState, chestSpot, shopItems, itemShopState, gatherSpots } from '../engine/toys.js';
+import { createBell } from './bell.js';
+import { createEquip, itemPicture } from './equip.js';
 import { createChestView } from './chest.js';
 import { createFrisbeePlay } from './frisbee.js';
 import { createPetVoice } from './pet-voice.js';
@@ -392,13 +393,17 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
    */
   function syncPets() {
     const owned = kid ? ownedPets(builds.effective(kid), petConf) : [];
-    const want = new Map(owned.map((p) => [kid + '|' + p.key + '|' + p.name, p]));
+    // 改了顏色（palette）就換一個新的 3D 模型，位置照舊
+    const idOf = (who, p) => who + '|' + p.key + '|' + p.name + '|' + (p.palette || 0);
+    const want = new Map(owned.map((p) => [idOf(kid, p), p]));
     const o = otherKid();
-    if (o && roadInfo) for (const p of ownedPets(builds.effective(o), petConf)) want.set(o + '|' + p.key + '|' + p.name, { ...p, owner: o });
+    if (o && roadInfo) for (const p of ownedPets(builds.effective(o), petConf)) want.set(idOf(o, p), { ...p, owner: o });
+    const was = new Map(); // 主人|key → 舊的位置（換顏色時用）
     for (const [k, v] of petViews) {
       if (want.has(k)) continue;
+      if (v.placed) was.set((v.pet.owner || kid) + '|' + v.pet.key, { x: v.walker.x, z: v.walker.z, heading: v.walker.heading });
       view.scene.remove(v.model.group);
-      v.prints.clear();
+      if (![...want.keys()].some((x) => x.startsWith(k.split('|').slice(0, 2).join('|') + '|'))) v.prints.clear();
       petViews.delete(k);
     }
     for (const [k, pet] of want) {
@@ -407,14 +412,58 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const model = makePet(look, Number(pw.scale) || 1);
       model.group.userData.petKey = k; // 點到寵物：從打到的那一塊往上找到這個
       view.scene.add(model.group);
-      const pwalker = createWalker({ x: 0, z: 0, heading: 0 }, { speed: Number(pw.speed) || 2.6, body: Number(pw.body) || 0.28 });
+      // 跑多快、占多大照品種（config/pets.json 的 speed、size；2026-11-29 家長：哈士奇 1.5 倍、拉不拉多 0.7 倍）
+      const pwalker = createWalker({ x: 0, z: 0, heading: 0 }, { speed: (Number(pw.speed) || 2.6) * (look.speed || 1), body: petBody(look), sidestep: true });
       const brain = createPetBrain(pwalker, { rest: pw.rest, range: Number(pw.range) || 14 });
       const printKey = (pet.owner ? 'visit:' : '') + pet.code;
       if (!petPrints.has(printKey)) petPrints.set(printKey, createFootprints(view.scene, pw.footprints));
-      const v = { id: k, pet, look, model, walker: pwalker, brain, prints: petPrints.get(printKey), tag: null, tagText: null, placed: false, sayUntil: 0, nextBark: performance.now() / 1000 + barkGap(), visit: !!pet.owner, busy: false };
+      const v = { id: k, pet, look, model, walker: pwalker, brain, prints: petPrints.get(printKey), tag: null, tagText: null, placed: false, sayUntil: 0, nextBark: performance.now() / 1000 + barkGap(), visit: !!pet.owner, busy: false, gather: null };
+      const old = was.get((pet.owner || kid) + '|' + pet.key);
+      if (old) { pwalker.place(old); v.placed = true; }
       setPetTag(v);
       petViews.set(k, v);
     }
+  }
+  /** 寵物占的圓半徑：world.json 的 pets.body × 品種大小 */
+  const petBody = (look) => (Number(pw.body) || 0.28) * (look?.size || 1);
+  /**
+   * 寵物不會穿過小公主、也不會疊在一起（2026-11-29）：小公主和別的寵物當作會動的擋路圓。
+   * 小公主走過來時寵物被推開（讓路），小公主自己不會被寵物擋住。
+   */
+  function petAreaWith(p, pa) {
+    const extra = [{ x: walker.x, z: walker.z, r: Number(av.body) || 0.35 }];
+    for (const q of petViews.values()) if (q !== p && q.placed && q.model.group.visible) extra.push({ x: q.walker.x, z: q.walker.z, r: petBody(q.look) * 0.8 });
+    return { ...pa, obstacles: (pa.obstacles || []).concat(extra) };
+  }
+  /** 搖鈴後跑過來的寵物：跑到小公主旁邊、坐一下、再回去亂跑（回傳 true 表示這一格已經處理了） */
+  function stepGather(p, dt, pa, hungryNow) {
+    const g = p.gather;
+    if (!g) return false;
+    const end = () => { p.gather = null; p.walker.boost = 1; p.walker.stop(); };
+    if (hungryNow || p.busy) { end(); return false; }
+    g.t += dt;
+    if (g.phase === 'run') {
+      if (g.t > toyConf.bell.giveUp) { end(); return false; }
+      // 小公主走開了：跟上去
+      if (Math.hypot(walker.x - g.center.x, walker.z - g.center.z) > toyConf.bell.follow) { regather(); }
+      if (!p.walker.target && g.spot && Math.hypot(g.spot.x - p.walker.x, g.spot.z - p.walker.z) > 1.2 && (g.tries || 0) < 4) {
+        // 被擋住停下來了、還離很遠：再走一次
+        g.tries = (g.tries || 0) + 1;
+        p.walker.goTo(g.spot, area?.pets);
+      }
+      if (!p.walker.target) {
+        // 到了（或試了幾次還是過不去）：在旁邊坐一下，面向小公主
+        g.phase = 'sit';
+        g.t = 0;
+        p.walker.boost = 1;
+      }
+      p.walker.update(dt, null, pa);
+      return true;
+    }
+    p.walker.update(dt, null, pa); // 坐著也會被推開
+    p.model.group.rotation.y = Math.atan2(walker.x - p.walker.x, walker.z - p.walker.z);
+    if (g.t > toyConf.bell.stay) end();
+    return true;
   }
   /** 每一格：狗狗亂跑（肚子餓就坐著）、留腳印；正在追飛盤、咬回來的（busy）照 world/frisbee.js 給的目標走 */
   function stepPets(dt, t) {
@@ -432,11 +481,16 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         p.walker.place({ x: sp.x + Math.cos(a) * 2.2, z: sp.z + Math.sin(a) * 2.2, heading: a });
         p.placed = true;
       }
-      if (!growing) { if (p.busy) p.walker.update(dt, null, pa); else p.brain.update(dt, pa, ph); }
+      let gathered = false;
+      if (!growing) {
+        const ea = petAreaWith(p, pa);
+        gathered = stepGather(p, dt, ea, ph);
+        if (!gathered) { if (p.busy) p.walker.update(dt, null, ea); else p.brain.update(dt, ea, ph); }
+      }
       const ground = surfaceAt(p.walker, pa, area.top);
       const y = p.model.group.position.y;
       p.model.group.position.set(p.walker.x, Math.abs(y - ground.y) > 0.6 ? ground.y : y + (ground.y - y) * Math.min(1, dt * 12), p.walker.z);
-      p.model.group.rotation.y = p.walker.heading;
+      if (!(gathered && p.gather?.phase === 'sit')) p.model.group.rotation.y = p.walker.heading;
       p.prints.step(p.walker, p.walker.heading, ground.beach && p.walker.moving > 0.2, ground.y);
       p.model.animate(dt, p.walker.moving, ph);
       if (p.tagText !== null && p.sayUntil && p.sayUntil <= performance.now()) { p.sayUntil = 0; setPetTag(p); }
@@ -538,7 +592,69 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const code = store.get(heldKey()) || '';
     return code && ownedItems(builds.effective(kid)).includes(code) ? code : '';
   }
-  const applyHeld = () => play.setHeld(heldItem() === 'frisbee');
+  // 寵物鈴鐺（2026-11-29）：拿在手上按 R 搖鈴，自己的寵物跑過來
+  const bellItem = itemOf('bell') || { code: 'bell', name: '', colors: {} };
+  const bell = createBell({ hand: princessModel.parts?.armR || princessModel.group, item: bellItem, rules: toyConf, volume: petSound.volume, muted: () => music.muted });
+  /** 手上一次只拿一樣：飛盤或鈴鐺 */
+  const applyHeld = () => { const h = heldItem(); play.setHeld(h === 'frisbee'); bell.setHeld(h === 'bell'); syncPutAway(); };
+  /** 自己的寵物能不能走到小公主站的地方（拜訪對方的群島時走不到） */
+  function canReach(pa) {
+    const r = resolveWalk({ x: walker.x, z: walker.z }, { grounds: pa.grounds, obstacles: [] }, 0);
+    return Math.hypot(r.x - walker.x, r.z - walker.z) < 0.8;
+  }
+  /** 搖鈴後，排好每隻要站哪裡（小公主走開了也叫這個重排） */
+  function regather() {
+    const list = [...petViews.values()].filter((p) => p.gather && p.gather.phase === 'run');
+    const spots = gatherSpots(walker, walker.heading, list.map((p) => ({ id: p.id, body: petBody(p.look) })), toyConf);
+    for (const p of list) {
+      const sp = spots.get(p.id);
+      p.walker.goTo(sp, area?.pets);
+      p.walker.boost = toyConf.bell.hurry;
+      p.gather.center = { x: walker.x, z: walker.z };
+      p.gather.spot = { x: sp.x, z: sp.z };
+      p.gather.tries = 0;
+    }
+  }
+  /** R：搖鈴。肚子餓的、正在玩飛盤的不來；拜訪時自己的寵物在自己的島上，聽不到 */
+  function ringBell() {
+    if (!canThrow() || !bell.ring()) return false;
+    markActive();
+    const T = TY();
+    const mine = [...petViews.values()].filter((p) => !p.visit && p.placed);
+    if (!mine.length) { hud.flash(T.bellNone || '', 4000); return true; }
+    if (hungry) { hud.flash(T.bellHungry || '', 5000); return true; }
+    const pa = area?.pets;
+    if (!pa || !canReach(pa)) { hud.flash(T.bellFar || '', 5000); return true; }
+    const come = mine.filter((p) => !p.busy);
+    for (const p of come) p.gather = { phase: 'run', t: 0, center: { x: walker.x, z: walker.z } };
+    // 旁邊的先排在前面，比較不會擠成一團
+    regather();
+    hud.flash(fill(T.bellCome, { n: come.length }), 4000);
+    return true;
+  }
+  // 平板：拿著鈴鐺時右下角的大 R 按鈕
+  const ringBtn = hudRoot.querySelector('#ring');
+  if (ringBtn) {
+    ringBtn.textContent = TY().ringKey || 'R';
+    ringBtn.setAttribute('aria-label', TY().ringLabel || '');
+    ringBtn.addEventListener('click', (e) => { e.preventDefault(); ringBell(); });
+  }
+  // 手上有東西時：「收起來」按鈕（電腦也可以按 Q）
+  const putBtn = hudRoot.querySelector('#putaway');
+  if (putBtn) {
+    putBtn.textContent = touch ? (TY().putAwayBtnTouch || TY().putAway || '') : (TY().putAwayBtn || TY().putAway || '');
+    putBtn.classList.toggle('low', !touch);
+    putBtn.addEventListener('click', (e) => { e.preventDefault(); if (heldItem()) putAway(); });
+  }
+  let putShown = false;
+  let ringShown = false;
+  function syncPutAway() {
+    const ok = typeof canThrow === 'function' && canThrow();
+    const wantPut = !!heldItem() && ok;
+    if (putBtn && wantPut !== putShown) { putShown = wantPut; putBtn.hidden = !wantPut; }
+    const wantRing = touch && heldItem() === 'bell' && ok;
+    if (ringBtn && wantRing !== ringShown) { ringShown = wantRing; ringBtn.hidden = !wantRing; }
+  }
   const equip = createEquip({ button: hudRoot.querySelector('#equip'), root: hudRoot, hud, text: TY(), onOpen: () => openEquip() });
   function equipNow() {
     return {
@@ -560,19 +676,22 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     equip.show(equipNow(), backToAll, pick);
     syncThrow();
   }
-  /** 「使用」：小公主手上拿著飛盤，下方提示怎麼丟 */
+  /** 「使用」：拿在手上（手上原本的自動收起來），下方提示怎麼玩 */
   function useItem(code) {
     if (!kid || !ownedItems(builds.effective(kid)).includes(code)) return false;
     store.set(heldKey(), code);
     applyHeld();
     backToAll();
     const it = itemOf(code);
-    hud.flash(fill(touch ? TY().useHintTouch : TY().useHint, { item: it?.name || '' }), 7000);
+    const T = TY();
+    const hint = code === 'bell' ? (touch ? T.useHintBellTouch : T.useHintBell) : (touch ? T.useHintTouch : T.useHint);
+    hud.flash(fill(hint, { item: it?.name || '' }), 7000);
     syncThrow();
     return true;
   }
   /** 「收起來」：放回裝備 */
   function putAway() {
+    if (!heldItem()) return false;
     const it = itemOf(heldItem());
     store.set(heldKey(), '');
     applyHeld();
@@ -632,46 +751,108 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
 
   // ---------- 商店（時鐘左邊）：寵物商店 ----------
-  const shop = createShop({ button: hudRoot.querySelector('#shop'), root: hudRoot, hud, text: ST(), onOpen: () => openShop() });
+  const shop = createShop({ button: hudRoot.querySelector('#shop'), root: hudRoot, hud, text: ST(), onOpen: () => openShop(), itemPicture });
   function shopNow() {
     const w = kid ? walletOf(kid) : { coins: 0 };
     const owned = kid ? ownedPets(builds.effective(kid), petConf) : [];
+    const list = kid ? builds.effective(kid) : [];
+    const max = petMax(list, petConf);
+    const gemInfo = (k) => econ.gems[k] || { name: k, color: '#7fd4f5' };
     return {
       kid,
       coins: w.coins,
+      gems: w.gems || {},
       coin: econ.currencyName || '歐巴幣',
       breeds: petConf.breeds,
       owned,
       nameMax: petConf.nameMax,
-      maxOwned: petConf.maxOwned,
+      maxOwned: max,
       hungry,
       totalFee: owned.reduce((n, p) => n + p.fee, 0),
       fee: (b) => dailyFee(b.price, petConf),
-      shopState: (b) => shopState(b, { kid, coins: w.coins, owned, max: petConf.maxOwned }),
+      shopState: (b) => shopState(b, { kid, coins: w.coins, owned, max }),
       onBuy: (b, name) => buyPet(b.code, name),
+      // 增加寵物額度：買滿了才出現
+      slot: slotState({ kid, coins: w.coins, builds: list, rules: petConf }),
+      onBuySlot: () => buySlot(),
+      // 道具（商店賣的裝備）
+      items: shopItems(toyConf).map((it) => ({ item: it, ...itemShopState(it, { kid, coins: w.coins, builds: list }) })),
+      onBuyItem: (code) => buyItem(code),
+      // 改變寵物顏色
+      recolor: {
+        price: Object.entries(petConf.recolor.gems).map(([k, n]) => ({ code: k, n, name: gemInfo(k).name, color: gemInfo(k).color })),
+        ...recolorState({ kid, gems: w.gems, rules: petConf }),
+        palettes: (pet) => paletteSet(pet.look, petConf),
+        preview: (pet, n) => recolored(petConf.breeds.find((b) => b.code === pet.code) || pet.look, n, petConf),
+      },
+      onRecolor: (pet, n) => recolorPet(pet.key, n),
     };
   }
-  function openShop() {
+  function openShop(tab = 'pets', pick = '') {
     if (paused || growing) return;
     focused = null;
     lastBuilding = null;
     walker.stop();
     door = null;
     hud.setEnter(null);
-    shop.show(shopNow(), backToAll);
+    shop.show(shopNow(), backToAll, tab, pick);
+  }
+  /** 增加寵物額度：寵物買滿了才能買，第 n 個 = 500 × n 歐巴幣，買了多養一隻 */
+  function buySlot() {
+    if (!kid) return false;
+    const list = builds.effective(kid);
+    const s = slotState({ kid, coins: walletOf(kid).coins, builds: list, rules: petConf });
+    if (!s.show || s.state !== 'ready') { openShop(); return false; }
+    const rec = slotRecord({ id: newEntryId(), at: Date.now(), builds: list, rules: petConf });
+    if (!builds.add(kid, rec)) { openShop(); return false; }
+    try { hooks.onBuild?.(kid, { ...rec, name: fill(ST().slotSheet, { n: petMax(builds.effective(kid), petConf) }) }); } catch (err) { console.error(err); }
+    showWallet();
+    openShop();
+    hud.flash(fill(ST().slotDone, { max: petMax(builds.effective(kid), petConf) }), 5000);
+    return true;
+  }
+  /** 買道具（寵物鈴鐺）：記到建設本（kind item，coins 是價錢），放進裝備 */
+  function buyItem(code) {
+    const it = shopItems(toyConf).find((x) => x.code === code);
+    if (!kid || !it) return false;
+    const list = builds.effective(kid);
+    if (itemShopState(it, { kid, coins: walletOf(kid).coins, builds: list }).state !== 'ready') { openShop('items'); return false; }
+    const rec = itemRecord({ id: newEntryId(), at: Date.now(), code, coins: it.price });
+    if (!rec || !builds.add(kid, rec)) { openShop('items'); return false; }
+    try { hooks.onBuild?.(kid, { ...rec, name: it.name }); } catch (err) { console.error(err); }
+    showWallet();
+    openShop('items');
+    hud.flash(fill(ST().itemDone, { item: it.name }), 6000);
+    return true;
+  }
+  /** 改變寵物顏色：花寶石（10 鑽石），換成第 n 組（0 是原本的），3D 模型換掉、位置照舊 */
+  function recolorPet(key, n) {
+    if (!kid) return false;
+    const pet = ownedPets(builds.effective(kid), petConf).find((p) => p.key === key);
+    if (!pet || pet.palette === n) { openShop('looks', key); return false; }
+    if (recolorState({ kid, gems: walletOf(kid).gems, rules: petConf }).state !== 'ready') { openShop('looks', key); return false; }
+    const rec = lookRecord({ id: newEntryId(), at: Date.now(), pet, palette: n, rules: petConf });
+    if (!rec || !builds.add(kid, rec)) { openShop('looks', key); return false; }
+    const colorName = n > 0 ? paletteSet(pet.look, petConf)[n - 1]?.name || '' : (ST().paletteOriginal || '');
+    try { hooks.onBuild?.(kid, { ...rec, name: pet.name + '：' + colorName }); } catch (err) { console.error(err); }
+    showWallet();
+    syncPets();
+    openShop('looks', key);
+    hud.flash(fill(ST().recolorDone, { name: pet.name, color: colorName }), 5000);
+    return true;
   }
   /** 真的買下去：記到建設本（會存到試算表），狗狗出現在小公主旁邊，跳「恭喜有了新朋友！」 */
   function buyPet(code, name) {
     const b = petConf.breeds.find((x) => x.code === code);
     if (!kid || !b) return false;
-    if (shopState(b, { kid, coins: walletOf(kid).coins, owned: ownedPets(builds.effective(kid), petConf), max: petConf.maxOwned }).state !== 'ready') { openShop(); return false; }
-    const rec = petRecord({ id: newEntryId(), at: Date.now(), breed: b, name, rules: petConf });
+    if (shopState(b, { kid, coins: walletOf(kid).coins, owned: ownedPets(builds.effective(kid), petConf), max: petMax(builds.effective(kid), petConf) }).state !== 'ready') { openShop(); return false; }
+    const rec = petRecord({ id: newEntryId(), at: Date.now(), breed: b, name, rules: petConf, builds: builds.effective(kid) });
     if (!rec || !builds.add(kid, rec)) { openShop(); return false; }
     try { hooks.onBuild?.(kid, { ...rec }); } catch (err) { console.error(err); }
     showWallet();
     hud.close();
     syncPets();
-    const v = petViews.get(kid + '|' + rec.key + '|' + rec.name);
+    const v = petViews.get(kid + '|' + rec.key + '|' + rec.name + '|0');
     if (v) { v.walker.place({ x: walker.x + 1.2, z: walker.z + 0.6, heading: walker.heading }); v.placed = true; }
     hud.flash(fill(ST().done, { name: rec.name }), 5000);
     setTimeout(checkCelebrate, 400);
@@ -703,7 +884,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     try { hooks.onBuild?.(kid, { ...rec }); } catch (err) { console.error(err); }
     showWallet();
     syncPets();
-    const v = petViews.get(kid + '|' + rec.key + '|' + rec.name);
+    const v = petViews.get(kid + '|' + rec.key + '|' + rec.name + '|0');
     if (v) { v.walker.place({ x: walker.x + 1.2, z: walker.z + 0.6, heading: walker.heading }); v.placed = true; setTimeout(() => bark(v), 300); }
     hud.flash(fill(ST().done, { name: rec.name }), 5000);
     refreshDiary();
@@ -1434,6 +1615,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     // T：拿著飛盤時按住蓄力、放開丟出去
     onThrowDown: () => (canThrow() ? play.press() : false),
     onThrowUp: (cancel) => { play.letGo(cancel); },
+    // R：拿著鈴鐺時搖鈴；Q：手上的東西收起來
+    onRing: () => (heldItem() === 'bell' ? ringBell() : false),
+    onPutAway: () => (heldItem() ? putAway() : false),
     onEscape() {
       if (paused) return; // 作答、看卡時交給那個畫面自己處理
       if (calendar.isOpen()) { calendar.close(); return; }
@@ -1583,6 +1767,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     stepPets(dt, t);
     chestView.update(dt, t);
     play.update(dt, t);
+    bell.update(dt);
     waves.update(t);
     footprints.update(t);
     rig.update(dt);
@@ -1607,6 +1792,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     }
     princessModel.animate(dt, walker.moving);
     syncThrow();
+    syncPutAway();
     // 站在姐妹的群島上：上方中間「拜訪中・不記成績」
     const nowVisit = !!(area && roadInfo && groundUnder(walker, area)?.visit);
     if (nowVisit !== onVisit) { onVisit = nowVisit; hud.setVisit(onVisit ? R().visitTag : ''); }
@@ -1630,10 +1816,11 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
 
   return {
-    ...api, openIsland, openBuilding, backToAll, setMode, mode: () => mode, quiz, cards: cardsUI, race: raceUI, openBridge, openRoad, calendar, openShop, buyPet, openEquip, useItem, putAway, openChest,
+    ...api, openIsland, openBuilding, backToAll, setMode, mode: () => mode, quiz, cards: cardsUI, race: raceUI, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
     /** 檢查用（自動測試讀小公主在哪、走得到哪些島）；網站本身不用 */
     debug: { footprints: () => footprints.count(), walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,
-      pets: () => [...petViews.values()].map((p) => ({ key: p.pet.key, name: p.pet.name, gift: !!p.pet.gift, look: p.look.look, voice: p.look.voice, x: p.walker.x, z: p.walker.z, moving: p.walker.moving, tag: p.tagText, target: !!p.walker.target })),
+      pets: () => [...petViews.values()].map((p) => ({ key: p.pet.key, name: p.pet.name, gift: !!p.pet.gift, look: p.look.look, voice: p.look.voice, x: p.walker.x, z: p.walker.z, moving: p.walker.moving, tag: p.tagText, target: !!p.walker.target, size: p.look.size, speed: p.look.speed, body: petBody(p.look), palette: p.pet.palette || 0, color: p.look.colors.body, gather: p.gather?.phase || '' })),
+      bell: () => ({ held: bell.held, ringing: bell.ringing, played: bell.played }), ringBell, putShown: () => putShown, ringShown: () => ringShown, princessAt: () => ({ x: walker.x, z: walker.z, heading: walker.heading }),
       petGroup: (key) => [...petViews.values()].find((p) => p.pet.key === key)?.model.group || null,
       barked: () => voice.played, barkSoon: () => { for (const p of petViews.values()) p.nextBark = 0; },
       giftPending: () => (kid ? pendingGift(builds.effective(kid), petConf)?.code || '' : ''), claimGift,
