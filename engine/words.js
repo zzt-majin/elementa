@@ -82,6 +82,9 @@ export function bankCards(bank, sections, { picPath = '' } = {}) {
       if (key === 'verbs') card = { front: a + ' → ' + b, speech: a + ', ' + b, answer: c, tip: (opts.kind || '') + (opts.obj ? '　例：' + b + ' ' + opts.obj : '') };
       else if (key === 'activities') card = { front: a, speech: a, answer: b, tip: '原形：' + (opts.base || a) + (opts.s ? '；he/she 現在式：' + opts.s : ''), image: pic(opts.pic) };
       else if (key === 'places') card = { front: a, speech: a, answer: b, tip: 'I went to the ' + a + ' last weekend.', image: pic(opts.pic) };
+      else if (key === 'drinks') card = { front: a, speech: a, answer: b, tip: 'Do you like ' + a + '?', image: pic(opts.pic) };
+      else if (key === 'long-e') card = { front: a, speech: a, answer: b, tip: '長母音 e（唸 /i/），寫成 ' + (opts.spell || '') + '。' };
+      else if (key === 'short') card = { front: a, speech: a, answer: b, tip: '短母音，不是長 e' + (opts.long ? '；' + opts.long + ' 的音比較長。' : '。') };
       else if (key === 'sentences') card = { front: a, speech: a, answer: b, tip: c };
       else if (key === 'soft-c') card = { front: a, speech: a, answer: b, tip: SOFT_TIP + (opts.hard ? '（' + a + ' 的第二個 c 唸 /k/）' : '') };
       else if (key === 'hard-c') card = { front: a, speech: a, answer: b, tip: HARD_TIP };

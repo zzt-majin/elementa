@@ -3,7 +3,7 @@
 // 畫面文字從 config/text.json 的 quiz 區讀；從關卡檔來的文字一律用 textContent，不會被當成 HTML。
 import {
   createSession, setAnswer, goTo, answered, blankCount, secondsLeft,
-  grade, wrongIndices, createCountdown, mmss,
+  grade, wrongIndices, createCountdown, mmss, joinTiles,
 } from '../engine/quiz.js';
 import { speakButtons } from './speech.js';
 
@@ -125,6 +125,8 @@ export function createQuizUI(root, { text, settings, onResult, onClose, onOpenCh
         opts.append(b);
       });
       card.append(opts);
+    } else if (Array.isArray(q.tiles) && q.tiles.length) {
+      card.append(tileBoard(q, qi));
     } else {
       const row = el('div', 'fill');
       const label = el('label', '', T.answerLabel);
@@ -178,6 +180,42 @@ export function createQuizUI(root, { text, settings, onResult, onClose, onOpenCh
     // 提醒（還有幾題沒寫、確定要重新開始嗎…）放在按鈕下面，按了馬上看得到
     show([bar, ...(noteEl ? [noteEl] : []), warnBox, dots, card, nav], { quiet: !!q.speech });
     if (focus && input) input.focus();
+  }
+
+  // 點字卡：點下面的字卡排到上面，點上面的字卡拿回來；排好的句子就是答案
+  function tileBoard(q, qi) {
+    if (!session.tilePicks) session.tilePicks = {};
+    const picks = session.tilePicks[qi] || (session.tilePicks[qi] = []);
+    const update = (focusSel) => {
+      setAnswer(session, joinTiles(picks.map((k) => q.tiles[k])));
+      confirm = null;
+      drawQuiz({ focus: false });
+      const f = (focusSel && root.querySelector(focusSel)) || root.querySelector('.tile-bank .tile:not(:disabled)') || root.querySelector('.tile-built');
+      f?.focus();
+    };
+    const box = el('div', 'tiles');
+    const built = el('div', 'tile-built');
+    built.setAttribute('role', 'group');
+    built.setAttribute('aria-label', T.tilesBuilt);
+    built.tabIndex = -1;
+    if (!picks.length) built.append(el('span', 'tile-empty', T.tilesEmpty));
+    picks.forEach((k, i) => {
+      const b = button(q.tiles[k], 'tile on', () => { picks.splice(i, 1); update('.tile-built .tile:nth-child(' + (i + 1) + ')'); });
+      built.append(b);
+    });
+    const bank = el('div', 'tile-bank');
+    bank.setAttribute('role', 'group');
+    bank.setAttribute('aria-label', T.tilesBank);
+    q.tiles.forEach((t, k) => {
+      const used = picks.includes(k);
+      const b = button(t, 'tile' + (/^[.?!,]$/.test(t) ? ' mark' : ''), () => { picks.push(k); update(''); }, { disabled: used });
+      b.dataset.k = String(k);
+      bank.append(b);
+    });
+    const tools = el('div', 'tile-tools');
+    tools.append(el('span', 'muted', T.tilesHint), button(T.tilesClear, 'btn ghost small', () => { picks.length = 0; update(''); }, { disabled: !picks.length }));
+    box.append(el('p', 'tile-label', T.tilesBuilt), built, bank, tools);
+    return box;
   }
 
   function picture(src, cls) {

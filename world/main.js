@@ -85,12 +85,14 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     getJSON(configPath + 'speech.json').catch(() => ({})), // 英語朗讀：語言、速度
     getJSON(configPath + 'toys.json').catch(() => ({})), // 寶箱、裝備、飛盤、海邊女神
   ]);
-  // 綜合練習的題數和限時：mix.json 的 bySubject 有這一科就用它（英語 4 題 4 分…），沒有就用 presets
+  // 綜合練習的題數和限時：先看 mix.json 的 byGrade（四上的英語放寬），再看 bySubject（英語 4 題 4 分…），沒有就用 presets
   const cleanPresets = (list) => (Array.isArray(list) ? list : [])
     .map((p) => ({ count: Math.round(Number(p.count)), minutes: Number(p.minutes) }))
     .filter((p) => p.count >= 1 && p.count <= 60 && p.minutes > 0);
   const basePresets = cleanPresets(mixConfig?.presets);
-  const presetsFor = (subject) => {
+  const presetsFor = (subject, grade = '') => {
+    const byGrade = grade ? cleanPresets(mixConfig?.byGrade?.[grade]?.[subject]) : [];
+    if (byGrade.length) return byGrade;
     const own = cleanPresets(mixConfig?.bySubject?.[subject]);
     return own.length ? own : basePresets;
   };
@@ -1376,7 +1378,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     return {
       units,
       selected,
-      presets: presetsFor(def.subject),
+      presets: presetsFor(def.subject, sample?.meta.grade),
       best: (p) => (visit ? null : progress.get(kid, mixId(sample, p.count))),
       coinLine: visit ? null : (p) => towerReward(def).coinLine(mixId(sample, p.count), p.count),
       toggle(u, on) {

@@ -96,7 +96,7 @@ for (const type of Object.keys(MATH_G4_TYPES)) {
 }
 
 const { levels, errors } = await loadLevels(root + 'content/levels', (p) => readFile(p, 'utf8'));
-const g4Levels = levels.filter((l) => l.meta.kid === '妹妹' && l.meta.grade === '四上');
+const g4Levels = levels.filter((l) => l.meta.kid === '妹妹' && l.meta.grade === '四上' && l.meta.subject === '數學');
 test('四上關卡檔：都讀得到，題型都存在且不重複', () => {
   assert.deepEqual(errors, []);
   assert.equal(g4Levels.length, 5);

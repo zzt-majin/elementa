@@ -129,6 +129,19 @@ export function givenText(q, given) {
   return String(given);
 }
 
+// ---------- 點字卡 ----------
+
+/** 點字卡排成的句子：字和字之間空一格，標點（. ? ! ,）黏在前一個字後面 */
+export function joinTiles(list) {
+  let out = '';
+  for (const t of list || []) {
+    const w = String(t).trim();
+    if (!w) continue;
+    out += /^[.?!,]$/.test(w) || !out ? w : ' ' + w;
+  }
+  return out;
+}
+
 // ---------- 一場測驗 ----------
 
 /** 整關的限時（秒）：關卡有填 minutes 就用，沒填就照題數算 */

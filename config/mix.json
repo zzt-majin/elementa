@@ -1,10 +1,19 @@
 {
-  "_說明": "測驗塔的綜合練習。presets 是可以選的題數和限時（分鐘）；題目從勾選的單元平均抽，每次都是新題目。bySubject 是照科目另外設定的題數和限時（沒列的科目用 presets）。",
+  "_說明": "測驗塔的綜合練習。presets 是可以選的題數和限時（分鐘）；題目從勾選的單元平均抽，每次都是新題目。bySubject 是照科目另外設定的題數和限時（沒列的科目用 presets）。byGrade 是照年級再細分（例如四上的英語時間放寬）：先看 byGrade，再看 bySubject，最後用 presets。",
   "presets": [
     { "count": 4, "minutes": 8 },
     { "count": 10, "minutes": 15 },
     { "count": 15, "minutes": 20 }
   ],
+  "byGrade": {
+    "四上": {
+      "英語": [
+        { "count": 4, "minutes": 5 },
+        { "count": 10, "minutes": 10 },
+        { "count": 15, "minutes": 15 }
+      ]
+    }
+  },
   "bySubject": {
     "英語": [
       { "count": 4, "minutes": 4 },
