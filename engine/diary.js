@@ -1,11 +1,12 @@
 // engine/diary.js
-// 日記：小孩完成里程碑的那一天記一筆。現在的里程碑是「蓋好第幾座橋」「蓋好公路」「買了寵物」「累計登入 50、100…天」「打開寶箱拿到裝備」「三樣工具都拿到、可以用魔杖蓋建築」，直接從建設本算出來
+// 日記：小孩完成里程碑的那一天記一筆。現在的里程碑是「蓋好第幾座橋」「蓋好公路」「買了寵物」「累計登入 50、100…天」「打開寶箱拿到裝備」「三樣工具都拿到、可以用魔杖蓋建築」「用魔杖蓋了盪鞦韆（溜滑梯、溜索）」，直接從建設本算出來
 // （哪一天蓋了第幾座），所以不用另外存：建設本已經會存到試算表，換裝置也看得到。
 // 之後別的里程碑（例如打倒魔王）也在這裡加一種。純計算，不碰畫面。
 import { effectiveBuilds } from './build.js';
 import { localDate } from './lunar.js';
 import { loginSummary } from './login.js';
 import { wandReadyAt } from './harvest.js';
+import { parseCraft } from './craft.js';
 
 const NUM = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
 /** 1 → 一、12 → 十二 */
@@ -21,10 +22,11 @@ const fill = (s, vals) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String
 /**
  * builds：這個小孩的建設紀錄；plan：bridgePlan()（找兩頭的島）；names：島代號 → 島名；
  * text：config/text.json 的 calendar（bridgeTitle、bridgeBody、bridgeDiary）。
+ * crafts：魔杖蓋的建築代號 → 名字（swing → 盪鞦韆），craft 開頭的文字是蓋建築的；
  * other：公路通到誰的群島（姐妹的稱呼）；breeds：寵物種類代號 → 名字（臺灣土狗），pet 開頭的文字是買寵物的；items：裝備代號 → 名字（飛盤），item 開頭的文字是打開寶箱的。
  * 回傳 [{ id, day: '2026-11-27', title, body, line }]，照時間排好
  */
-export function milestones({ builds = [], plan = [], names = {}, text = {}, timeZone = 'Asia/Taipei', other = '', breeds = {}, login = null, items = {} }) {
+export function milestones({ builds = [], plan = [], names = {}, text = {}, timeZone = 'Asia/Taipei', other = '', breeds = {}, login = null, items = {}, crafts = {} }) {
   const out = [];
   // 累計登入 50、100、200…天（login 是 engine/login.js 的 loginRules()；沒給就不算）
   if (login) {
@@ -54,6 +56,17 @@ export function milestones({ builds = [], plan = [], names = {}, text = {}, time
       const code = b.key.replace(/^item-/, '');
       const vals = { m: d.month, d: d.day, item: items[code] || '' };
       out.push({ id: b.key, day: dayOf(d), at: b.at, art: 'chest', title: fill(text.itemTitle, vals), body: fill(text.itemBody, vals), line: fill(text.itemDiary, vals) });
+      continue;
+    }
+    if (b.kind === 'craft') {
+      // 用魔杖蓋的建築（2026-11-29）：「11/29 用魔杖蓋了盪鞦韆！」；調整位置（place）不寫日記
+      const c = parseCraft(b);
+      if (!c || !text.craftTitle) continue;
+      const d = localDate(b.at, timeZone);
+      const p = c.type === 'zipline' ? plan.find((x) => x.key === c.bridge) || {} : {};
+      const vals = { m: d.month, d: d.day, name: crafts[c.type] || '', island: names[c.island] || '', from: names[p.from] || '', to: names[p.to] || '' };
+      const body = c.type === 'zipline' && text.zipBody ? text.zipBody : text.craftBody;
+      out.push({ id: b.key, day: dayOf(d), at: b.at, art: 'craft', title: fill(text.craftTitle, vals), body: fill(body, vals), line: fill(text.craftDiary, vals) });
       continue;
     }
     if (b.kind === 'road') {

@@ -29,6 +29,9 @@ import { toyRules, itemRecord, ownedItems, chestStates, chestSpot, shopItems, it
 import { harvestRules, harvestRecord, materialsOf, toolsReady, cleanBag, addToBag, bagDue, cleanNature, cutOne, tickNature, isActive, NOT_MONEY } from '../engine/harvest.js';
 import { createHarvestView } from './harvest.js';
 import { createHandTools } from './tools.js';
+import { craftRules, layoutOf, sizeOf, dims, rectOf, turnOf, ziplineRects, toLocal, craftRecord, ziplineRecord, placeRecord, lackOf, seqOf, ORIGINALS } from '../engine/craft.js';
+import { makeCable, ZIP_TOP } from './crafts.js';
+import { createCraftMode } from './craft-mode.js';
 import { createBell } from './bell.js';
 import { createEquip, itemPicture } from './equip.js';
 import { createChestView } from './chest.js';
@@ -162,6 +165,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const rig = createCameraRig(view.camera, canvas, world.camera);
   const islandsGroup = new THREE.Group();
   view.scene.add(islandsGroup);
+  const zipGroup = new THREE.Group(); // 溜索的鋼索（兩頭的高台在島上）
+  view.scene.add(zipGroup);
+  const craftConf = craftRules(toysConfig?.craft);
+  let layoutNow = { originals: {}, crafts: [], ziplines: [] }; // 建築擺在哪裡（engine/craft.js 的 layoutOf）
+  let buriedIds = new Set(); // 被建築蓋住的樹和石頭：不長回來
+  let craft = null; // 用魔杖蓋建築、調整位置（world/craft-mode.js），下面建好
   // 沙灘邊的海浪（一圈一圈白色浪花往外推）和小公主在沙灘上的足跡（3 秒後慢慢消失）
   const waves = createShoreWaves(view.scene, world.shore);
   const footprints = createFootprints(view.scene, world.footprints);
@@ -636,7 +645,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const now = Date.now();
     const active = force || (isActive({ visible: !document.hidden, now, lastInput, rules: harvestConf }) && !onVisit && !paused);
     const day = loginKey(now, calTz);
-    const r = tickNature(natureNow(), { dt, active, day, rules: harvestConf });
+    const r = tickNature(natureNow(), { dt, active, day, rules: harvestConf, blocked: (id) => buriedIds.has(id) });
     natureMem = r.state;
     for (const g of r.grew) harvestView.grow(g.id);
     if (r.grew.length) { saveNature(); if (!growing) area = computeArea(); }
@@ -692,7 +701,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     throwBtn.addEventListener('contextmenu', (e) => e.preventDefault());
   }
   /** 現在能不能丟：走路模式、沒有打開面板、不是在作答、不是在蓋橋 */
-  const canThrow = () => mode === 'walk' && !paused && !hud.isOpen() && !growing && !calendar.isOpen();
+  const canThrow = () => mode === 'walk' && !paused && !hud.isOpen() && !growing && !calendar.isOpen() && !craft?.active();
   let throwShown = false;
   function syncThrow() {
     if (!throwBtn) return;
@@ -1064,7 +1073,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     try { const a = JSON.parse(store.get(celebratedKey()) || '[]'); return new Set(Array.isArray(a) ? a : []); } catch { return new Set(); }
   }
   const breedNames = Object.fromEntries(petConf.breeds.map((b) => [b.code, b.name]));
-  const allMilestones = () => (kid ? milestones({ builds: builds.list(kid), plan, names: islandNames, text: CT(), timeZone: calTz, other: otherKid() || '', breeds: breedNames, login: loginConf, items: Object.fromEntries(toyConf.items.map((x) => [x.code, x.name])) }) : []);
+  const allMilestones = () => (kid ? milestones({ builds: builds.list(kid), plan, names: islandNames, text: CT(), timeZone: calTz, other: otherKid() || '', breeds: breedNames, login: loginConf, items: Object.fromEntries(toyConf.items.map((x) => [x.code, x.name])), crafts: Object.fromEntries(Object.values(craftConf.types).map((t) => [t.code, t.name])) }) : []);
   function todayKey() {
     const t = calendar.today?.();
     return t ? t.year + '-' + String(t.month).padStart(2, '0') + '-' + String(t.day).padStart(2, '0') : '';
@@ -1156,7 +1165,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const parts = groups.map((g) => walkAreaOf(g));
     const home = parts.find((p) => p.island === homeCode) || parts[0];
     const grounds = parts.map((p) => ({ type: 'circle', cx: p.cx, cz: p.cz, r: p.radius, grassR: p.grassR, slopeR: p.slopeR, sandTop: p.sandTop, island: p.island }));
-    const doors = parts.flatMap((p) => p.doors.map((d) => ({ ...d, id: d.island + ':' + d.kind })));
+    const doors = parts.flatMap((p) => p.doors.map((d) => ({ ...d, id: d.island + ':' + (d.target ? d.target + ':' + (d.end || '') : d.kind) })));
     for (const [key, v] of bridgeViews) {
       if (v.kind === 'built' && growing?.key !== key) grounds.push({ ...bridgeStrip(v.line), bridge: key });
       if (v.kind === 'site') {
@@ -1409,8 +1418,48 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   const showLabels = () => { for (const g of [...islandsGroup.children, ...visitIslands.children]) if (g.userData.label) g.userData.label.visible = mode === 'map'; };
 
-  function rebuild() {
+  // ---------- 魔杖蓋的建築、建築擺在哪裡（2026-11-29 第 2 段；engine/craft.js、world/crafts.js、world/craft-mode.js）----------
+  /** 這座島的建築擺在哪裡（島自己的座標）：調整過的原本建築、魔杖蓋的、溜索的高台 */
+  function islandLayout(code, lay, zips = []) {
+    const cell = craftConf.cell;
+    const spots = {};
+    for (const kind of ORIGINALS) {
+      const p = lay.originals[code + '-' + kind];
+      if (!p) continue;
+      const d = sizeOf(kind, p.r, craftConf);
+      const rc = rectOf(p.ci, p.cj, d.w, d.h, cell);
+      spots[kind] = { x: rc.cx, z: rc.cz, ry: turnOf(p.r) };
+    }
+    const crafts = lay.crafts.filter((c) => c.island === code && craftConf.types[c.type]).map((c) => {
+      const t = craftConf.types[c.type];
+      const d = dims(t.w, t.h, c.r);
+      const rc = rectOf(c.ci, c.cj, d.w, d.h, cell);
+      return { target: c.target, type: c.type, x: rc.cx, z: rc.cz, ry: turnOf(c.r), rect: { cx: rc.cx, cz: rc.cz, hw: (t.w * cell) / 2, hh: (t.h * cell) / 2, a: turnOf(c.r) }, size: { w: t.w * cell, d: t.h * cell }, colors: t.colors, name: t.name };
+    });
+    return { spots, half: (craftConf.originals.w * cell) / 2, crafts, zips };
+  }
+  /** 重新蓋自己的五座島（建築、樹、石頭）和溜索的鋼索；小公主不動 */
+  function buildOwnIslands() {
+    craft?.abort();
     islandsGroup.clear();
+    zipGroup.clear();
+    const lay = kid ? layoutOf(builds.effective(kid)) : { originals: {}, crafts: [], ziplines: [] };
+    layoutNow = lay;
+    const built = kid ? builds.built(kid) : new Set();
+    const zipParts = {};
+    const cables = [];
+    const zt = craftConf.types.zipline;
+    for (const z of lay.ziplines) {
+      const b = plan.find((x) => x.key === z.bridge);
+      if (!b || !built.has(b.key)) continue;
+      const rr = ziplineRects(lineOf(b), z.side, z.n, craftConf);
+      for (const [end, code, rc] of [['a', b.from, rr.a], ['b', b.to, rr.b]]) {
+        const d = isl(code);
+        const loc = toLocal(rc, d.position[0], d.position[1]);
+        (zipParts[code] ||= []).push({ target: z.target, type: 'zipline', bridge: b.key, end, x: loc.cx, z: loc.cz, ry: rc.a, rect: loc, size: { w: zt.w * craftConf.cell, d: zt.h * craftConf.cell }, colors: zt.colors, name: zt.name });
+      }
+      cables.push([rr.a, rr.b]);
+    }
     for (const def of subjects.islands) {
       const info = levelsFor(levels, { kid, subject: def.subject });
       const g = buildIsland(def, colors, {
@@ -1420,12 +1469,29 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         labels: { construction: text.construction, count: text.islandCount },
         paths: pathsFor(def.code),
         stones: { count: harvestConf.stonesPerIsland, colors: harvestConf.colors },
+        layout: islandLayout(def.code, lay, zipParts[def.code] || []),
       });
       g.userData.phase = def.position[0] * 0.3 + def.position[1] * 0.2;
       islandsGroup.add(g);
     }
+    // 鋼索：兩頭高台上綁鋼索的地方（世界座標）
+    const top = ZIP_TOP(zt.h * craftConf.cell);
+    const anchor = (rc) => ({ x: rc.cx + Math.sin(rc.a) * top.z, y: 0.9 + top.y, z: rc.cz + Math.cos(rc.a) * top.z });
+    for (const [a, b] of cables) zipGroup.add(makeCable(anchor(a), anchor(b), zt.colors));
+    buriedIds = new Set(islandsGroup.children.flatMap((g) => g.userData.walk?.buried || []));
     // 砍掉的樹、撿走的石頭照樣藏起來（換小孩時換成那個小孩的）
     harvestView.attach(islandsGroup, kid ? natureNow().cut.map((c) => c.id) : []);
+  }
+  /** 蓋了建築、調整好位置：重畫島、重算能走的地方（不用整個重來，小公主不回家） */
+  function refreshOwn() {
+    buildOwnIslands();
+    drawBridges();
+    area = computeArea();
+    showWallet();
+  }
+
+  function rebuild() {
+    buildOwnIslands();
     // 姐妹的群島：照她的關卡蓋村子；島名寫「妹妹的數學島」；上空一個大牌子「妹妹的群島」
     visitIslands.clear();
     const o = otherKid();
@@ -1732,6 +1798,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
 
   /** 切換「跟著小公主」和「地圖」 */
   function setMode(m) {
+    if (craft?.active()) craft.cancel();
     mode = m;
     focused = null;
     lastBuilding = null;
@@ -1753,11 +1820,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     else if (door.kind === 'road') openRoad();
     else if (door.kind === 'chest') openChest(door.item);
     else if (door.kind === 'chop' || door.kind === 'dig') harvestOne(door.target);
+    else if (door.kind === 'play') hud.flash(fill(TY().playSoon, { name: door.name || '' }), 5000); // 第 3 段才能玩
     else openBuilding(door.island, door.kind, !!door.visit);
   }
 
   const controls = createControls({
-    enabled: () => mode === 'walk' && !paused && !hud.isOpen() && !calendar.isOpen(),
+    enabled: () => mode === 'walk' && !paused && !hud.isOpen() && !calendar.isOpen() && !craft?.active(),
     onAction: enterDoor,
     // T：拿著飛盤時按住蓄力、放開丟出去
     onThrowDown: () => (canThrow() ? play.press() : false),
@@ -1766,7 +1834,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     onRing: () => (heldItem() === 'bell' ? ringBell() : false),
     onPutAway: () => (heldItem() ? putAway() : false),
     onEscape() {
-      if (paused) return; // 作答、看卡時交給那個畫面自己處理
+      if (paused || craft?.active()) return; // 作答、看卡時交給那個畫面自己處理；蓋建築、調整位置時 world/craft-mode.js 自己處理
       if (calendar.isOpen()) { calendar.close(); return; }
       if (hud.isOpen()) backToAll();
       else if (mode === 'map') setMode('walk');
@@ -1822,7 +1890,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
   canvas.addEventListener('pointerup', (e) => {
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return;
-    if (paused) return;
+    if (paused || craft?.active()) return; // 蓋建築、調整位置：world/craft-mode.js 自己處理
     // 點到寵物：叫一聲（走路模式和地圖模式都一樣），不走過去
     if (!hud.isOpen() || mode === 'walk') { const p = petAt(e); if (p) { bark(p); return; } }
     if (mode === 'walk') { tapWalk(e); return; }
@@ -1871,6 +1939,129 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   setMode('walk');
   rig.follow(playerPoint, { snap: true });
 
+  // ---------- 用魔杖蓋建築、調整位置（2026-11-29 第 2 段）----------
+  /** 小公主站在自己哪一座島上（站在橋上就算最近的那一座）；拜訪時回傳 '' */
+  function princessIsland() {
+    if (!area || onVisit) return '';
+    const gr = groundUnder(walker, area);
+    if (gr?.island && !gr.visit && reach.has(gr.island)) return gr.island;
+    let best = '';
+    let bd = Infinity;
+    for (const code of reach) {
+      const d = isl(code);
+      const dist = Math.hypot(walker.x - d.position[0], walker.z - d.position[1]);
+      if (dist < bd) { bd = dist; best = code; }
+    }
+    return best;
+  }
+  /** 這座島上蓋建築會擋到的東西（島自己的座標）：別的建築、沒砍的樹、沒撿的石頭、寶箱、小公主、橋頭和公路口 */
+  function blockersOf(code, except = new Set()) {
+    const g = islandsGroup.children.find((x) => x.userData.island === code);
+    if (!g) return { grassR: 0, rects: [], circles: [], paths: [] };
+    const w = g.userData.walk;
+    const ox = g.position.x;
+    const oz = g.position.z;
+    const circles = [];
+    for (const t of w.trees) if (!harvestView.isCut(t.id)) circles.push({ x: t.x, z: t.z, r: t.r, kind: 'tree' });
+    for (const t of w.stones) if (!harvestView.isCut(t.id)) circles.push({ x: t.x, z: t.z, r: t.r, kind: 'stone' });
+    for (const v of chestViews.values()) { const o = v.shown ? v.obstacle() : null; if (o) circles.push({ x: o.x - ox, z: o.z - oz, r: o.r, kind: 'chest' }); }
+    circles.push({ x: walker.x - ox, z: walker.z - oz, r: Number(av.body) || 0.35, kind: 'princess' });
+    return { grassR: w.grassR, rects: w.rects.filter((r) => !except.has(r.target)), circles, paths: pathsFor(code) };
+  }
+  const craftName = (type, code) => (craftConf.types[type]?.name || '') + (code ? '（' + (islandNames[code] || code) + '）' : '');
+  /** 按「蓋在這裡」：扣材料（記到建設本、送到試算表），重畫島，跳祝賀、寫日記 */
+  function doCraft({ type, island, ci, cj, r }) {
+    if (!kid || onVisit) return false;
+    if (!lackOf(materialsNow(), type, craftConf).ok) { hud.flash((TY().spotBad || {}).money || '', 4000); return false; }
+    const now = Date.now();
+    const rec = craftRecord({ id: newEntryId(now), at: now, type, island, ci, cj, r, rules: craftConf, seq: seqOf(now) });
+    return saveCraft(rec, craftName(type, island), craftConf.types[type].name);
+  }
+  function doZip({ bridge, side, n }) {
+    if (!kid || onVisit) return false;
+    if (!lackOf(materialsNow(), 'zipline', craftConf).ok) { hud.flash((TY().spotBad || {}).money || '', 4000); return false; }
+    const b = plan.find((x) => x.key === bridge);
+    const now = Date.now();
+    const rec = ziplineRecord({ id: newEntryId(now), at: now, bridge, side, n, rules: craftConf });
+    return saveCraft(rec, craftConf.types.zipline.name + (b ? '（' + (islandNames[b.from] || '') + '—' + (islandNames[b.to] || '') + '）' : ''), craftConf.types.zipline.name);
+  }
+  function saveCraft(rec, sheetName, name) {
+    if (!rec || !builds.add(kid, rec)) return false;
+    try { hooks.onBuild?.(kid, { ...rec, name: sheetName }); } catch (err) { console.error(err); }
+    markActive();
+    handTools.swing(0.6);
+    refreshOwn();
+    hud.flash(fill(TY().buildDone, { name }), 5000);
+    setTimeout(checkCelebrate, 900); // 「盪鞦韆蓋好了！」，寫進日記
+    return true;
+  }
+  /** 調整完畢：每一棟搬過的記一筆「擺放」 */
+  function doPlace(list) {
+    if (!kid || onVisit) { refreshOwn(); return false; }
+    const now = Date.now();
+    list.forEach((it, i) => {
+      const rec = placeRecord({ id: newEntryId(now + i), at: now + i, target: it.target, ci: it.ci, cj: it.cj, r: it.r, seq: seqOf(now + i) });
+      if (!rec || !builds.add(kid, rec)) return;
+      const name = ORIGINALS.includes(it.kind) ? (subjects.buildings[it.kind]?.label || it.kind) + '（' + (islandNames[it.island] || '') + '）' : craftName(it.kind, it.island);
+      try { hooks.onBuild?.(kid, { ...rec, name }); } catch (err) { console.error(err); }
+    });
+    refreshOwn();
+    hud.flash(TY().adjustSaved || '', 3500);
+    return true;
+  }
+  const setRay = (e) => {
+    const rect = canvas.getBoundingClientRect();
+    ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, view.camera);
+  };
+  craft = createCraftMode({
+    scene: view.scene,
+    canvas,
+    hud,
+    root: hudRoot,
+    rules: craftConf,
+    ghost: toysConfig?.craft?.ghost || {},
+    touch,
+    text: TY,
+    canBuild: (o = {}) => !!kid && heldItem() === 'wand' && toolsReady(ownedItems(builds.effective(kid))) && !onVisit && mode === 'walk' && !paused && (o.panel || !hud.isOpen()) && !growing && !harvesting && !calendar.isOpen() && !!area,
+    hasKid: () => !!kid,
+    showAdjust: () => !!kid && mode === 'walk' && !paused && !growing && !!area,
+    canAdjust: () => (!kid || !area ? 'adjustBusy' : onVisit ? 'adjustNoVisit' : mode !== 'walk' || paused || growing || harvesting || calendar.isOpen() ? 'adjustBusy' : ''),
+    mats: () => materialsNow(),
+    princess: () => ({ x: walker.x, z: walker.z, heading: walker.heading }),
+    princessIsland,
+    ownCodes: () => islandsGroup.children.map((g) => g.userData.island).filter((c) => reach.has(c)),
+    groupOf: (code) => islandsGroup.children.find((g) => g.userData.island === code) || null,
+    islandPos: (code) => { const d = isl(code); return { x: d.position[0], z: d.position[1] }; },
+    grassR: (code) => islandsGroup.children.find((g) => g.userData.island === code)?.userData.walk.grassR || 0,
+    blockers: blockersOf,
+    bridges: () => {
+      const built = kid ? builds.built(kid) : new Set();
+      return plan.filter((b) => built.has(b.key)).map((b) => ({ key: b.key, from: b.from, to: b.to, line: lineOf(b), name: fill(TY().buildZipBridge, { from: islandNames[b.from] || '', to: islandNames[b.to] || '' }), hasZip: layoutNow.ziplines.some((z) => z.bridge === b.key) }));
+    },
+    nameOf: (target, kind) => (ORIGINALS.includes(kind) ? subjects.buildings[kind]?.label || kind : craftConf.types[kind]?.name || kind),
+    groundPoint: (e) => { setRay(e); const p = groundAt(); return p && Number.isFinite(p.x) ? { x: p.x, z: p.z } : null; },
+    pickTarget: (e) => {
+      setRay(e);
+      for (const h of raycaster.intersectObjects(islandsGroup.children, true)) {
+        for (let o = h.object; o; o = o.parent) if (o.userData?.target) return { target: o.userData.target, zip: !!o.userData.zip, island: o.userData.island };
+      }
+      return null;
+    },
+    screenDir: (x, y) => screenToGround(x, y, rig.yaw()),
+    follow: (get) => rig.follow(get),
+    focus: (p, scale) => rig.focus(new THREE.Vector3(p.x, 0, p.z), scale),
+    followPrincess: () => { if (mode === 'walk') rig.follow(playerPoint); },
+    lockDrag: (on) => rig.lockDrag(on),
+    setHint: (t) => hud.setHint(t),
+    restoreHint: () => hud.setHint(mode === 'map' ? (W.hintMap || text.hint) : touch ? (W.hintTouch || text.hint) : text.hint),
+    back: () => backToAll(),
+    onCraft: doCraft,
+    onZip: doZip,
+    onPlace: doPlace,
+    restore: () => refreshOwn(),
+  });
+
   const api = {
     progress,
     text,
@@ -1883,6 +2074,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     /** 雲端合併建設後呼叫：重畫橋、重算走得到的島和歐巴幣 */
     refreshBuilds(k = kid) {
       if ((k !== kid && k !== otherKid()) || growing) { showWallet(); return; }
+      if (k === kid) buildOwnIslands(); // 別台裝置蓋的建築、調整的位置
       drawBridges();
       area = computeArea();
       showWallet();
@@ -1916,6 +2108,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     stepHarvest(dt);
     stepNature(dt);
     harvestView.update(dt);
+    craft?.update(dt, t);
     handTools.update(dt, t);
     play.update(dt, t);
     bell.update(dt);
@@ -1928,7 +2121,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
 
   /** 每一格：小公主走路、動畫、門口按鈕 */
   function stepPrincess(dt) {
-    const free = mode === 'walk' && !hud.isOpen() && !growing && !harvesting; // 蓋橋動畫、砍樹時先不能走
+    const free = mode === 'walk' && !hud.isOpen() && !growing && !harvesting && !craft?.active(); // 蓋橋動畫、砍樹、蓋建築、調整位置時先不能走
     if (area) {
       const ax = controls.axis();
       const dir = free ? screenToGround(ax.x, ax.y, rig.yaw()) : { x: 0, z: 0 };
@@ -1944,6 +2137,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     princessModel.animate(dt, walker.moving);
     syncThrow();
     syncPutAway();
+    craft?.sync();
     // 站在姐妹的群島上：上方中間「拜訪中・不記成績」
     const nowVisit = !!(area && roadInfo && groundUnder(walker, area)?.visit);
     if (nowVisit !== onVisit) { onVisit = nowVisit; hud.setVisit(onVisit ? R().visitTag : ''); }
@@ -1955,6 +2149,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         label = fill(R().door, { other: otherKid() || '' });
       } else if (want?.kind === 'chest') {
         label = chestOpen || chestViewOf(want.item).busy ? null : TY().door || null;
+      } else if (want?.kind === 'play') {
+        label = fill(TY().playDoor || '{name}', { name: want.name || '' }) || null;
       } else if (want?.kind === 'chop' || want?.kind === 'dig') {
         label = harvesting ? null : (want.kind === 'chop' ? TY().chopDoor : TY().digDoor) || null;
       } else if (want?.kind === 'bridge') {
@@ -1982,6 +2178,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       chests: () => [...chestViews].map(([code, v]) => ({ code, shown: v.shown, busy: v.busy, x: v.group.position.x, z: v.group.position.z, door: v.door() })),
       harvest: () => ({ targets: harvestView.targets().map((t) => ({ ...t, cut: harvestView.isCut(t.id) })), bag: kid ? bagOf() : null, nature: natureMem ? JSON.parse(JSON.stringify(natureMem)) : null, mats: kid ? materialsNow() : null, busy: !!harvesting, held: handTools.held, floats: harvestView.floating() }),
       harvestOne: (id) => harvestOne(id),
+      craft: () => craft.debug(), craftMode: craft, layout: () => JSON.parse(JSON.stringify(layoutNow)), buried: () => [...buriedIds],
+      rects: (code) => (islandsGroup.children.find((g) => g.userData.island === code)?.userData.walk.rects || []).map(({ obj, ...r }) => r),
+      zipCables: () => zipGroup.children.length,
       tickNature: (secs) => { lastInput = Date.now(); for (let i = 0; i < secs; i++) stepNature(1, true); },
       flushBag: () => flushBag(true),
       throwShown: () => throwShown, press: () => (canThrow() ? play.press() : false), letGo: (c) => play.letGo(c),

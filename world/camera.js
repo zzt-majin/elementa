@@ -26,8 +26,9 @@ export function createCameraRig(camera, dom, cfg) {
     idle = 0;
     if (pointers.size === 2) pinchStart = pinchSpan() || 0;
   });
+  let locked = false; // 調整位置拖建築的時候，拖曳不轉鏡頭（world/main.js 的 lockDrag）
   dom.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
+    if (!dragging || locked) return;
     if (pointers.size >= 2) {
       pointers.set(e.pointerId, e.clientX);
       const span = pinchSpan();
@@ -123,6 +124,8 @@ export function createCameraRig(camera, dom, cfg) {
       }
     },
     get mode() { return mode; },
+    /** 拖曳先不轉鏡頭（拖建築的時候） */
+    lockDrag(on) { locked = !!on; },
     /** 相機現在的方位（方向鍵換成地面方向用） */
     yaw() { return state.angle; },
     /** 鏡頭看的地方（太陽、陰影跟過去） */

@@ -1,0 +1,310 @@
+// engine/craft.js
+// 用魔杖蓋建築、調整位置（2026-11-29 家長決定，第 2 段）。純邏輯，不碰畫面、不含小孩名字。
+//
+// 格子：一格 cell 公尺（預設 2），以島中心為原點（島自己的座標，x 往東、z 往南）。
+// 一棟建築佔 w×h 格（轉 90 度、270 度時寬高對調），位置記「左上角那一格」(ci, cj)：
+//   中心 = ((ci + w/2) × cell, (cj + h/2) × cell)。
+//
+// 記在建設本（engine/build.js，送到試算表「建設」工作表），不用改 Apps Script：
+//   kind 'craft'（建築）：用魔杖蓋的，gems 是花掉的 { wood, stone }，再加位置 { x: ci+1000, z: cj+1000, r: 轉幾次+1 }
+//     （試算表的寶石欄只收正整數，所以位置加 1000、轉的次數加 1）。
+//     盪鞦韆、溜滑梯：key 'craft-<種類>-<島>-<編號>'；溜索：key 'craft-zipline-<橋的 key>'，一座橋只能一條，
+//     gems 另外記 { side: 1|2（橋的哪一邊）, n: 第幾個候選位置 }。
+//   kind 'place'（擺放）：調整位置，key 'place-<哪一棟>--<編號>'，gems { x, z, r }（和上面一樣加 1000、加 1）。
+//     哪一棟：原本的建築是 '<島>-tower'（-house、-tent），魔杖蓋的是 craft key 去掉開頭的 'craft-'。
+//     同一棟有好幾筆就用最晚的那一筆。溜索不能移。
+// 木材石材怎麼扣：engine/harvest.js 的 materialsOf 會減掉 craft 的 wood、stone（其他欄位不算）。
+
+export const CRAFT_TYPES = ['swing', 'slide', 'zipline'];
+/** 原本島上就有、也能調整位置的三棟 */
+export const ORIGINALS = ['tower', 'house', 'tent'];
+const OFF = 1000;
+
+const num = (v, def, min, max) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= min && n <= max ? n : def;
+};
+const int = (v, def, min, max) => Math.round(num(v, def, min, max));
+const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+
+const DEFAULT_TYPES = {
+  swing: { w: 1, h: 3, wood: 500, stone: 500 },
+  slide: { w: 2, h: 4, wood: 700, stone: 700 },
+  zipline: { w: 3, h: 4, wood: 1000, stone: 1000 },
+};
+
+/** config/toys.json 的 craft → 規則；數字不合理就用預設 */
+export function craftRules(raw = {}) {
+  const c = isObj(raw) ? raw : {};
+  const types = {};
+  for (const t of CRAFT_TYPES) {
+    const d = DEFAULT_TYPES[t];
+    const r = isObj(c.types?.[t]) ? c.types[t] : {};
+    types[t] = {
+      code: t,
+      name: typeof r.name === 'string' ? r.name : t,
+      w: int(r.w, d.w, 1, 10),
+      h: int(r.h, d.h, 1, 10),
+      wood: int(r.wood, d.wood, 0, 100000),
+      stone: int(r.stone, d.stone, 0, 100000),
+      colors: isObj(r.colors) ? r.colors : {},
+    };
+  }
+  return {
+    cell: num(c.cell, 2, 0.5, 10),
+    originals: { w: int(c.originals?.w, 2, 1, 6), h: int(c.originals?.h, 2, 1, 6) },
+    edge: num(c.edge, 0.4, 0, 5), // 建築的角離草地邊緣至少多遠
+    pad: num(c.pad, 0.15, 0, 2), // 建築和建築之間至少留多少（公尺）
+    pathKeep: num(c.pathKeep, 9, 0, 40), // 橋頭、公路口：離島邊這麼近的那一段路不能蓋
+    pathPad: num(c.pathPad, 1, 0, 5),
+    princess: num(c.princess, 0.5, 0, 3),
+    zipGap: num(c.zipGap, 1, 0, 6), // 溜索高台離橋邊多遠
+    types,
+  };
+}
+
+/** 現在的木材石材夠不夠：回傳 { ok, wood: 還差多少, stone: 還差多少 } */
+export function lackOf(mats, type, rules) {
+  const t = rules.types[type];
+  const wood = Math.max(0, (t?.wood || 0) - Math.floor(Number(mats?.wood) || 0));
+  const stone = Math.max(0, (t?.stone || 0) - Math.floor(Number(mats?.stone) || 0));
+  return { ok: !!t && !wood && !stone, wood, stone };
+}
+
+/** 短編號（key 裡用）：時間的 36 進位＋兩個亂數字 */
+export function seqOf(now = Date.now(), rand = Math.random) {
+  return Math.floor(now).toString(36) + Math.floor(rand() * 1296).toString(36).padStart(2, '0');
+}
+
+/** 轉 r 次（每次 90 度）之後佔幾格 */
+export function dims(w, h, r) {
+  return (((r % 4) + 4) % 4) % 2 ? { w: h, h: w } : { w, h };
+}
+/** 某一種佔幾格：type 是 swing／slide／zipline，或原本的 tower／house／tent */
+export function sizeOf(type, r, rules) {
+  const t = rules.types[type] || (ORIGINALS.includes(type) ? rules.originals : null);
+  return t ? dims(t.w, t.h, r) : { w: 1, h: 1 };
+}
+
+/** 格子 → 方塊（島自己的座標）：{ cx, cz, hw, hh, a }（a 是轉的角度，格子上的都是 0） */
+export function rectOf(ci, cj, w, h, cell) {
+  return { cx: (ci + w / 2) * cell, cz: (cj + h / 2) * cell, hw: (w * cell) / 2, hh: (h * cell) / 2, a: 0 };
+}
+/** 想把 w×h 的建築放在 (x, z) 附近：左上角那一格 */
+export function cellNear(x, z, w, h, cell) {
+  return { ci: Math.round(x / cell - w / 2), cj: Math.round(z / cell - h / 2) };
+}
+/** 3D 模型要轉的角度（three.js 的 rotation.y） */
+export const turnOf = (r) => ((((r % 4) + 4) % 4) * Math.PI) / 2;
+
+/** 方塊的四個角。a 和 three.js 的 rotation.y 一樣：本身的 +x 朝 (cos a, -sin a)、+z 朝 (sin a, cos a) */
+export function corners(rc) {
+  const ex = { x: Math.cos(rc.a || 0), z: -Math.sin(rc.a || 0) };
+  const ez = { x: Math.sin(rc.a || 0), z: Math.cos(rc.a || 0) };
+  const out = [];
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    out.push({ x: rc.cx + ex.x * rc.hw * sx + ez.x * rc.hh * sz, z: rc.cz + ex.z * rc.hw * sx + ez.z * rc.hh * sz });
+  }
+  return out;
+}
+function axes(rc) {
+  return [{ x: Math.cos(rc.a || 0), z: -Math.sin(rc.a || 0) }, { x: Math.sin(rc.a || 0), z: Math.cos(rc.a || 0) }];
+}
+/** 兩個方塊有沒有疊到（pad：再多留幾公尺也算疊到） */
+export function rectsOverlap(p, q, pad = 0) {
+  const A = { ...p, hw: p.hw + pad / 2, hh: p.hh + pad / 2 };
+  const B = { ...q, hw: q.hw + pad / 2, hh: q.hh + pad / 2 };
+  const ca = corners(A);
+  const cb = corners(B);
+  for (const ax of [...axes(A), ...axes(B)]) {
+    const pa = ca.map((c) => c.x * ax.x + c.z * ax.z);
+    const pb = cb.map((c) => c.x * ax.x + c.z * ax.z);
+    if (Math.max(...pa) <= Math.min(...pb) + 1e-9 || Math.max(...pb) <= Math.min(...pa) + 1e-9) return false;
+  }
+  return true;
+}
+/** 方塊和圓（樹、石頭、寶箱、小公主）有沒有疊到 */
+export function rectHitsCircle(rc, c, pad = 0) {
+  const dx = c.x - rc.cx;
+  const dz = c.z - rc.cz;
+  const [ex, ez] = axes(rc);
+  const lx = dx * ex.x + dz * ex.z;
+  const lz = dx * ez.x + dz * ez.z;
+  const qx = Math.max(-rc.hw, Math.min(rc.hw, lx));
+  const qz = Math.max(-rc.hh, Math.min(rc.hh, lz));
+  return Math.hypot(lx - qx, lz - qz) < (Number(c.r) || 0) + pad;
+}
+/** 方塊整個在草地上（四個角都離邊緣 edge 公尺以上） */
+export function insideGrass(rc, grassR, edge = 0) {
+  return corners(rc).every((c) => Math.hypot(c.x, c.z) <= grassR - edge);
+}
+/** 方塊蓋到橋頭、公路口那一段路了沒（paths：[{ x, z, half }]，方向長度 1，和 world/islands.js 一樣） */
+export function onPath(rc, paths, grassR, rules) {
+  const pts = [...corners(rc), { x: rc.cx, z: rc.cz }];
+  for (const p of paths || []) {
+    // 路是一條從島中心往外的長條：看方塊在路的垂直方向上有沒有蓋到，而且是在靠島邊那一段
+    const perp = { x: -p.z, z: p.x };
+    const along = pts.map((c) => c.x * p.x + c.z * p.z);
+    const side = pts.map((c) => c.x * perp.x + c.z * perp.z);
+    const half = (p.half || 0) + rules.pathPad;
+    if (Math.max(...along) < grassR - rules.pathKeep) continue;
+    if (Math.max(...side) <= -half || Math.min(...side) >= half) continue;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 這個方塊能不能放：回傳 ''（可以）或原因代號
+ *   'sea' 超出草地、'path' 橋頭或公路口、'building' 別的建築、'tree' 樹、'stone' 粉紅石頭、'chest' 寶箱、'princess' 小公主站在那裡
+ * spot：{ rect, grassR, rects: [{ cx, cz, hw, hh, a }]（別的建築）, circles: [{ x, z, r, kind }], paths }
+ */
+export function checkSpot({ rect, grassR, rects = [], circles = [], paths = [] }, rules) {
+  if (!insideGrass(rect, grassR, rules.edge)) return 'sea';
+  if (onPath(rect, paths, grassR, rules)) return 'path';
+  if (rects.some((o) => rectsOverlap(rect, o, rules.pad))) return 'building';
+  for (const c of circles) {
+    const pad = c.kind === 'princess' ? rules.princess : 0.05;
+    if (rectHitsCircle(rect, c, pad)) return c.kind === 'tree' || c.kind === 'stone' || c.kind === 'chest' || c.kind === 'princess' ? c.kind : 'building';
+  }
+  return '';
+}
+
+// ---------- 紀錄 ----------
+const okKey = (k) => /^[a-z0-9-]{1,60}$/.test(k);
+const posGems = (ci, cj, r) => ({ x: Math.round(ci) + OFF, z: Math.round(cj) + OFF, r: ((((Math.round(r) || 0) % 4) + 4) % 4) + 1 });
+const posOf = (g) => {
+  const x = Math.floor(Number(g?.x));
+  const z = Math.floor(Number(g?.z));
+  const r = Math.floor(Number(g?.r));
+  if (!(x > 0) || !(z > 0) || !(r >= 1 && r <= 4)) return null;
+  return { ci: x - OFF, cj: z - OFF, r: r - 1 };
+};
+
+/** 蓋一棟盪鞦韆（溜滑梯）：建設本的一筆。不合格回傳 null */
+export function craftRecord({ id, at, type, island, ci, cj, r = 0, rules, seq }) {
+  const t = rules.types[type];
+  if (!t || type === 'zipline' || !/^[a-z0-9]{1,20}$/.test(String(island || '')) || !Number.isFinite(ci) || !Number.isFinite(cj)) return null;
+  const key = 'craft-' + type + '-' + island + '-' + String(seq || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14);
+  if (!okKey(key) || key.endsWith('-')) return null;
+  const gems = { ...posGems(ci, cj, r) };
+  if (t.wood) gems.wood = t.wood;
+  if (t.stone) gems.stone = t.stone;
+  return { id, at, kind: 'craft', key, coins: 0, gems };
+}
+/** 蓋一條溜索（在 bridge 這座橋旁邊；side 1／2 是橋的哪一邊，n 是第幾個候選位置，從 1 開始） */
+export function ziplineRecord({ id, at, bridge, side = 1, n = 1, rules }) {
+  const t = rules.types.zipline;
+  const key = 'craft-zipline-' + String(bridge || '');
+  if (!bridge || !okKey(key)) return null;
+  const gems = { side: side === 2 ? 2 : 1, n: Math.max(1, Math.round(n) || 1) };
+  if (t.wood) gems.wood = t.wood;
+  if (t.stone) gems.stone = t.stone;
+  return { id, at, kind: 'craft', key, coins: 0, gems };
+}
+/** 調整位置的一筆（target：'math-tower' 或 'swing-math-xxxx'） */
+export function placeRecord({ id, at, target, ci, cj, r = 0, seq }) {
+  const key = 'place-' + String(target || '') + '--' + String(seq || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14);
+  if (!target || !okKey(key) || key.endsWith('--') || target.startsWith('zipline-')) return null;
+  return { id, at, kind: 'place', key, coins: 0, gems: posGems(ci, cj, r) };
+}
+
+/** 一筆建設是哪一棟建築：{ target, type, island } 或溜索 { target, type: 'zipline', bridge }；不是就 null */
+export function parseCraft(b) {
+  if (b?.kind !== 'craft') return null;
+  let m = /^craft-zipline-([a-z0-9]+-[a-z0-9]+)$/.exec(b.key);
+  if (m) {
+    const side = Math.floor(Number(b.gems?.side)) === 2 ? 2 : 1;
+    const n = Math.max(1, Math.floor(Number(b.gems?.n)) || 1);
+    return { key: b.key, target: 'zipline-' + m[1], type: 'zipline', bridge: m[1], side, n, at: b.at };
+  }
+  m = /^craft-(swing|slide)-([a-z0-9]+)-([a-z0-9]+)$/.exec(b.key);
+  if (!m) return null;
+  const pos = posOf(b.gems);
+  if (!pos) return null;
+  return { key: b.key, target: m[1] + '-' + m[2] + '-' + m[3], type: m[1], island: m[2], ...pos, at: b.at };
+}
+/** 調整位置的紀錄：{ target, ci, cj, r, at } 或 null */
+export function parsePlace(b) {
+  if (b?.kind !== 'place') return null;
+  const m = /^place-(.+)--([a-z0-9]+)$/.exec(b.key);
+  if (!m) return null;
+  const pos = posOf(b.gems);
+  return pos ? { target: m[1], ...pos, at: b.at, id: b.id } : null;
+}
+
+/**
+ * 建築現在擺在哪裡。builds：effectiveBuilds()（照時間排好）。
+ * 回傳 { originals: { 'math-tower': { ci, cj, r } }（調整過的才有）, crafts: [{ target, type, island, ci, cj, r }], ziplines: [{ target, bridge, side, n }] }
+ */
+export function layoutOf(builds) {
+  const crafts = [];
+  const ziplines = [];
+  const latest = new Map();
+  for (const b of Array.isArray(builds) ? builds : []) {
+    const c = parseCraft(b);
+    if (c) { (c.type === 'zipline' ? ziplines : crafts).push(c); continue; }
+    const p = parsePlace(b);
+    if (p) {
+      const old = latest.get(p.target);
+      if (!old || p.at > old.at || (p.at === old.at && p.id > old.id)) latest.set(p.target, p);
+    }
+  }
+  const originals = {};
+  for (const [t, p] of latest) {
+    const m = /^([a-z0-9]+)-(tower|house|tent)$/.exec(t);
+    if (m) originals[t] = { ci: p.ci, cj: p.cj, r: p.r };
+  }
+  for (const c of crafts) {
+    const p = latest.get(c.target);
+    if (p) Object.assign(c, { ci: p.ci, cj: p.cj, r: p.r });
+  }
+  return { originals, crafts, ziplines };
+}
+
+/**
+ * 溜索兩頭的高台（世界座標的方塊）。line：world/bridges.js 的 bridgeLine（a 在 from 島那頭、b 在 to 島那頭、u 從 a 往 b）。
+ * side 1 = 從 a 往 b 看的右邊、2 = 左邊；n = 第幾個候選位置（離橋遠一點、往島裡面一點）。
+ * 回傳 { a: rect, b: rect }，高台本身的 +z 朝海（朝對面的島）
+ */
+export const ZIP_SPOTS = (() => {
+  const out = [];
+  for (const off of [0, 1.5, 3]) for (const deep of [1, 2.5, 4]) out.push({ off, deep });
+  return out;
+})();
+export function ziplineRects(line, side, n, rules) {
+  const t = rules.types.zipline;
+  const hw = (t.w * rules.cell) / 2;
+  const hh = (t.h * rules.cell) / 2;
+  const s = side === 2 ? -1 : 1;
+  const sp = ZIP_SPOTS[Math.max(0, Math.min(ZIP_SPOTS.length - 1, (Math.round(n) || 1) - 1))];
+  const right = { x: -line.u.z * s, z: line.u.x * s }; // 從 a 往 b 看的右邊（s = 1）
+  const off = (line.half || 1.5) + rules.zipGap + hw + sp.off;
+  const back = hh + sp.deep;
+  const aAng = Math.atan2(line.u.x, line.u.z);
+  const bAng = Math.atan2(-line.u.x, -line.u.z);
+  return {
+    a: { cx: line.a.x - line.u.x * back + right.x * off, cz: line.a.z - line.u.z * back + right.z * off, hw, hh, a: aAng },
+    // 對面那頭：一樣在同一邊（從 a 往 b 看的右邊），才會和橋平行
+    b: { cx: line.b.x + line.u.x * back + right.x * off, cz: line.b.z + line.u.z * back + right.z * off, hw, hh, a: bAng },
+  };
+}
+
+/** 世界座標的方塊 → 某座島自己的座標 */
+export const toLocal = (rc, ox, oz) => ({ ...rc, cx: rc.cx - ox, cz: rc.cz - oz });
+
+/** 很長的方塊 → 幾個擋路的圓（avatar/walk.js 只認圓） */
+export function rectCircles(rc) {
+  const long = Math.max(rc.hw, rc.hh);
+  const short = Math.min(rc.hw, rc.hh);
+  const alongX = rc.hw >= rc.hh;
+  const ax = alongX ? { x: Math.cos(rc.a || 0), z: -Math.sin(rc.a || 0) } : { x: Math.sin(rc.a || 0), z: Math.cos(rc.a || 0) };
+  const n = Math.max(1, Math.ceil(long / short));
+  const r = Math.hypot(short, long / n);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const t = -long + (long / n) * (2 * i + 1);
+    out.push({ x: rc.cx + ax.x * t, z: rc.cz + ax.z * t, r: Math.min(r, short * 1.15) });
+  }
+  return out;
+}

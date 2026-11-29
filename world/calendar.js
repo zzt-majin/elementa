@@ -339,7 +339,7 @@ export function createCalendar(root, host, { text = {}, config = {}, fetchText, 
   /** 祝賀畫面：m = { title, body, line }；按「寫進日記」（或 Esc）後呼叫 onDone */
   function celebrate(m, onDone) {
     const badge = el('div', 'cel-badge');
-    badge.append(m.art === 'login' ? iconSvg('星星', 84) : m.art === 'chest' ? chestArt() : bridgeArt());
+    badge.append(m.art === 'login' || m.art === 'craft' ? iconSvg('星星', 84) : m.art === 'chest' ? chestArt() : bridgeArt());
     const note = el('div', 'cel-note');
     note.append(smallIcon(BOOK), el('span', '', T.willWrite), el('b', '', m.line));
     openDialog([badge, el('p', 'cel-kicker', T.milestone), el('h2', '', m.title), el('p', 'cel-body', m.body), note], m.title,

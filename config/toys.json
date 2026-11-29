@@ -69,6 +69,23 @@
     "flushSeconds": 120,
     "colors": { "stone": "#f48fb1", "stoneLight": "#fbc2d6", "stump": "#9a6a3c", "stumpTop": "#d8b27e" }
   },
+  "craft": {
+    "_說明": "用魔杖蓋建築、調整位置（2026-11-29 家長決定，第 2 段）。一格 cell 公尺；types 是三種建築：w×h 是佔幾格（轉 90 度時對調），wood、stone 是要用掉多少木材和石材（按「蓋在這裡」才扣）；溜索只能蓋在已經蓋好的橋旁邊，兩頭各一座 w×h 的高台。originals 是測驗塔、學習屋、遊戲帳篷調整位置時佔幾格。edge 是建築離草地邊緣至少幾公尺、pad 是建築之間至少留幾公尺、pathKeep 是橋頭和公路口那一段路（離島邊幾公尺內）不能蓋、pathPad 是路兩邊再多留幾公尺、princess 是離小公主至少幾公尺、zipGap 是溜索高台離橋邊幾公尺。colors 是建築的顏色。",
+    "cell": 2,
+    "edge": 0.4,
+    "pad": 0.15,
+    "pathKeep": 9,
+    "pathPad": 1,
+    "princess": 0.5,
+    "zipGap": 1,
+    "originals": { "w": 2, "h": 2 },
+    "types": {
+      "swing": { "name": "盪鞦韆", "w": 1, "h": 3, "wood": 500, "stone": 500, "colors": { "frame": "#e2557a", "beam": "#c43d63", "rope": "#f4e4c1", "seat": "#4aa3df", "base": "#f8bbd0" } },
+      "slide": { "name": "溜滑梯", "w": 2, "h": 4, "wood": 700, "stone": 700, "colors": { "frame": "#4aa3df", "deck": "#ffd166", "slide": "#ef5350", "ladder": "#b07744", "base": "#fbc2d6" } },
+      "zipline": { "name": "溜索", "w": 3, "h": 4, "wood": 1000, "stone": 1000, "colors": { "frame": "#8d6e63", "deck": "#d9a86c", "roof": "#66bb6a", "cable": "#4a4a4a", "handle": "#ffd166", "base": "#f48fb1" } }
+    },
+    "ghost": { "ok": "#43c46b", "bad": "#e53935", "opacity": 0.5, "grid": "#ffffff", "gridOpacity": 0.45, "glow": "#ffd166" }
+  },
   "bell": {
     "_說明": "寵物鈴鐺（2026-11-29 家長決定）：拿在手上按 R（平板按右下角的 R）搖鈴，叮鈴鈴響 ringSeconds 秒。自己的寵物（肚子餓的不來）都跑過來，圍在小公主旁邊一圈（離她 radius 公尺＋寵物的身體），跑的時候快 hurry 倍、會自己過橋；小公主走開超過 follow 公尺就跟上去。到了坐 stay 秒再回去亂跑；giveUp 秒還走不到就放棄。",
     "ringSeconds": 1.2,
