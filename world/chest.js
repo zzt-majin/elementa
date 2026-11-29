@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { makeChest, makeDisc } from './toys3d.js';
 
-export function createChestView({ scene, rules, item }) {
+export function createChestView({ scene, rules, item, code = item?.code || 'chest' }) {
   const C = rules.chest;
   const view = makeChest();
   view.group.visible = false;
@@ -37,7 +37,7 @@ export function createChestView({ scene, rules, item }) {
       if (!spot) return null;
       const fx = Math.sin(spot.face);
       const fz = Math.cos(spot.face);
-      return { kind: 'chest', id: 'chest', x: spot.x + fx * 1.25, z: spot.z + fz * 1.25, face: spot.face + Math.PI, reach: C.reach };
+      return { kind: 'chest', id: 'chest:' + code, item: code, x: spot.x + fx * 1.25, z: spot.z + fz * 1.25, face: spot.face + Math.PI, reach: C.reach };
     },
     /** 打開：動畫跑完呼叫 done（這時才跳「獲得飛盤！」） */
     open(done) {

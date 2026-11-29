@@ -12,7 +12,8 @@
 // login：那一天有來玩（engine/login.js 照這個算每日登入獎勵），coins 一定是 0
 // item：裝備（engine/toys.js，key 'item-frisbee'）：寶箱裡拿到的 coins 是 0，商店買的（寵物鈴鐺）是價錢
 // slot：增加寵物額度（engine/pets.js，key 'slot-1'）；look：改變寵物顏色（key 'look-…'，花寶石）
-export const KINDS = ['bridge', 'road', 'pet', 'login', 'item', 'slot', 'look'];
+// harvest：撿到的木材石材（gems 是拿到的 { wood, stone }）；craft：用魔杖蓋的建築（gems 是花掉的）；place：建築擺在哪裡（engine/harvest.js）
+export const KINDS = ['bridge', 'road', 'pet', 'login', 'item', 'slot', 'look', 'harvest', 'craft', 'place'];
 /** 連到姐妹群島的公路只有一條，兩人共有：代號固定是 road */
 export const ROAD_KEY = 'road';
 

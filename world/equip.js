@@ -29,7 +29,7 @@ function starPoints(cx, cy, R, r) {
   return pts.join(' ');
 }
 
-/** 裝備的圖（自己畫的）：飛盤 = 外圈紅、內圈藍、正中央白色五角星；寵物鈴鐺 = 金色鐘形鈴鐺＋粉紅蝴蝶結 */
+/** 裝備的圖（自己畫的）：飛盤 = 外圈紅、內圈藍、正中央白色五角星；寵物鈴鐺 = 金色鐘形鈴鐺＋粉紅蝴蝶結；斧頭、鏟子、魔杖照示意圖 */
 export function itemPicture(item, size = 64) {
   const c = item?.colors || {};
   const svg = svgEl('svg', { viewBox: '0 0 64 64', width: size, height: size, 'aria-hidden': 'true', class: 'item-pic' });
@@ -41,6 +41,44 @@ export function itemPicture(item, size = 64) {
       svgEl('ellipse', { cx: 25, cy: 27, rx: 3, ry: 6, fill: c.shine || '#fff3b0', opacity: 0.9 }),
       svgEl('path', { d: 'M32 12l-11-7v12zM32 12l11-7v12z', fill: c.ribbon || '#e2557a', stroke: '#b8355a', 'stroke-width': 1.5, 'stroke-linejoin': 'round' }),
       svgEl('circle', { cx: 32, cy: 12, r: 3.5, fill: c.ribbon || '#e2557a', stroke: '#b8355a', 'stroke-width': 1.5 }),
+    );
+    return svg;
+  }
+  // 斧頭、鏟子、魔杖（2026-11-29，和示意圖一樣）
+  if (item?.code === 'axe') {
+    const g = svgEl('g', { transform: 'rotate(35 32 35)' });
+    g.append(
+      svgEl('rect', { x: 29, y: 10, width: 6, height: 48, rx: 3, fill: c.handle || '#b07744' }),
+      svgEl('path', { d: 'M18 8 C28 3 40 7 45 16 L36 23 C33 19 27 17 21 18 Z', fill: c.head || '#9aa6b2' }),
+      svgEl('path', { d: 'M21 18 C27 17 33 19 36 23 L34 25 C30 21 26 20 22 21 Z', fill: c.edge || '#e6ecf2' }),
+      svgEl('circle', { cx: 32, cy: 16, r: 2.2, fill: c.dark || '#6c7885' }),
+    );
+    svg.append(g);
+    return svg;
+  }
+  if (item?.code === 'shovel') {
+    const g = svgEl('g', { transform: 'rotate(25 32 32)' });
+    g.append(
+      svgEl('rect', { x: 23, y: 3, width: 18, height: 5, rx: 2.5, fill: c.handle || '#b07744' }),
+      svgEl('rect', { x: 30, y: 5, width: 4.5, height: 31, rx: 2.2, fill: c.handle || '#b07744' }),
+      svgEl('rect', { x: 28.5, y: 34, width: 7.5, height: 5.5, rx: 1.5, fill: c.dark || '#6c7885' }),
+      svgEl('path', { d: 'M23 38 L41 38 L41 49 C41 55 37 60 32 61 C27 60 23 55 23 49 Z', fill: c.head || '#9aa6b2' }),
+      svgEl('path', { d: 'M26.5 40.5 L29.5 40.5 L29.5 53 C28 51.5 26.5 49.5 26.5 47 Z', fill: c.edge || '#e6ecf2' }),
+    );
+    svg.append(g);
+    return svg;
+  }
+  if (item?.code === 'wand') {
+    const g = svgEl('g', { transform: 'rotate(20 32 40)' });
+    g.append(
+      svgEl('rect', { x: 30, y: 22, width: 4.5, height: 38, rx: 2.2, fill: c.stick || '#f5e6b8', stroke: '#d8c48a', 'stroke-width': 0.8 }),
+      svgEl('rect', { x: 30, y: 50, width: 4.5, height: 10, rx: 2.2, fill: c.grip || '#c99a3a' }),
+    );
+    svg.append(g,
+      svgEl('polygon', { points: starPoints(38, 16, 13, 5.5), fill: c.star || '#ff8fb1', stroke: c.starEdge || '#e8608a', 'stroke-width': 1.5, 'stroke-linejoin': 'round' }),
+      svgEl('circle', { cx: 18, cy: 13, r: 1.8, fill: c.spark || '#ffd166' }),
+      svgEl('circle', { cx: 53, cy: 33, r: 1.8, fill: c.spark || '#ffd166' }),
+      svgEl('circle', { cx: 15, cy: 30, r: 1.2, fill: c.spark || '#ffd166' }),
     );
     return svg;
   }

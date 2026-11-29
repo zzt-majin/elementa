@@ -25,11 +25,19 @@ export function toyRules(raw = {}) {
     .map((i) => ({ code: i.code, name: String(i.name || i.code), blurb: String(i.blurb || ''), shopBlurb: String(i.shopBlurb || ''), price: Math.round(num(i.price, 0, 0, 100000)), colors: isObj(i.colors) ? { ...i.colors } : {} }));
   const bl = isObj(r.bell) ? r.bell : {};
   const minD = num(f.minDistance, 3, 0.5, 100);
+  const has = (code) => items.some((i) => i.code === code);
+  const firstItem = has(c.item) ? c.item : items[0]?.code || '';
+  // 寶箱（2026-11-29）：第 1 座橋飛盤、第 2 座斧頭、第 3 座鏟子、第 4 座魔杖。沒寫 chests 就只有 chest 那一個
+  const chests = (Array.isArray(r.chests) && r.chests.length ? r.chests : [{ item: firstItem, bridge: c.afterBridges }])
+    .filter((x) => isObj(x) && has(x.item))
+    .map((x) => ({ item: x.item, bridge: Math.round(num(x.bridge, 1, 1, 20)) }))
+    .filter((x, i, a) => a.findIndex((y) => y.item === x.item) === i);
   return {
+    chests,
     slots: Math.round(num(r.slots, 4, 1, 12)),
     items,
     chest: {
-      item: items.some((i) => i.code === c.item) ? c.item : items[0]?.code || '',
+      item: firstItem,
       afterBridges: Math.round(num(c.afterBridges, 1, 1, 20)),
       forward: num(c.forward, 1.8, 0, 20),
       side: num(c.side, 2.6, -20, 20),
@@ -123,6 +131,22 @@ export function chestState(builds, rules) {
   const have = item && list.some((b) => b.kind === 'item' && b.key === itemKey(item));
   const show = !!item && !have && bridges.length >= (rules?.chest?.afterBridges || 1);
   return { show, bridge: bridges[0] || null, item };
+}
+
+/**
+ * 現在島上有哪些寶箱（2026-11-29 起不只一個）：蓋好第 n 座橋，那座橋另一頭就有第 n 個寶箱，收下就不見。
+ * 回傳 [{ item, nth, bridge（第 n 座橋的建設紀錄） }]
+ */
+export function chestStates(builds, rules) {
+  const list = effectiveBuilds(builds);
+  const bridges = list.filter((b) => b.kind === 'bridge');
+  const out = [];
+  for (const c of rules?.chests || []) {
+    if (list.some((b) => b.kind === 'item' && b.key === itemKey(c.item))) continue;
+    const bridge = bridges[c.bridge - 1];
+    if (bridge) out.push({ item: c.item, nth: c.bridge, bridge });
+  }
+  return out;
 }
 
 /**

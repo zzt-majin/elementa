@@ -103,6 +103,25 @@ export function makeTree(c, scale = 1) {
   return g;
 }
 
+/** 粉紅色的石頭（2026-11-29，拿鏟子可以撿）：幾塊稜角石頭疊在一起 */
+export function makePinkStone(c = {}, scale = 1) {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.DodecahedronGeometry(0.38, 0), mat(c.stone || '#f48fb1'), { y: 0.22 }));
+  g.add(mesh(new THREE.DodecahedronGeometry(0.22, 0), mat(c.stoneLight || '#fbc2d6'), { x: 0.28, y: 0.14, z: 0.12 }));
+  g.add(mesh(new THREE.DodecahedronGeometry(0.16, 0), mat(c.stone || '#f48fb1'), { x: -0.22, y: 0.1, z: 0.2 }));
+  g.scale.set(scale, scale * 0.8, scale);
+  return g;
+}
+
+/** 樹樁（砍掉的樹留下來的） */
+export function makeStump(c = {}, scale = 1) {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.22, 7), mat(c.stump || '#9a6a3c'), { y: 0.11 }));
+  g.add(mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.02, 7), mat(c.stumpTop || '#d8b27e'), { y: 0.23 }));
+  g.scale.setScalar(scale);
+  return g;
+}
+
 /** 浮在島上方的名字牌 */
 // screenWidth：名字牌在畫面上的寬度（畫面高度的幾分之幾），遠近都一樣大，不會擋住近的島
 export function makeLabel(text, c, { sub = '', screenWidth = 0.15 } = {}) {

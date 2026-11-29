@@ -324,7 +324,10 @@
     "giftDiary": "{m}/{d} 收到禮物{breed}{name}！",
     "itemTitle": "恭喜打開寶箱！",
     "itemBody": "寶箱裡有{item}！已經放進右上角的「裝備」，按「使用」就能拿出來玩。",
-    "itemDiary": "{m}/{d} 打開寶箱，拿到{item}！"
+    "itemDiary": "{m}/{d} 打開寶箱，拿到{item}！",
+    "wandTitle": "你現在可以用魔杖蓋建築了！",
+    "wandBody": "斧頭、鏟子、魔杖都拿到了！拿著魔杖，就能把木材和石材變成盪鞦韆、溜滑梯和溜索，蓋在島上。",
+    "wandDiary": "{m}/{d} 拿到魔杖，可以蓋建築了！"
   },
   "road": {
     "_說明": "公路（世界設定第 5 步）：連到姐妹的群島，兩人共有。{other} 是對方的稱呼、{who} 是蓋公路的人、{coin} 是歐巴幣的名字、{price} 是價錢（例如「150 歐巴幣＋60 鑽石」）、{have} 是現在有多少、{short} 是還差多少。visit 開頭的是到對方的島上時的標示和提示。",
@@ -428,7 +431,7 @@
     "none": "這台裝置沒有英文朗讀聲音，請換一台裝置，或請爸爸媽媽唸給你聽。"
   },
   "toys": {
-    "_說明": "寶箱、裝備和飛盤（數字在 config/toys.json）。{item} 裝備的名字、{name} 狗狗的名字。goddess 是海邊女神說的話（「，」的地方換行）。 bell 開頭的是寵物鈴鐺（{n} 跑過來幾隻）。",
+    "_說明": "寶箱、裝備和飛盤（數字在 config/toys.json）。{item} 裝備的名字、{name} 狗狗的名字。goddess 是海邊女神說的話（「，」的地方換行）。 bell 開頭的是寵物鈴鐺（{n} 跑過來幾隻）。 chop、dig 開頭的是砍樹、撿石頭；useHintAxe／Shovel／Wand 是拿出斧頭、鏟子、魔杖的提示；gotWood／gotStone 是頭上飄的字（{n} 幾個）。",
     "button": "裝備",
     "title": "我的裝備",
     "intro": "寶箱裡拿到的、商店買的東西放在這裡。點一下看說明，按「使用」拿在手上（手上一次拿一樣）。之後的衣服、頭飾也會放在這裡。",
@@ -463,6 +466,21 @@
     "bellCome": "叮鈴鈴～寵物們快過來！",
     "bellHungry": "叮鈴鈴～寵物肚子好餓，跑不動……快去寫測驗賺歐巴幣！",
     "bellFar": "叮鈴鈴～你的寵物在自己的島上，這裡聽不到喔",
-    "bellNone": "叮鈴鈴～你還沒有寵物，到商店看看吧！"
+    "bellNone": "叮鈴鈴～你還沒有寵物，到商店看看吧！",
+    "chopDoor": "砍樹",
+    "digDoor": "撿石頭",
+    "useHintAxe": "拿好{item}了！走到樹旁邊按空白鍵「砍樹」（Q 收起來）",
+    "useHintAxeTouch": "拿好{item}了！走到樹旁邊按「砍樹」",
+    "useHintShovel": "拿好{item}了！走到粉紅色的石頭旁邊按空白鍵「撿石頭」（Q 收起來）",
+    "useHintShovelTouch": "拿好{item}了！走到粉紅色的石頭旁邊按「撿石頭」",
+    "useHintWand": "拿好{item}了！斧頭、鏟子、魔杖都拿到以後，就能用魔杖蓋建築（Q 收起來）",
+    "useHintWandTouch": "拿好{item}了！斧頭、鏟子、魔杖都拿到以後，就能用魔杖蓋建築",
+    "useHintWandReady": "拿好{item}了！蓋建築的功能快做好了，再等一下下喔（Q 收起來）",
+    "gotWood": "+{n} 木材",
+    "gotStone": "+{n} 石材",
+    "woodName": "木材",
+    "stoneName": "石材",
+    "visitNoHarvest": "在別人的島上不能砍樹、撿石頭喔",
+    "useHintWandReadyTouch": "拿好{item}了！蓋建築的功能快做好了，再等一下下喔"
   }
 }

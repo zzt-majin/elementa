@@ -1,9 +1,11 @@
 // world/islands.js
 // 依 config/subjects.json 蓋出每一座島。有關卡的島在中間蓋一個小村子（三棟建築），沒有的蓋「建造中」。
 // 每座島的 userData.walk 記下小公主走路要用的資料（島自己的座標）：
-//   { radius 草地半徑, obstacles [{ x, z, r }] 擋路的圓, doors [{ kind, x, z, face }] 門口, spawn {x, z}, top 地面高度 }
+//   { radius 草地半徑, obstacles [{ x, z, r, id? }] 擋路的圓, doors [{ kind, x, z, face }] 門口, spawn {x, z}, top 地面高度,
+//     trees / stones [{ id, x, z, r, obj }] 可以砍的樹、可以撿的粉紅石頭（2026-11-29；id 是「島代號:t3」「島代號:s2」，obj 是 3D 物件） }
 import * as THREE from 'three';
-import { mat, makeTower, makeHouse, makeTent, makeConstruction, makeTree, makeLabel } from './buildings.js';
+import { mat, makeTower, makeHouse, makeTent, makeConstruction, makeTree, makeLabel, makePinkStone } from './buildings.js';
+import { stoneSpots } from '../engine/harvest.js';
 
 const MAKERS = { tower: makeTower, house: makeHouse, tent: makeTent };
 // 每種建築在 scale = 1 時：擋路圓的半徑、門在建築前面多遠（模型面向 +z）
@@ -30,7 +32,7 @@ export function buildIsland(def, colors, opts) {
   const grassR = r * 0.84;
   // 小公主可以走到沙灘上（草地邊緣往下一個小坡到沙灘），海浪那邊停住
   const beach = isl.beachWalk ?? 0.95;
-  const walk = { radius: r * beach, grassR, slopeR: r * 0.88, sandTop: SAND_TOP, obstacles: [], doors: [], spawn: { ...(vil.spawn || { x: 0, z: r * 0.4 }) }, top: TOP };
+  const walk = { radius: r * beach, grassR, slopeR: r * 0.88, sandTop: SAND_TOP, obstacles: [], doors: [], trees: [], stones: [], spawn: { ...(vil.spawn || { x: 0, z: r * 0.4 }) }, top: TOP };
   g.userData = { island: def.code, radius: r, walk };
   g.position.set(def.position[0], 0, def.position[1]);
 
@@ -93,7 +95,26 @@ export function buildIsland(def, colors, opts) {
     t.position.set(x, TOP, z);
     t.rotation.y = i;
     g.add(t);
-    walk.obstacles.push({ x, z, r: 0.5 * k });
+    const id = def.code + ':t' + i;
+    t.userData.harvest = id;
+    walk.obstacles.push({ x, z, r: 0.5 * k, id });
+    walk.trees.push({ id, x, z, r: 0.5 * k, k, obj: t });
+  }
+
+  // 粉紅色的石頭（2026-11-29）：散在草地上，拿鏟子可以撿（opts.stones = { count, colors }）
+  const sc = opts.stones?.count ?? 0;
+  if (sc > 0) {
+    const spots = stoneSpots({ code: def.code, grassR, count: sc, village: 6 * s, avoid: walk.obstacles, paths });
+    spots.forEach((p, j) => {
+      const st = makePinkStone(opts.stones.colors || {}, p.k);
+      st.position.set(p.x, TOP, p.z);
+      st.rotation.y = j * 1.7;
+      g.add(st);
+      const id = def.code + ':s' + j;
+      st.userData.harvest = id;
+      walk.obstacles.push({ x: p.x, z: p.z, r: 0.42 * p.k, id });
+      walk.stones.push({ id, x: p.x, z: p.z, r: 0.42 * p.k, k: p.k, obj: st });
+    });
   }
 
   const label = makeLabel(def.name, colors, { sub: opts.levelCount > 0 ? opts.labels.count.replace('{n}', opts.levelCount) : opts.labels.construction });
@@ -139,7 +160,9 @@ export function walkAreaOf(group) {
     grassR: w.grassR,
     slopeR: w.slopeR,
     sandTop: w.sandTop,
-    obstacles: w.obstacles.map((o) => ({ x: o.x + ox, z: o.z + oz, r: o.r })),
+    obstacles: w.obstacles.map((o) => (o.id ? { x: o.x + ox, z: o.z + oz, r: o.r, id: o.id } : { x: o.x + ox, z: o.z + oz, r: o.r })),
+    trees: (w.trees || []).map((o) => ({ id: o.id, x: o.x + ox, z: o.z + oz, r: o.r })),
+    stones: (w.stones || []).map((o) => ({ id: o.id, x: o.x + ox, z: o.z + oz, r: o.r })),
     doors: w.doors.map((d) => ({ kind: d.kind, island: group.userData.island, x: d.x + ox, z: d.z + oz, face: d.face })),
     spawn: { x: w.spawn.x + ox, z: w.spawn.z + oz },
     top: w.top,
