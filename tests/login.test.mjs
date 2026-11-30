@@ -1,7 +1,7 @@
 // 用 Node 跑：node tests/login.test.mjs
 // 每日登入獎勵（一輪 10、10、10、10、10、50、100，斷掉從第 1 天重來）和累計登入成就（50 天 50，100、200、300…天 200）
 import { readFileSync } from 'node:fs';
-import { loginRules, loginSummary, loginRecord, loginKey, milestoneAt, nextReward } from '../engine/login.js';
+import { loginRules, loginSummary, loginRecord, loginKey, milestoneAt, nextReward, loginStatus } from '../engine/login.js';
 import { computeWallet, economyRules } from '../engine/economy.js';
 import { milestones } from '../engine/diary.js';
 import { cleanBuild, effectiveBuilds } from '../engine/build.js';
@@ -86,6 +86,29 @@ ok(mixed.map((x) => x.id).join() === 'bridge-1,login-50', '照時間排：' + mi
 // 設定不合理用預設
 ok(loginRules({ cycle: 'x', milestones: [] }).cycle.length === 7 && loginRules({}).milestones[0].days === 50, '壞設定用預設');
 ok(text.dailyLogin?.flash.includes('{n}') && text.dailyLogin.flash.includes('{next}') && text.login && !text.login.flash, '提示文字（不蓋掉登入畫面的 login）');
+
+// 今天的狀態（2026-11-30：日曆那一行、按「領取」才記）
+{
+  const H = 3600000;
+  let st = loginStatus({ builds: [], rules, now: t0 });
+  ok(!st.claimed && st.count === 0 && st.streak === 0 && st.today.n === 1 && st.today.coins === 10 && st.today.next === 10, '第一次來：還沒領、領了是第 1 天 +10');
+  st = loginStatus({ builds: days([0, 1, 2]), rules, now: t0 + 3 * DAY });
+  ok(!st.claimed && st.count === 3 && st.streak === 3 && st.today.n === 4, '昨天有來：連續第 3 天，今天領是第 4 天：' + JSON.stringify(st));
+  st = loginStatus({ builds: days([0, 1, 2, 3]), rules, now: t0 + 3 * DAY + 5 * H });
+  ok(st.claimed && st.count === 4 && st.streak === 4 && st.today.n === 4, '今天領過了：連續第 4 天');
+  st = loginStatus({ builds: days([0, 1, 2, 3, 4]), rules, now: t0 + 5 * DAY });
+  ok(st.today.n === 6 && st.today.coins === 50 && st.today.next === 100, '第 6 天 50，明天 100');
+  st = loginStatus({ builds: days([0, 1, 2, 3, 4, 5, 6]), rules, now: t0 + 7 * DAY });
+  ok(st.streak === 7 && st.today.n === 1 && st.today.coins === 10, '一輪 7 天以後回到第 1 天');
+  st = loginStatus({ builds: days([0, 1, 2]), rules, now: t0 + 5 * DAY });
+  ok(st.streak === 0 && st.count === 3 && st.today.n === 1, '中間斷掉：連續 0、今天從第 1 天');
+  ok(st.cycle.join() === '10,10,10,10,10,50,100', '一輪的獎勵給畫面畫 7 格');
+  const b49 = Array.from({ length: 49 }, (_, i) => rec(i));
+  st = loginStatus({ builds: b49, rules, now: t0 + 49 * DAY });
+  ok(st.milestone && st.milestone.days === 50, '今天領了剛好 50 天：' + JSON.stringify(st.milestone));
+  ok(!loginStatus({ builds: [...b49, rec(49)], rules, now: t0 + 49 * DAY }).milestone, '領過以後不再說');
+  ok(text.dailyLogin.claim.includes('{coins}') && text.dailyLogin.title.includes('{n}') && text.calendar.loginCount.includes('{n}') && text.calendar.loginStreak.includes('{n}'), '領獎視窗和日曆的字');
+}
 
 if (fail.length) { console.log('login: 失敗', fail); process.exit(1); }
 console.log('login: ' + pass + ' 項通過');

@@ -146,7 +146,7 @@ function smallIcon(paths) {
  * root：日曆放在哪（#calendar）；host：小視窗放在哪（#hud）；text：config/text.json 的 calendar；
  * config：config/calendar.json；fetchText(url) → 檔案文字或 null（沒有檔案）
  */
-export function createCalendar(root, host, { text = {}, config = {}, fetchText, now = () => Date.now(), onDayChange } = {}) {
+export function createCalendar(root, host, { text = {}, config = {}, fetchText, now = () => Date.now(), onDayChange, onNews = null, onClaim = null } = {}) {
   const T = text;
   const tz = config.timeZone || 'Asia/Taipei';
   const folder = typeof config.folder === 'string' && /^[\w./-]*$/.test(config.folder) ? config.folder : 'content/calendar/';
@@ -159,6 +159,7 @@ export function createCalendar(root, host, { text = {}, config = {}, fetchText, 
   let info = null;
   let diary = { title: '', entries: [], fresh: '' }; // 日記：{ title, entries: [{ id, day: '2026-11-27', line }]（全部的日子）, fresh 剛寫進去、要閃一下的 id }
   let onDialogClose = null;
+  let login = null; // 今天的登入狀態（engine/login.js 的 loginStatus）：日曆今天那一頁顯示「累計登入 23 天・連續第 3 天」
 
   const el = (tag, cls, content) => {
     const e = document.createElement(tag);
@@ -223,15 +224,47 @@ export function createCalendar(root, host, { text = {}, config = {}, fetchText, 
     } else nav.append(el('span', 'cal-is-today', T.isToday || '今天'));
     nav.append(navButton('cal-next', T.nextDay || '後一天', '▶', 1));
     page.append(head, month, nav, body);
+    if (!offset) page.append(renderLogin());
     if (offset) page.classList.add('other-day');
     const foot = el('div', 'cal-foot');
     foot.hidden = true;
     // 日記：翻到哪一天就放那一天的
     page.append(foot, renderDiary());
+    if (onNews) {
+      // 更新公告（歷史清單）：平常想看的時候從這裡打開
+      const nb = el('button', 'cal-news', T.news || '更新公告');
+      nb.type = 'button';
+      nb.addEventListener('click', () => onNews());
+      page.append(nb);
+    }
     root.replaceChildren(page);
     root.setAttribute('aria-label', fill(T.label, { date: info.rocText + info.monthZh + info.day + '日' + info.weekdayZh }));
     const key = info.key;
     bookOf(key).then((b) => { if (shownKey === key) renderFoot(foot, b); });
+  }
+
+  /**
+   * 日曆今天那一頁：「累計登入 23 天・連續第 3 天」＋一輪 7 個小圓點（連續第幾天就亮幾個）。
+   * 今天還沒領獎勵：多一顆「領獎勵」按鈕（領獎視窗沒跳出來、或被關掉時從這裡領）。
+   */
+  function renderLogin() {
+    const box = el('div', 'cal-login');
+    if (!login) { box.hidden = true; return box; }
+    const line = el('div', 'cal-login-line');
+    line.append(el('span', 'cal-login-count', fill(T.loginCount, { n: login.count })), el('span', 'cal-login-dot-sep', '・'),
+      el('span', 'cal-login-streak', login.streak ? fill(T.loginStreak, { n: login.streak }) : (T.loginNoStreak || '')));
+    const dots = el('div', 'cal-login-dots');
+    dots.setAttribute('aria-hidden', 'true');
+    const len = (login.cycle || []).length || 7;
+    for (let i = 1; i <= len; i++) dots.append(el('span', 'cal-login-dot' + (i <= login.streak ? ' on' : '')));
+    box.append(line, dots);
+    if (!login.claimed && onClaim) {
+      const b = el('button', 'cal-login-claim', T.loginClaim || '領獎勵');
+      b.type = 'button';
+      b.addEventListener('click', () => onClaim());
+      box.append(b);
+    }
+    return box;
   }
 
   /** 現在顯示的那一天：'2026-11-27'（和日記的 day 一樣的寫法） */
@@ -285,7 +318,7 @@ export function createCalendar(root, host, { text = {}, config = {}, fetchText, 
   }
 
   function openDialog(nodes, label, opts = {}) {
-    closeDialog(false);
+    closeDialog(false, true); // 換成另一個小視窗：前一個的 onClose 不呼叫（例如公告 → 歷史清單，等歷史清單關掉才接下去）
     lastFocus = document.activeElement;
     onDialogClose = opts.onClose || null;
     const back = el('div', 'cal-back' + (opts.cls ? ' ' + opts.cls + '-back' : ''));
@@ -326,14 +359,14 @@ export function createCalendar(root, host, { text = {}, config = {}, fetchText, 
     (box.querySelector('.cal-pick') || close).focus();
   }
 
-  function closeDialog(restore = true) {
+  function closeDialog(restore = true, silent = false) {
     if (!dialog) return;
     dialog.remove();
     dialog = null;
     if (restore && lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
     const done = onDialogClose;
     onDialogClose = null;
-    done?.();
+    if (!silent) done?.();
   }
 
   /** 祝賀畫面：m = { title, body, line }；按「寫進日記」（或 Esc）後呼叫 onDone */
@@ -399,6 +432,14 @@ export function createCalendar(root, host, { text = {}, config = {}, fetchText, 
       if (old) old.replaceWith(renderDiary());
     },
     isOpen: () => !!dialog,
+    /** 今天的登入狀態（null = 不顯示）：{ claimed, count, streak, cycle } */
+    setLogin(status) {
+      login = status || null;
+      const old = root.querySelector('.cal-login');
+      if (old) old.replaceWith(renderLogin());
+    },
+    /** 借用日曆的小視窗（更新公告、每日登入領獎）：nodes、label、opts 同 openDialog（cls、closeLabel、closeCls、modal、onClose） */
+    dialog: (nodes, label, opts) => openDialog(nodes, label, opts),
     close: () => closeDialog(),
     /** 真正的今天（日記用；翻到別天也一樣是今天） */
     today: () => calendarDay(now(), { timeZone: tz, holidays: config.holidays || {} }),

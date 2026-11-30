@@ -400,3 +400,69 @@ button.shop-tab.on { background: var(--main); color: #fff; }
 .craft-pick { grid-column: 1 / -1; }
 .craft-hint { margin: 6px 0 0; font-size: 14px; color: #7a6a70; line-height: 1.5; }
 .craft-bridge { display: block; width: 100%; margin-top: 10px; }
+
+/* 日曆今天那一頁：累計登入、連續第幾天、一輪 7 個小圓點（2026-11-30） */
+.cal-login { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3px 8px; padding: 4px 8px 5px; border-top: 1px dashed #d9c9a8; background: #fff8e6; }
+.cal-login[hidden] { display: none; }
+.cal-login-line { display: flex; flex-wrap: wrap; justify-content: center; font-size: 11px; font-weight: 700; color: #7a4b12; text-align: center; }
+.cal-login-line > span { white-space: nowrap; }
+.cal-login-dot-sep { color: #c9a46a; }
+.cal-login-dots { display: flex; gap: 3px; }
+.cal-login-dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid #e0b25a; box-sizing: border-box; }
+.cal-login-dot.on { background: #f5b82e; border-color: #d99a12; }
+.cal-login-claim { min-height: 24px; padding: 0 10px; border: 0; border-radius: 999px; background: #f5b82e; color: #4a2c05; font: 900 11px "Noto Sans TC", sans-serif; cursor: pointer; animation: claim-wiggle 1.6s ease-in-out infinite; }
+@keyframes claim-wiggle { 0%, 70%, 100% { transform: none; } 80% { transform: rotate(-5deg); } 90% { transform: rotate(5deg); } }
+/* 日曆最下面的「更新公告」 */
+.cal-news { display: block; width: 100%; min-height: 26px; border: 0; border-top: 1px dashed #d9c9a8; background: #fffdf6; color: #6b3fa0; font: 700 12px "Noto Sans TC", sans-serif; cursor: pointer; }
+.cal-news:hover { background: #f4ecff; }
+
+/* 版本更新公告、歷史清單（借用日曆的小視窗） */
+.cal-dialog.news { width: min(520px, 100%); box-shadow: 0 8px 0 #c9b6f0, 0 24px 60px rgba(40, 25, 30, .35); }
+.news-head { display: flex; align-items: center; gap: 8px; }
+.news-kicker { padding: 2px 10px; border-radius: 999px; background: #6b3fa0; color: #fff; font: 900 13px "Noto Sans TC", sans-serif; }
+.news-date { font: 700 14px "Noto Sans TC", sans-serif; color: #6b5d62; }
+.cal-dialog .news-title { color: #6b3fa0; font-size: 28px; }
+.news-items { margin: 0; padding: 0 0 0 4px; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.news-items li { position: relative; padding-left: 22px; font: 500 16px/1.55 "Noto Sans TC", sans-serif; }
+.news-items li::before { content: "★"; position: absolute; left: 0; top: 0; color: #f5b82e; }
+.news-items b { color: #6b3fa0; }
+.news-more, .news-older { align-self: flex-start; padding: 4px 2px; border: 0; background: none; color: #6b3fa0; font: 700 15px "Noto Sans TC", sans-serif; text-decoration: underline; cursor: pointer; }
+.news-ok { align-self: center; min-height: 50px; padding: 0 48px; font-size: 18px; }
+.news-list { display: flex; flex-direction: column; gap: 8px; }
+.news-ver { border: 2px solid #eadff9; border-radius: 14px; background: #fff; }
+.news-ver.open { border-color: #c9b6f0; }
+.news-ver-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 6px 12px; border: 0; background: none; text-align: left; color: #3b2a30; font: 700 16px "Noto Sans TC", sans-serif; cursor: pointer; }
+.news-ver-date { flex: none; min-width: 42px; color: #6b3fa0; }
+.news-ver-title { flex: 1; min-width: 0; }
+.news-ver-arrow { flex: none; color: #9a86c4; transition: transform .15s; }
+.news-ver.open .news-ver-arrow { transform: rotate(180deg); }
+.news-ver-body { padding: 0 12px 12px 14px; }
+.news-ver-body[hidden] { display: none; }
+.news-ver-body li { font-size: 15px; }
+
+/* 每日登入領獎（一輪 7 格） */
+.cal-dialog.login-gift { width: min(520px, 100%); align-items: center; text-align: center; box-shadow: 0 8px 0 #f5c842, 0 24px 60px rgba(40, 25, 30, .35); }
+.login-kicker { margin: 0; padding: 2px 12px; border-radius: 999px; background: #f5b82e; color: #4a2c05; font: 900 13px "Noto Sans TC", sans-serif; }
+.cal-dialog .login-title { font-size: 32px; color: #c8232c; }
+.login-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; width: 100%; }
+.login-day { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 6px; border: 2px solid #f0e2c4; border-radius: 12px; background: #fff; }
+.login-day-n { font-size: 12px; color: #6b5d62; font-weight: 700; }
+.login-day-coins { font: 900 17px "Noto Sans TC", sans-serif; color: #b8860b; }
+.login-day-mark { min-height: 16px; font-size: 12px; font-weight: 900; }
+.login-day.done { background: #f3f0ea; border-color: #e2dccf; opacity: .75; }
+.login-day.done .login-day-mark { color: #2f8a4a; }
+.login-day.now { background: #fff3c4; border-color: #f5b82e; box-shadow: 0 0 0 3px rgba(245, 184, 46, .35); transform: scale(1.06); }
+.login-day.now .login-day-mark { color: #c8232c; }
+.login-note { margin: 0; font-size: 15px; color: #4a3a40; }
+.login-reset { margin: 0; font-size: 13px; }
+.login-claim { min-height: 54px; padding: 0 44px; font-size: 20px; }
+@media (max-width: 640px) {
+  .cal-dialog .news-title { font-size: 23px; }
+  .news-items li { font-size: 15px; }
+  .cal-dialog .login-title { font-size: 25px; }
+  .login-days { gap: 3px; }
+  .login-day { padding: 6px 0 4px; border-radius: 9px; }
+  .login-day-n { font-size: 10px; }
+  .login-day-coins { font-size: 14px; }
+  .login-day-mark { font-size: 10px; }
+}

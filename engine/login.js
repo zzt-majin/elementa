@@ -120,3 +120,33 @@ export function nextReward(n, rules) {
   const r = rules || loginRules({});
   return r.cycle[(Math.max(0, n) % r.cycle.length)] || 0;
 }
+
+/**
+ * 今天的登入狀態（日曆那一行、領獎視窗用）。builds 同 loginSummary；now 現在的時間。
+ * 回傳 {
+ *   claimed 今天領過了沒, count 累計幾天（含今天，有領才算）, streak 連續第幾天（這一輪 1～7；斷掉了是 0）,
+ *   today: { n 今天領的話是第幾天, coins 領多少, next 明天再來拿多少 }, cycle 一輪每天給幾枚, milestone 今天領了會不會剛好達成累計成就
+ * }
+ */
+export function loginStatus({ builds = [], rules, now = Date.now(), timeZone = 'Asia/Taipei' } = {}) {
+  const r = rules || loginRules({});
+  const key = loginKey(now, timeZone);
+  const sum = loginSummary({ builds, rules: r, timeZone });
+  const last = sum.days[sum.days.length - 1] || null;
+  const todayNum = dayOf(now, timeZone).num;
+  const lastNum = last ? dayOf(last.at, timeZone).num : null;
+  const claimed = !!last && last.key === key;
+  // 如果今天領：照建設本加一筆假的算
+  const after = claimed ? sum : loginSummary({ builds: [...builds, loginRecord({ id: 'preview', at: now, timeZone })], rules: r, timeZone });
+  const t = after.days.find((d) => d.key === key) || { n: 1, coins: r.cycle[0] || 0 };
+  const streak = claimed ? sum.streak : lastNum !== null && lastNum === todayNum - 1 ? sum.streak : 0;
+  const ms = claimed ? null : after.milestones.find((m) => m.day === t.day) || null;
+  return {
+    claimed,
+    count: sum.count,
+    streak,
+    today: { n: t.n, coins: t.coins, next: nextReward(t.n, r) },
+    cycle: r.cycle.slice(),
+    milestone: ms ? { days: ms.days, coins: ms.coins } : null,
+  };
+}

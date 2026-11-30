@@ -21,7 +21,9 @@ import { createCalendar } from './calendar.js';
 import { createPhoneUi } from './phone.js';
 import { milestones } from '../engine/diary.js';
 import { petRules, ownedPets, feeSpends, shopState, petRecord, dailyFee, isHungry, pendingGift, giftRecord, petMax, slotState, slotRecord, recolorState, lookRecord, paletteSet, recolored } from '../engine/pets.js';
-import { loginRules, loginSummary, loginRecord, loginKey, nextReward } from '../engine/login.js';
+import { loginRules, loginSummary, loginRecord, loginKey, nextReward, loginStatus } from '../engine/login.js';
+import { newsRules, parseUpdates, readSeen, newsToShow, historyPage } from '../engine/news.js';
+import { createNews } from './news.js';
 import { makePet } from '../avatar/pet.js';
 import { createPetBrain } from '../avatar/pet-walk.js';
 import { createShop } from './shop.js';
@@ -80,7 +82,7 @@ async function getJSON(url) {
  *     在她的島上寫測驗、看學習卡、玩搶答賽都不記成績、不給歐巴幣和寶石，也不呼叫 onResult。
  */
 export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoot, configPath = 'config/', levelsPath = 'content/levels/', wordsPath = 'content/words/', hooks = {} }) {
-  const [subjects, theme, world, text, quizConfig, cardsConfig, mixConfig, gameConfig, economyConfig, familyConfig, musicLoaded, calendarConfig, petsConfig, speechConfig, toysConfig] = await Promise.all([
+  const [subjects, theme, world, text, quizConfig, cardsConfig, mixConfig, gameConfig, economyConfig, familyConfig, musicLoaded, calendarConfig, petsConfig, speechConfig, toysConfig, updatesConfig] = await Promise.all([
     ...['subjects', 'theme', 'world', 'text'].map((n) => getJSON(configPath + n + '.json')),
     getJSON(configPath + 'quiz.json').catch(() => ({})), // 沒有 quiz.json 就用引擎預設
     getJSON(configPath + 'cards.json').catch(() => ({})), // 沒有 cards.json 就用引擎預設
@@ -93,6 +95,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     getJSON(configPath + 'pets.json').catch(() => ({})), // 商店的寵物：價錢、每天的費用
     getJSON(configPath + 'speech.json').catch(() => ({})), // 英語朗讀：語言、速度
     getJSON(configPath + 'toys.json').catch(() => ({})), // 寶箱、裝備、飛盤、海邊女神
+    getJSON(configPath + 'updates.json').catch(() => ({})), // 版本更新公告：跳幾天、歷史清單先列幾版
   ]);
   // 綜合練習的題數和限時：先看 mix.json 的 byGrade（四上的英語放寬），再看 bySubject（英語 4 題 4 分…），沒有就用 presets
   const cleanPresets = (list) => (Array.isArray(list) ? list : [])
@@ -116,8 +119,16 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     text: text.calendar || {},
     config: calendarConfig || {},
     fetchText: async (url) => { const r = await fetch(url, { cache: 'no-cache' }); return r.ok ? r.text() : null; },
-    onDayChange: () => { refreshDiary(); showWallet(); }, // 過了半夜：日記換一天、寵物的費用多扣一天
-  }) : { isOpen: () => false, close() {}, setDiary() {}, celebrate(m, done) { done?.(); }, today: () => null };
+    onDayChange: () => { refreshDiary(); showWallet(); setTimeout(checkCelebrate, 800); }, // 過了半夜：日記換一天、寵物的費用多扣一天、新的一天跳領獎
+    onNews: () => openHistory(), // 日曆下面的「更新公告」
+    onClaim: () => { if (!calendar.isOpen()) checkLogin(true); }, // 日曆上的「領獎勵」
+  }) : { isOpen: () => false, close() {}, setDiary() {}, setLogin() {}, dialog: null, celebrate(m, done) { done?.(); }, today: () => null };
+  // 版本更新公告（content/updates.md）和每日登入領獎的小視窗（world/news.js）
+  const newsConf = newsRules(updatesConfig);
+  const news = calendar.dialog ? createNews({ dialog: calendar.dialog, text }) : null;
+  let newsList = [];
+  let newsReady = false;
+
   // 手機版：日曆、姐妹切換、時鐘收起來，點了才打開（world/phone.js；電腦和平板不受影響）
   createPhoneUi(hudRoot, { text: text.phone || {}, today: () => calendar.today?.(), canvas });
   const loading = hudRoot.querySelector('#loading');
@@ -239,16 +250,47 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     return computeWallet({ history: ledger.history(k), spends: [...list.filter((b) => !NOT_MONEY.has(b.kind)), ...feeSpends({ builds: list, rules: petConf, now: Date.now(), timeZone: calTz })], bonuses, rules: econ, islandOf });
   };
   /**
-   * 今天有來玩（小公主走動、點島或建築）：每個小孩每天記一次，給每日登入獎勵，
-   * 下方提示「每日登入第 3 天，+10 歐巴幣！」；剛好累計 50、100…天就跳祝賀、寫日記。
+   * 今天有來玩（小公主走動、點島或建築）：今天還沒領每日登入獎勵，就跳領獎視窗（2026-11-30 起按「領取」才記、才給錢）。
+   * 走路的時候每一格都會叫，所以 2 秒內只看一次。
    */
-  let activeMark = '';
+  let activeLook = 0;
   function markActive() {
-    if (!kid || !started) return;
+    if (!kid || !started || loginOpen) return;
+    const t = performance.now();
+    if (t - activeLook < 2000) return;
+    activeLook = t;
+    if (builds.built(kid).has(loginKey(Date.now(), calTz))) return;
+    checkCelebrate();
+  }
+  /** 今天的登入狀態：日曆那一行、領獎視窗用 */
+  const loginNow = () => loginStatus({ builds: kid ? builds.effective(kid) : [], rules: loginConf, now: Date.now(), timeZone: calTz });
+  /**
+   * 每日登入領獎視窗：今天還沒領就跳（開場、走動、從日曆按「領獎勵」）。按「領取」記到建設本（存到試算表「建設」，類型「登入」），
+   * 下方提示「每日登入第 3 天，+10 歐巴幣！」；剛好累計 50、100…天接著跳祝賀、寫日記。回傳 true 表示跳出來了。
+   */
+  let loginOpen = false;
+  function checkLogin(force = false) {
+    if (loginOpen) return true;
+    if (!started || !kid || paused || growing || calendar.isOpen() || hudRoot.querySelector('.intro-back') || playMode?.active()) return false;
+    if (!force && hud.isOpen()) return false; // 正在測驗、看面板：等關掉以後走動再跳
+    const st = loginNow();
+    if (st.claimed) return false;
+    if (!news) { claimLogin(); return false; } // 沒有日曆的小視窗：直接記
+    loginOpen = true;
+    walker.stop();
+    const who = kid;
+    news.login(st, econ.currencyName || '歐巴幣', () => {
+      loginOpen = false;
+      if (who === kid) claimLogin();
+      setTimeout(checkCelebrate, 400);
+    });
+    return true;
+  }
+  /** 領取今天的每日登入獎勵：同一天只記一筆 */
+  function claimLogin() {
+    if (!kid) return;
     const now = Date.now();
     const key = loginKey(now, calTz);
-    if (activeMark === kid + '|' + key) return;
-    activeMark = kid + '|' + key;
     if (builds.built(kid).has(key)) return;
     const rec = loginRecord({ id: newEntryId(now), at: now, timeZone: calTz });
     if (!builds.add(kid, rec)) return;
@@ -261,7 +303,29 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       hud.flash(fill(L.flash, { n: today.n, coins: today.coins, coin: econ.currencyName || '歐巴幣', next: nextReward(today.n, loginConf) }), 7000);
     }
     refreshDiary();
-    setTimeout(checkCelebrate, 600);
+  }
+  /**
+   * 版本更新公告：有新版時，每天第一次跳一次，最多連跳 showDays 天（跳過哪幾天記在這台裝置，每個小孩分開）。
+   * 回傳 true 表示跳出來了（按「確定」以後再接著跳領獎、送狗、祝賀）。
+   */
+  let newsOpen = false;
+  function checkNews() {
+    if (newsOpen) return true;
+    if (!news || !newsReady || !started || !kid || paused || growing || calendar.isOpen() || hudRoot.querySelector('.intro-back') || hud.isOpen() || playMode?.active()) return false;
+    const today = todayKey();
+    if (!today) return false;
+    const r = newsToShow({ list: newsList, seen: readSeen(store.get('news.' + kid)), today, rules: newsConf });
+    if (!r.show) return false;
+    store.set('news.' + kid, JSON.stringify(r.seen));
+    newsOpen = true;
+    walker.stop();
+    news.latest(r.latest, () => { newsOpen = false; setTimeout(checkCelebrate, 300); }, () => openHistory(() => { newsOpen = false; setTimeout(checkCelebrate, 300); }));
+    return true;
+  }
+  /** 歷史更新清單（日曆的「更新公告」、公告視窗的「以前的更新」） */
+  function openHistory(onDone = () => {}) {
+    if (!news) return;
+    news.history(newsList, (all) => historyPage(newsList, newsConf, all), onDone);
   }
   let hungry = false; // 歐巴幣是負的：寵物肚子餓，不走動、哭哭
   function showWallet() {
@@ -1122,6 +1186,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 日曆下面的日記：全部日子都給日曆，日曆只顯示翻到的那一天。今天還在等祝賀的，按了「寫進日記」才出現 */
   function refreshDiary(fresh = '') {
+    calendar.setLogin(kid ? loginNow() : null); // 日曆今天那一頁：累計登入、連續第幾天
     if (!kid) { calendar.setDiary('', []); return; }
     const done = celebrated();
     const today = todayKey();
@@ -1131,6 +1196,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 有還沒祝賀的里程碑就跳出來（一次一個，按了再跳下一個） */
   function checkCelebrate() {
     if (!started || !kid || paused || growing || calendar.isOpen() || playMode?.active()) return; // 玩到一半不跳，玩完再跳
+    if (checkNews()) return; // 版本更新公告最先
+    if (checkLogin()) return; // 再來每日登入領獎
     if (checkGift()) return; // 送的寵物先問，領了或關掉再跳祝賀
     const done = celebrated();
     const next = allMilestones().find((m) => !done.has(m.id));
@@ -1982,6 +2049,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   startText.textContent = text.tapToStart;
   startGate.replaceChildren(startText);
   startGate.hidden = false;
+  // 版本更新公告（content/updates.md）：讀好了才跳（開始按鈕之後才會跳）
+  fetch(newsConf.file, { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : '')).catch(() => '')
+    .then((src) => { newsList = parseUpdates(src); newsReady = true; setTimeout(checkCelebrate, 0); });
   startGate.addEventListener('click', () => { startGate.hidden = true; music.start(); started = true; checkCelebrate(); }, { once: true });
 
   loading.hidden = true;
@@ -2305,7 +2375,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   return {
     ...api, openIsland, openBuilding, backToAll, setMode, mode: () => mode, quiz, cards: cardsUI, race: raceUI, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
     /** 檢查用（自動測試讀小公主在哪、走得到哪些島）；網站本身不用 */
-    debug: { footprints: () => footprints.count(), walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,
+    debug: { news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory,
+      footprints: () => footprints.count(), walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,
       pets: () => [...petViews.values()].map((p) => ({ key: p.pet.key, name: p.pet.name, gift: !!p.pet.gift, look: p.look.look, voice: p.look.voice, x: p.walker.x, z: p.walker.z, moving: p.walker.moving, tag: p.tagText, target: !!p.walker.target, size: p.look.size, speed: p.look.speed, body: petBody(p.look), palette: p.pet.palette || 0, color: p.look.colors.body, gather: p.gather?.phase || '', wait: !!p.gather?.fixed, cat: p.look.look === 'cat' })),
       bell: () => ({ held: bell.held, ringing: bell.ringing, played: bell.played }), ringBell, putShown: () => putShown, ringShown: () => ringShown, princessAt: () => ({ x: walker.x, z: walker.z, heading: walker.heading }),
       petGroup: (key) => [...petViews.values()].find((p) => p.pet.key === key)?.model.group || null,

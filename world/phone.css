@@ -54,3 +54,5 @@
 #hud.phone .play-status { font-size: 13px; padding: 6px 12px; }
 #hud.phone .play-btns .btn { min-height: 46px; font-size: 15px; padding: 0 14px; }
 #hud.phone .play-note { font-size: 18px; }
+#hud.phone .cal-login-dot-sep { display: none; }
+#hud.phone .cal-login-line { gap: 0 4px; }
