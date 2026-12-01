@@ -179,17 +179,18 @@ function makeFaceTexture({ skin, eye, cheek, hair }, closed = false) {
   return tex;
 }
 
-/** 建立帶柔和波浪縐褶的蓬蓬鐘形裙幾何體 */
+/** 建立帶柔和波浪縐褶的蓬蓬鐘形裙幾何體（LatheGeometry 須由下往上排，法線才會朝外！） */
 function makePleatedSkirtGeo() {
   const pts = [
-    new THREE.Vector2(0.185, 0.02),
-    new THREE.Vector2(0.24, -0.08),
-    new THREE.Vector2(0.35, -0.22),
-    new THREE.Vector2(0.47, -0.38),
+    new THREE.Vector2(0.01, -0.52), // 底部內封，不讓視角看到裙底空洞
+    new THREE.Vector2(0.49, -0.53),
     new THREE.Vector2(0.55, -0.52),
-    new THREE.Vector2(0.51, -0.54),
+    new THREE.Vector2(0.47, -0.38),
+    new THREE.Vector2(0.35, -0.22),
+    new THREE.Vector2(0.24, -0.08),
+    new THREE.Vector2(0.185, 0.02),
   ];
-  const geo = new THREE.LatheGeometry(pts, 28);
+  const geo = new THREE.LatheGeometry(pts, 32);
   const pos = geo.attributes?.position;
   if (pos && typeof pos.getX === 'function') {
     for (let i = 0; i < pos.count; i++) {
@@ -197,7 +198,7 @@ function makePleatedSkirtGeo() {
       const y = pos.getY(i);
       const z = pos.getZ(i);
       const r = Math.hypot(x, z);
-      if (r > 0.01) {
+      if (r > 0.05) {
         const t = Math.max(0, Math.min(1, (-y) / 0.52)); // 越靠近裙擺縐褶越明顯
         const ang = Math.atan2(z, x);
         const ripple = 1 + Math.sin(ang * 10) * 0.048 * t;
@@ -251,7 +252,7 @@ export function makePrincess(colors, look = {}) {
 
   const mats = new Map();
   const mat = (color, extra = {}) => {
-    const key = color + '|' + (extra.roughness ?? 0.75) + '|' + (extra.metalness ?? 0);
+    const key = color + '|' + (extra.roughness ?? 0.75) + '|' + (extra.metalness ?? 0) + '|' + (extra.side ?? '');
     if (!mats.has(key)) {
       mats.set(key, new THREE.MeshStandardMaterial({
         color,
@@ -494,7 +495,7 @@ export function makePrincess(colors, look = {}) {
     crown.name = 'crown-default';
     crown.position.set(0, 0.30, 0.03);
     crown.rotation.x = 0.10;
-    const goldMat = mat(crownHex, { roughness: 0.30, metalness: 0.45 });
+    const goldMat = mat(crownHex, { roughness: 0.30, metalness: 0.45, ...(THREE.DoubleSide !== undefined ? { side: THREE.DoubleSide } : {}) });
     const pearlMat = mat('#fff6cc', { roughness: 0.25, metalness: 0.25 });
     const gemMat = mat(colors.main, { roughness: 0.18, metalness: 0.15 });
 
@@ -594,11 +595,11 @@ export function makePrincess(colors, look = {}) {
     // 主裙身（帶柔和縐褶）
     skirtPivot.add(mesh(makePleatedSkirtGeo(), mainMat, 0, 0.0, 0));
 
-    // 白色波浪蕾絲底裙
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2;
-      const puff = mesh(new THREE.SphereGeometry(0.082, 10, 8), whiteMat, Math.sin(a) * 0.47, -0.525, Math.cos(a) * 0.47);
-      puff.scale.set(1.1, 0.72, 1.1);
+    // 白色波浪蕾絲底裙（細緻一圈從粉紅裙擺下方微微露出）
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2;
+      const puff = mesh(new THREE.SphereGeometry(0.068, 10, 8), whiteMat, Math.sin(a) * 0.49, -0.535, Math.cos(a) * 0.49);
+      puff.scale.set(1.15, 0.65, 1.15);
       skirtPivot.add(puff);
     }
 
