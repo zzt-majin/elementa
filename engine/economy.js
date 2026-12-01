@@ -40,6 +40,7 @@ export const DEFAULTS = {
   wrongRates: [1, 0.9, 0.5],
   manyWrong: { done: 2, timeUp: 1, submitEarly: 0 },
   repeat: { dailyMax: 5, rate: 0.9, lateRate: 0.8, lateFrom: 50 },
+  statementMax: 100,
 };
 
 /** 綜合練習的代號（jie-6a-math-mix-10）：沒有熟練度、不多給不熟的錢 */
@@ -63,6 +64,7 @@ export function economyRules(raw = {}) {
     gemFirstPerfectBonus: n(gem.firstPerfectBonus, 0, 1000, D.gemFirstPerfectBonus),
     gemGameEvery: n(gem.gameEveryCorrect, 0, 100, D.gemGameEvery), // 0 表示搶答賽不給寶石
     gemDailyCapPerIsland: n(gem.dailyCapPerIsland, 0, 10000, D.gemDailyCapPerIsland), // 0 表示沒有上限
+    statementMax: n(raw.statementMax, 1, 10000, D.statementMax), // 明細畫面預設只顯示最近幾筆（後台仍存完整紀錄）
   };
   // 錯幾題拿幾成：[全對, 錯 1 題, 錯 2 題, …]，後面沒寫的都是 0
   const rates = Array.isArray(earn.wrongRates) ? earn.wrongRates : null;
@@ -266,6 +268,158 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
   const gems = {};
   for (const k of new Set([...Object.keys(earned.gems), ...Object.keys(spent.gems)])) gems[k] = (earned.gems[k] || 0) - (spent.gems[k] || 0);
   return { coins: earned.coins - spent.coins, gems, earned, spent, events };
+}
+
+/**
+ * 整理這個小孩的歐巴幣和寶石收支明細（2026-12-01：點選畫面上方歐巴幣數字打開）。
+ * 直接重用 computeWallet 的結果，確保明細加總與畫面上方餘額完全一致，不另存一份帳本。
+ * 回傳 { wallet, rows（全部，最新在前）, earned（只看獲得）, spent（只看花費）, pendingLogin（先不領暫存） }
+ */
+export function walletStatement({
+  history = [],
+  spends = [],
+  fees = [],
+  login = null,
+  rules,
+  islandOf = () => '',
+  dayOf = localDay,
+  now = Date.now(),
+  limit,
+} = {}) {
+  const r = rules || economyRules({});
+  const max = limit !== undefined
+    ? Math.max(1, Math.floor(Number(limit)) || (r.statementMax || DEFAULTS.statementMax))
+    : (r.statementMax || DEFAULTS.statementMax);
+  const feeList = (Array.isArray(fees) ? fees : [])
+    .filter((f) => f && Math.floor(Number(f.coins)) > 0)
+    .map((f) => ({ ...f, coins: Math.floor(Number(f.coins)) }));
+  const spendList = Array.isArray(spends) ? spends : [];
+  const bonuses = Array.isArray(login?.bonuses) ? login.bonuses : [];
+
+  const wallet = computeWallet({
+    history,
+    spends: [...spendList, ...feeList.map((f) => ({ id: 'fee-' + (f.key || ''), coins: f.coins, gems: {} }))],
+    bonuses,
+    rules: r,
+    islandOf,
+    dayOf,
+  });
+
+  const evById = new Map(wallet.events.map((ev) => [ev.id, ev]));
+  const rows = [];
+
+  // 1. 見面禮（未設歸零時間才會有）
+  if (!r.coinsResetAt && r.firstLoginGift > 0) {
+    rows.push({ id: 'first-login-gift', dir: 'in', type: 'gift', at: 0, coins: r.firstLoginGift, gems: {} });
+  }
+
+  // 2. 作答與搶答賽獲得的歐巴幣／寶石
+  for (const raw of Array.isArray(history) ? history : []) {
+    const e = cleanEntry(raw);
+    if (!e || e.kind === 'retry') continue;
+    const ev = evById.get(e.id);
+    if (!ev) continue;
+    const gems = ev.gems && Object.keys(ev.gems).length ? { ...ev.gems } : {};
+    if (!ev.coins && !Object.keys(gems).length) continue;
+    rows.push({
+      id: e.id,
+      dir: 'in',
+      type: e.kind,
+      at: e.at,
+      level: e.level,
+      island: e.island || islandOf(e) || '',
+      score: e.score,
+      total: e.total,
+      coins: ev.coins,
+      gems,
+    });
+  }
+
+  // 3. 每日登入獎勵與累計登入成就（已領取才算入錢包）
+  for (const d of Array.isArray(login?.days) ? login.days : []) {
+    if (!d?.paid || !(d.coins > 0)) continue;
+    rows.push({
+      id: 'login-day-' + d.day,
+      dir: 'in',
+      type: 'login',
+      at: Number(d.at) || 0,
+      day: d.day,
+      n: d.n,
+      coins: Math.floor(d.coins),
+      gems: {},
+    });
+  }
+  for (const m of Array.isArray(login?.milestones) ? login.milestones : []) {
+    if (!m?.paid || !(m.coins > 0)) continue;
+    rows.push({
+      id: 'login-' + m.days,
+      dir: 'in',
+      type: 'milestone',
+      at: Number(m.at) || 0,
+      day: m.day,
+      days: m.days,
+      coins: Math.floor(m.coins),
+      gems: {},
+    });
+  }
+
+  // 4. 建設與商店花費（橋、公路、寵物、道具、額度、改毛色）
+  for (const s of spendList) {
+    if (!s || typeof s !== 'object') continue;
+    const coins = Math.max(0, Math.floor(Number(s.coins)) || 0);
+    const gems = {};
+    for (const [k, v] of Object.entries(obj(s.gems))) {
+      const n = Math.max(0, Math.floor(Number(v)) || 0);
+      if (n) gems[k] = n;
+    }
+    if (!coins && !Object.keys(gems).length) continue;
+    rows.push({
+      id: String(s.id || s.key || ''),
+      dir: 'out',
+      type: 'spend',
+      kind: String(s.kind || ''),
+      key: String(s.key || ''),
+      name: String(s.name || ''),
+      at: Number(s.at) || 0,
+      coins,
+      gems,
+    });
+  }
+
+  // 5. 寵物每天的飼料和清潔費
+  for (const f of feeList) {
+    rows.push({
+      id: 'fee-' + (f.key || ''),
+      dir: 'out',
+      type: 'fee',
+      key: String(f.key || ''),
+      name: String(f.name || ''),
+      breed: String(f.breed || ''),
+      days: Math.max(0, Math.floor(Number(f.days)) || 0),
+      at: Number(now) || 0,
+      coins: f.coins,
+      gems: {},
+    });
+  }
+
+  // 最新的排最上面；同時間用 id 穩定排序
+  rows.sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+
+  const allEarned = rows.filter((x) => x.dir === 'in');
+  const allSpent = rows.filter((x) => x.dir === 'out');
+
+  return {
+    wallet,
+    limit: max,
+    totalRows: rows.length,
+    totalEarned: allEarned.length,
+    totalSpent: allSpent.length,
+    truncated: rows.length > max,
+    rows: rows.slice(0, max),
+    earned: allEarned.slice(0, max),
+    spent: allSpent.slice(0, max),
+    pendingLogin: Math.max(0, Math.floor(Number(login?.pending)) || 0),
+  };
 }
 
 /**

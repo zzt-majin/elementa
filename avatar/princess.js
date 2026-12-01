@@ -682,7 +682,9 @@ export function makePrincess(colors, look = {}) {
 
   function applyPose(pose) {
     body.position.y = pose.bodyY;
+    body.rotation.y = 0;
     head.rotation.x = pose.headX;
+    head.rotation.y = 0;
     head.rotation.z = pose.headZ;
 
     leftLeg.hip.rotation.x = pose.legLX;

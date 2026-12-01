@@ -21,8 +21,15 @@ export function createHud(root, text) {
   const mapBtn = $('#map');
   const enterBtn = $('#enter');
   let enterAction = null;
+  let walletAction = null;
   let flashTimer = null;
   if (enterBtn) enterBtn.addEventListener('click', () => enterAction?.());
+  if (walletBox) {
+    walletBox.addEventListener('click', () => walletAction?.());
+    walletBox.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); walletAction?.(); }
+    });
+  }
   $('#site-title').textContent = text.siteTitle;
   // 上方列多高（時鐘比較高，手機上會換行）：面板和登入卡片放在它下面，不會蓋住時鐘
   const topBar = root.querySelector('.top');
@@ -279,9 +286,10 @@ export function createHud(root, text) {
       if (!walletBox) return;
       if (!w) { walletBox.hidden = true; return; }
       const T = text.economy || {};
+      const WL = text.walletLog || {};
       walletBox.hidden = false;
       const coin = el('span', 'w-item coin');
-      coin.title = T.coinName || '';
+      coin.title = WL.openHint || T.coinName || '';
       coin.append(el('i', 'w-icon coin-icon'), el('b', '', String(w.coins)));
       const items = [coin];
       for (const g of w.gems) {
@@ -293,7 +301,27 @@ export function createHud(root, text) {
         items.push(s);
       }
       walletBox.replaceChildren(...items);
-      walletBox.setAttribute('aria-label', [fill(T.coinsLabel || '{n}', { n: w.coins }), ...w.gems.map((g) => g.name + ' ' + g.n)].join('，'));
+      walletBox.classList.toggle('clickable', !!walletAction);
+      if (walletAction) {
+        walletBox.setAttribute('role', 'button');
+        walletBox.tabIndex = 0;
+        if (WL.openHint) walletBox.title = WL.openHint;
+      }
+      walletBox.setAttribute('aria-label', [fill(T.coinsLabel || '{n}', { n: w.coins }), ...w.gems.map((g) => g.name + ' ' + g.n), WL.openHint || ''].filter(Boolean).join('，'));
+    },
+    /** 點選上方歐巴幣區域時呼叫（打開歐巴幣和寶石明細） */
+    onWallet(fn) {
+      walletAction = typeof fn === 'function' ? fn : null;
+      if (!walletBox) return;
+      walletBox.classList.toggle('clickable', !!walletAction);
+      if (walletAction) {
+        walletBox.setAttribute('role', 'button');
+        walletBox.tabIndex = 0;
+        if (text.walletLog?.openHint) walletBox.title = text.walletLog.openHint;
+      } else {
+        walletBox.removeAttribute('role');
+        walletBox.removeAttribute('tabindex');
+      }
     },
 
     /**
@@ -375,45 +403,57 @@ export function createHud(root, text) {
       const levelNodes = [];
       const before = nodes;
       if (M) nodes = levelNodes;
-      for (const g of info.groups) {
-        nodes.push(el('h3', '', g.title));
-        const ul = el('ul', 'levels');
-        for (const l of g.items) {
-          const li = el('li');
-          const head = el('div', 'lv-head');
-          head.append(el('strong', '', l.meta.name), el('span', 'muted', fill(text.questionsAndMinutes, { n: l.questions.length, m: extra.minutes(l) })));
-          if (M && l.questions.length) {
-            head.append(masteryBadge(M, l));
-            const r = M.recOf(l);
-            if (r) head.append(el('span', 'rec-tag', r.bonus ? fill(M.text.recBonus, { n: M.rules.bonus }) : M.text.rec));
-          }
-          li.append(head);
-          if (l.meta.why) li.append(el('p', 'why', l.meta.why));
-          if (kind === 'tower') {
-            if (!l.questions.length) {
-              li.append(el('p', 'tag', text.notReady));
-            } else {
-              const best = extra.best ? extra.best(l) : null;
-              const row = el('div', 'lv-act');
-              const go = el('button', 'btn', best ? text.retryQuiz : text.startQuiz);
-              go.type = 'button';
-              go.addEventListener('click', () => extra.onStart(l));
-              row.append(go);
-              if (best) {
-                const perfect = best.best >= l.questions.length;
-                row.append(el('span', perfect ? 'best won' : 'best', (perfect ? text.towerPerfect + '・' : '') + fill(text.towerBest, { n: best.best, total: l.questions.length, t: extra.mmss(best.used) })));
-              }
-              li.append(row);
-              const tl = extra.tryLine ? extra.tryLine(l) : null;
-              if (tl && tl.text) li.append(el('p', tl.full ? 'try-line full' : 'try-line', tl.text));
-              if (extra.towerReward) li.append(el('p', 'coin-line', extra.towerReward.coinLine(l.meta.id, l.questions.length)));
-            }
-          }
-          if (kind === 'house' && extra.house) li.append(...houseRow(l, extra));
-          if (kind === 'tent' && extra.tent) li.append(...tentRow(l, extra));
-          ul.append(li);
+
+      const buildLevelItem = (l, unitTitle = '') => {
+        const li = el('li');
+        const r = M && l.questions.length ? M.recOf(l) : null;
+        if (r) li.classList.add('rec-card');
+        if (unitTitle) li.append(el('span', 'lv-unit', unitTitle));
+        const head = el('div', 'lv-head');
+        head.append(el('strong', '', l.meta.name), el('span', 'muted', fill(text.questionsAndMinutes, { n: l.questions.length, m: extra.minutes(l) })));
+        if (M && l.questions.length) {
+          head.append(masteryBadge(M, l));
+          if (r) head.append(el('span', 'rec-tag', r.bonus ? fill(M.text.recBonus, { n: M.rules.bonus }) : M.text.rec));
         }
+        li.append(head);
+        if (l.meta.why) li.append(el('p', 'why', l.meta.why));
+        if (kind === 'tower') {
+          if (!l.questions.length) {
+            li.append(el('p', 'tag', text.notReady));
+          } else {
+            const best = extra.best ? extra.best(l) : null;
+            const row = el('div', 'lv-act');
+            const go = el('button', 'btn', best ? text.retryQuiz : text.startQuiz);
+            go.type = 'button';
+            go.addEventListener('click', () => extra.onStart(l));
+            row.append(go);
+            if (best) {
+              const perfect = best.best >= l.questions.length;
+              row.append(el('span', perfect ? 'best won' : 'best', (perfect ? text.towerPerfect + '・' : '') + fill(text.towerBest, { n: best.best, total: l.questions.length, t: extra.mmss(best.used) })));
+            }
+            li.append(row);
+            const tl = extra.tryLine ? extra.tryLine(l) : null;
+            if (tl && tl.text) li.append(el('p', tl.full ? 'try-line full' : 'try-line', tl.text));
+            if (extra.towerReward) li.append(el('p', 'coin-line', extra.towerReward.coinLine(l.meta.id, l.questions.length)));
+          }
+        }
+        if (kind === 'house' && extra.house) li.append(...houseRow(l, extra));
+        if (kind === 'tent' && extra.tent) li.append(...tentRow(l, extra));
+        return li;
+      };
+
+      if (M && Array.isArray(M.sorted)) {
+        // 測驗塔（自己的島）：跨單元依「今天推薦 → 練習中 → 還沒做 → 不熟 → 熟練 → 精通」排列
+        const ul = el('ul', 'levels');
+        for (const row of M.sorted) ul.append(buildLevelItem(row.level, row.unit));
         nodes.push(ul);
+      } else {
+        for (const g of info.groups) {
+          nodes.push(el('h3', '', g.title));
+          const ul = el('ul', 'levels');
+          for (const l of g.items) ul.append(buildLevelItem(l));
+          nodes.push(ul);
+        }
       }
       if (kind === 'tower' && extra.mix) nodes.push(mixBlock(extra.mix));
       if (M) {

@@ -20,10 +20,11 @@ import { clockText, msToNextMinute } from './clock.js';
 import { createCalendar } from './calendar.js';
 import { createPhoneUi } from './phone.js';
 import { milestones } from '../engine/diary.js';
-import { petRules, ownedPets, feeSpends, shopState, petRecord, dailyFee, isHungry, pendingGift, giftRecord, petMax, slotState, slotRecord, recolorState, lookRecord, paletteSet, recolored } from '../engine/pets.js';
+import { petRules, ownedPets, petFees, feeSpends, shopState, petRecord, dailyFee, isHungry, pendingGift, giftRecord, petMax, slotState, slotRecord, recolorState, lookRecord, paletteSet, recolored } from '../engine/pets.js';
 import { loginRules, loginSummary, loginRecord, loginKey, nextReward, loginStatus, waitRecord, waitKey } from '../engine/login.js';
 import { newsRules, parseUpdates, readSeen, newsToShow, historyPage } from '../engine/news.js';
 import { createNews } from './news.js';
+import { createWalletUI } from './wallet-ui.js';
 import { makePet } from '../avatar/pet.js';
 import { createPetBrain } from '../avatar/pet-walk.js';
 import { createShop } from './shop.js';
@@ -49,9 +50,9 @@ import { loadBanks } from '../engine/words.js';
 import { createSpeaker } from './speech.js';
 import { raceSettings, rulesFor, raceId, poolState, buildPool, createDrawer, raceSummary, shouldRecord } from '../games/quiz-race/race.js';
 import { createRaceUI } from '../games/quiz-race/race-ui.js';
-import { economyRules, computeWallet, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry } from '../engine/economy.js';
+import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry } from '../engine/economy.js';
 import { localDate } from '../engine/lunar.js';
-import { masteryOf, masteryUps, recommend } from '../engine/mastery.js';
+import { masteryOf, masteryUps, recommend, sortTowerLevels } from '../engine/mastery.js';
 
 const store = {
   get(k) { try { return localStorage.getItem('elementa.' + k); } catch { return null; } },
@@ -350,6 +351,36 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (!news) return;
     news.history(newsList, (all) => historyPage(newsList, newsConf, all), onDone);
   }
+  // 點選上方歐巴幣數字打開收支明細視窗（2026-12-01）
+  const walletUI = calendar.dialog ? createWalletUI({ dialog: calendar.dialog, text, econ, levels: () => levels, subjects, items: toysConfig?.items || [], timeZone: calTz }) : null;
+  function statementOf(k) {
+    const list = builds.effective(k);
+    const now = Date.now();
+    const login = loginSummary({ builds: list, rules: loginConf, timeZone: calTz });
+    const petByKey = new Map(ownedPets(list, petConf).map((p) => [p.key, p]));
+    const fees = petFees({ builds: list, rules: petConf, now, timeZone: calTz }).pets.map((f) => {
+      const p = petByKey.get(f.key);
+      return { ...f, name: p?.name || '', breed: p?.breed || '' };
+    });
+    return walletStatement({
+      history: ledger.history(k),
+      spends: list.filter((b) => !NOT_MONEY.has(b.kind)),
+      fees,
+      login,
+      rules: econ,
+      islandOf,
+      now,
+    });
+  }
+  function openWalletLog() {
+    if (!kid || !walletUI) return;
+    const st = statementOf(kid);
+    const gems = subjects.islands
+      .filter((i) => econ.gems[i.code] && (levelsFor(levels, { kid, subject: i.subject }).count || st.wallet.gems[i.code]))
+      .map((i) => ({ code: i.code, name: econ.gems[i.code].name, color: econ.gems[i.code].color, n: st.wallet.gems[i.code] || 0 }));
+    walletUI.open(st, gems);
+  }
+  hud.onWallet(openWalletLog);
   let hungry = false; // 歐巴幣是負的：寵物肚子餓，不走動、哭哭
   function showWallet() {
     if (!kid) { hud.setWallet(null); return; }
@@ -1966,6 +1997,17 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       of: (l) => states.get(l.meta.id) || { rank: 'none', stale: false },
       rec: rec.map((x) => ({ ...x, level: all.find((l) => l.meta.id === x.id), done: doneToday(x.id) })),
       recOf: (l) => rec.find((x) => x.id === l.meta.id) || null,
+      // 測驗塔「關卡」分頁排序：今天推薦 → 練習中 → 還沒做 → 不熟 → 熟練 → 精通（2026-12-01 家長決定）
+      sorted: sortTowerLevels(
+        info.groups.flatMap((g) => g.items.map((level) => ({
+          id: level.meta.id,
+          level,
+          unit: g.title,
+          ready: level.questions.length > 0,
+          m: states.get(level.meta.id) || { rank: 'none', stale: false },
+        }))),
+        rec,
+      ),
       groups: info.groups.map((g) => ({ title: g.title, items: g.items.filter((l) => l.questions.length) })).filter((g) => g.items.length),
       tab: () => store.get('towerTab.' + kid) || 'levels',
       setTab: (t) => store.set('towerTab.' + kid, t),
@@ -2487,6 +2529,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       if (walker.moving > 0.2) markActive(); // 今天有來玩（一天只記一次）
     }
     princessModel.animate(dt, walker.moving);
+    play?.pose(walker.moving > 0.2);
     syncThrow();
     syncPutAway();
     craft?.sync();

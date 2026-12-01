@@ -133,6 +133,114 @@ export function stepPrincessPose(state, dt, speed = 0, cfg = MOTION_DEFAULTS) {
   };
 }
 
+/** 丟飛盤動作的時間參數（秒） */
+export const THROW_TIMING = Object.freeze({
+  snap: 0.15,      // 放開 T 後由胸前甩直的時間
+  hold: 0.15,      // 甩出後停在前方目送的時間
+  recover: 0.26,   // 平順收回正常姿勢的時間
+  total: 0.56,     // 整段甩臂＋收尾總長度
+  catchDur: 0.28,  // 狗狗還回或撿起飛盤時的開心小動作
+});
+
+const clamp01 = (v) => Math.max(0, Math.min(1, Number(v) || 0));
+const lerp = (a, b, k) => a + (b - a) * k;
+const easeOut = (k) => 1 - (1 - clamp01(k)) ** 3;
+const easeInOut = (k) => { const x = clamp01(k); return x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2; };
+
+/**
+ * 計算丟飛盤四段動作的目標關節角度（純計算，不碰 three.js）。
+ * 座標約定：面向 +z、armR 在 +x 側、rotation.y < 0 讓右肩朝前轉（反手拉弓）。
+ * @param {{ mode: 'none'|'hold'|'charge'|'throw'|'catch', charge?: number, t?: number, clock?: number, walking?: boolean }} opts
+ * @returns {null | { weight: number, bodyY?: number, bodyDrop?: number, headX?: number, headY?: number, armLX?: number, armLZ?: number, elbowLX?: number, armRX?: number, armRZ?: number, elbowRX?: number, elbowRZ?: number, legAddX?: number, kneeAddX?: number, discRot?: [number, number, number] }}
+ */
+export function frisbeeThrowPose({ mode = 'none', charge = 0, t = 0, clock = 0, walking = false } = {}) {
+  if (mode === 'hold') {
+    // 平常拿在手上：右手肘微微多收一點，飛盤自然偏平斜握在腰側前方（不像盾牌直豎）
+    return {
+      weight: walking ? 0.35 : 0.7,
+      armRX: -0.14,
+      armRZ: 0.28,
+      elbowRX: -0.62,
+      elbowRZ: -0.14,
+      discRot: [0.42, 0, -0.22],
+    };
+  }
+
+  if (mode === 'charge') {
+    // 按住 T 蓄力：反手拉弓（上半身左轉、右手橫過胸前蓄力、左手張開平衡、雙膝微蹲）
+    const c = clamp01(charge);
+    const k = 0.35 + 0.65 * easeOut(c);
+    const shiver = c > 0.82 ? Math.sin((Number(clock) || 0) * 48) * 0.032 * ((c - 0.82) / 0.18) : 0;
+    return {
+      weight: k,
+      bodyY: -0.72 * k + shiver,
+      bodyDrop: walking ? 0 : -0.055 * k,
+      headY: 0.58 * k - shiver * 0.5, // 眼睛仍盯著前方目標
+      armRX: -0.96 + shiver,
+      armRZ: -0.52,
+      elbowRX: -0.98,
+      elbowRZ: -0.44,
+      armLX: 0.55,
+      armLZ: -0.48,
+      elbowLX: -0.52,
+      legAddX: walking ? 0 : -0.18 * k,
+      kneeAddX: walking ? 0 : 0.34 * k,
+      discRot: [0.16, 0, 0.08],
+    };
+  }
+
+  if (mode === 'throw') {
+    // 放開 T 甩出：0~snap 快速由內向外甩直 → hold 目送 → recover 平順收回
+    const elapsed = Number(t) || 0;
+    if (elapsed < 0 || elapsed >= THROW_TIMING.total) return null;
+    const { snap, hold, recover } = THROW_TIMING;
+    const c = Math.max(0.35, clamp01(charge));
+    let s = 1;
+    let weight = 1;
+    if (elapsed < snap) {
+      s = easeOut(elapsed / snap);
+    } else if (elapsed < snap + hold) {
+      s = 1;
+    } else {
+      weight = 1 - easeInOut((elapsed - snap - hold) / recover);
+    }
+    return {
+      weight,
+      bodyY: lerp(-0.72 * c, 0.44, s),
+      bodyDrop: walking ? 0 : lerp(-0.05 * c, 0.025, s),
+      headY: lerp(0.56 * c, -0.34, s),
+      armRX: lerp(-0.96, -1.62, s),
+      armRZ: lerp(-0.52, 0.42, s),
+      elbowRX: lerp(-0.98, -0.10, s),
+      elbowRZ: lerp(-0.44, 0, s),
+      armLX: lerp(0.55, 0.72, s),
+      armLZ: lerp(-0.48, -0.54, s),
+      elbowLX: lerp(-0.52, -0.32, s),
+      legAddX: walking ? 0 : lerp(-0.16 * c, 0.04, s),
+      kneeAddX: walking ? 0 : lerp(0.30 * c, 0, s),
+    };
+  }
+
+  if (mode === 'catch') {
+    // 狗狗咬回來或撿起飛盤：短短開心的伸手接回＋輕微點頭小跳
+    const elapsed = Number(t) || 0;
+    if (elapsed < 0 || elapsed >= THROW_TIMING.catchDur) return null;
+    const bump = Math.sin((elapsed / THROW_TIMING.catchDur) * Math.PI);
+    return {
+      weight: bump,
+      bodyDrop: walking ? 0 : 0.032 * bump,
+      headX: 0.16 * bump,
+      armRX: -0.72,
+      armRZ: 0.16,
+      elbowRX: -0.78,
+      elbowRZ: -0.18,
+      discRot: [0.35, 0, -0.15],
+    };
+  }
+
+  return null;
+}
+
 /**
  * 可擴充紙娃娃插槽管理器：
  * - anchors：骨架掛點對照表（key → 具 add(obj)／remove(obj) 的群組物件）

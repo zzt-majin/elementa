@@ -5,9 +5,11 @@ import {
   ANCHOR_NAMES,
   DEFAULT_SLOTS,
   MOTION_DEFAULTS,
+  THROW_TIMING,
   isBlinking,
   createMotionState,
   stepPrincessPose,
+  frisbeeThrowPose,
   createSlotManager,
 } from '../avatar/slots.js';
 
@@ -188,6 +190,53 @@ test('自動眨眼只在每個週期末段短暫閉眼', () => {
   assert.equal(isBlinking(3.59), true);
   assert.equal(isBlinking(3.65), false);
   assert.equal(isBlinking(7.1), true);
+});
+
+// ---------- 4. 丟飛盤四段動作（2026-12-01） ----------
+test('丟飛盤拿在手上：手肘微微收彎、飛盤偏水平斜握', () => {
+  const hold = frisbeeThrowPose({ mode: 'hold', walking: false });
+  assert.ok(hold && hold.weight > 0.5);
+  assert.ok(hold.elbowRX < -0.5, '拿飛盤時手肘應微微收彎');
+  assert.ok(Array.isArray(hold.discRot) && hold.discRot[0] < 0.8, '飛盤應偏水平而非垂直盾牌');
+});
+
+test('丟飛盤蓄力：力量越滿拉弓轉身越深、快滿有輕微震動、走路時不強迫蹲低', () => {
+  const low = frisbeeThrowPose({ mode: 'charge', charge: 0.05, clock: 0, walking: false });
+  const mid = frisbeeThrowPose({ mode: 'charge', charge: 0.5, clock: 0, walking: false });
+  const full1 = frisbeeThrowPose({ mode: 'charge', charge: 1.0, clock: 0.01, walking: false });
+  const full2 = frisbeeThrowPose({ mode: 'charge', charge: 1.0, clock: 0.05, walking: false });
+  const walkCh = frisbeeThrowPose({ mode: 'charge', charge: 1.0, clock: 0, walking: true });
+
+  assert.ok(mid.bodyY < low.bodyY && full1.bodyY < mid.bodyY, '蓄力越久上半身轉越深');
+  assert.ok(full1.headY > 0.4, '轉身蓄力時頭部應反向補償盯著前方');
+  assert.ok(full1.armRZ < -0.4 && full1.elbowRX < -0.8, '右手應橫收胸前拉弓');
+  assert.ok(full1.bodyDrop < -0.04 && full1.kneeAddX > 0.25, '站立蓄力時雙膝應微微蹲低');
+  assert.notEqual(full1.bodyY, full2.bodyY, '快蓄滿時應有輕微蓄力震動');
+  assert.equal(walkCh.bodyDrop, 0, '邊走邊蓄力時不強迫蹲低');
+  assert.equal(walkCh.kneeAddX, 0, '邊走邊蓄力時不覆蓋走路腳步');
+});
+
+test('丟飛盤甩出與收尾：從胸前快速甩直並轉向右前方，最後平滑淡出結束', () => {
+  const t0 = frisbeeThrowPose({ mode: 'throw', charge: 1, t: 0 });
+  const snapEnd = frisbeeThrowPose({ mode: 'throw', charge: 1, t: THROW_TIMING.snap });
+  const holdMid = frisbeeThrowPose({ mode: 'throw', charge: 1, t: THROW_TIMING.snap + THROW_TIMING.hold * 0.5 });
+  const recMid = frisbeeThrowPose({ mode: 'throw', charge: 1, t: THROW_TIMING.snap + THROW_TIMING.hold + THROW_TIMING.recover * 0.5 });
+  const done = frisbeeThrowPose({ mode: 'throw', charge: 1, t: THROW_TIMING.total + 0.01 });
+
+  assert.ok(t0.bodyY < -0.5 && snapEnd.bodyY > 0.3, '身體應由左轉快速甩向右轉');
+  assert.ok(t0.armRZ < -0.4 && snapEnd.armRZ > 0.3, '右手應由胸前橫掃甩向右前方');
+  assert.ok(t0.elbowRX < -0.8 && snapEnd.elbowRX > -0.2, '甩出瞬間手肘應快速打開伸直');
+  assert.equal(holdMid.weight, 1, '目送階段保持完整姿勢');
+  assert.ok(recMid.weight > 0.1 && recMid.weight < 0.9, '收尾階段應平滑淡出');
+  assert.equal(done, null, '超過總時間後結束動畫');
+});
+
+test('狗狗還回／撿起飛盤：短暫開心接回小動作並自動結束', () => {
+  const mid = frisbeeThrowPose({ mode: 'catch', t: THROW_TIMING.catchDur * 0.5 });
+  const done = frisbeeThrowPose({ mode: 'catch', t: THROW_TIMING.catchDur + 0.01 });
+  assert.ok(mid.weight > 0.9 && mid.bodyDrop > 0.02 && mid.headX > 0.1);
+  assert.equal(done, null);
+  assert.equal(frisbeeThrowPose({ mode: 'none' }), null);
 });
 
 console.log(`princess: ${passed} 項通過`);

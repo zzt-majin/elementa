@@ -2,7 +2,7 @@
 // 檢查歐巴幣和寶石的帳本：每條規則、每天上限、錯題重練不給、合併本機和雲端紀錄不重複、扣掉花費。
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { economyRules, computeWallet, canAfford, createLedger, cleanEntry, localDay, DEFAULTS, previewEarn, manyWrongCoins } from '../engine/economy.js';
+import { economyRules, computeWallet, walletStatement, canAfford, createLedger, cleanEntry, localDay, DEFAULTS, previewEarn, manyWrongCoins } from '../engine/economy.js';
 import { memoryStorage } from '../engine/progress.js';
 
 let passed = 0;
@@ -316,6 +316,121 @@ test('半分：打折時半對算錯一題、寶石取整數、要整題都對�
   assert.equal(wallet([lvB(4.5, 7, 0)]).coins - 50, 2); // 7 − 4.5 = 2.5 → 錯 3 題
   assert.equal(cleanEntry({ id: 'h', at: T0, level: 'x', score: 7.5, total: 10, kind: 'level' }).score, 7.5);
   assert.equal(cleanEntry({ id: 'h', at: T0, level: 'game-math', score: 7.5, total: 10, kind: 'game' }).score, 7);
+});
+
+// ---------- 歐巴幣和寶石收支明細（2026-12-01）----------
+test('walletStatement 列出測驗、搶答賽、每日登入、成就與花費，加總與錢包完全一致', () => {
+  const t1 = T0 + 1000;
+  const t2 = T0 + 2000;
+  const t3 = T0 + 3000;
+  const t4 = T0 + 4000;
+  const t5 = T0 + 5000;
+  const history = [
+    lv(7, 7, t1, 'jie-6a-math-unit-01'), // +45 coins, +12 math gems
+    lv(7, 7, t1 + 100, 'jie-6a-math-unit-01', 'retry'), // 錯題重練不出現在明細
+    game(12, t3, 'math'), // +12 coins, +2 math gems
+  ];
+  const login = {
+    days: [
+      { day: '2026-11-25', at: t2, n: 1, coins: 10, paid: true },
+      { day: '2026-11-26', at: t5, n: 2, coins: 10, paid: false }, // 先不領：不進明細、算進 pendingLogin
+    ],
+    milestones: [
+      { days: 50, day: '2026-11-25', at: t2 + 10, coins: 100, paid: true },
+    ],
+    bonuses: [
+      { id: 'login-day-2026-11-25', coins: 10 },
+      { id: 'login-50', coins: 100 },
+    ],
+    pending: 10,
+  };
+  const spends = [
+    { id: 'b1', at: t4, kind: 'bridge', key: 'bridge-math-en', coins: 120, gems: {} },
+    { id: 'b2', at: t4 + 50, kind: 'look', key: 'look-1', coins: 0, gems: { math: 5 } },
+  ];
+  const fees = [
+    { key: 'pet-tudog-gift', name: '小黑', breed: '臺灣土狗', days: 3, coins: 15 },
+  ];
+  const st = walletStatement({ history, spends, fees, login, rules, now: t5 });
+
+  // 見面禮 50 + 測驗 45 + 搶答賽 12 + 登入 10 + 成就 100 = 217；花費 120 + 飼料 15 = 135；餘額 82
+  assert.equal(st.wallet.earned.coins, 217);
+  assert.equal(st.wallet.spent.coins, 135);
+  assert.equal(st.wallet.coins, 82);
+  assert.equal(st.wallet.gems.math, 9); // 12 + 2 - 5
+  assert.equal(st.pendingLogin, 10);
+
+  // 明細加總必須完全等於 wallet
+  const sumInCoins = st.earned.reduce((s, r) => s + r.coins, 0);
+  const sumOutCoins = st.spent.reduce((s, r) => s + r.coins, 0);
+  const sumInMath = st.earned.reduce((s, r) => s + (r.gems.math || 0), 0);
+  const sumOutMath = st.spent.reduce((s, r) => s + (r.gems.math || 0), 0);
+  assert.equal(sumInCoins, st.wallet.earned.coins);
+  assert.equal(sumOutCoins, st.wallet.spent.coins);
+  assert.equal(sumInMath - sumOutMath, st.wallet.gems.math);
+
+  // 排序：最新在前
+  for (let i = 1; i < st.rows.length; i++) {
+    assert.ok(st.rows[i - 1].at >= st.rows[i].at, '明細應由新到舊排序');
+  }
+  assert.ok(st.earned.some((r) => r.type === 'level' && r.coins === 45 && r.gems.math === 12));
+  assert.ok(st.earned.some((r) => r.type === 'game' && r.coins === 12 && r.gems.math === 2));
+  assert.ok(st.earned.some((r) => r.type === 'login' && r.n === 1 && r.coins === 10));
+  assert.ok(st.earned.some((r) => r.type === 'milestone' && r.days === 50 && r.coins === 100));
+  assert.ok(st.earned.some((r) => r.type === 'gift' && r.coins === 50));
+  assert.ok(st.spent.some((r) => r.type === 'spend' && r.kind === 'bridge' && r.coins === 120));
+  assert.ok(st.spent.some((r) => r.type === 'spend' && r.kind === 'look' && r.gems.math === 5));
+  assert.ok(st.spent.some((r) => r.type === 'fee' && r.name === '小黑' && r.coins === 15));
+});
+
+test('walletStatement 有歸零時間時不列見面禮，且 0 獎勵不灌水', () => {
+  const afterReset = live.coinsResetAt + 5000;
+  const st = walletStatement({
+    history: [
+      lvB(3, 7, 2, false, afterReset), // 沒寫完自己交卷：0 歐巴幣但有 3 顆寶石 → 應列出
+      lvB(0, 7, 7, false, afterReset + 1000), // 0 歐巴幣 0 寶石 → 不灌水
+    ],
+    rules: live,
+  });
+  assert.ok(!st.earned.some((r) => r.type === 'gift'), '有歸零時間不列見面禮');
+  assert.equal(st.earned.length, 1);
+  assert.equal(st.earned[0].coins, 0);
+  assert.equal(st.earned[0].gems.math, 3);
+});
+
+test('walletStatement 畫面預設只保留最近 100 筆，但餘額仍照完整紀錄計算', () => {
+  assert.equal(live.statementMax, 100);
+  // 造 120 天的每日登入獎勵（10 枚/天）＋ 5 筆消費（共 125 筆）
+  const days = [];
+  const bonuses = [];
+  for (let i = 0; i < 120; i++) {
+    const at = T0 + i * DAY;
+    const day = localDay(at);
+    days.push({ day, at, n: (i % 7) + 1, coins: 10, paid: true });
+    bonuses.push({ id: 'login-day-' + day, coins: 10 });
+  }
+  const spends = Array.from({ length: 5 }, (_, i) => ({
+    id: 'sp-' + i, at: T0 + (115 + i) * DAY + 1000, kind: 'bridge', key: 'b-' + i, coins: 20, gems: {},
+  }));
+  const st = walletStatement({
+    spends,
+    login: { days, milestones: [], bonuses, pending: 0 },
+    rules: live,
+  });
+  assert.equal(st.limit, 100);
+  assert.equal(st.totalRows, 125);
+  assert.equal(st.totalEarned, 120);
+  assert.equal(st.totalSpent, 5);
+  assert.equal(st.truncated, true);
+  assert.equal(st.rows.length, 100, '全部明細畫面只留最近 100 筆');
+  assert.equal(st.earned.length, 100, '獲得明細畫面只留最近 100 筆');
+  assert.equal(st.spent.length, 5, '消費不足 100 筆就全顯示');
+  // 第一筆必須是最新的那一筆（第 120 天消費）
+  assert.equal(st.rows[0].id, 'sp-4');
+  // 錢包餘額必須照完整 120 筆獲得 − 5 筆消費算，不能因為截斷而變少！
+  assert.equal(st.wallet.earned.coins, 1200);
+  assert.equal(st.wallet.spent.coins, 100);
+  assert.equal(st.wallet.coins, 1100);
 });
 
 console.log(passed + ' 項通過' + (process.exitCode ? '，有失敗' : ''));

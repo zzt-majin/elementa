@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { economyRules, computeWallet, repeatInfo, previewEarn, isMixId } from '../engine/economy.js';
-import { masteryRules, masteryOf, recommend, masteryUps, needsBonus, MASTERY_DEFAULTS, rankIndex } from '../engine/mastery.js';
+import { masteryRules, masteryOf, recommend, sortTowerLevels, masteryUps, needsBonus, MASTERY_DEFAULTS, rankIndex } from '../engine/mastery.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -167,6 +167,34 @@ test('升級的時刻：第一次寫不算、同一關同一等級只記一次�
   assert.deepEqual(masteryUps([{ id: 'x', name: '質數', list }], { rules: M, from: at(2) }).map((u) => u.rank), ['master']);
   assert.ok(rankIndex('master') > rankIndex('good') && rankIndex('none') === 0);
   assert.equal(MASTERY_DEFAULTS.recent, 3);
+});
+
+test('測驗塔關卡排序：今天推薦 → 練習中 → 還沒做 → 不熟 → 熟練 → 精通（同級照原順序）', () => {
+  const mk = (id, rank, stale = false, ready = true) => ({ id, m: { rank, stale }, ready });
+  const items = [
+    mk('m1', 'master'),
+    mk('g1', 'good'),
+    mk('w1', 'weak'),
+    mk('n1', 'none'),
+    mk('l1', 'learning'),
+    mk('w-rec2', 'weak'),
+    mk('stale-rec1', 'learning', true),
+    mk('draft', 'none', false, false),
+    mk('l2', 'learning'),
+    mk('n2', 'none'),
+    mk('w2', 'weak'),
+    mk('g2', 'good'),
+    mk('m2', 'master'),
+  ];
+  // 假設今天推薦是 [stale-rec1, w-rec2]（照 recommend 順序）
+  const rec = [{ id: 'stale-rec1', bonus: true }, { id: 'w-rec2', bonus: true }];
+  const sorted = sortTowerLevels(items, rec);
+  assert.deepEqual(
+    sorted.map((x) => x.id),
+    ['stale-rec1', 'w-rec2', 'l1', 'l2', 'n1', 'n2', 'w1', 'w2', 'g1', 'g2', 'm1', 'm2', 'draft'],
+  );
+  // 不更動原陣列
+  assert.equal(items[0].id, 'm1');
 });
 
 console.log(passed + ' 項通過' + (process.exitCode ? '，有失敗' : ''));

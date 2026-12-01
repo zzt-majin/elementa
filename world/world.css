@@ -44,6 +44,8 @@ button:focus-visible { outline: 3px solid var(--deep); outline-offset: 2px; }
 .tile:hover { border-color: var(--main); }
 .levels { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .levels li { padding: 12px; border-radius: 14px; background: #fff; border: 1px solid var(--soft); }
+.levels li.rec-card { background: #fffdf5; border: 2px solid #ffd166; }
+.lv-unit { display: inline-block; margin-bottom: 4px; padding: 1px 8px; border-radius: 999px; background: var(--paper, #fff6f9); color: #7a5c6b; font-size: 12px; font-weight: 700; }
 .lv-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .lv-head .muted { white-space: nowrap; }
 .why { margin: 6px 0 0; font-size: 14px; }
@@ -66,6 +68,10 @@ button:focus-visible { outline: 3px solid var(--deep); outline-offset: 2px; }
 
 /* 上方的歐巴幣和寶石 */
 .wallet { display: flex; gap: 10px; align-items: center; background: rgba(255,255,255,.8); padding: 5px 12px; border-radius: 999px; font-weight: 700; color: var(--deep, #5a3d4f); }
+.wallet.clickable { cursor: pointer; transition: transform .12s, background .15s, box-shadow .15s; }
+.wallet.clickable:hover { background: #fff; box-shadow: 0 3px 10px rgba(90, 40, 70, .18); }
+.wallet.clickable:active { transform: scale(.97); }
+.wallet.clickable:focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
 .wallet[hidden] { display: none; }
 .w-item { display: inline-flex; align-items: center; gap: 4px; font-size: 15px; }
 .w-icon { display: inline-block; width: 16px; height: 16px; }
@@ -514,3 +520,33 @@ button.shop-tab.on { background: var(--main); color: #fff; }
 .login-before { margin: 6px 0 0; font-weight: 700; color: #a8790a; }
 .login-forced { margin: 6px 0 0; font-weight: 700; color: #d14d72; }
 .cal-login-wait { margin: 4px 0 0; font-size: 13px; font-weight: 700; color: #a8790a; }
+
+/* ---------- 歐巴幣和寶石收支明細視窗（2026-12-01） ---------- */
+.cal-dialog.wallet-log { width: min(540px, 100%); box-shadow: 0 8px 0 #f2d27a, 0 24px 60px rgba(40, 25, 30, .35); }
+.cal-dialog .wl-title { margin: 0; color: #a8790a; font: 700 26px "LXGW WenKai TC", serif; }
+.wl-summary { padding: 10px 14px; border-radius: 14px; background: #fff9e6; border: 2px solid #f5d782; display: flex; flex-direction: column; gap: 6px; }
+.wl-bal { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; font-weight: 700; color: var(--deep, #5a3d4f); }
+.wl-totals { margin: 0; font-size: 14px; color: #6e5a3a; font-weight: 700; }
+.wl-pending { margin: 0; font-size: 13px; color: #b86e00; font-weight: 700; }
+.wl-tabs { display: flex; gap: 6px; border-bottom: 2px solid #f2e5c6; padding-bottom: 6px; }
+.wl-tab { flex: 1; min-height: 40px; padding: 6px 10px; border: 2px solid transparent; border-radius: 10px; background: #f8f3e6; color: #6b5d62; font: 700 15px "Noto Sans TC", sans-serif; cursor: pointer; }
+.wl-tab.on { background: #fff; border-color: #f5c842; color: #8c6200; }
+.wl-list-wrap { max-height: 48vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
+.wl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.wl-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-radius: 12px; background: #fff; border: 1.5px solid #efe7da; }
+.wl-row.out { background: #fff9fa; border-color: #f6dde4; }
+.wl-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wl-name { font: 700 15px/1.35 "Noto Sans TC", sans-serif; color: #3b2a30; word-break: break-word; }
+.wl-time { font-size: 12px; color: #8c7b82; font-variant-numeric: tabular-nums; }
+.wl-vals { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex: none; }
+.wl-val { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.wl-val.pos { background: #e8f8ec; color: #1f7a3d; }
+.wl-val.neg { background: #ffe8ee; color: #c0395b; }
+.wl-empty { margin: 14px 0; text-align: center; font-size: 15px; color: #8c7b82; }
+.wl-foot { margin: 6px 0 2px; text-align: center; font-size: 12px; color: #8c7b82; }
+@media (max-width: 640px) {
+  .cal-dialog .wl-title { font-size: 22px; }
+  .wl-tab { font-size: 14px; padding: 6px 4px; }
+  .wl-name { font-size: 14px; }
+  .wl-val { font-size: 13px; padding: 2px 6px; }
+}

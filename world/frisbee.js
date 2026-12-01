@@ -8,6 +8,7 @@ import { makeGoddess } from '../avatar/goddess.js';
 import { landingOf, goddessSpot, pickChasers, firstCatch, flightAt, dirOf } from '../avatar/frisbee-play.js';
 import { chargeOf, throwDistance } from '../engine/toys.js';
 import { surfaceAt } from '../avatar/walk.js';
+import { frisbeeThrowPose, THROW_TIMING } from '../avatar/slots.js';
 
 const fill = (s, vals) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String(vals[k] ?? ''));
 
@@ -53,15 +54,22 @@ export function createFrisbeePlay({ scene, rules, item, text = {}, princess, are
   let retarget = 0;
   let flashT = 0;
   let show = null; // 女神：{ t, x, z, face }
+  let throwAnim = null; // 丟出飛盤後的甩臂＋目送動畫：{ t, charge }
+  let catchAnim = null; // 狗狗還回或撿起飛盤的開心小動作：{ t }
+  let animClock = 0;
   const spot = { x: 0, y: 0, z: 0 }; // 飛盤在哪裡（世界座標）
 
   function toHand() {
     disc.parent?.remove(disc);
     if (!held) return;
     hand.add(disc);
-    if (hand.name === 'handR') disc.position.set(0, -0.02, 0.08);
-    else disc.position.set(0, -0.44, 0.08);
-    disc.rotation.set(Math.PI / 2, 0, 0);
+    if (hand.name === 'handR') {
+      disc.position.set(0.02, -0.04, 0.08);
+      disc.rotation.set(0.42, 0, -0.22); // 自然偏平斜握，不像盾牌直豎
+    } else {
+      disc.position.set(0, -0.44, 0.08);
+      disc.rotation.set(Math.PI / 2, 0, 0);
+    }
     disc.scale.setScalar(1);
   }
   function toWorld() {
@@ -72,13 +80,14 @@ export function createFrisbeePlay({ scene, rules, item, text = {}, princess, are
   function release(list) {
     for (const d of list) { if (d?.view) { d.view.busy = false; d.walker.stop(); } }
   }
-  function backToHand() {
+  function backToHand(happy = false) {
     release(chasers);
     if (carrier) release([carrier]);
     chasers = [];
     carrier = null;
     fly = null;
     state = 'hand';
+    if (happy) catchAnim = { t: 0 };
     arrow.group.visible = false;
     toHand();
     onChange();
@@ -102,7 +111,8 @@ export function createFrisbeePlay({ scene, rules, item, text = {}, princess, are
     if (cancel || !a) { state = 'hand'; onChange(); return false; }
     const w = princess.walker;
     const heading = w.heading;
-    const dist = throwDistance(chargeOf(charge, rules), rules);
+    const powerRatio = chargeOf(charge, rules);
+    const dist = throwDistance(powerRatio, rules);
     const d = dirOf(heading);
     const from = { x: w.x + d.x * 0.35, z: w.z + d.z * 0.35, y: surfaceAt(w, a, a.top).y + 1.0 };
     const land = landingOf({ x: w.x, z: w.z }, heading, dist, a);
@@ -110,6 +120,8 @@ export function createFrisbeePlay({ scene, rules, item, text = {}, princess, are
     const len = Math.hypot(to.x - from.x, to.z - from.z);
     fly = { from, to, t: 0, dur: Math.max(0.35, len / F.flySpeed + 0.15), sea: land.sea, heading };
     state = 'flying';
+    throwAnim = { t: 0, charge: powerRatio };
+    catchAnim = null;
     toWorld();
     disc.position.set(from.x, from.y, from.z);
     // 附近的狗狗一起跑去追
@@ -174,6 +186,15 @@ export function createFrisbeePlay({ scene, rules, item, text = {}, princess, are
 
   /** 每一格。canAct：現在小公主能不能動（沒有打開面板、不是地圖模式） */
   function update(dt, t) {
+    animClock += dt;
+    if (throwAnim) {
+      throwAnim.t += dt;
+      if (throwAnim.t >= THROW_TIMING.total) throwAnim = null;
+    }
+    if (catchAnim) {
+      catchAnim.t += dt;
+      if (catchAnim.t >= THROW_TIMING.catchDur) catchAnim = null;
+    }
     if (state === 'charging') {
       charge += dt;
       power.set(chargeOf(charge, rules));
@@ -217,7 +238,7 @@ export function createFrisbeePlay({ scene, rules, item, text = {}, princess, are
     }
     if (state === 'ground') {
       const w = princess.walker;
-      if (Math.hypot(w.x - disc.position.x, w.z - disc.position.z) <= F.pickupRadius) { backToHand(); flash(text.picked || ''); }
+      if (Math.hypot(w.x - disc.position.x, w.z - disc.position.z) <= F.pickupRadius) { backToHand(true); flash(text.picked || ''); }
     }
     if (state === 'carried' && carrier) {
       const w = princess.walker;
@@ -229,7 +250,7 @@ export function createFrisbeePlay({ scene, rules, item, text = {}, princess, are
       const gap = Math.hypot(carrier.walker.x - w.x, carrier.walker.z - w.z);
       if (gap <= F.returnDistance + 0.6) {
         const name = carrier.view.pet?.name || '';
-        backToHand();
+        backToHand(true);
         flash(fill(text.returned, { name }));
       } else if (chaseT > F.giveUp * 3) {
         // 一直走不到小公主旁邊（例如她走到狗狗去不了的地方）：飛盤放在狗狗腳邊，自己來撿
@@ -256,6 +277,51 @@ export function createFrisbeePlay({ scene, rules, item, text = {}, princess, are
     stepGoddess(dt, t);
   }
 
+  /** 小公主丟飛盤的 4 段關節姿勢（在 princessModel.animate 之後呼叫，和 playMode.pose 一樣） */
+  function pose(walking = false) {
+    const p = princess.model?.parts;
+    if (!p) return;
+    let opt = null;
+    if (throwAnim) opt = { mode: 'throw', charge: throwAnim.charge, t: throwAnim.t, walking };
+    else if (state === 'charging') opt = { mode: 'charge', charge: chargeOf(charge, rules), clock: animClock, walking };
+    else if (catchAnim) opt = { mode: 'catch', t: catchAnim.t, walking };
+    else if (held && state === 'hand') opt = { mode: 'hold', walking };
+    if (!opt) return;
+
+    const a = frisbeeThrowPose(opt);
+    if (!a || !(a.weight > 0)) return;
+    const w = a.weight;
+    const blend = (obj, prop, val) => { if (obj && val !== undefined) obj[prop] += (val - obj[prop]) * w; };
+
+    if (p.body) {
+      if (a.bodyY !== undefined) p.body.rotation.y = a.bodyY * w;
+      if (a.bodyDrop) p.body.position.y += a.bodyDrop * w;
+    }
+    if (p.head) {
+      if (a.headX !== undefined) p.head.rotation.x += a.headX * w;
+      if (a.headY !== undefined) p.head.rotation.y = a.headY * w;
+    }
+    blend(p.armR?.rotation, 'x', a.armRX);
+    blend(p.armR?.rotation, 'z', a.armRZ);
+    blend(p.elbowR?.rotation, 'x', a.elbowRX);
+    blend(p.elbowR?.rotation, 'z', a.elbowRZ);
+    blend(p.armL?.rotation, 'x', a.armLX);
+    blend(p.armL?.rotation, 'z', a.armLZ);
+    blend(p.elbowL?.rotation, 'x', a.elbowLX);
+
+    if (a.legAddX) {
+      if (p.legL) p.legL.rotation.x += a.legAddX;
+      if (p.legR) p.legR.rotation.x += a.legAddX;
+    }
+    if (a.kneeAddX) {
+      if (p.kneeL) p.kneeL.rotation.x += a.kneeAddX;
+      if (p.kneeR) p.kneeR.rotation.x += a.kneeAddX;
+    }
+    if (a.discRot && disc.parent === hand && hand.name === 'handR') {
+      disc.rotation.set(a.discRot[0], a.discRot[1], a.discRot[2]);
+    }
+  }
+
   return {
     /** 裝備裡按「使用」（true）或「收起來」（false） */
     setHeld(on) {
@@ -265,6 +331,7 @@ export function createFrisbeePlay({ scene, rules, item, text = {}, princess, are
         release(chasers);
         if (carrier) release([carrier]);
         chasers = []; carrier = null; fly = null;
+        throwAnim = null; catchAnim = null;
         disc.parent?.remove(disc);
         arrow.group.visible = false;
         state = 'hand';
@@ -279,10 +346,11 @@ export function createFrisbeePlay({ scene, rules, item, text = {}, princess, are
     press,
     letGo,
     /** 換小孩、回到出生點：飛盤回到手上 */
-    reset() { if (held) backToHand(); else { release(chasers); chasers = []; carrier = null; state = 'hand'; } },
+    reset() { throwAnim = null; catchAnim = null; if (held) backToHand(false); else { release(chasers); chasers = []; carrier = null; state = 'hand'; } },
     update,
+    pose,
     /** 檢查用 */
-    debug: () => ({ state, held, charge, sea: !!fly?.sea, to: fly?.to || null, disc: { x: disc.position.x, y: disc.position.y, z: disc.position.z }, chasers: chasers.map((c) => c.id), carrier: carrier?.id || null, goddess: !!show, speech: speech.visible, arrow: arrow.group.visible }),
+    debug: () => ({ state, held, charge, anim: throwAnim ? 'throw' : state === 'charging' ? 'charge' : catchAnim ? 'catch' : (held && state === 'hand' ? 'hold' : ''), sea: !!fly?.sea, to: fly?.to || null, disc: { x: disc.position.x, y: disc.position.y, z: disc.position.z }, chasers: chasers.map((c) => c.id), carrier: carrier?.id || null, goddess: !!show, speech: speech.visible, arrow: arrow.group.visible }),
   };
 }
 

@@ -102,6 +102,39 @@ export function recommend(items, rules) {
     .map((x) => ({ id: x.id, bonus: needsBonus(x.m) }));
 }
 
+/** 測驗塔關卡排序權重（2026-12-01 家長決定）：今天推薦 → 練習中 → 還沒做 → 不熟 → 熟練 → 精通 */
+const TOWER_RANK_ORDER = { learning: 1, none: 2, weak: 3, good: 4, master: 5 };
+
+/**
+ * 依測驗塔優先順序排列關卡清單（純計算，不更動原陣列）。
+ * 順序：今天推薦（依 recommend 順序，不熟／該複習了最前）→ 練習中 → 還沒做 → 不熟 → 熟練 → 精通 → 尚未出題（ready: false）。
+ * 同一區內保留原本的單元與關卡順序。
+ * @param {Array<{ id: string, m?: { rank?: string, stale?: boolean }, ready?: boolean }>} items
+ * @param {Array<string | { id: string }>} recList recommend() 回傳的今天推薦清單
+ */
+export function sortTowerLevels(items, recList = []) {
+  const recIndex = new Map();
+  for (let i = 0; i < (Array.isArray(recList) ? recList.length : 0); i++) {
+    const x = recList[i];
+    const id = typeof x === 'string' ? x : x?.id;
+    if (id && !recIndex.has(id)) recIndex.set(id, i);
+  }
+  const bucket = (x) => {
+    if (x?.ready === false) return 9;
+    if (recIndex.has(x?.id)) return 0;
+    const rank = x?.m?.rank || 'none';
+    return TOWER_RANK_ORDER[rank] ?? 6;
+  };
+  return (Array.isArray(items) ? items : [])
+    .map((item, idx) => ({ item, idx, b: bucket(item) }))
+    .sort((a, b) => {
+      if (a.b !== b.b) return a.b - b.b;
+      if (a.b === 0) return recIndex.get(a.item.id) - recIndex.get(b.item.id);
+      return a.idx - b.idx;
+    })
+    .map((x) => x.item);
+}
+
 /**
  * 升級的時刻（給日記和祝賀）：依序看每一次作答，等級比前一次高就記一筆（從「還沒練」升上來的不算）。
  * 同一關升到同一個等級只記第一次。from：這個時間以前的升級不算（新功能上線以前的不跳祝賀）。
