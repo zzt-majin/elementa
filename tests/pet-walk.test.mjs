@@ -2,6 +2,7 @@
 // 狗狗自己亂跑：只在自己的島和蓋好的橋上、會過橋、不會跑到公路上；肚子餓時不動。
 import { createWalker, groundAt } from '../avatar/walk.js';
 import { createPetBrain, pickSpot } from '../avatar/pet-walk.js';
+import { createPetMotionState, stepPetPose, isPetBlinking, PET_POSE_DEFAULTS } from '../avatar/pet-pose.js';
 
 let pass = 0;
 const fail = [];
@@ -104,6 +105,33 @@ ok(brain.update(0.05, null, false).resting === true, '還沒有地也不會壞')
   girl.goTo({ x: 0, z: 0 }, area);
   for (let i = 0; i < 200; i++) girl.update(1 / 60, null, area);
   ok(Math.abs(Math.hypot(girl.x, girl.z) - 1.65) < 0.02, '小公主照舊留 body：' + Math.hypot(girl.x, girl.z).toFixed(2));
+}
+
+// ---------- 肚子餓整隻趴地不動、吃飽站起來、眨眼（2026-12-01） ----------
+{
+  const st = createPetMotionState();
+  // 開心跑步：四肢擺動、尾巴搖晃、舌頭露出來、不掉淚
+  const pRun = stepPetPose(st, 0.1, 3.0, false);
+  ok(pRun.lie === 0 && pRun.bodyY >= -0.02 && pRun.showTongue && !pRun.showTears, '開心跑步保持站立、吐舌不掉淚');
+
+  // 進入肚子餓：多格之後整隻趴低貼地、前腳前伸、後腳後收、下巴靠爪、垂耳、收舌掉淚、尾巴不動
+  let pLie = null;
+  for (let i = 0; i < 40; i++) pLie = stepPetPose(st, 0.05, 0, true);
+  ok(pLie.lie > 0.98, '肚子餓時平順進入趴地狀態（lie=' + pLie.lie.toFixed(2) + '）');
+  ok(pLie.bodyY < -0.20, '肚子餓時身體降到貼地（bodyY=' + pLie.bodyY.toFixed(2) + '）');
+  ok(pLie.legFLX < -1.3 && pLie.legFRX < -1.3, '肚子餓時前腳往前平伸貼地');
+  ok(pLie.legBLX > 1.3 && pLie.legBRX > 1.3, '肚子餓時後腳往後平收貼地');
+  ok(pLie.headDropY < -0.14 && pLie.earDroop > 0.4, '肚子餓時頭靠前爪、耳朵垂下');
+  ok(!pLie.showTongue && pLie.showTears && Math.abs(pLie.tailZ) < 0.02, '肚子餓時收起舌頭、掉眼淚、尾巴不動');
+
+  // 吃飽（歐巴幣變回正的）：平順站回四肢站立
+  let pUp = null;
+  for (let i = 0; i < 40; i++) pUp = stepPetPose(st, 0.05, 0, false);
+  ok(pUp.lie < 0.02 && pUp.bodyY > -0.02 && Math.abs(pUp.legFLX) < 0.05, '吃飽後平順站起來');
+
+  // 自動眨眼：開心時在週期末段眨眼，肚子餓時不眨眼
+  ok(!isPetBlinking(1.0, false) && isPetBlinking(PET_POSE_DEFAULTS.blinkPeriod - 0.05, false), '開心時定時眨眼');
+  ok(!isPetBlinking(PET_POSE_DEFAULTS.blinkPeriod - 0.05, true), '肚子餓時改掉眼淚不眨眼');
 }
 
 console.log(`pet-walk: ${pass} 項通過` + (fail.length ? `，${fail.length} 項失敗：\n  ` + fail.join('\n  ') : ''));
