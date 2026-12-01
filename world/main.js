@@ -49,7 +49,9 @@ import { loadBanks } from '../engine/words.js';
 import { createSpeaker } from './speech.js';
 import { raceSettings, rulesFor, raceId, poolState, buildPool, createDrawer, raceSummary, shouldRecord } from '../games/quiz-race/race.js';
 import { createRaceUI } from '../games/quiz-race/race-ui.js';
-import { economyRules, computeWallet, createLedger, newEntryId, previewEarn, canAfford } from '../engine/economy.js';
+import { economyRules, computeWallet, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry } from '../engine/economy.js';
+import { localDate } from '../engine/lunar.js';
+import { masteryOf, masteryUps, recommend } from '../engine/mastery.js';
 
 const store = {
   get(k) { try { return localStorage.getItem('elementa.' + k); } catch { return null; } },
@@ -348,7 +350,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function earn(k, summary, kind) {
     const island = islandOfSubject(summary.subject);
     const entry = { id: summary.id, at: Date.parse(summary.at) || Date.now(), level: summary.level, island, score: summary.score, total: summary.total, kind };
-    if (kind !== 'game') { entry.timeUp = !!summary.timeUp; entry.blanks = summary.blanks; }
+    if (kind !== 'game') { entry.timeUp = !!summary.timeUp; entry.blanks = summary.blanks; entry.used = summary.used; entry.limit = summary.limit; }
     ledger.add(k, entry);
     const ev = walletOf(k).events.find((x) => x.id === summary.id);
     showWallet();
@@ -376,6 +378,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     // 作答畫面最上面的歐巴幣規則（錯題重練、在姐妹的島上不顯示）
     ruleNote: () => (visitActivity ? '' : fill(RW().quizNote, { w: econ.wrongRates.length, coin: coinName(), ...econ.manyWrong })),
     refresh: (l) => freshen(l), // 「整關再挑戰」出新題目
+    // 「整關再挑戰」：一樣算第幾次、限時打折、一天 5 次（在姐妹的島上不算）
+    prepare: (l) => (visitActivity ? { level: l } : prepareRun(l)),
     onOpenChange: overlayChange,
     // 有喇叭的題目（聽寫等）背景音樂先停，才聽得清楚
     onQuiet: (on) => { try { music.setQuiet(on); } catch { /* 音樂還沒準備好 */ } },
@@ -1179,7 +1183,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     try { const a = JSON.parse(store.get(celebratedKey()) || '[]'); return new Set(Array.isArray(a) ? a : []); } catch { return new Set(); }
   }
   const breedNames = Object.fromEntries(petConf.breeds.map((b) => [b.code, b.name]));
-  const allMilestones = () => (kid ? milestones({ builds: builds.list(kid), plan, names: islandNames, text: CT(), timeZone: calTz, other: otherKid() || '', breeds: breedNames, login: loginConf, items: Object.fromEntries(toyConf.items.map((x) => [x.code, x.name])), crafts: Object.fromEntries(Object.values(craftConf.types).map((t) => [t.code, t.name])) }) : []);
+  const allMilestones = () => (kid ? [...baseMilestones(), ...masteryMilestones()].sort((a, b) => a.at - b.at) : []);
+  const baseMilestones = () => (kid ? milestones({ builds: builds.list(kid), plan, names: islandNames, text: CT(), timeZone: calTz, other: otherKid() || '', breeds: breedNames, login: loginConf, items: Object.fromEntries(toyConf.items.map((x) => [x.code, x.name])), crafts: Object.fromEntries(Object.values(craftConf.types).map((t) => [t.code, t.name])) }) : []);
   function todayKey() {
     const t = calendar.today?.();
     return t ? t.year + '-' + String(t.month).padStart(2, '0') + '-' + String(t.day).padStart(2, '0') : '';
@@ -1685,7 +1690,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       best: (l) => (visit ? null : progress.get(l.meta.kid, l.meta.id)),
       // 從學習屋去寫測驗：交卷後回到學習屋，剛打開的學習卡馬上看得到
       // 從遊戲帳篷去寫測驗：交卷後回到帳篷，這一關的選擇題馬上放進題庫
-      onStart: (l) => gate(visit, () => startQuiz(l, { backLabel: kind === 'house' ? text.cards.leave : kind === 'tent' ? text.race.leave : '' })),
+      onStart: (l) => { if (!visit && blockedToday(l.meta.id)) return; gate(visit, () => startQuiz(l, { backLabel: kind === 'house' ? text.cards.leave : kind === 'tent' ? text.race.leave : '' })); },
+      // 第幾次挑戰、限時打幾折、今天還能寫幾次（在姐妹的島上不顯示）
+      tryLine: visit ? null : (l) => tryLine(l),
+      mastery: kind === 'tower' && !visit ? masteryExtra(def, info, visit) : null,
       mix: kind === 'tower' && presetsFor(def.subject).length ? mixExtra(def, info, visit) : null,
       towerReward: kind === 'tower' && !visit ? towerReward(def) : null,
       house: kind === 'house' && cardsUI ? houseExtra(code, visit, def.subject) : null,
@@ -1744,7 +1752,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const per = econ.levelFirstPerfectPerQuestion;
     return {
       title: T.towerTitle,
-      rule: fill(T.towerRule, { coin: coinName(), first, per, ex: first + per * 7, list, none: rates.length, daily: econ.levelRepeatPerfectDaily, ...econ.manyWrong }),
+      rule: fill(T.towerRule, { coin: coinName(), first, per, ex: first + per * 7, ex7: per * 7, list, none: rates.length, daily: econ.levelRepeatPerfectDaily, ...econ.manyWrong,
+        rate: discountName(econ.repeat.rate), late: discountName(econ.repeat.lateRate), lateFrom: econ.repeat.lateFrom, max: econ.repeat.dailyMax, bonus: econ.mastery.bonus, pbonus: econ.mastery.perfectBonus }),
       /** 這一關（或綜合練習）現在交卷：全對、錯 1 題、錯 2 題…各會拿多少 */
       coinLine(levelId, total) {
         const vals = rates.map((_, w) => (total - w >= 0 ? preview({ level: levelId, island: def.code, score: total - w, total, kind: 'level', blanks: 0 }).coins : 0));
@@ -1844,7 +1853,112 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   function startQuiz(l, opts) {
     const fresh = safeFresh(l);
-    if (fresh) quiz.start(fresh, opts);
+    if (!fresh) return;
+    if (visitActivity) { quiz.start(fresh, opts); return; }
+    const p = prepareRun(fresh);
+    if (p.block) { showBlocked(); return; }
+    quiz.start(p.level, opts);
+  }
+
+  // ---------- 重做同一關：第幾次、限時打折、一天幾次（2026-12-01，規則在 engine/economy.js 的 repeatInfo） ----------
+  function RT() { return text.repeat || {}; }
+  /** 沒打折的限時（分鐘）：綜合練習照選的題數，關卡照關卡檔 */
+  function baseMinutesOf(l) { return Number.isFinite(l.meta.baseMinutes) ? l.meta.baseMinutes : l.meta.mix ? l.meta.mixPreset?.minutes || l.meta.minutes : minutesOf(l); }
+  /** 秒 → 「6 分 18 秒」「7 分鐘」 */
+  const limitText = (sec) => {
+    const m = Math.floor(sec / 60);
+    const ss = Math.round(sec - m * 60);
+    return ss ? fill(RT().minSec, { m, s: ss }) : fill(RT().min, { m });
+  };
+  const runInfo = (id, who = kid) => repeatInfo({ history: who ? ledger.history(who) : [], levelId: id, rules: econ });
+  const rateName = (rate) => (rate < 1 ? fill(RT().off, { rate: discountName(rate) }) : '');
+  /** 開始一關前：照第幾次打折限時；今天寫滿了回傳 { block } */
+  function prepareRun(l) {
+    if (!kid) return { level: l };
+    const info = runInfo(l.meta.id);
+    if (info.blocked) return { block: true, info };
+    const base = baseMinutesOf(l);
+    const sec = Math.round(base * 60 * info.rate);
+    const tag = fill(RT().tag, { n: info.nth, t: limitText(sec), off: rateName(info.rate) });
+    return { level: { ...l, meta: { ...l.meta, baseMinutes: base, minutes: sec / 60, tryText: tag } }, info };
+  }
+  /** 今天這一關寫滿了：跳提醒，回傳 true */
+  function blockedToday(id) {
+    if (!kid || !runInfo(id).blocked) return false;
+    showBlocked();
+    return true;
+  }
+  function showBlocked() {
+    const T = RT();
+    hud.showNotice({ title: T.fullTitle, tag: '', body: T.full, ok: T.fullOk, cancel: '' }, () => {});
+  }
+  /** 關卡清單每一關底下：「第 3 次挑戰・限時 6 分 18 秒（9 折）・今天還能寫 3 次」 */
+  function tryLine(l, base = baseMinutesOf(l)) {
+    if (!kid) return '';
+    const T = RT();
+    const info = runInfo(l.meta.id);
+    if (info.blocked) return { text: T.full, full: true };
+    const sec = Math.round(base * 60 * info.rate);
+    const left = info.dailyMax ? fill(T.left, { k: info.dailyMax - info.today }) : '';
+    return { text: fill(T.line, { n: info.nth, t: limitText(sec), off: rateName(info.rate) }) + left, full: false };
+  }
+
+  // ---------- 熟練度（2026-12-01，規則在 engine/mastery.js） ----------
+  function MT() { return text.mastery || {}; }
+  /** 這個小孩每一關的測驗紀錄（不含錯題重練、搶答賽），舊到新 */
+  function entriesByLevel(who = kid) {
+    const out = new Map();
+    if (!who) return out;
+    const list = ledger.history(who).map(cleanEntry).filter((e) => e && e.kind === 'level').sort((a, b) => a.at - b.at);
+    for (const e of list) { if (!out.has(e.level)) out.set(e.level, []); out.get(e.level).push(e); }
+    return out;
+  }
+  /** 一關某一次的限時（秒）：沒打折的限時 × 那一次的折扣（新規則以前不打折） */
+  function limitOfFor(l) {
+    return (e, before) => {
+      const rp = econ.repeat;
+      const perfect = before.some((x) => x.score >= x.total);
+      const rate = e.at >= econ.repeatFrom && perfect ? (before.length + 1 >= rp.lateFrom ? rp.lateRate : rp.rate) : 1;
+      return Math.round(baseMinutesOf(l) * 60 * rate);
+    };
+  }
+  function mOf(l, byLevel, now = Date.now()) { return masteryOf(byLevel.get(l.meta.id) || [], { now, rules: econ.mastery, limitOf: limitOfFor(l) }); }
+  /** 今天一早（這台裝置的時區） */
+  function dayStart() { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  /** 測驗塔的熟練度：每一關的等級、今天推薦哪幾關 */
+  function masteryExtra(def, info) {
+    const byLevel = entriesByLevel();
+    const all = info.groups.flatMap((g) => g.items).filter((l) => l.questions.length);
+    const now = Date.now();
+    const start = dayStart();
+    const states = new Map(all.map((l) => [l.meta.id, mOf(l, byLevel, now)]));
+    const rec = recommend(all.map((l) => ({ id: l.meta.id, m: mOf(l, byLevel, start - 1) })), econ.mastery);
+    const doneToday = (id) => (byLevel.get(id) || []).some((e) => e.at >= start);
+    const R = econ.mastery;
+    return {
+      text: MT(),
+      rules: R,
+      coin: coinName(),
+      of: (l) => states.get(l.meta.id) || { rank: 'none', stale: false },
+      rec: rec.map((x) => ({ ...x, level: all.find((l) => l.meta.id === x.id), done: doneToday(x.id) })),
+      recOf: (l) => rec.find((x) => x.id === l.meta.id) || null,
+      groups: info.groups.map((g) => ({ title: g.title, items: g.items.filter((l) => l.questions.length) })).filter((g) => g.items.length),
+      tab: () => store.get('towerTab.' + kid) || 'levels',
+      setTab: (t) => store.set('towerTab.' + kid, t),
+    };
+  }
+  /** 升級的日記和祝賀：「質數和質因數升到熟練了！」（新規則開始以後的升級才算） */
+  function masteryMilestones() {
+    if (!kid || !Number.isFinite(econ.repeatFrom)) return [];
+    const byLevel = entriesByLevel();
+    const mine = levels.filter((l) => l.meta.kid === kid && byLevel.has(l.meta.id));
+    const ups = masteryUps(mine.map((l) => ({ id: l.meta.id, name: l.meta.name, list: byLevel.get(l.meta.id), limitOf: limitOfFor(l) })), { rules: econ.mastery, from: econ.repeatFrom });
+    const T = MT();
+    return ups.map((u) => {
+      const d = localDate(u.at, calTz);
+      const vals = { m: d.month, d: d.day, name: u.name, rank: T.names?.[u.rank] || u.rank, icon: T.icons?.[u.rank] || '' };
+      return { id: u.id, at: u.at, day: d.year + '-' + String(d.month).padStart(2, '0') + '-' + String(d.day).padStart(2, '0'), art: 'login', title: fill(T.upTitle, vals), body: fill(T.upBody, vals), line: fill(T.upDiary, vals) };
+    });
   }
 
   /** 綜合練習的代號：同一張考卷的關卡代號去掉最後的「-來源-序號」，例如 jie-6a-math-mix-10 */
@@ -1889,6 +2003,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       presets: presetsFor(def.subject, sample?.meta.grade),
       best: (p) => (visit ? null : progress.get(kid, mixId(sample, p.count))),
       coinLine: visit ? null : (p) => towerReward(def).coinLine(mixId(sample, p.count), p.count),
+      tryLine: visit ? null : (p) => tryLine({ meta: { id: mixId(sample, p.count), mix: true, mixPreset: p, minutes: p.minutes }, questions: [] }, p.minutes),
       toggle(u, on) {
         if (on) selected.add(u); else selected.delete(u);
         store.set(key, JSON.stringify([...selected]));
@@ -1898,6 +2013,11 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         if (!chosen.length) return false;
         let lv;
         try { lv = buildMix(chosen, p, def.subject, who); } catch (err) { hud.showErrors([{ file: text.mix.title, message: err.message }]); return true; }
+        if (!visit) {
+          if (blockedToday(lv.meta.id)) return true;
+          gate(visit, () => { const r = prepareRun(lv); if (r.block) showBlocked(); else quiz.start(r.level, { backLabel: '' }); });
+          return true;
+        }
         gate(visit, () => quiz.start(lv, { backLabel: '' }));
         return true;
       },

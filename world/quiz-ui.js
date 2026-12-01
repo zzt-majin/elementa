@@ -16,8 +16,10 @@ import { speakButtons } from './speech.js';
  * ruleNote()：回傳作答畫面最上面要寫的規則（歐巴幣怎麼拿），空字串就不顯示；錯題重練不顯示。
  * refresh(level)：按「整關再挑戰」時呼叫，回傳同一關的新題目（出題模組用）；不給就用原來的題目。
  * speaker：world/speech.js 的 createSpeaker()；題目有「語音」時顯示喇叭按鈕（聽寫題只有喇叭，不顯示英文）。
+ * prepare(level)：按「整關再挑戰」時，照第幾次打折限時（回傳 { level }），今天寫滿了回傳 { block: true }。
+ * 關卡的 meta.tryText（「第 3 次挑戰・限時 6 分 18 秒（9 折）」）會寫在作答畫面上方。
  */
-export function createQuizUI(root, { text, settings, onResult, onClose, onOpenChange, onQuiet, refresh, ruleNote, speaker }) {
+export function createQuizUI(root, { text, settings, onResult, onClose, onOpenChange, onQuiet, refresh, ruleNote, speaker, prepare }) {
   const T = text.quiz;
   const fill = (s, vals) => String(s).replace(/\{(\w+)\}/g, (_, k) => String(vals[k] ?? ''));
   let level = null;
@@ -88,6 +90,7 @@ export function createQuizUI(root, { text, settings, onResult, onClose, onOpenCh
     const bar = el('div', 'quiz-bar');
     const title = el('h2', '', level.meta.name);
     if (session.retry) title.append(el('span', 'tag', T.retryTag));
+    else if (level.meta.tryText) title.append(el('span', 'tag try-tag', level.meta.tryText));
     clockEl = el('div', 'clock');
     clockEl.setAttribute('role', 'timer');
     clockEl.setAttribute('aria-label', T.timeLeft);
@@ -291,7 +294,18 @@ export function createQuizUI(root, { text, settings, onResult, onClose, onOpenCh
     const actions = el('div', 'actions');
     if (wrong.length) actions.append(button(fill(T.retry, { n: wrong.length }), 'btn', () => start(level, { only: wrong })));
     actions.append(
-      button(T.again, 'btn ghost', () => { let lv = level; try { lv = refresh ? refresh(level) || level : level; } catch (err) { console.error(err); } start(lv); }),
+      button(T.again, 'btn ghost', (ev) => {
+        let lv = level;
+        try { lv = refresh ? refresh(level) || level : level; } catch (err) { console.error(err); }
+        const p = prepare ? prepare(lv) : { level: lv };
+        if (p?.block) {
+          // 今天這一關寫滿了：按鈕變灰，寫「今天這個題型練習夠了…」
+          ev.currentTarget.disabled = true;
+          if (!card.querySelector('.again-full')) card.append(el('p', 'lock again-full', text.repeat?.full || ''));
+          return;
+        }
+        start(p?.level || lv);
+      }),
       button(backLabel || T.back, 'btn ghost', () => { hide(); onClose?.(); }),
     );
 

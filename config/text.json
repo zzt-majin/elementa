@@ -227,7 +227,7 @@
   "reward": {
     "_說明": "測驗塔和遊戲帳篷裡的獎賞說明。大括號裡的數字從 config/economy.json 帶進來：{coin} 歐巴幣、{gem} 那一科的寶石名稱。exampleCorrect 是帳篷例子裡「答對幾題」。",
     "towerTitle": "🏆 歐巴幣怎麼拿",
-    "towerRule": "全對拿完整的{coin}（{first}＋每題 {per}，7 題就是 {ex}）；{list}。錯 {none} 題以上：全部寫完再交 {done} 枚、時間到還沒寫完 {timeUp} 枚、還沒寫完就自己按交卷 {submitEarly} 枚。之後寫得更好，會補發差額。已經全對過的關卡，每天再寫還能拿 {daily} 枚，一樣照錯幾題算。",
+    "towerRule": "每次寫都照每題 {per} {coin}給（7 題全對 {ex7}）；第一次交卷再多 {first} 枚（只給一次）。{list}。錯 {none} 題以上：全部寫完再交 {done} 枚、時間到還沒寫完 {timeUp} 枚、還沒寫完就自己按交卷 {submitEarly} 枚。全對過的關卡再寫，限時打 {rate}（第 {lateFrom} 次起打 {late}）。同一關一天最多寫 {max} 次。熟練度是「不熟」或「該複習了」的關，每天多 +{bonus}，全對再 +{pbonus}。",
     "wrongRate": "錯 {w} 題打 {rate}",
     "none": "沒有",
     "levelLine": "獎勵說明：{items} {coin}",
@@ -609,5 +609,61 @@
     "older": "看更早的（{n} 版）",
     "empty": "還沒有更新公告。",
     "close": "關閉"
+  },
+  "repeat": {
+    "_說明": "重做同一關（2026-12-01）：關卡清單和作答畫面上方的「第幾次挑戰・限時…」，和一天寫滿的提醒。{n} 第幾次、{t} 限時、{off} 打幾折、{k} 今天還能寫幾次。數字在 config/economy.json 的 repeat。",
+    "line": "第 {n} 次挑戰・限時 {t}{off}",
+    "left": "・今天還能寫 {k} 次",
+    "tag": "第 {n} 次挑戰・限時 {t}{off}",
+    "off": "（{rate}）",
+    "minSec": "{m} 分 {s} 秒",
+    "min": "{m} 分鐘",
+    "fullTitle": "今天練習夠了",
+    "full": "今天這個題型練習夠了，去嘗試其它題型吧！",
+    "fullOk": "好"
+  },
+  "mastery": {
+    "_說明": "熟練度（2026-12-01）。names、icons 是五個等級的名字和圖示；how 是「熟練度怎麼算？」寫給小孩看的說明，{n} 看最近幾次、{weak}／{good}／{fast} 是幾成、{tu} 時間到幾次、{days} 幾天沒寫降一級、{a}／{b} 多給的歐巴幣。up 開頭的是升級的祝賀和日記，{name} 關卡名稱、{rank} 等級、{m}/{d} 日期。數字在 config/economy.json 的 mastery。",
+    "tab": "我的熟練度",
+    "tabLevels": "關卡",
+    "names": {
+      "none": "還沒練",
+      "weak": "不熟",
+      "learning": "練習中",
+      "good": "熟練",
+      "master": "精通"
+    },
+    "icons": {
+      "none": "○",
+      "weak": "🌱",
+      "learning": "🌿",
+      "good": "🌳",
+      "master": "⭐"
+    },
+    "stale": "該複習了",
+    "recTitle": "⭐ 今天推薦",
+    "rec": "今天推薦",
+    "recBonus": "今天推薦 +{n}",
+    "recNone": "每一關都很熟練了，好厲害！想複習哪一關就點下面的小方塊。",
+    "bonusLine": "「不熟」和「該複習了」的關，每天第一次寫多 +{a} {coin}，全對再 +{b}。",
+    "go": "去寫",
+    "doneToday": "今天寫過了 ✓",
+    "howTitle": "熟練度怎麼算？",
+    "how": {
+      "none": "還沒寫過這一關。",
+      "weak": "最近 {n} 次平均答對不到 {weak} 成，或是最近 {n} 次裡有 {tu} 次以上時間到。",
+      "learning": "最近 {n} 次平均答對 {weak} 成到 {good} 成。",
+      "good": "最近 {n} 次平均答對 {good} 成以上。",
+      "master": "最近 {n} 次都全對，而且每次都用不到限時的 {fast} 成時間。"
+    },
+    "howMore": [
+      "「{weak} 成」是什麼意思？10 題答對 {weak} 題就是 {weak} 成。",
+      "熟練或精通的關，{days} 天沒寫會降一級，旁邊寫「該複習了」。再寫一次就會回來！",
+      "「不熟」和「該複習了」的關，每天第一次寫多 +{a} {coin}，全對再 +{b}。升到「練習中」以後就沒有了。"
+    ],
+    "tapHint": "點小方塊就開始寫那一關。",
+    "upTitle": "{name}升到{rank}了！",
+    "upBody": "{icon} {name}現在是「{rank}」。繼續加油！",
+    "upDiary": "{m}/{d} {name}升到{rank}了！"
   }
 }

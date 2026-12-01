@@ -251,6 +251,7 @@ function history_(name) {
     const e = { id: String(r[9] || '') || 'row-' + at + '-' + r[2], at: at, level: String(r[2]), score: Number(r[4]) || 0, total: Number(r[5]) || 0, kind: kind };
     if (String(r[7]) === '是') e.timeUp = true;
     if (r[10] !== '' && r[10] !== null && isFinite(Number(r[10]))) e.blanks = Number(r[10]);
+    if (r[6] !== '' && r[6] !== null && isFinite(Number(r[6]))) e.used = Number(r[6]); // 用時（熟練度的「精通」看這個，2026-12-01）
     out.push(e);
   }
   return out;

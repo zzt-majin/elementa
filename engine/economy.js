@@ -17,6 +17,13 @@
 // 之後寫得更好，補發差額（最多補到完整）。已全對過的關卡，每天再寫一次也照同樣的折扣給「每天再全對」那一份。
 // coinsResetAt：這個時間以前的作答不算歐巴幣（也不給見面禮），以前寫過的關卡可以重新拿第一次的獎勵；寶石照算。
 // 搶答賽「打破最高紀錄」照全部紀錄的最高分比（和畫面上的個人最高紀錄一樣），只是歸零以前的不給歐巴幣。
+//
+// 重做同一關（2026-12-01 家長決定，repeatRulesFrom 以後寫的才照這個算，以前的照上面的舊規則）：
+//   每次寫都照「每題 levelFirstPerfectPerQuestion 枚」給，錯題照 wrongRates／manyWrong 打折；第一次交卷的 levelFirstSubmit 只給一次。
+//   同一關一天最多 repeat.dailyMax 次（畫面擋住；萬一兩台裝置都寫，第 6 次以後也不給歐巴幣）。綜合練習照它的代號一樣算。
+//   全對過以後再寫，限時打 repeat.rate 折；第 repeat.lateFrom 次起打 repeat.lateRate 折（repeatInfo）。
+//   熟練度（engine/mastery.js）是「不熟」或「該複習了」的關：正常的以外 +mastery.bonus，全對再 +mastery.perfectBonus，每關每天一次。
+import { masteryRules, masteryOf, needsBonus } from './mastery.js';
 
 export const DEFAULTS = {
   firstLoginGift: 50,
@@ -32,7 +39,11 @@ export const DEFAULTS = {
   gemDailyCapPerIsland: 30,
   wrongRates: [1, 0.9, 0.5],
   manyWrong: { done: 2, timeUp: 1, submitEarly: 0 },
+  repeat: { dailyMax: 5, rate: 0.9, lateRate: 0.8, lateFrom: 50 },
 };
+
+/** 綜合練習的代號（jie-6a-math-mix-10）：沒有熟練度、不多給不熟的錢 */
+export const isMixId = (id) => /-mix-\d+$/.test(String(id || ''));
 
 /** 把 config/economy.json 讀成規則；數字不合理就用預設 */
 export function economyRules(raw = {}) {
@@ -67,6 +78,18 @@ export function economyRules(raw = {}) {
   // 歐巴幣歸零的時間：ISO 時間字串，例如 2026-11-27T18:00:00+08:00；空白就不歸零
   const resetAt = typeof raw.coinsResetAt === 'string' && raw.coinsResetAt ? Date.parse(raw.coinsResetAt) : NaN;
   rules.coinsResetAt = Number.isFinite(resetAt) ? resetAt : 0;
+  // 重做同一關的新規則從什麼時候開始（2026-12-01）；沒寫就一直照舊規則
+  const repFrom = typeof raw.repeatRulesFrom === 'string' && raw.repeatRulesFrom ? Date.parse(raw.repeatRulesFrom) : NaN;
+  rules.repeatFrom = Number.isFinite(repFrom) ? repFrom : Infinity;
+  const rp = obj(raw.repeat);
+  const rate = (v, d) => (Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) <= 1 && v !== '' && v !== null ? Number(v) : d);
+  rules.repeat = {
+    dailyMax: n(rp.dailyMax, 0, 1000, D.repeat.dailyMax), // 0 = 不限
+    rate: rate(rp.rate, D.repeat.rate),
+    lateRate: rate(rp.lateRate, D.repeat.lateRate),
+    lateFrom: n(rp.lateFrom, 1, 100000, D.repeat.lateFrom),
+  };
+  rules.mastery = masteryRules(raw.mastery);
   // 寶石名稱：每座島一種（照 subjects.json 的島代號）
   rules.gems = {};
   for (const [code, g] of Object.entries(obj(raw.gems))) {
@@ -103,6 +126,11 @@ export function cleanEntry(e) {
   if (e.timeUp === true) out.timeUp = true;
   const blanks = e.blanks === '' || e.blanks === null || e.blanks === undefined ? NaN : Number(e.blanks);
   if (Number.isInteger(blanks) && blanks >= 0 && blanks <= Math.ceil(total - score)) out.blanks = blanks;
+  // 用了幾秒、限時幾秒（熟練度的「精通」看這個；舊紀錄沒有）
+  for (const k of ['used', 'limit']) {
+    const v = e[k] === '' || e[k] === null || e[k] === undefined ? NaN : Number(e[k]);
+    if (Number.isFinite(v) && v >= 0 && v <= 36000) out[k] = Math.round(v);
+  }
   return out;
 }
 
@@ -144,6 +172,8 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
     return rate > 0 ? Math.floor(full * rate) : Math.min(full, manyWrongCoins(e, r));
   };
   const events = [];
+  const M = r.mastery || masteryRules({});
+  const byLevel = new Map(); // 關卡代號 → 之前的作答（熟練度用）
 
   for (const e of list) {
     if (e.kind === 'retry') continue; // 錯題重練是訂正用的，不給資源（之後打錯題小怪另外算）
@@ -170,12 +200,32 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
       if (perfect && !s.perfect) { s.perfect = true; gems += r.gemFirstPerfectBonus; }
       if (coinsCount) {
         let c = coinLv.get(e.level);
-        if (!c) { c = { paid: 0, perfect: false, perfectDay: '', day: '', dayPaid: 0 }; coinLv.set(e.level, c); }
-        if (!c.perfect) {
+        if (!c) { c = { paid: 0, perfect: false, perfectDay: '', day: '', dayPaid: 0, submitPaid: false, nDay: '', n: 0, bDay: '', bPaid: 0 }; coinLv.set(e.level, c); }
+        if (e.at >= r.repeatFrom) {
+          // 新規則：每次都照每題給（第一次交卷的錢只給一次），一天最多 dailyMax 次
+          if (c.nDay !== day) { c.nDay = day; c.n = 0; }
+          c.n += 1;
+          if (!r.repeat.dailyMax || c.n <= r.repeat.dailyMax) {
+            const full = r.levelFirstPerfectPerQuestion * e.total + (c.submitPaid ? 0 : r.levelFirstSubmit);
+            coins += dueOf(e, full);
+            if (perfect || rateOf(e.score, e.total) > 0) c.submitPaid = true; // 錯太多題只拿 manyWrong 的話，第一次交卷的錢留到下次
+            // 不熟、該複習了：多給（每關每天一次，同一天寫更好補差額）
+            if (!isMixId(e.level)) {
+              const m = masteryOf(byLevel.get(e.level) || [], { now: e.at, rules: M });
+              if (c.bDay !== day) { c.bDay = day; c.bPaid = 0; }
+              if (needsBonus(m)) {
+                const due = M.bonus + (perfect ? M.perfectBonus : 0);
+                if (due > c.bPaid) { coins += due - c.bPaid; c.bPaid = due; }
+              }
+            }
+          }
+          if (perfect && !c.perfect) { c.perfect = true; c.perfectDay = day; }
+        } else if (!c.perfect) {
           // 還沒全對過：完整 = 第一次交卷 + 每題 × 題數，照錯幾題打折，補發比之前多的部分
           const full = r.levelFirstSubmit + r.levelFirstPerfectPerQuestion * e.total;
           const due = dueOf(e, full);
           if (due > c.paid) { coins += due - c.paid; c.paid = due; }
+          if (perfect || rateOf(e.score, e.total) > 0) c.submitPaid = true;
           if (perfect) { c.perfect = true; c.perfectDay = day; } // 第一次全對那天，不再給「每天再全對」
         } else if (c.perfectDay !== day) {
           // 已全對過：每天一份「再全對」，一樣照錯幾題打折，當天寫更好就補差額
@@ -189,6 +239,8 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
       // 寶石照分數取整數（7.5 分算 7 題）
       const whole = Math.floor(e.score);
       if (whole > s.gemBest) { gems += (whole - s.gemBest) * r.gemPerCorrect; s.gemBest = whole; }
+      if (!byLevel.has(e.level)) byLevel.set(e.level, []);
+      byLevel.get(e.level).push(e);
     }
     if (island && gems > 0 && r.gemDailyCapPerIsland > 0) {
       const key = island + '|' + day;
@@ -225,6 +277,25 @@ export function previewEarn({ history = [], rules, islandOf = () => '', dayOf = 
   const w = computeWallet({ history: [...history, { ...entry, id, at: now }], rules, islandOf, dayOf });
   const ev = w.events.find((x) => x.id === id);
   return ev ? { coins: ev.coins, gems: ev.gems } : { coins: 0, gems: {} };
+}
+
+/**
+ * 現在要開始寫 levelId：第幾次、全對過沒有、限時打幾折、今天寫了幾次、能不能開始。
+ * history：這個小孩的作答紀錄；回傳 { nth, perfectBefore, rate, today, dailyMax, blocked }
+ * 「第幾次」= 這一關的測驗總次數（含沒全對的、含舊規則的，不含錯題重練）＋ 1。
+ * rate：全對過以後 repeat.rate（9 折）；第 lateFrom 次起 lateRate（8 折）；沒全對過 1。
+ * blocked：今天已經寫了 dailyMax 次（新規則開始以後才擋）。
+ */
+export function repeatInfo({ history = [], levelId, rules, now = Date.now(), dayOf = localDay }) {
+  const r = rules || economyRules({});
+  const rp = r.repeat || DEFAULTS.repeat;
+  const list = history.map(cleanEntry).filter((e) => e && e.kind === 'level' && e.level === levelId && e.at <= now);
+  const nth = list.length + 1;
+  const perfectBefore = list.some((e) => e.score >= e.total);
+  const rate = !perfectBefore ? 1 : nth >= rp.lateFrom ? rp.lateRate : rp.rate;
+  const today = list.filter((e) => dayOf(e.at) === dayOf(now)).length;
+  const on = now >= r.repeatFrom;
+  return { nth, perfectBefore, rate: on ? rate : 1, today, dailyMax: rp.dailyMax, blocked: on && rp.dailyMax > 0 && today >= rp.dailyMax };
 }
 
 /** 夠不夠付 price（{ coins, gems }）；回傳 { ok, short: { coins, gems } } 差多少 */

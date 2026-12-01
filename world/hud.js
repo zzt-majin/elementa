@@ -143,6 +143,87 @@ export function createHud(root, text) {
   }
 
   /** 綜合練習：勾單元（可以複選）＋題數按鈕 */
+  /** 關卡旁邊的熟練度小圖示：🌳 熟練；14 天沒寫：🌿 該複習了 */
+  function masteryBadge(M, l) {
+    const m = M.of(l);
+    const T = M.text;
+    const b = el('span', 'm-badge m-' + m.rank + (m.stale ? ' stale' : ''));
+    b.append(el('i', 'm-icon', T.icons?.[m.rank] || ''), el('span', '', m.stale ? T.stale : T.names?.[m.rank] || ''));
+    return b;
+  }
+  /** 「我的熟練度」分頁：圖例、今天推薦、怎麼算、一個單元一行小方塊（點了就開始寫） */
+  function masteryPage(M, extra) {
+    const T = M.text;
+    const box = el('div', 'mastery-page');
+    const legend = el('div', 'm-legend');
+    for (const k of ['none', 'weak', 'learning', 'good', 'master']) {
+      const it = el('span', 'm-leg');
+      it.append(el('i', 'mq-dot m-' + k, T.icons?.[k] || ''), el('span', '', T.names?.[k] || k));
+      legend.append(it);
+    }
+    const st = el('span', 'm-leg');
+    st.append(el('i', 'mq-dot m-learning stale', T.icons?.learning || ''), el('span', '', T.stale));
+    legend.append(st);
+    box.append(legend);
+    // 今天推薦
+    const rec = el('section', 'm-rec');
+    rec.append(el('h3', '', T.recTitle));
+    if (!M.rec.length) rec.append(el('p', 'muted', T.recNone));
+    else {
+      rec.append(el('p', 'muted', fill(T.bonusLine, { a: M.rules.bonus, b: M.rules.perfectBonus, coin: M.coin })));
+      const ul = el('ul', 'm-rec-list');
+      for (const r of M.rec) {
+        if (!r.level) continue;
+        const li = el('li');
+        const go = el('button', 'btn small', T.go);
+        go.type = 'button';
+        go.addEventListener('click', () => extra.onStart(r.level));
+        li.append(masteryBadge(M, r.level), el('strong', '', r.level.meta.name), el('span', 'rec-tag', r.bonus ? fill(T.recBonus, { n: M.rules.bonus }) : T.rec));
+        if (r.done) li.append(el('span', 'muted', T.doneToday));
+        li.append(go);
+        ul.append(li);
+      }
+      rec.append(ul);
+    }
+    box.append(rec);
+    // 熟練度怎麼算？（寫給小孩看）
+    const how = el('details', 'm-how');
+    how.append(el('summary', '', T.howTitle));
+    const R = M.rules;
+    const vals = { n: R.recent, weak: Math.round(R.weakBelow * 10), good: Math.round(R.goodFrom * 10), tu: R.timeUpWeak, fast: Math.round(R.masterTime * 10), days: R.staleDays, a: R.bonus, b: R.perfectBonus, coin: M.coin };
+    const ul = el('ul', 'm-how-list');
+    for (const k of ['none', 'weak', 'learning', 'good', 'master']) {
+      const li = el('li');
+      li.append(el('i', 'mq-dot m-' + k, T.icons?.[k] || ''), el('b', '', T.names?.[k] || k), document.createTextNode('：' + fill(T.how?.[k] || '', vals)));
+      ul.append(li);
+    }
+    how.append(ul);
+    for (const line of T.howMore || []) how.append(el('p', '', fill(line, vals)));
+    box.append(how);
+    // 一個單元一行
+    for (const g of M.groups) {
+      const row = el('section', 'm-unit');
+      row.append(el('h3', '', g.title));
+      const sq = el('div', 'm-squares');
+      g.items.forEach((l, i) => {
+        const m = M.of(l);
+        const b = el('button', 'mq m-' + m.rank + (m.stale ? ' stale' : ''));
+        b.type = 'button';
+        b.append(el('i', 'mq-icon', T.icons?.[m.rank] || ''), el('span', 'mq-n', String(i + 1)));
+        const label = l.meta.name + '：' + (m.stale ? T.stale : T.names?.[m.rank] || '');
+        b.title = label;
+        b.setAttribute('aria-label', label);
+        if (M.recOf(l)) b.classList.add('rec');
+        b.addEventListener('click', () => extra.onStart(l));
+        sq.append(b);
+      });
+      row.append(sq);
+      box.append(row);
+    }
+    box.append(el('p', 'muted m-tap', T.tapHint));
+    return box;
+  }
+
   function mixBlock(mix) {
     const T = text.mix;
     const box = el('section', 'mix');
@@ -168,6 +249,8 @@ export function createHud(root, text) {
       b.addEventListener('click', () => { if (!mix.start(p)) { warn.hidden = false; } });
       wrap.append(b);
       if (mix.coinLine) wrap.append(el('span', 'coin-line', mix.coinLine(p)));
+      const tl = mix.tryLine ? mix.tryLine(p) : null;
+      if (tl && tl.text) wrap.append(el('span', tl.full ? 'try-line full' : 'try-line', tl.text));
       const best = mix.best(p);
       if (best) wrap.append(el('span', best.best >= p.count ? 'best won' : 'best', fill(T.best, { n: best.best, total: p.count })));
       row.append(wrap);
@@ -281,12 +364,17 @@ export function createHud(root, text) {
      * extra：{ minutes(level), best(level), onStart(level), mix, house, tent, visitNote（在姐妹的島上：最上面的說明） }
      */
     showBuilding(island, kind, building, info, extra, onBack) {
-      const nodes = [el('p', 'muted', island.name), el('h2', '', building.label)];
+      let nodes = [el('p', 'muted', island.name), el('h2', '', building.label)];
       if (extra.visitNote) nodes.unshift(el('p', 'visit-note', extra.visitNote));
       nodes.push(el('p', '', text[kind + 'Body'] || ''));
       if (kind === 'tent' && extra.tent) nodes.push(tentBlock(extra.tent));
       if (kind === 'house' && extra.house) nodes.push(el('p', 'rule-line muted', extra.house.ruleText));
       if (kind === 'tower' && extra.towerReward) nodes.push(rewardBox(extra.towerReward.title, [], extra.towerReward.rule, ''));
+      // 測驗塔：上方兩個分頁「關卡」「我的熟練度」
+      const M = kind === 'tower' ? extra.mastery : null;
+      const levelNodes = [];
+      const before = nodes;
+      if (M) nodes = levelNodes;
       for (const g of info.groups) {
         nodes.push(el('h3', '', g.title));
         const ul = el('ul', 'levels');
@@ -294,6 +382,11 @@ export function createHud(root, text) {
           const li = el('li');
           const head = el('div', 'lv-head');
           head.append(el('strong', '', l.meta.name), el('span', 'muted', fill(text.questionsAndMinutes, { n: l.questions.length, m: extra.minutes(l) })));
+          if (M && l.questions.length) {
+            head.append(masteryBadge(M, l));
+            const r = M.recOf(l);
+            if (r) head.append(el('span', 'rec-tag', r.bonus ? fill(M.text.recBonus, { n: M.rules.bonus }) : M.text.rec));
+          }
           li.append(head);
           if (l.meta.why) li.append(el('p', 'why', l.meta.why));
           if (kind === 'tower') {
@@ -311,6 +404,8 @@ export function createHud(root, text) {
                 row.append(el('span', perfect ? 'best won' : 'best', (perfect ? text.towerPerfect + '・' : '') + fill(text.towerBest, { n: best.best, total: l.questions.length, t: extra.mmss(best.used) })));
               }
               li.append(row);
+              const tl = extra.tryLine ? extra.tryLine(l) : null;
+              if (tl && tl.text) li.append(el('p', tl.full ? 'try-line full' : 'try-line', tl.text));
               if (extra.towerReward) li.append(el('p', 'coin-line', extra.towerReward.coinLine(l.meta.id, l.questions.length)));
             }
           }
@@ -321,6 +416,34 @@ export function createHud(root, text) {
         nodes.push(ul);
       }
       if (kind === 'tower' && extra.mix) nodes.push(mixBlock(extra.mix));
+      if (M) {
+        nodes = before;
+        const levelsBox = el('div', 'tower-tab-body');
+        levelsBox.append(...levelNodes);
+        const mBox = masteryPage(M, extra);
+        const tabs = el('div', 'tower-tabs');
+        tabs.setAttribute('role', 'tablist');
+        const tabBtn = (key, label, box) => {
+          const b = el('button', 'tower-tab', label);
+          b.type = 'button';
+          b.setAttribute('role', 'tab');
+          b.dataset.tab = key;
+          b.addEventListener('click', () => show(key));
+          return b;
+        };
+        const bL = tabBtn('levels', M.text.tabLevels, levelsBox);
+        const bM = tabBtn('mastery', M.text.tab, mBox);
+        const show = (key) => {
+          levelsBox.hidden = key !== 'levels';
+          mBox.hidden = key !== 'mastery';
+          bL.setAttribute('aria-selected', String(key === 'levels'));
+          bM.setAttribute('aria-selected', String(key === 'mastery'));
+          M.setTab(key);
+        };
+        tabs.append(bL, bM);
+        nodes.push(tabs, levelsBox, mBox);
+        show(M.tab() === 'mastery' ? 'mastery' : 'levels');
+      }
       open(nodes, onBack);
     },
 
@@ -419,14 +542,15 @@ export function createHud(root, text) {
       ok.type = 'button';
       const no = el('button', 'btn ghost', n.cancel);
       no.type = 'button';
-      row.append(ok, no);
+      row.append(ok);
+      if (n.cancel) row.append(no); // 沒有 cancel：只有一個按鈕（例如「今天這個題型練習夠了」）
       box.append(row);
       const close = () => back.remove();
       ok.addEventListener('click', () => { close(); onOk?.(); });
       no.addEventListener('click', close);
       back.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
-        if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === ok ? no : ok).focus(); }
+        if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === ok && n.cancel ? no : ok).focus(); }
       });
       back.append(box);
       root.append(back);
