@@ -2479,11 +2479,19 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const t = clock.elapsedTime;
     for (const g of islandsGroup.children) {
       g.position.y = Math.sin(t * bob.bobSpeed + g.userData.phase) * (bob.bobAmount || 0);
-      g.traverse((o) => { if (o.name === 'flag') o.rotation.y = Math.sin(t * 3 + g.userData.phase) * 0.35; });
+      g.traverse((o) => {
+        if (o.name === 'flag') o.rotation.y = Math.sin(t * 3 + g.userData.phase) * 0.35;
+        else if (o.name === 'smoke') { o.position.y = 2.94 + Math.sin(t * 1.6 + g.userData.phase) * 0.08; o.rotation.y = t * 0.35; }
+      });
     }
     for (const v of bridgeViews.values()) if (v.view.buoy) v.view.buoy.position.y = Math.sin(t * 1.6 + v.line.len) * 0.15;
     if (roadView?.view.buoy) roadView.view.buoy.position.y = Math.sin(t * 1.4) * 0.15;
-    for (const g of visitIslands.children) g.traverse((o) => { if (o.name === 'flag') o.rotation.y = Math.sin(t * 3 + (g.userData.phase || 0)) * 0.35; });
+    for (const g of visitIslands.children) {
+      g.traverse((o) => {
+        if (o.name === 'flag') o.rotation.y = Math.sin(t * 3 + (g.userData.phase || 0)) * 0.35;
+        else if (o.name === 'smoke') { o.position.y = 2.94 + Math.sin(t * 1.6 + (g.userData.phase || 0)) * 0.08; o.rotation.y = t * 0.35; }
+      });
+    }
     stepGrowing(dt);
     playMode?.update(dt, t);
     stepPrincess(dt);
