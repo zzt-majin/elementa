@@ -22,7 +22,7 @@ export function createFrisbeePlay({ scene, rules, item, text = {}, princess, are
   const G = rules.goddess;
   const disc = makeDisc(item?.colors || {}, 0.27);
   disc.traverse((o) => { o.raycast = () => {}; });
-  const hand = princess.model.parts?.armR || princess.model.group;
+  const hand = princess.model.parts?.handR || princess.model.parts?.armR || princess.model.group;
   const power = makePowerBar();
   scene.add(power.group); // 每一格移到小公主頭上
   const arrow = makeArrow();
@@ -59,7 +59,8 @@ export function createFrisbeePlay({ scene, rules, item, text = {}, princess, are
     disc.parent?.remove(disc);
     if (!held) return;
     hand.add(disc);
-    disc.position.set(0, -0.44, 0.08);
+    if (hand.name === 'handR') disc.position.set(0, -0.02, 0.08);
+    else disc.position.set(0, -0.44, 0.08);
     disc.rotation.set(Math.PI / 2, 0, 0);
     disc.scale.setScalar(1);
   }

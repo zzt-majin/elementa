@@ -21,7 +21,8 @@ export function createBell({ hand, item, rules, volume = 0.5, muted = () => fals
     bell.group.parent?.remove(bell.group);
     if (!held) return;
     hand.add(bell.group);
-    bell.group.position.set(0, -0.42, 0.1);
+    if (hand.name === 'handR') bell.group.position.set(0, -0.03, 0.06);
+    else bell.group.position.set(0, -0.42, 0.1);
     bell.group.rotation.set(0, 0, 0);
   }
 

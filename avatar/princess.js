@@ -1,115 +1,752 @@
 // avatar/princess.js
-// 3D 小公主（原創，低多邊形）：頭、頭髮、小皇冠、身體、裙子、手、腳。
-// 裙子和衣服用選的公主代表色（main／soft／deep），膚色、髮色、皇冠色從 config/world.json 的 avatar 來。
-// 之後更衣室的衣服可以換掉 parts 裡的部件。
+// 3D 小公主（原創，平滑立體＋關節＋手繪感貼圖臉）：
+// 2026-12-01 家長決定改善外觀並為紙娃娃系統打底：
+//   1. 四肢改為兩段關節（肩→上臂→手肘→前臂→手掌、髖→大腿→膝蓋→小腿→腳），站立時手肘自然微彎不再一直線。
+//   2. 臉部改用平滑圓潤頭型＋程式即時繪製的 Canvas 五官貼圖（眼神光、睫毛、眉毛、微笑、漸層腮紅）並自動眨眼。
+//   3. 補上立體前瀏海、兩側鬢髮、波浪分層後長髮、蓬蓬摺裙、腰間蝴蝶結、白短襪與圓頭瑪莉珍鞋。
+//   4. 骨架以「掛點（anchors）＋動態插槽（slots）」架構實作：先內建六格（hair、headwear、face、top、skirt、shoes），
+//      並預留 neck、back、forearmL/R、handL/R、aura 等掛點，日後新增翅膀／眼鏡／光環不需大改骨架。
 import * as THREE from 'three';
+import { ANCHOR_NAMES, DEFAULT_SLOTS, createMotionState, stepPrincessPose, createSlotManager } from './slots.js';
+
+/** 調整 #rrggbb 顏色明暗（k > 1 變亮、k < 1 變暗），不依賴 THREE.Color 以相容假場景 */
+function shadeHex(hex, k) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+  if (!m) return hex || '#888888';
+  const n = parseInt(m[1], 16);
+  const ch = (v) => Math.max(0, Math.min(255, Math.round(v * k))).toString(16).padStart(2, '0');
+  return '#' + ch((n >> 16) & 255) + ch((n >> 8) & 255) + ch(n & 255);
+}
+
+/** 混合兩個 #rrggbb 顏色（t = 0 回傳 a，t = 1 回傳 b） */
+function mixHex(a, b, t) {
+  const pa = /^#?([0-9a-f]{6})$/i.exec(String(a || ''));
+  const pb = /^#?([0-9a-f]{6})$/i.exec(String(b || ''));
+  if (!pa || !pb) return a || b || '#ffffff';
+  const na = parseInt(pa[1], 16);
+  const nb = parseInt(pb[1], 16);
+  const ch = (s) => Math.round(((na >> s) & 255) * (1 - t) + ((nb >> s) & 255) * t).toString(16).padStart(2, '0');
+  return '#' + ch(16) + ch(8) + ch(0);
+}
+
+/** 平滑膠囊體（相容缺少 CapsuleGeometry 的測試用假 three.js） */
+function capsuleGeo(radius, length, capSegs = 8, radialSegs = 14) {
+  if (typeof THREE.CapsuleGeometry === 'function') {
+    return new THREE.CapsuleGeometry(radius, length, capSegs, radialSegs);
+  }
+  return new THREE.CylinderGeometry(radius, radius, length + radius * 2, radialSegs);
+}
+
+/**
+ * 程式繪製臉部貼圖（1024x512 等距球面貼圖，中央 u = 0.5 對應臉部正前方 +z）。
+ * 純瀏覽器 Canvas 繪製，零外部圖片、零版權問題；換瞳色或表情時重畫即可。
+ */
+function makeFaceTexture({ skin, eye, cheek, hair }, closed = false) {
+  if (typeof document === 'undefined' || typeof THREE.CanvasTexture !== 'function') return null;
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 512;
+  const ctx = c.getContext?.('2d');
+  if (!ctx) return null;
+
+  // 膚色底（整個頭一致，完全沒有貼片邊線）
+  ctx.fillStyle = skin;
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  const cx = 512;
+  const cy = 256; // 球面赤道
+  const eyeDX = 64;
+  const eyeY = cy + 12;
+
+  // 1. 柔邊漸層腮紅
+  const cheekRgb = /^#?([0-9a-f]{6})$/i.exec(cheek || '#ff9fb5');
+  const cr = cheekRgb ? parseInt(cheekRgb[1].slice(0, 2), 16) : 255;
+  const cg = cheekRgb ? parseInt(cheekRgb[1].slice(2, 4), 16) : 159;
+  const cb = cheekRgb ? parseInt(cheekRgb[1].slice(4, 6), 16) : 181;
+  for (const s of [-1, 1]) {
+    const bx = cx + s * 98;
+    const by = cy + 44;
+    const rg = ctx.createRadialGradient(bx, by, 3, bx, by, 32);
+    rg.addColorStop(0, `rgba(${cr},${cg},${cb},0.56)`);
+    rg.addColorStop(0.6, `rgba(${cr},${cg},${cb},0.22)`);
+    rg.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.ellipse(bx, by, 32, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 2. 雙眼與彎彎眉毛
+  const eyeDark = shadeHex(eye, 0.55);
+  const eyeLight = mixHex(eye, '#ffffff', 0.42);
+  const browColor = shadeHex(hair, 0.85);
+  for (const s of [-1, 1]) {
+    const ex = cx + s * eyeDX;
+
+    // 柔和眉毛
+    ctx.strokeStyle = browColor;
+    ctx.lineWidth = 4.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(ex - s * 16, eyeY - 38);
+    ctx.quadraticCurveTo(ex, eyeY - 45, ex + s * 16, eyeY - 36);
+    ctx.stroke();
+
+    if (closed) {
+      // 眨眼瞬間：柔和微笑弧線
+      ctx.strokeStyle = eyeDark;
+      ctx.lineWidth = 6.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(ex, eyeY + 8, 20, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+      // 外眼角小睫毛
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(ex + s * 17, eyeY - 2);
+      ctx.lineTo(ex + s * 24, eyeY - 6);
+      ctx.stroke();
+    } else {
+      // 眼白底
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(ex, eyeY, 23, 27, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 虹膜漸層（上深下亮，有透明感）
+      const ig = ctx.createLinearGradient(ex, eyeY - 24, ex, eyeY + 25);
+      ig.addColorStop(0, eyeDark);
+      ig.addColorStop(0.55, eye);
+      ig.addColorStop(1, eyeLight);
+      ctx.fillStyle = ig;
+      ctx.beginPath();
+      ctx.ellipse(ex, eyeY + 1, 19.5, 24, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 瞳孔
+      ctx.fillStyle = shadeHex(eye, 0.35);
+      ctx.beginPath();
+      ctx.ellipse(ex, eyeY + 1, 9.5, 11.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 下緣柔和反光月牙
+      ctx.fillStyle = 'rgba(255,255,255,0.34)';
+      ctx.beginPath();
+      ctx.ellipse(ex, eyeY + 15, 11, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 上眼線與微翹睫毛
+      ctx.strokeStyle = eyeDark;
+      ctx.lineWidth = 6.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(ex, eyeY + 2, 23.5, Math.PI * 1.12, Math.PI * 1.88);
+      ctx.stroke();
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(ex + s * 20, eyeY - 10);
+      ctx.lineTo(ex + s * 27, eyeY - 15);
+      ctx.stroke();
+
+      // 雙重白色眼神光（統一左上主光、右下小亮點）
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(ex - 7, eyeY - 9, 6.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(ex + 7.5, eyeY + 8, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 3. 淡淡的小鼻點
+  ctx.fillStyle = shadeHex(skin, 0.90);
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 34, 4, 2.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 4. 溫柔微笑小嘴
+  ctx.strokeStyle = '#d96b80';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(cx, cy + 48, 13, Math.PI * 0.2, Math.PI * 0.8);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** 建立帶柔和波浪縐褶的蓬蓬鐘形裙幾何體 */
+function makePleatedSkirtGeo() {
+  const pts = [
+    new THREE.Vector2(0.185, 0.02),
+    new THREE.Vector2(0.24, -0.08),
+    new THREE.Vector2(0.35, -0.22),
+    new THREE.Vector2(0.47, -0.38),
+    new THREE.Vector2(0.55, -0.52),
+    new THREE.Vector2(0.51, -0.54),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 28);
+  const pos = geo.attributes?.position;
+  if (pos && typeof pos.getX === 'function') {
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const r = Math.hypot(x, z);
+      if (r > 0.01) {
+        const t = Math.max(0, Math.min(1, (-y) / 0.52)); // 越靠近裙擺縐褶越明顯
+        const ang = Math.atan2(z, x);
+        const ripple = 1 + Math.sin(ang * 10) * 0.048 * t;
+        pos.setXYZ(i, x * ripple, y, z * ripple);
+      }
+    }
+    if (typeof geo.computeVertexNormals === 'function') geo.computeVertexNormals();
+  }
+  return geo;
+}
+
+/** 小巧立體蝴蝶結（可用於腰後、領口、鞋面） */
+function makeBow(matMain, matCenter, scale = 1) {
+  const g = new THREE.Group();
+  for (const s of [-1, 1]) {
+    const wing = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 10), matMain);
+    wing.scale.set(1.35, 0.78, 0.45);
+    wing.position.set(s * 0.072, 0, 0);
+    wing.rotation.z = s * 0.22;
+    wing.castShadow = true;
+    g.add(wing);
+
+    const tail = new THREE.Mesh(capsuleGeo(0.022, 0.09, 6, 8), matMain);
+    tail.scale.set(1.1, 1, 0.35);
+    tail.position.set(s * 0.045, -0.085, -0.005);
+    tail.rotation.z = s * 0.26;
+    tail.castShadow = true;
+    g.add(tail);
+  }
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), matCenter);
+  knot.scale.set(1, 0.9, 0.7);
+  knot.castShadow = true;
+  g.add(knot);
+  g.scale.setScalar(scale);
+  return g;
+}
 
 /**
  * colors：{ main, soft, deep }；look：{ skin, hair, crown, eye, cheek, scale }
- * 回傳 { group, parts, animate(dt, speed) }；group 的腳底在 y = 0，面向 +z。
+ * 回傳 { group, parts, slots, setLook(nextLook), animate(dt, speed) }；
+ * group 的腳底在 y = 0，面向 +z。
  */
 export function makePrincess(colors, look = {}) {
-  const skin = look.skin || '#ffe0c8';
-  const hairC = look.hair || '#7a4a32';
-  const crownC = look.crown || '#ffd34d';
-  const eyeC = look.eye || '#4a3343';
-  const cheekC = look.cheek || '#ff9fb5';
-  const mats = new Map();
-  const m = (c) => {
-    if (!mats.has(c)) mats.set(c, new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, metalness: 0, flatShading: true }));
-    return mats.get(c);
+  const stateLook = {
+    skin: look.skin || '#ffe0c8',
+    hair: look.hair || '#7a4a32',
+    crown: look.crown || '#ffd34d',
+    eye: look.eye || '#4a3343',
+    cheek: look.cheek || '#ff9fb5',
   };
-  const mesh = (geo, color, x = 0, y = 0, z = 0) => {
-    const o = new THREE.Mesh(geo, m(color));
+
+  const mats = new Map();
+  const mat = (color, extra = {}) => {
+    const key = color + '|' + (extra.roughness ?? 0.75) + '|' + (extra.metalness ?? 0);
+    if (!mats.has(key)) {
+      mats.set(key, new THREE.MeshStandardMaterial({
+        color,
+        roughness: extra.roughness ?? 0.75,
+        metalness: extra.metalness ?? 0,
+        flatShading: false,
+        ...extra,
+      }));
+    }
+    return mats.get(key);
+  };
+  const mesh = (geo, material, x = 0, y = 0, z = 0) => {
+    const o = new THREE.Mesh(geo, material);
     o.position.set(x, y, z);
     o.castShadow = true;
     o.receiveShadow = true;
     return o;
   };
 
+  const skinMat = mat(stateLook.skin, { roughness: 0.72 });
+  const skinShadeMat = mat(shadeHex(stateLook.skin, 0.94), { roughness: 0.75 });
+  const whiteMat = mat('#fffafd', { roughness: 0.78 });
+
   const group = new THREE.Group();
   group.name = 'princess';
-  const body = new THREE.Group(); // 走路時整個身體上下彈
+  const body = new THREE.Group(); // 呼吸與走路上下微彈
+  body.name = 'body';
   group.add(body);
 
-  // 腳：從髖部轉，所以把腳放在一個以髖部為原點的小組
-  const leg = (x) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(x, 0.42, 0);
-    pivot.add(mesh(new THREE.CylinderGeometry(0.075, 0.07, 0.36, 6), skin, 0, -0.2, 0));
-    pivot.add(mesh(new THREE.BoxGeometry(0.16, 0.09, 0.24), colors.deep, 0, -0.38, 0.04));
-    body.add(pivot);
-    return pivot;
+  // ---------- 預留所有骨架掛點（anchors） ----------
+  const anchors = {};
+  const makeAnchor = (name, parent, x = 0, y = 0, z = 0) => {
+    const a = new THREE.Group();
+    a.name = name;
+    a.position.set(x, y, z);
+    parent.add(a);
+    anchors[name] = a;
+    return a;
   };
-  const legL = leg(-0.11);
-  const legR = leg(0.11);
 
-  // 裙子：上窄下寬，兩層
-  body.add(mesh(new THREE.CylinderGeometry(0.2, 0.56, 0.55, 10), colors.main, 0, 0.66, 0));
-  body.add(mesh(new THREE.CylinderGeometry(0.5, 0.6, 0.1, 10), colors.soft, 0, 0.4, 0));
-  // 身體
-  body.add(mesh(new THREE.CylinderGeometry(0.15, 0.2, 0.42, 8), colors.soft, 0, 1.12, 0));
-  body.add(mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.08, 8), colors.deep, 0, 0.93, 0)); // 腰帶
+  // 周身特效掛點（留在 group 上，不隨走路上下抖動）
+  makeAnchor('aura', group, 0, 0.02, 0);
 
-  // 手：從肩膀轉
-  const arm = (x) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(x, 1.28, 0);
-    pivot.add(mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.4, 6), skin, 0, -0.2, 0));
-    pivot.add(mesh(new THREE.SphereGeometry(0.075, 6, 5), colors.soft, 0, 0, 0)); // 泡泡袖
-    pivot.rotation.z = x < 0 ? -0.18 : 0.18;
-    body.add(pivot);
-    return pivot;
-  };
-  const armL = arm(-0.24);
-  const armR = arm(0.24);
+  // ---------- 兩段關節腿部（髖 → 大腿 → 膝蓋 → 小腿 → 腳掌掛點） ----------
+  function buildLeg(side) {
+    const tag = side < 0 ? 'L' : 'R';
+    const hip = new THREE.Group();
+    hip.name = 'leg' + tag;
+    hip.position.set(side * 0.105, 0.48, 0);
+    body.add(hip);
 
-  // 頭
+    const legAnchor = makeAnchor('leg' + tag, hip, 0, 0, 0);
+    hip.add(mesh(capsuleGeo(0.06, 0.11, 8, 14), skinMat, 0, -0.10, 0));
+
+    const knee = new THREE.Group();
+    knee.name = 'knee' + tag;
+    knee.position.set(0, -0.21, 0);
+    hip.add(knee);
+
+    knee.add(mesh(capsuleGeo(0.052, 0.11, 8, 14), skinMat, 0, -0.10, 0));
+    const foot = makeAnchor('foot' + tag, knee, 0, -0.21, 0);
+    return { hip, knee, foot, legAnchor };
+  }
+  const leftLeg = buildLeg(-1);
+  const rightLeg = buildLeg(1);
+
+  // ---------- 上身、腰、背後、脖子掛點 ----------
+  makeAnchor('waist', body, 0, 0.94, 0);
+  makeAnchor('torso', body, 0, 0.94, 0);
+  makeAnchor('back', body, 0, 1.18, -0.17);
+  makeAnchor('neck', body, 0, 1.38, 0);
+
+  // 細脖子（接在頭和上衣之間，自然立體）
+  body.add(mesh(new THREE.CylinderGeometry(0.064, 0.075, 0.14, 14), skinShadeMat, 0, 1.40, 0));
+
+  // ---------- 兩段關節手臂（肩 → 上臂 → 手肘 → 前臂 → 小手掛點） ----------
+  function buildArm(side) {
+    const tag = side < 0 ? 'L' : 'R';
+    const shoulder = new THREE.Group();
+    shoulder.name = 'arm' + tag;
+    shoulder.position.set(side * 0.215, 1.30, 0);
+    body.add(shoulder);
+
+    makeAnchor('arm' + tag, shoulder, 0, 0, 0);
+    // 上臂（平滑膠囊，自然銜接手肘）
+    shoulder.add(mesh(capsuleGeo(0.043, 0.135, 8, 14), skinMat, 0, -0.11, 0));
+
+    const elbow = new THREE.Group();
+    elbow.name = 'elbow' + tag;
+    elbow.position.set(0, -0.22, 0);
+    shoulder.add(elbow);
+
+    makeAnchor('forearm' + tag, elbow, 0, 0, 0);
+    // 前臂（略細於上臂，柔和流線）
+    elbow.add(mesh(capsuleGeo(0.038, 0.125, 8, 14), skinMat, 0, -0.10, 0));
+
+    // 小手與大拇指（handR 同時是飛盤、鈴鐺、工具的標準掛點）
+    const hand = makeAnchor('hand' + tag, elbow, 0, -0.21, 0);
+    const palm = mesh(new THREE.SphereGeometry(0.046, 12, 10), skinMat, 0, -0.015, 0);
+    palm.scale.set(0.92, 1.08, 0.88);
+    hand.add(palm);
+
+    const thumb = mesh(capsuleGeo(0.014, 0.022, 6, 8), skinMat, -side * 0.034, 0.002, 0.024);
+    thumb.rotation.z = side * 0.45;
+    thumb.rotation.x = -0.35;
+    hand.add(thumb);
+
+    return { shoulder, elbow, hand };
+  }
+  const leftArm = buildArm(-1);
+  const rightArm = buildArm(1);
+
+  // ---------- 平滑頭部與貼圖五官 ----------
   const head = new THREE.Group();
-  head.position.set(0, 1.62, 0);
+  head.name = 'head';
+  head.position.set(0, 1.66, 0);
   body.add(head);
-  head.add(mesh(new THREE.SphereGeometry(0.3, 12, 10), skin));
-  const hair = mesh(new THREE.SphereGeometry(0.33, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hairC, 0, 0.02, -0.03);
-  head.add(hair);
-  const back = mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.5, 10), hairC, 0, -0.2, -0.12); // 後面的長髮
-  head.add(back);
-  for (const x of [-0.1, 0.1]) {
-    head.add(mesh(new THREE.SphereGeometry(0.045, 6, 5), eyeC, x, 0.0, 0.27));
-    head.add(mesh(new THREE.SphereGeometry(0.04, 6, 5), cheekC, x * 1.7, -0.08, 0.24));
+  anchors.head = head;
+
+  // 確保 ANCHOR_NAMES 都有對應掛點
+  for (const name of ANCHOR_NAMES) {
+    if (!anchors[name]) makeAnchor(name, body, 0, 0, 0);
   }
-  // 小皇冠
-  const crown = new THREE.Group();
-  crown.position.set(0, 0.3, 0);
-  crown.add(mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 10, 1, true), crownC));
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    crown.add(mesh(new THREE.ConeGeometry(0.035, 0.11, 4), crownC, Math.sin(a) * 0.15, 0.09, Math.cos(a) * 0.15));
+
+  let faceTexOpen = null;
+  let faceTexClosed = null;
+  const headMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    roughness: 0.72,
+    metalness: 0,
+    flatShading: false,
+  });
+
+  function applyFaceTextures(nextLook) {
+    Object.assign(stateLook, nextLook || {});
+    const oldOpen = faceTexOpen;
+    const oldClosed = faceTexClosed;
+    faceTexOpen = makeFaceTexture(stateLook, false);
+    faceTexClosed = makeFaceTexture(stateLook, true);
+    if (faceTexOpen) {
+      headMat.color?.set?.('#ffffff');
+      headMat.map = faceTexOpen;
+    } else {
+      headMat.map = null;
+      headMat.color?.set?.(stateLook.skin);
+    }
+    headMat.needsUpdate = true;
+    oldOpen?.dispose?.();
+    oldClosed?.dispose?.();
   }
-  crown.add(mesh(new THREE.OctahedronGeometry(0.04, 0), colors.main, 0, 0.02, 0.155));
-  head.add(crown);
+
+  // phiStart = -PI/2 讓 u = 0.5 正好面向 +z（臉部正中央），接縫藏在後腦勺頭髮下
+  const headMesh = mesh(new THREE.SphereGeometry(0.30, 32, 24, -Math.PI / 2, Math.PI * 2, 0, Math.PI), headMat);
+  headMesh.scale.set(1.02, 0.96, 0.98);
+  head.add(headMesh);
+
+  // 兩側可愛小耳朵
+  for (const s of [-1, 1]) {
+    const ear = mesh(new THREE.SphereGeometry(0.05, 12, 10), skinMat, s * 0.295, -0.02, -0.01);
+    ear.scale.set(0.55, 1.0, 0.78);
+    head.add(ear);
+  }
+
+  // ---------- 預設六格紙娃娃部件建構函式 ----------
+  let hairBackPivot = null;
+  let skirtPivot = null;
+
+  /** ① 預設髮型：頭頂蓬鬆弧度＋五片空氣感前瀏海＋兩側鬢髮＋分層波浪後長髮 */
+  function buildDefaultHair(hairHex) {
+    const g = new THREE.Group();
+    g.name = 'hair-default';
+    const hairMain = mat(hairHex, { roughness: 0.58, metalness: 0.04 });
+    const hairDeep = mat(shadeHex(hairHex, 0.78), { roughness: 0.62, metalness: 0.03 });
+    const hairSoft = mat(mixHex(hairHex, '#fff0e0', 0.14), { roughness: 0.54, metalness: 0.05 });
+
+    // 頭頂與後腦勺髮帽（略向後仰，正面由瀏海自然修飾額頭）
+    const cap = mesh(new THREE.SphereGeometry(0.322, 26, 20, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMain, 0, 0.025, -0.025);
+    cap.scale.set(1.03, 0.98, 1.02);
+    cap.rotation.x = -0.22;
+    g.add(cap);
+
+    // 後腦填補層，確保側看無空隙
+    const occiput = mesh(new THREE.SphereGeometry(0.305, 22, 16), hairDeep, 0, -0.02, -0.075);
+    occiput.scale.set(1.0, 0.95, 0.92);
+    g.add(occiput);
+
+    // 五片層次感前瀏海（貼合額頭球面弧度，頂端收進髮帽、髮尾自然框住眉毛上方）
+    const bangs = [
+      { x: 0.0,    y: 0.165, z: 0.246, r: 0.050, len: 0.085, rx: -0.52, ry: 0,     rz: 0.04,  m: hairSoft },
+      { x: -0.095, y: 0.155, z: 0.236, r: 0.052, len: 0.100, rx: -0.48, ry: -0.32, rz: -0.18, m: hairMain },
+      { x: 0.095,  y: 0.155, z: 0.236, r: 0.052, len: 0.100, rx: -0.48, ry: 0.32,  rz: 0.18,  m: hairMain },
+      { x: -0.185, y: 0.120, z: 0.206, r: 0.052, len: 0.125, rx: -0.36, ry: -0.64, rz: -0.26, m: hairMain },
+      { x: 0.185,  y: 0.120, z: 0.206, r: 0.052, len: 0.125, rx: -0.36, ry: 0.64,  rz: 0.26,  m: hairMain },
+    ];
+    for (const b of bangs) {
+      const lock = mesh(capsuleGeo(b.r, b.len, 6, 10), b.m, b.x, b.y, b.z);
+      lock.scale.set(1.12, 1, 0.56);
+      lock.rotation.set(b.rx, b.ry, b.rz);
+      g.add(lock);
+    }
+
+    // 兩側修飾臉型的垂落鬢髮
+    for (const s of [-1, 1]) {
+      const sideLock = mesh(capsuleGeo(0.056, 0.26, 8, 12), hairMain, s * 0.285, -0.075, 0.085);
+      sideLock.scale.set(0.82, 1.0, 0.92);
+      sideLock.rotation.set(-0.08, 0, s * -0.08);
+      g.add(sideLock);
+
+      const tip = mesh(new THREE.ConeGeometry(0.048, 0.12, 10), hairDeep, s * 0.275, -0.255, 0.095);
+      tip.rotation.z = Math.PI - s * 0.14;
+      g.add(tip);
+    }
+
+    // 分層波浪後長髮（走路時跟著輕輕擺動）
+    hairBackPivot = new THREE.Group();
+    hairBackPivot.name = 'hairBack';
+    hairBackPivot.position.set(0, -0.02, -0.14);
+    g.add(hairBackPivot);
+
+    const strands = [
+      { x: 0.0,   y: -0.24, z: -0.12, r: 0.115, len: 0.34, rz: 0,     m: hairMain },
+      { x: -0.14, y: -0.23, z: -0.09, r: 0.105, len: 0.31, rz: -0.10, m: hairMain },
+      { x: 0.14,  y: -0.23, z: -0.09, r: 0.105, len: 0.31, rz: 0.10,  m: hairMain },
+      { x: -0.24, y: -0.20, z: -0.03, r: 0.092, len: 0.25, rz: -0.18, m: hairDeep },
+      { x: 0.24,  y: -0.20, z: -0.03, r: 0.092, len: 0.25, rz: 0.18,  m: hairDeep },
+      { x: 0.0,   y: -0.28, z: -0.04, r: 0.15,  len: 0.26, rz: 0,     m: hairDeep },
+    ];
+    for (const st of strands) {
+      const msh = mesh(capsuleGeo(st.r, st.len, 8, 12), st.m, st.x, st.y, st.z);
+      msh.scale.set(1.05, 1, 0.62);
+      msh.rotation.z = st.rz;
+      hairBackPivot.add(msh);
+    }
+    return g;
+  }
+
+  /** ② 預設頭飾：帶金屬光澤的小皇冠＋珍珠尖頂＋代表色寶石 */
+  function buildDefaultCrown(crownHex) {
+    const crown = new THREE.Group();
+    crown.name = 'crown-default';
+    crown.position.set(0, 0.30, 0.03);
+    crown.rotation.x = 0.10;
+    const goldMat = mat(crownHex, { roughness: 0.30, metalness: 0.45 });
+    const pearlMat = mat('#fff6cc', { roughness: 0.25, metalness: 0.25 });
+    const gemMat = mat(colors.main, { roughness: 0.18, metalness: 0.15 });
+
+    // 圓潤底座環
+    const rim = mesh(new THREE.TorusGeometry(0.142, 0.022, 10, 24), goldMat, 0, 0.0, 0);
+    rim.rotation.x = Math.PI / 2;
+    crown.add(rim);
+    crown.add(mesh(new THREE.CylinderGeometry(0.15, 0.14, 0.075, 20, 1, true), goldMat, 0, 0.035, 0));
+
+    // 五根高低錯落的皇冠尖＋頂端小珍珠（正前方最高）
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const front = Math.cos(a); // 1 = 正前方
+      const h = 0.085 + Math.max(0, front) * 0.055;
+      const sx = Math.sin(a) * 0.148;
+      const sz = Math.cos(a) * 0.148;
+      crown.add(mesh(new THREE.ConeGeometry(0.032, h, 8), goldMat, sx, 0.068 + h * 0.45, sz));
+      crown.add(mesh(new THREE.SphereGeometry(0.018, 8, 6), pearlMat, sx, 0.068 + h, sz));
+    }
+
+    // 正面代表色寶石
+    const gem = mesh(new THREE.OctahedronGeometry(0.042, 0), gemMat, 0, 0.048, 0.158);
+    gem.scale.set(0.85, 1.15, 0.55);
+    crown.add(gem);
+    return crown;
+  }
+
+  /** ④ 預設上衣：平滑馬甲＋白色荷葉領口＋胸前小蝴蝶結＋雙肩蓬鬆泡泡袖 */
+  function buildDefaultTop() {
+    const bodice = new THREE.Group();
+    bodice.name = 'top-default';
+    const topMat = mat(colors.soft, { roughness: 0.76 });
+    const accentMat = mat(colors.main, { roughness: 0.72 });
+    const deepMat = mat(colors.deep, { roughness: 0.72 });
+
+    // 圓潤上身馬甲
+    const pts = [
+      new THREE.Vector2(0.185, 0.0),
+      new THREE.Vector2(0.175, 0.12),
+      new THREE.Vector2(0.190, 0.28),
+      new THREE.Vector2(0.155, 0.40),
+      new THREE.Vector2(0.085, 0.43),
+    ];
+    bodice.add(mesh(new THREE.LatheGeometry(pts, 20), topMat, 0, 0, 0));
+
+    // 胸前柔白小面板
+    const panel = mesh(capsuleGeo(0.055, 0.18, 6, 10), whiteMat, 0, 0.22, 0.14);
+    panel.scale.set(1.15, 1, 0.35);
+    bodice.add(panel);
+
+    // 白色圓潤荷葉領（兩片弧形領片）
+    for (const s of [-1, 1]) {
+      const collar = mesh(new THREE.SphereGeometry(0.075, 12, 10), whiteMat, s * 0.065, 0.39, 0.075);
+      collar.scale.set(1.15, 0.42, 0.85);
+      collar.rotation.z = s * -0.22;
+      bodice.add(collar);
+    }
+    const backCollar = mesh(new THREE.TorusGeometry(0.105, 0.024, 8, 18), whiteMat, 0, 0.40, 0);
+    backCollar.rotation.x = Math.PI / 2;
+    bodice.add(backCollar);
+
+    // 胸前迷你蝴蝶結
+    const frontBow = makeBow(accentMat, deepMat, 0.58);
+    frontBow.position.set(0, 0.34, 0.175);
+    bodice.add(frontBow);
+
+    // 雙肩圓潤泡泡袖＋白花邊袖口
+    const makeSleeve = (tag) => {
+      const sg = new THREE.Group();
+      sg.name = 'sleeve-' + tag;
+      const puff = mesh(new THREE.SphereGeometry(0.102, 16, 12), topMat, 0, 0.0, 0);
+      puff.scale.set(1.05, 0.96, 1.05);
+      sg.add(puff);
+      const cuff = mesh(new THREE.TorusGeometry(0.062, 0.016, 8, 16), whiteMat, 0, -0.075, 0);
+      cuff.rotation.x = Math.PI / 2;
+      sg.add(cuff);
+      return sg;
+    };
+
+    return {
+      parts: {
+        torso: bodice,
+        armL: makeSleeve('L'),
+        armR: makeSleeve('R'),
+      },
+    };
+  }
+
+  /** ⑤ 預設裙子：3D 波浪縐褶蓬蓬裙＋白蕾絲裙撐下擺＋腰帶與背後大蝴蝶結 */
+  function buildDefaultSkirt() {
+    skirtPivot = new THREE.Group();
+    skirtPivot.name = 'skirt-default';
+    const mainMat = mat(colors.main, { roughness: 0.76 });
+    const deepMat = mat(colors.deep, { roughness: 0.70 });
+    const softMat = mat(colors.soft, { roughness: 0.76 });
+
+    // 主裙身（帶柔和縐褶）
+    skirtPivot.add(mesh(makePleatedSkirtGeo(), mainMat, 0, 0.0, 0));
+
+    // 白色波浪蕾絲底裙
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      const puff = mesh(new THREE.SphereGeometry(0.082, 10, 8), whiteMat, Math.sin(a) * 0.47, -0.525, Math.cos(a) * 0.47);
+      puff.scale.set(1.1, 0.72, 1.1);
+      skirtPivot.add(puff);
+    }
+
+    // 緞面腰帶
+    skirtPivot.add(mesh(new THREE.CylinderGeometry(0.194, 0.212, 0.088, 22), deepMat, 0, 0.0, 0));
+
+    // 背後大蝴蝶結（跟隨鏡頭常看背影，特別可愛！）
+    const backBow = makeBow(softMat, deepMat, 1.35);
+    backBow.position.set(0, -0.02, -0.22);
+    backBow.rotation.y = Math.PI;
+    skirtPivot.add(backBow);
+
+    return skirtPivot;
+  }
+
+  /** ⑥ 預設鞋子：白色短襪＋圓頭瑪莉珍小皮鞋（含鞋帶與小裝飾） */
+  function buildDefaultShoes() {
+    const shoeMat = mat(colors.deep, { roughness: 0.42, metalness: 0.06 });
+    const strapMat = mat(colors.main, { roughness: 0.52 });
+    const soleMat = mat(shadeHex(colors.deep, 0.62), { roughness: 0.8 });
+    const accentMat = mat(colors.soft, { roughness: 0.6 });
+
+    const makeShoe = (tag) => {
+      const sg = new THREE.Group();
+      sg.name = 'shoe-' + tag;
+      // 白色短襪＋上緣小波浪花邊
+      sg.add(mesh(new THREE.CylinderGeometry(0.056, 0.054, 0.105, 14), whiteMat, 0, 0.048, 0));
+      const sockRim = mesh(new THREE.TorusGeometry(0.056, 0.013, 8, 16), whiteMat, 0, 0.098, 0);
+      sockRim.rotation.x = Math.PI / 2;
+      sg.add(sockRim);
+
+      // 圓頭鞋身
+      const upper = mesh(new THREE.SphereGeometry(0.076, 16, 12), shoeMat, 0, -0.012, 0.036);
+      upper.scale.set(0.95, 0.62, 1.44);
+      sg.add(upper);
+
+      // 平整鞋底（貼齊 y = 0）
+      const sole = mesh(new THREE.CylinderGeometry(0.068, 0.072, 0.022, 14), soleMat, 0, -0.048, 0.036);
+      sole.scale.set(1.0, 1.0, 1.46);
+      sg.add(sole);
+
+      // 瑪莉珍鞋帶＋小圓飾釦（貼合鞋背弧度）
+      const strap = mesh(new THREE.TorusGeometry(0.054, 0.011, 8, 16, Math.PI), strapMat, 0, -0.014, 0.028);
+      strap.scale.set(1.18, 0.88, 1.0);
+      sg.add(strap);
+      sg.add(mesh(new THREE.SphereGeometry(0.015, 8, 6), accentMat, 0, 0.028, 0.085));
+      return sg;
+    };
+
+    return {
+      parts: {
+        footL: makeShoe('L'),
+        footR: makeShoe('R'),
+      },
+    };
+  }
+
+  // ---------- 啟用可擴充紙娃娃插槽管理器（先載入六格，保留任意擴充能力） ----------
+  const slots = createSlotManager({
+    anchors,
+    initialSlots: DEFAULT_SLOTS,
+    onFace: applyFaceTextures,
+  });
+
+  const defaultHair = buildDefaultHair(stateLook.hair);
+  const defaultCrown = buildDefaultCrown(stateLook.crown);
+  slots.mount('face', { id: 'default', look: stateLook });
+  slots.mount('hair', { id: 'default', object: defaultHair });
+  slots.mount('headwear', { id: 'default', object: defaultCrown });
+  slots.mount('top', { id: 'default', ...buildDefaultTop() });
+  slots.mount('skirt', { id: 'default', object: buildDefaultSkirt() });
+  slots.mount('shoes', { id: 'default', ...buildDefaultShoes() });
 
   const scale = look.scale || 1;
   group.scale.setScalar(scale);
 
-  let phase = 0;
-  let swing = 0; // 0 = 站著、1 = 走路，平滑變化
-  let idle = 0;
+  // ---------- 動作與自動眨眼 ----------
+  const motion = createMotionState();
+  let lastBlink = false;
+
+  function applyPose(pose) {
+    body.position.y = pose.bodyY;
+    head.rotation.x = pose.headX;
+    head.rotation.z = pose.headZ;
+
+    leftLeg.hip.rotation.x = pose.legLX;
+    rightLeg.hip.rotation.x = pose.legRX;
+    leftLeg.knee.rotation.x = pose.kneeLX;
+    rightLeg.knee.rotation.x = pose.kneeRX;
+
+    leftArm.shoulder.rotation.x = pose.armLX;
+    rightArm.shoulder.rotation.x = pose.armRX;
+    leftArm.shoulder.rotation.z = pose.armLZ;
+    rightArm.shoulder.rotation.z = pose.armRZ;
+    leftArm.elbow.rotation.x = pose.elbowLX;
+    rightArm.elbow.rotation.x = pose.elbowRX;
+    leftArm.elbow.rotation.z = pose.elbowLZ;
+    rightArm.elbow.rotation.z = pose.elbowRZ;
+
+    if (hairBackPivot) {
+      hairBackPivot.rotation.x = pose.hairBackX;
+      hairBackPivot.rotation.z = pose.hairBackZ;
+    }
+    if (skirtPivot) {
+      skirtPivot.rotation.z = pose.skirtZ;
+    }
+
+    if (pose.blink !== lastBlink && faceTexOpen && faceTexClosed) {
+      lastBlink = pose.blink;
+      headMat.map = pose.blink ? faceTexClosed : faceTexOpen;
+      headMat.needsUpdate = true;
+    }
+  }
+
+  // 一開場就套用自然的站立微彎姿勢（避免第 0 格呈現僵直）
+  applyPose(stepPrincessPose(motion, 0, 0));
+
   return {
     group,
-    parts: { body, head, hair, crown, legL, legR, armL, armR },
+    slots,
+    parts: {
+      body,
+      head,
+      hair: defaultHair,
+      crown: defaultCrown,
+      legL: leftLeg.hip,
+      legR: rightLeg.hip,
+      kneeL: leftLeg.knee,
+      kneeR: rightLeg.knee,
+      footL: leftLeg.foot,
+      footR: rightLeg.foot,
+      armL: leftArm.shoulder,
+      armR: rightArm.shoulder,
+      elbowL: leftArm.elbow,
+      elbowR: rightArm.elbow,
+      handL: leftArm.hand,
+      handR: rightArm.hand,
+      anchors,
+      slots,
+    },
+    /** 更新臉部顏色或表情（之後更衣室換眼色、換腮紅直接呼叫） */
+    setLook(nextLook) {
+      slots.mount('face', { id: nextLook?.id || 'custom', look: { ...stateLook, ...nextLook } });
+      lastBlink = false;
+    },
     /** speed：每秒走幾公尺（0 = 停著） */
     animate(dt, speed) {
-      const walking = speed > 0.2;
-      swing += ((walking ? 1 : 0) - swing) * Math.min(1, dt * 10);
-      phase += dt * (4 + Math.min(speed, 6) * 2.2);
-      idle += dt;
-      const s = Math.sin(phase) * 0.7 * swing;
-      legL.rotation.x = s;
-      legR.rotation.x = -s;
-      armL.rotation.x = -s * 0.9;
-      armR.rotation.x = s * 0.9;
-      body.position.y = Math.abs(Math.sin(phase)) * 0.06 * swing + Math.sin(idle * 2) * 0.012 * (1 - swing);
-      head.rotation.z = Math.sin(phase) * 0.05 * swing;
+      applyPose(stepPrincessPose(motion, dt, speed));
     },
   };
 }

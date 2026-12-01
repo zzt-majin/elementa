@@ -406,18 +406,27 @@ export function createPlayMode(ctx) {
         const th = swingAngle(state.s);
         p.legL.rotation.x = -1.35 - th * 0.4;
         p.legR.rotation.x = -1.35 - th * 0.4;
+        if (p.kneeL && p.kneeR) { p.kneeL.rotation.x = 0.52; p.kneeR.rotation.x = 0.52; }
         p.armL.rotation.x = -0.5;
         p.armR.rotation.x = -0.5;
+        if (p.elbowL && p.elbowR) { p.elbowL.rotation.x = -0.68; p.elbowR.rotation.x = -0.68; }
       } else if (state.kind === 'slide' && state.phase === 'slide' && state.path) {
         p.legL.rotation.x = -1.3;
         p.legR.rotation.x = -1.3;
-        p.armL.rotation.x = -2.6;
-        p.armR.rotation.x = -2.6;
+        if (p.kneeL && p.kneeR) { p.kneeL.rotation.x = 0.18; p.kneeR.rotation.x = 0.18; }
+        p.armL.rotation.x = -2.45;
+        p.armR.rotation.x = -2.45;
+        if (p.elbowL && p.elbowR) { p.elbowL.rotation.x = -0.25; p.elbowR.rotation.x = -0.25; }
       } else if (state.kind === 'zipline' && state.hang) {
         p.armL.rotation.x = Math.PI;
         p.armR.rotation.x = Math.PI;
+        if (p.elbowL && p.elbowR) {
+          p.elbowL.rotation.x = -0.14; p.elbowR.rotation.x = -0.14;
+          p.elbowL.rotation.z = 0; p.elbowR.rotation.z = 0;
+        }
         p.legL.rotation.x = -0.35;
         p.legR.rotation.x = -0.2;
+        if (p.kneeL && p.kneeR) { p.kneeL.rotation.x = 0.35; p.kneeR.rotation.x = 0.25; }
       }
     },
     debug: () => {

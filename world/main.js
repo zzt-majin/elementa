@@ -817,9 +817,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   // 寵物鈴鐺（2026-11-29）：拿在手上按 R 搖鈴，自己的寵物跑過來
   const bellItem = itemOf('bell') || { code: 'bell', name: '', colors: {} };
-  const bell = createBell({ hand: princessModel.parts?.armR || princessModel.group, item: bellItem, rules: toyConf, volume: petSound.volume, muted: () => music.muted });
-  /** 手上一次只拿一樣：飛盤或鈴鐺 */
-  const handTools = createHandTools({ hand: princessModel.parts?.armR || princessModel.group, items: toyConf.items });
+  const rightHand = princessModel.parts?.handR || princessModel.parts?.armR || princessModel.group;
+  const bell = createBell({ hand: rightHand, item: bellItem, rules: toyConf, volume: petSound.volume, muted: () => music.muted });
+  /** 手上一次只拿一樣：飛盤、鈴鐺、斧頭、鏟子或魔杖 */
+  const handTools = createHandTools({ hand: rightHand, items: toyConf.items });
   const applyHeld = () => {
     const h = heldItem();
     play.setHeld(h === 'frisbee');

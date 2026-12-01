@@ -87,7 +87,8 @@ export function createHandTools({ hand, items = [] }) {
     if (!held) return;
     const h = modelOf(held);
     hand.add(h);
-    h.position.set(0, -0.4, 0.04);
+    if (hand.name === 'handR') h.position.set(0, -0.02, 0.03);
+    else h.position.set(0, -0.4, 0.04);
     h.rotation.set(Math.PI / 2 - 0.5, 0, 0); // 往前、稍微往上
   }
   return {
