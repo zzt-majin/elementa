@@ -9,9 +9,16 @@
 //   中間有一天沒來，就從第 1 天重來。
 // 累計登入成就：有來玩的天數加總（斷掉不歸零）。50 天、100 天、200 天，之後每 100 天一次，
 //   跳出祝賀、寫進日記、給歐巴幣（50 天 100，之後每次 200）。
+//
+// 先不領（2026-12-01 家長決定）：領獎視窗按叉叉 → 記一筆 { kind: 'login', key: 'login-wait-20261201' }，
+//   那一天照算登入（連續不斷），但歐巴幣先存著。之後按「領取」記 'login-20261203'：那一天以前（含）
+//   所有沒領的每日獎勵和累計成就一次領完。一輪的最後一天（第 7 天）沒有叉叉，一定要領。
+//   'login-YYYYMMDD' 一直都是「那天有來＋領到那天為止」，所以以前的紀錄照舊算。
 import { localDate } from './lunar.js';
 
 export const LOGIN_PREFIX = 'login-';
+export const WAIT_PREFIX = 'login-wait-';
+const isWait = (b) => typeof b?.key === 'string' && b.key.startsWith(WAIT_PREFIX);
 
 export const LOGIN_DEFAULTS = {
   cycle: [10, 10, 10, 10, 10, 50, 100],
@@ -53,9 +60,19 @@ export function loginKey(ms, timeZone = 'Asia/Taipei') {
   return LOGIN_PREFIX + dayOf(ms, timeZone).day.replace(/-/g, '');
 }
 
-/** 今天來玩的紀錄（放進建設本） */
+/** 今天來玩、領了的紀錄（放進建設本） */
 export function loginRecord({ id, at, timeZone = 'Asia/Taipei' }) {
   return { id, at, kind: 'login', key: loginKey(at, timeZone), coins: 0, gems: {} };
+}
+
+/** 那一天「先不領」的代號：login-wait-20261201 */
+export function waitKey(ms, timeZone = 'Asia/Taipei') {
+  return WAIT_PREFIX + dayOf(ms, timeZone).day.replace(/-/g, '');
+}
+
+/** 今天來玩、按叉叉先不領的紀錄（照算登入，錢先存著） */
+export function waitRecord({ id, at, timeZone = 'Asia/Taipei' }) {
+  return { id, at, kind: 'login', key: waitKey(at, timeZone), coins: 0, gems: {} };
 }
 
 /** 累計第幾天要給成就：回傳 { days, coins } 或 null */
@@ -80,10 +97,12 @@ export function milestoneAt(count, rules) {
 export function loginSummary({ builds = [], rules, timeZone = 'Asia/Taipei' } = {}) {
   const r = rules || loginRules({});
   const seen = new Map(); // 同一天只算最早的一筆
+  let paidTo = -Infinity; // 領到哪一天為止（最後一筆「領取」的那一天）
   for (const b of Array.isArray(builds) ? builds : []) {
     if (!b || b.kind !== 'login' || !Number.isFinite(Number(b.at))) continue;
     const at = Number(b.at);
     const d = dayOf(at, timeZone);
+    if (!isWait(b)) paidTo = Math.max(paidTo, d.num);
     const old = seen.get(d.day);
     if (!old || at < old.at) seen.set(d.day, { id: String(b.id || ''), at, ...d });
   }
@@ -91,18 +110,20 @@ export function loginSummary({ builds = [], rules, timeZone = 'Asia/Taipei' } = 
   const days = [];
   const milestones = [];
   const bonuses = [];
+  let pending = 0; // 有來、還沒領的
   let n = 0;
   let prev = null;
   for (const x of list) {
     n = prev !== null && x.num === prev + 1 ? (n % r.cycle.length) + 1 : 1; // 斷掉一天就從第 1 天重來
     prev = x.num;
     const coins = r.cycle[n - 1] || 0;
-    days.push({ id: x.id, key: LOGIN_PREFIX + x.day.replace(/-/g, ''), day: x.day, at: x.at, n, coins });
-    bonuses.push({ id: 'login-day-' + x.day, coins });
+    const paid = x.num <= paidTo;
+    days.push({ id: x.id, key: LOGIN_PREFIX + x.day.replace(/-/g, ''), day: x.day, at: x.at, n, coins, paid });
+    if (paid) bonuses.push({ id: 'login-day-' + x.day, coins }); else pending += coins;
     const ms = milestoneAt(days.length, r);
     if (ms) {
-      milestones.push({ id: 'login-' + ms.days, days: ms.days, coins: ms.coins, day: x.day, at: x.at, m: x.m, d: x.d });
-      bonuses.push({ id: 'login-' + ms.days, coins: ms.coins });
+      milestones.push({ id: 'login-' + ms.days, days: ms.days, coins: ms.coins, day: x.day, at: x.at, m: x.m, d: x.d, paid });
+      if (paid) bonuses.push({ id: 'login-' + ms.days, coins: ms.coins }); else pending += ms.coins;
     }
   }
   return {
@@ -112,6 +133,7 @@ export function loginSummary({ builds = [], rules, timeZone = 'Asia/Taipei' } = 
     milestones,
     coins: bonuses.reduce((s, b) => s + b.coins, 0),
     bonuses,
+    pending,
   };
 }
 
@@ -135,17 +157,27 @@ export function loginStatus({ builds = [], rules, now = Date.now(), timeZone = '
   const last = sum.days[sum.days.length - 1] || null;
   const todayNum = dayOf(now, timeZone).num;
   const lastNum = last ? dayOf(last.at, timeZone).num : null;
-  const claimed = !!last && last.key === key;
+  const here = !!last && last.key === key; // 今天已經記過有來（領了或先不領）
+  const claimed = here && !!last.paid;
+  const waited = here && !claimed;
   // 如果今天領：照建設本加一筆假的算
   const after = claimed ? sum : loginSummary({ builds: [...builds, loginRecord({ id: 'preview', at: now, timeZone })], rules: r, timeZone });
   const t = after.days.find((d) => d.key === key) || { n: 1, coins: r.cycle[0] || 0 };
-  const streak = claimed ? sum.streak : lastNum !== null && lastNum === todayNum - 1 ? sum.streak : 0;
+  const streak = here ? sum.streak : lastNum !== null && lastNum === todayNum - 1 ? sum.streak : 0;
   const ms = claimed ? null : after.milestones.find((m) => m.day === t.day) || null;
+  // 現在按「領取」拿多少：前面沒領的＋今天的（claim）；其中前面沒領的（before）
+  const claim = claimed ? 0 : after.coins - sum.coins;
+  const todayAll = t.coins + (ms ? ms.coins : 0);
   return {
     claimed,
+    waited,
     count: sum.count,
+    countAfter: after.count, // 今天算進去以後累計幾天
     streak,
     today: { n: t.n, coins: t.coins, next: nextReward(t.n, r) },
+    claim,
+    before: Math.max(0, claim - todayAll),
+    forced: t.n === r.cycle.length, // 一輪的最後一天：一定要領，沒有叉叉
     cycle: r.cycle.slice(),
     milestone: ms ? { days: ms.days, coins: ms.coins } : null,
   };

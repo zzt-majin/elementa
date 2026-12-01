@@ -205,7 +205,7 @@
     "noReward": "這次沒有新的獎勵：同一關同一天只算最好的一次，搶答賽一天最多 50 枚歐巴幣。"
   },
   "dailyLogin": {
-    "_說明": "每日登入獎勵（數字在 config/economy.json 的 login）。2026-11-30 起：每天登入跳出領獎視窗，按「領取」才記下今天有來、才加錢。{n} 是這一輪第幾天、{coins} 這次拿幾枚、{next} 明天再來拿幾枚、{count} 領了以後累計幾天。累計登入 50、100…天的祝賀和日記在 calendar.login 開頭的。",
+    "_說明": "每日登入獎勵（數字在 config/economy.json 的 login）。2026-11-30 起：每天登入跳出領獎視窗，按「領取」才記下今天有來、才加錢。{n} 是這一輪第幾天、{coins} 這次拿幾枚、{next} 明天再來拿幾枚、{count} 領了以後累計幾天。累計登入 50、100…天的祝賀和日記在 calendar.login 開頭的。 2026-12-01：右上角叉叉「先不領」（skip），那天照算登入、錢先存著，之後一起領；一輪最後一天（第 7 天）沒有叉叉（forced）。before：前面還沒領的，{p} 是幾枚；skipFlash：按叉叉後下方的提示。",
     "flash": "每日登入第 {n} 天，+{coins} {coin}！明天再來 +{next}",
     "kicker": "每日登入獎勵",
     "title": "每日登入第 {n} 天！",
@@ -213,7 +213,11 @@
     "todayMark": "今天",
     "note": "領了以後累計登入 {count} 天。明天再來 +{next} {coin}！",
     "reset": "中間有一天沒來，從第 1 天重新開始。",
-    "claim": "領取 +{coins} {coin}"
+    "claim": "領取 +{coins} {coin}",
+    "skip": "先不領",
+    "before": "前面還有 {p} {coin}沒領，這次一起給你！",
+    "forced": "第 {n} 天的大獎，今天一定要領喔！",
+    "skipFlash": "先不領也算今天有來！還有 {p} {coin}，可以在日曆按「領獎勵」領。"
   },
   "walk": {
     "_說明": "小公主走路模式的文字。hintTouch 是平板上的提示；hintMap 是按了「地圖」以後的提示；enter 的 {name} 換成建築名稱；enterKey 是電腦上按鈕旁邊的小字。",
@@ -346,7 +350,8 @@
     "loginCount": "累計登入 {n} 天",
     "loginStreak": "連續第 {n} 天",
     "loginNoStreak": "今天還沒領",
-    "loginClaim": "領獎勵"
+    "loginClaim": "領獎勵",
+    "loginWaiting": "還有 {p} {coin}沒領"
   },
   "road": {
     "_說明": "公路（世界設定第 5 步）：連到姐妹的群島，兩人共有。{other} 是對方的稱呼、{who} 是蓋公路的人、{coin} 是歐巴幣的名字、{price} 是價錢（例如「150 歐巴幣＋60 鑽石」）、{have} 是現在有多少、{short} 是還差多少。visit 開頭的是到對方的島上時的標示和提示。",

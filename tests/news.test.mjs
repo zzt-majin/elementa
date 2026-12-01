@@ -19,11 +19,13 @@ ok(newsRules({ file: 'http://evil.test/a.md' }).file === NEWS_DEFAULTS.file, '�
 
 // ---------- 讀真的公告檔 ----------
 ok(list.length >= 8, '公告有 ' + list.length + ' 版');
-const v0 = list[0];
-ok(v0.id === '2026-11-30 遊樂設施開放了！' && v0.date === '2026-11-30' && v0.m === 11 && v0.d === 30 && v0.title === '遊樂設施開放了！', '最近一版：' + v0.id);
+ok(list[0].date >= '2026-12-01', '最上面是最新的一版：' + list[0].id);
+const v0 = list.find((v) => v.id === '2026-11-30 遊樂設施開放了！') || list[0]; // 11/30 那一版的內容（家長改過的句子）
+ok(v0.id === '2026-11-30 遊樂設施開放了！' && v0.date === '2026-11-30' && v0.m === 11 && v0.d === 30 && v0.title === '遊樂設施開放了！', '11/30 那一版：' + v0.id);
 ok(v0.items.length === 4 && v0.items[0].head === '盪鞦韆' && v0.items[0].text.startsWith('坐上去以後'), '第一項「盪鞦韆：…」分成粗體和內容');
 ok(v0.items[3].head === '怎麼蓋' && v0.items[3].text === '當你蓋好四座橋，就會得到斧頭、鏟子和魔杖。要先用斧頭和鏟子取得木材和石材，累積到一定的量，就能用魔杖把它們蓋出來囉！', '家長改的那一句：' + v0.items[3].text);
-ok(list[1].title === '晚上 斧頭、鏟子和魔杖' && list[1].date === '2026-11-29', '同一天兩版：' + list[1].id + '／' + list[2].id);
+const i30 = list.indexOf(v0); // 11/30 那一版後面接著是 11/29 晚上（同一天兩版）
+ok(list[i30 + 1].title === '晚上 斧頭、鏟子和魔杖' && list[i30 + 1].date === '2026-11-29', '同一天兩版：' + list[i30 + 1].id + '／' + list[i30 + 2].id);
 ok(new Set(list.map((v) => v.id)).size === list.length, '每一版的 id 不重複');
 ok(list.every((v, i) => i === 0 || v.date <= list[i - 1].date), '最新的在最上面');
 ok(!src.includes('## 日期') || list.every((v) => !v.title.includes('日期')), '說明裡的「## 日期 標題」（在註解裡）不會變成一版');
@@ -59,7 +61,7 @@ let seen = readSeen(null);
 ok(seen.id === '' && seen.days.length === 0, '沒看過');
 ok(readSeen('壞掉{').id === '' && readSeen({ id: 1 }).id === '', '壞掉的紀錄當作沒看過');
 let r = newsToShow({ list, seen, today: '2026-11-30', rules });
-ok(r.show && r.latest === v0 && r.seen.id === v0.id && r.seen.days.join() === '2026-11-30', '第 1 天：跳');
+ok(r.show && r.latest === list[0] && r.seen.id === list[0].id && r.seen.days.join() === '2026-11-30', '第 1 天：跳');
 seen = readSeen(JSON.stringify(r.seen));
 r = newsToShow({ list, seen, today: '2026-11-30', rules });
 ok(!r.show, '同一天第二次：不跳');

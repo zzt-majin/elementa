@@ -50,8 +50,11 @@ function stripLocal(p, g) {
   return { t: dx * ux + dz * uz, side: -dx * uz + dz * ux, len, ux, uz };
 }
 
-/** 把一個點推回可以走的地方：先推出擋路的圓，再拉回最近的地（做幾輪，處理夾在中間的情況） */
-export function resolve(p, area, body = 0.35) {
+/**
+ * 把一個點推回可以走的地方：先推出擋路的圓，再拉回最近的地（做幾輪，處理夾在中間的情況）。
+ * reach：離建築、樹、石頭要留多遠（寵物的頭和尾巴比身體的圓長，2026-12-01）；擋路圓有 soft（小公主、別的寵物）的只留 body。
+ */
+export function resolve(p, area, body = 0.35, reach = body) {
   let x = p.x;
   let z = p.z;
   const grounds = groundsOf(area);
@@ -59,7 +62,7 @@ export function resolve(p, area, body = 0.35) {
     for (const o of area.obstacles || []) {
       const dx = x - o.x;
       const dz = z - o.z;
-      const min = o.r + body;
+      const min = o.r + (o.soft ? body : Math.max(body, reach));
       const d = Math.hypot(dx, dz);
       if (d < min) {
         if (d < 1e-6) { x = o.x + min; continue; } // 剛好在正中間：往右推
@@ -187,21 +190,21 @@ export function speedFactor(p, area) {
 }
 
 /** 從 p 往 dir（會先變成長度 1）走 dist 這麼遠，回傳走完的位置 */
-export function step(p, dir, dist, area, body = 0.35) {
+export function step(p, dir, dist, area, body = 0.35, reach = body) {
   const len = Math.hypot(dir.x, dir.z);
-  if (!len || !dist) return resolve(p, area, body);
+  if (!len || !dist) return resolve(p, area, body, reach);
   // 一次走太遠會穿過細的東西，拆成小步
   const n = Math.max(1, Math.ceil(dist / 0.25));
   let cur = { x: p.x, z: p.z };
   for (let i = 0; i < n; i++) {
-    cur = resolve({ x: cur.x + (dir.x / len) * (dist / n), z: cur.z + (dir.z / len) * (dist / n) }, area, body);
+    cur = resolve({ x: cur.x + (dir.x / len) * (dist / n), z: cur.z + (dir.z / len) * (dist / n) }, area, body, reach);
   }
   return cur;
 }
 
 /** 點到的地方如果不能走（海裡、建築裡），換成最近可以走的點 */
-export function clampTarget(t, area, body = 0.35) {
-  return resolve(t, area, body);
+export function clampTarget(t, area, body = 0.35, reach = body) {
+  return resolve(t, area, body, reach);
 }
 
 /** 離 p 最近、在 maxDist 以內的門；沒有就回傳 null。doors = [{ kind, x, z, reach? }]，有 reach 的門用自己的距離（例如橋頭比較寬） */
@@ -250,6 +253,7 @@ export function turnToward(from, to, k) {
 export function createWalker(start, opts = {}) {
   const speed = opts.speed ?? 4;
   const body = opts.body ?? 0.35;
+  const reach = Math.max(body, opts.reach ?? body); // 寵物：頭和尾巴伸出去多遠（離建築要留這麼遠）
   const arrive = opts.arrive ?? 0.15;
   const sidestep = !!opts.sidestep;
   const s = { x: start.x, z: start.z, heading: start.heading ?? Math.PI, target: null, via: [], stuck: 0, moving: 0, boost: 1 };
@@ -266,7 +270,7 @@ export function createWalker(start, opts = {}) {
     place(p) { s.x = p.x; s.z = p.z; if (p.heading !== undefined) s.heading = p.heading; s.target = null; s.via = []; s.moving = 0; },
     /** 點地面：走過去。face：到了以後要面向哪裡（例如門口要面向建築） */
     goTo(t, area, face) {
-      const c = clampTarget(t, area, body);
+      const c = clampTarget(t, area, body, reach);
       const via = routeVia(s, c, area); // 在別的島：先走到橋頭、過橋
       s.via = [...via.map((p) => ({ x: p.x, z: p.z })), { x: c.x, z: c.z, face }];
       s.target = s.via.shift();
@@ -293,7 +297,7 @@ export function createWalker(start, opts = {}) {
         } else {
           move = { x: dx / d, z: dz / d };
           const want = Math.min(d, speed * s.boost * speedFactor(s, area) * dt);
-          let next = step(s, move, want, area, body);
+          let next = step(s, move, want, area, body, reach);
           if (sidestep && Math.hypot(next.x - s.x, next.z - s.z) < want * 0.3) {
             // 正面被擋住：往左前方、右前方各試一下，挑離目標比較近的
             let best = next;
@@ -301,7 +305,7 @@ export function createWalker(start, opts = {}) {
             for (const a of [1.1, -1.1]) {
               const c = Math.cos(a); const sn = Math.sin(a);
               const tryDir = { x: move.x * c - move.z * sn, z: move.x * sn + move.z * c };
-              const q = step(s, tryDir, want, area, body);
+              const q = step(s, tryDir, want, area, body, reach);
               const qd = Math.hypot(s.target.x - q.x, s.target.z - q.z);
               if (Math.hypot(q.x - s.x, q.z - s.z) > want * 0.3 && qd < bestD + want * 0.5) { best = q; bestD = qd; break; }
             }
@@ -317,12 +321,12 @@ export function createWalker(start, opts = {}) {
         }
       }
       if (!move) {
-        const fixed = resolve(s, area, body); // 換島或地形變了，確保站在能走的地方
+        const fixed = resolve(s, area, body, reach); // 換島或地形變了，確保站在能走的地方
         s.x = fixed.x; s.z = fixed.z;
         s.moving = 0;
         return { arrived };
       }
-      const next = step(s, move, speed * s.boost * speedFactor(s, area) * dt, area, body);
+      const next = step(s, move, speed * s.boost * speedFactor(s, area) * dt, area, body, reach);
       s.moving = dt ? Math.hypot(next.x - s.x, next.z - s.z) / dt : 0;
       s.heading = turnToward(s.heading, headingOf(move), Math.min(1, dt * 12));
       s.x = next.x; s.z = next.z;

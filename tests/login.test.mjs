@@ -1,7 +1,7 @@
 // 用 Node 跑：node tests/login.test.mjs
 // 每日登入獎勵（一輪 10、10、10、10、10、50、100，斷掉從第 1 天重來）和累計登入成就（50 天 50，100、200、300…天 200）
 import { readFileSync } from 'node:fs';
-import { loginRules, loginSummary, loginRecord, loginKey, milestoneAt, nextReward, loginStatus } from '../engine/login.js';
+import { loginRules, loginSummary, loginRecord, loginKey, milestoneAt, nextReward, loginStatus, waitRecord, waitKey } from '../engine/login.js';
 import { computeWallet, economyRules } from '../engine/economy.js';
 import { milestones } from '../engine/diary.js';
 import { cleanBuild, effectiveBuilds } from '../engine/build.js';
@@ -108,6 +108,38 @@ ok(text.dailyLogin?.flash.includes('{n}') && text.dailyLogin.flash.includes('{ne
   ok(st.milestone && st.milestone.days === 50, '今天領了剛好 50 天：' + JSON.stringify(st.milestone));
   ok(!loginStatus({ builds: [...b49, rec(49)], rules, now: t0 + 49 * DAY }).milestone, '領過以後不再說');
   ok(text.dailyLogin.claim.includes('{coins}') && text.dailyLogin.title.includes('{n}') && text.calendar.loginCount.includes('{n}') && text.calendar.loginStreak.includes('{n}'), '領獎視窗和日曆的字');
+}
+
+// ---------- 先不領（2026-12-01）：按叉叉那天照算登入、錢先存著，按領取一次領完；第 7 天一定要領 ----------
+{
+  const wait = (i, extra = 0) => waitRecord({ id: 'W' + i + '-' + extra, at: t0 + i * DAY + extra });
+  ok(waitKey(t0) === 'login-wait-20261128' && cleanBuild(wait(0)) !== null, '先不領的代號、建設本收得下');
+  // 第 1 天領、第 2、3 天先不領：連續不斷，錢只有 10，還有 20 存著
+  let w = loginSummary({ builds: [rec(0), wait(1), wait(2)], rules });
+  ok(w.days.map((d) => d.n).join() === '1,2,3' && w.coins === 10 && w.pending === 20, '先不領照算登入、錢存著：' + w.coins + '／' + w.pending);
+  // 第 4 天領：前面的一起給
+  w = loginSummary({ builds: [rec(0), wait(1), wait(2), rec(3)], rules });
+  ok(w.coins === 40 && w.pending === 0, '第 4 天領：一次領完 40');
+  // 同一天先不領、後來從日曆領
+  w = loginSummary({ builds: [rec(0), wait(1), rec(1, 3600000)], rules });
+  ok(w.coins === 20 && w.days.length === 2, '同一天先不領再領：只算一天、領到 20');
+  // 錢包照領了的算
+  const er = economyRules({ ...econRaw, coinsResetAt: '' });
+  const wal = (b) => computeWallet({ history: [], bonuses: loginSummary({ builds: b, rules }).bonuses, rules: er }).coins - er.firstLoginGift;
+  ok(wal([rec(0), wait(1)]) === 10 && wal([rec(0), wait(1), rec(2)]) === 30, '錢包：先不領的不算、領了才加');
+  // loginStatus：第 3 天按過叉叉 → waited；按領取會拿 20（第 2、3 天）
+  let st = loginStatus({ builds: [rec(0), wait(1), wait(2)], rules, now: t0 + 2 * DAY + 5000 });
+  ok(!st.claimed && st.waited && st.claim === 20 && st.streak === 3 && st.count === 3 && st.countAfter === 3, '按過叉叉：' + JSON.stringify({ c: st.claim, s: st.streak }));
+  // 第 4 天還沒來：claim = 前面 20 ＋ 今天 10，before = 20
+  st = loginStatus({ builds: [rec(0), wait(1), wait(2)], rules, now: t0 + 3 * DAY });
+  ok(!st.waited && st.claim === 30 && st.before === 20 && st.today.n === 4 && !st.forced && st.countAfter === 4, '第 4 天：一起給 30（前面 20）');
+  // 連續第 7 天：forced，沒有叉叉
+  st = loginStatus({ builds: [rec(0), wait(1), wait(2), wait(3), wait(4), wait(5)], rules, now: t0 + 6 * DAY });
+  ok(st.forced && st.today.n === 7 && st.claim === 10 * 4 + 50 + 100 && st.before === 90, '第 7 天一定要領，前面沒領的一起給：' + st.claim);
+  // 先不領的天數也算累計成就；成就的錢也是領了才給
+  const fifty = Array.from({ length: 50 }, (_, i) => (i < 49 ? rec(i * 2) : wait(i * 2))); // 隔天來，連續都是第 1 天
+  w = loginSummary({ builds: fifty, rules });
+  ok(w.milestones.length === 1 && w.milestones[0].paid === false && w.pending === 10 + 50, '第 50 天先不領：成就也存著');
 }
 
 if (fail.length) { console.log('login: 失敗', fail); process.exit(1); }

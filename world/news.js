@@ -94,8 +94,10 @@ export function createNews({ dialog, text = {} }) {
   /**
    * 每日登入領獎：一輪 7 格（第 1～7 天各給多少），今天那一格發亮、這一輪領過的打勾。
    * 按「領取 +10 歐巴幣」（或 Esc）才記下今天有來、才加錢（onClaim）。
+   * 2026-12-01：右上角叉叉「先不領」（onSkip）：今天照算登入，錢先存著；一輪的最後一天（st.forced）沒有叉叉。
+   * 前面有沒領的（st.before）：寫「前面還有 … 沒領，這次一起給你」，按鈕寫全部加起來（st.claim）。
    */
-  function login(st, coin, onClaim) {
+  function login(st, coin, onClaim, onSkip) {
     const T = L();
     const days = el('div', 'login-days');
     st.cycle.forEach((c, i) => {
@@ -109,10 +111,24 @@ export function createNews({ dialog, text = {} }) {
       el('p', 'login-kicker', T.kicker || ''),
       el('h2', 'login-title', fill(T.title, { n: st.today.n })),
       days,
-      el('p', 'login-note', fill(T.note, { count: st.count + 1, next: st.today.next, coin })),
+      el('p', 'login-note', fill(T.note, { count: st.countAfter ?? st.count + 1, next: st.today.next, coin })),
     ];
     if (st.today.n === 1 && st.count > 0 && st.streak === 0) nodes.push(el('p', 'muted login-reset', T.reset || ''));
-    dialog(nodes, fill(T.title, { n: st.today.n }), { cls: 'login-gift', closeLabel: fill(T.claim, { coins: st.today.coins, coin }), closeCls: 'btn login-claim', modal: true, onClose: onClaim });
+    if (st.before > 0) nodes.push(el('p', 'login-before', fill(T.before, { p: st.before, coin })));
+    if (st.forced && onSkip) nodes.push(el('p', 'login-forced', fill(T.forced, { n: st.today.n })));
+    let skipped = false;
+    const total = Number.isFinite(st.claim) && st.claim > 0 ? st.claim : st.today.coins;
+    dialog(nodes, fill(T.title, { n: st.today.n }), { cls: 'login-gift', closeLabel: fill(T.claim, { coins: total, coin }), closeCls: 'btn login-claim', modal: true, onClose: () => (skipped ? onSkip() : onClaim()) });
+    if (!st.forced && onSkip) {
+      // 右上角叉叉：先不領，繼續玩
+      const box = document.querySelector('.cal-dialog.login-gift');
+      const x = el('button', 'login-skip', '×');
+      x.type = 'button';
+      x.title = T.skip || '';
+      x.setAttribute('aria-label', T.skip || '');
+      x.addEventListener('click', () => { skipped = true; box?.querySelector('.login-claim')?.click(); });
+      box?.prepend(x);
+    }
   }
 
   return { latest, history, login };

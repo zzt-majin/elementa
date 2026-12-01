@@ -81,5 +81,30 @@ ok(brain.update(0.05, null, false).resting === true, '還沒有地也不會壞')
   ok(Math.abs(fast.x - 3) < 0.05, '暫時跑快 1.5 倍：一秒 3 公尺');
 }
 
+// ---------- 寵物不會把頭插進建築（2026-12-01）：離建築留 reach，離小公主、別的寵物只留 body ----------
+{
+  const area = { grounds: [{ type: 'circle', cx: 0, cz: 0, r: 30 }], obstacles: [{ x: 0, z: 0, r: 1.3, kind: 'house' }] };
+  const dog = createWalker({ x: 0, z: 6 }, { speed: 3, body: 0.28, reach: 0.6 });
+  dog.goTo({ x: 0, z: 0 }, area);
+  for (let i = 0; i < 200; i++) dog.update(1 / 60, null, area);
+  ok(Math.hypot(dog.x, dog.z) >= 1.3 + 0.6 - 1e-6, '走向房子：停在頭碰不到的地方（' + Math.hypot(dog.x, dog.z).toFixed(2) + '）');
+  // 從房子旁邊斜斜經過：一直留 0.6
+  const side = createWalker({ x: -6, z: 1.2 }, { speed: 3, body: 0.28, reach: 0.6, sidestep: true });
+  side.goTo({ x: 6, z: 1.2 }, area);
+  let closest = 99;
+  for (let i = 0; i < 400; i++) { side.update(1 / 60, null, area); closest = Math.min(closest, Math.hypot(side.x, side.z)); }
+  ok(closest >= 1.9 - 1e-6, '經過房子旁邊：最近 ' + closest.toFixed(2));
+  const soft = { grounds: area.grounds, obstacles: [{ x: 0, z: 0, r: 0.35, soft: true }] };
+  const near = createWalker({ x: 0, z: 3 }, { speed: 3, body: 0.28, reach: 0.6 });
+  near.goTo({ x: 0, z: 0 }, soft);
+  for (let i = 0; i < 200; i++) near.update(1 / 60, null, soft);
+  ok(Math.abs(Math.hypot(near.x, near.z) - 0.63) < 0.02, '小公主旁邊：照身體的圓，可以靠近坐著（' + Math.hypot(near.x, near.z).toFixed(2) + '）');
+  // 沒給 reach（小公主）：和以前一樣
+  const girl = createWalker({ x: 0, z: 6 }, { speed: 3, body: 0.35 });
+  girl.goTo({ x: 0, z: 0 }, area);
+  for (let i = 0; i < 200; i++) girl.update(1 / 60, null, area);
+  ok(Math.abs(Math.hypot(girl.x, girl.z) - 1.65) < 0.02, '小公主照舊留 body：' + Math.hypot(girl.x, girl.z).toFixed(2));
+}
+
 console.log(`pet-walk: ${pass} 項通過` + (fail.length ? `，${fail.length} 項失敗：\n  ` + fail.join('\n  ') : ''));
 if (fail.length) process.exit(1);

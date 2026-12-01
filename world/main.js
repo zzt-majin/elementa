@@ -21,7 +21,7 @@ import { createCalendar } from './calendar.js';
 import { createPhoneUi } from './phone.js';
 import { milestones } from '../engine/diary.js';
 import { petRules, ownedPets, feeSpends, shopState, petRecord, dailyFee, isHungry, pendingGift, giftRecord, petMax, slotState, slotRecord, recolorState, lookRecord, paletteSet, recolored } from '../engine/pets.js';
-import { loginRules, loginSummary, loginRecord, loginKey, nextReward, loginStatus } from '../engine/login.js';
+import { loginRules, loginSummary, loginRecord, loginKey, nextReward, loginStatus, waitRecord, waitKey } from '../engine/login.js';
 import { newsRules, parseUpdates, readSeen, newsToShow, historyPage } from '../engine/news.js';
 import { createNews } from './news.js';
 import { makePet } from '../avatar/pet.js';
@@ -261,7 +261,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const t = performance.now();
     if (t - activeLook < 2000) return;
     activeLook = t;
-    if (builds.built(kid).has(loginKey(Date.now(), calTz))) return;
+    const has = builds.built(kid);
+    if (has.has(loginKey(Date.now(), calTz)) || has.has(waitKey(Date.now(), calTz))) return; // 今天領過或按過「先不領」
     checkCelebrate();
   }
   /** 今天的登入狀態：日曆那一行、領獎視窗用 */
@@ -277,6 +278,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (!force && hud.isOpen()) return false; // 正在測驗、看面板：等關掉以後走動再跳
     const st = loginNow();
     if (st.claimed) return false;
+    if (st.waited && !force) return false; // 今天按過「先不領」：不再自己跳，從日曆的「領獎勵」領
     if (!news) { claimLogin(); return false; } // 沒有日曆的小視窗：直接記
     loginOpen = true;
     walker.stop();
@@ -285,13 +287,32 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       loginOpen = false;
       if (who === kid) claimLogin();
       setTimeout(checkCelebrate, 400);
+    }, () => {
+      loginOpen = false;
+      if (who === kid) skipLogin();
+      setTimeout(checkCelebrate, 400);
     });
     return true;
   }
-  /** 領取今天的每日登入獎勵：同一天只記一筆 */
+  /** 領獎視窗按叉叉「先不領」：今天照算登入（連續不斷），錢先存著（2026-12-01） */
+  function skipLogin() {
+    if (!kid) return;
+    const now = Date.now();
+    const key = waitKey(now, calTz);
+    const has = builds.built(kid);
+    if (has.has(key) || has.has(loginKey(now, calTz))) return;
+    const rec = waitRecord({ id: newEntryId(now), at: now, timeZone: calTz });
+    if (!builds.add(kid, rec)) return;
+    try { hooks.onBuild?.(kid, { ...rec }); } catch (err) { console.error(err); }
+    const st = loginNow();
+    hud.flash(fill((text.dailyLogin || {}).skipFlash, { p: st.claim, coin: econ.currencyName || '歐巴幣' }), 6000);
+    refreshDiary();
+  }
+  /** 領取今天的每日登入獎勵（連同前面沒領的）：同一天只記一筆 */
   function claimLogin() {
     if (!kid) return;
     const now = Date.now();
+    const got = loginNow().claim;
     const key = loginKey(now, calTz);
     if (builds.built(kid).has(key)) return;
     const rec = loginRecord({ id: newEntryId(now), at: now, timeZone: calTz });
@@ -302,7 +323,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     showWallet();
     if (today) {
       const L = text.dailyLogin || {};
-      hud.flash(fill(L.flash, { n: today.n, coins: today.coins, coin: econ.currencyName || '歐巴幣', next: nextReward(today.n, loginConf) }), 7000);
+      hud.flash(fill(L.flash, { n: today.n, coins: got || today.coins, coin: econ.currencyName || '歐巴幣', next: nextReward(today.n, loginConf) }), 7000);
     }
     refreshDiary();
   }
@@ -505,7 +526,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       model.group.userData.petKey = k; // 點到寵物：從打到的那一塊往上找到這個
       view.scene.add(model.group);
       // 跑多快、占多大照品種（config/pets.json 的 speed、size；2026-11-29 家長：哈士奇 1.5 倍、拉不拉多 0.7 倍）
-      const pwalker = createWalker({ x: 0, z: 0, heading: 0 }, { speed: (Number(pw.speed) || 2.6) * (look.speed || 1), body: petBody(look), sidestep: true });
+      const pwalker = createWalker({ x: 0, z: 0, heading: 0 }, { speed: (Number(pw.speed) || 2.6) * (look.speed || 1), body: petBody(look), reach: petReach(look), sidestep: true });
       const brain = createPetBrain(pwalker, { rest: pw.rest, range: Number(pw.range) || 14 });
       const printKey = (pet.owner ? 'visit:' : '') + pet.code;
       if (!petPrints.has(printKey)) petPrints.set(printKey, createFootprints(view.scene, pw.footprints));
@@ -518,13 +539,15 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 寵物占的圓半徑：world.json 的 pets.body × 品種大小 */
   const petBody = (look) => (Number(pw.body) || 0.28) * (look?.size || 1);
+  // 頭到尾巴的一半：離建築、樹、石頭留這麼遠，頭才不會插進牆裡（2026-12-01 家長說寵物會穿越建築）
+  const petReach = (look) => (Number(pw.reach) || 0.6) * (look?.size || 1);
   /**
    * 寵物不會穿過小公主、也不會疊在一起（2026-11-29）：小公主和別的寵物當作會動的擋路圓。
    * 小公主走過來時寵物被推開（讓路），小公主自己不會被寵物擋住。
    */
   function petAreaWith(p, pa) {
-    const extra = [{ x: walker.x, z: walker.z, r: Number(av.body) || 0.35 }];
-    for (const q of petViews.values()) if (q !== p && q.placed && q.model.group.visible) extra.push({ x: q.walker.x, z: q.walker.z, r: petBody(q.look) * 0.8 });
+    const extra = [{ x: walker.x, z: walker.z, r: Number(av.body) || 0.35, soft: true }];
+    for (const q of petViews.values()) if (q !== p && q.placed && q.model.group.visible) extra.push({ x: q.walker.x, z: q.walker.z, r: petBody(q.look) * 0.8, soft: true });
     return { ...pa, obstacles: (pa.obstacles || []).concat(extra) };
   }
   /** 搖鈴後跑過來的寵物：跑到小公主旁邊、坐一下、再回去亂跑（回傳 true 表示這一格已經處理了） */

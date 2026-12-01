@@ -258,6 +258,7 @@ export function createCalendar(root, host, { text = {}, config = {}, fetchText, 
     const len = (login.cycle || []).length || 7;
     for (let i = 1; i <= len; i++) dots.append(el('span', 'cal-login-dot' + (i <= login.streak ? ' on' : '')));
     box.append(line, dots);
+    if (!login.claimed && login.waited && login.claim > 0) box.append(el('p', 'cal-login-wait', fill(T.loginWaiting, { p: login.claim, coin: T.coin || '歐巴幣' })));
     if (!login.claimed && onClaim) {
       const b = el('button', 'cal-login-claim', T.loginClaim || '領獎勵');
       b.type = 'button';

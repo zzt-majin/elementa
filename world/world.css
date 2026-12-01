@@ -506,3 +506,11 @@ button.shop-tab.on { background: var(--main); color: #fff; }
 .mq .mq-n { position: absolute; right: 3px; bottom: 1px; font-size: 10px; font-weight: 700; opacity: .7; }
 .mq.rec { outline: 3px solid #ffd166; outline-offset: 1px; }
 .mq:focus-visible { outline: 3px solid #5b4a99; }
+
+/* ---------- 每日登入：叉叉「先不領」、前面沒領的（2026-12-01） ---------- */
+.cal-dialog.login-gift { position: relative; }
+.login-skip { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .06); color: #666; font-size: 24px; line-height: 1; cursor: pointer; }
+.login-skip:hover, .login-skip:focus-visible { background: rgba(0, 0, 0, .12); color: #333; }
+.login-before { margin: 6px 0 0; font-weight: 700; color: #a8790a; }
+.login-forced { margin: 6px 0 0; font-weight: 700; color: #d14d72; }
+.cal-login-wait { margin: 4px 0 0; font-size: 13px; font-weight: 700; color: #a8790a; }
