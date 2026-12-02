@@ -106,6 +106,14 @@ export function createCloud({ settings, store, fetchFn, onStatus = () => {}, onP
 
     logout(kid) { setSession(kid, null); },
 
+    /** 驗證試算表「帳號」工作表裡的「家長」驗證碼（國語造詞／造句檢核用，2026-12-02） */
+    async verifyParent(password) {
+      if (!enabled) return { ok: false, error: 'off' };
+      const r = await call({ action: 'verifyParent', password: String(password || '').trim() });
+      if (r.ok) return { ok: true };
+      return { ok: false, error: ['auth', 'nopw'].includes(r.error) ? r.error : 'net' };
+    },
+
     /** 重新讀一次試算表的進度（換裝置、別台寫過的成績會合併回來） */
     async load(kid) {
       const token = sessions()[kid];

@@ -37,7 +37,7 @@ for (const l of levels) {
 
 console.log(`關卡 ${levels.length} 個，題目 ${levels.reduce((s, l) => s + l.questions.length, 0)} 題`);
 console.log('小孩：', kidsIn(levels).join('、'));
-for (const kid of kidsIn(levels)) for (const subject of ['數學', '英語']) {
+for (const kid of kidsIn(levels)) for (const subject of ['數學', '英語', '國語']) {
   const r = levelsFor(levels, { kid, subject });
   if (!r.count) continue;
   console.log(`${kid} ${subject}：${r.count} 關`, r.groups.map((g) => `${g.title}(${g.items.map((i) => i.meta.name + '/' + timeLimitMinutes(i) + '分').join('、')})`).join('；'));

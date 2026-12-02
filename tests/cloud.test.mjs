@@ -24,6 +24,11 @@ function fakeBackend() {
     return { json: async () => out };
   };
   function handle(d) {
+    if (d.action === 'verifyParent') {
+      const ppw = b.accounts['家長'];
+      if (!ppw) return { ok: false, error: 'nopw' };
+      return d.password === ppw ? { ok: true } : { ok: false, error: 'auth' };
+    }
     const name = d.name;
     if (!(name in b.accounts)) return { ok: false, error: 'auth' };
     const pw = b.accounts[name];
@@ -329,6 +334,19 @@ await test('公路兩人共有：後台回傳妹妹蓋的建設，交給 onFamil
   const last = family.at(-1);
   assert.ok(last && Array.isArray(last['妹妹']) && last['妹妹'][0].kind === 'road');
   assert.equal(last['姐姐'], undefined);
+});
+
+await test('家長驗證碼（方案 1）：支援正確、錯誤、未設定、斷線與未啟用後台', async () => {
+  const b = fakeBackend();
+  const { cloud } = setup(b);
+  assert.deepEqual(await cloud.verifyParent('1234'), { ok: false, error: 'nopw' });
+  b.accounts['家長'] = '8866';
+  assert.deepEqual(await cloud.verifyParent('0000'), { ok: false, error: 'auth' });
+  assert.deepEqual(await cloud.verifyParent(' 8866 '), { ok: true });
+  b.down = true;
+  assert.deepEqual(await cloud.verifyParent('8866'), { ok: false, error: 'net' });
+  const offCloud = createCloud({ settings: cloudSettings({}), store: memoryStore(), fetchFn: b.fetch });
+  assert.deepEqual(await offCloud.verifyParent('8866'), { ok: false, error: 'off' });
 });
 
 console.log(passed + ' 項通過' + (process.exitCode ? '，有失敗' : ''));

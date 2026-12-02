@@ -11,6 +11,11 @@
         { "count": 4, "minutes": 5 },
         { "count": 10, "minutes": 10 },
         { "count": 15, "minutes": 15 }
+      ],
+      "國語": [
+        { "count": 4, "minutes": 5 },
+        { "count": 10, "minutes": 10 },
+        { "count": 15, "minutes": 15 }
       ]
     }
   },
@@ -19,6 +24,11 @@
       { "count": 4, "minutes": 4 },
       { "count": 10, "minutes": 8 },
       { "count": 15, "minutes": 13 }
+    ],
+    "國語": [
+      { "count": 4, "minutes": 5 },
+      { "count": 10, "minutes": 10 },
+      { "count": 15, "minutes": 14 }
     ]
   }
 }

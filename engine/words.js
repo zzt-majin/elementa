@@ -73,6 +73,7 @@ const HARD_TIP = 'c 後面接 a、o、u、子音或在字尾時唸 /k/（硬 c�
  */
 export function bankCards(bank, sections, { picPath = '' } = {}) {
   const keys = Array.isArray(sections) ? sections : String(sections || '').split(/[,，、\s]+/).filter(Boolean);
+  if (bank?.meta?.subject === '國語') return chineseBankCards(bank, keys);
   const pic = (name) => (name ? picPath + name + '.svg' : '');
   const out = [];
   for (const key of keys) {
@@ -89,7 +90,110 @@ export function bankCards(bank, sections, { picPath = '' } = {}) {
       else if (key === 'soft-c') card = { front: a, speech: a, answer: b, tip: SOFT_TIP + (opts.hard ? '（' + a + ' 的第二個 c 唸 /k/）' : '') };
       else if (key === 'hard-c') card = { front: a, speech: a, answer: b, tip: HARD_TIP };
       else card = { front: a, speech: a, answer: b, tip: c };
-      out.push({ options: [], image: '', ...card });
+      out.push({ options: [], image: '', lang: 'en', ...card });
+    }
+  }
+  return out;
+}
+
+/** 國語教材檔 → 學習卡（生字卡、多音字卡、形近字對照卡、語詞疊字卡、句型示範卡） */
+function chineseBankCards(bank, keys) {
+  const splitList = (s) => String(s || '').split(';;').map((x) => x.trim()).filter(Boolean);
+  const out = [];
+  for (const key of keys) {
+    if (key === 'similar') {
+      // 同組形近字合併成一張清楚的對照卡
+      const grouped = new Map();
+      for (const { cols, opts } of sectionItems(bank, key)) {
+        const [pair, sent = '', right = ''] = cols;
+        if (!grouped.has(pair)) grouped.set(pair, { pair, lines: [], tips: [] });
+        const g = grouped.get(pair);
+        if (right && sent) g.lines.push(`${right}：${sent.replace(/＿＿|__/g, right)}`);
+        if (opts.tip && !g.tips.includes(opts.tip)) g.tips.push(opts.tip);
+      }
+      for (const g of grouped.values()) {
+        out.push({
+          options: [],
+          image: '',
+          lang: 'zh',
+          front: `形近字比一比\n${g.pair}`,
+          answer: g.lines.slice(0, 3).join('\n'),
+          tip: g.tips[0] || '注意觀察部首和字義，就不容易寫錯！',
+          speech: '',
+        });
+      }
+      continue;
+    }
+    for (const { cols, opts } of sectionItems(bank, key)) {
+      if (key === 'chars') {
+        const [ch, zy = '', rad = '', strokes = '', mean = ''] = cols;
+        const words = splitList(opts.words);
+        out.push({
+          options: [],
+          image: '',
+          lang: 'zh',
+          front: `${ch}\n（${rad}部・共 ${strokes} 畫）`,
+          answer: `${ch}[${zy}]　${mean}`,
+          tip: words.length ? '常見例詞：' + words.slice(0, 4).join('、') : '',
+          speech: words.length ? `${ch}，${words[0]}` : ch,
+        });
+      } else if (key === 'poly') {
+        const ch = cols[0];
+        const parts = [];
+        const speakParts = [];
+        for (let i = 1; i < cols.length; i++) {
+          const m = cols[i].match(/^([^=]+)=(.+)$/);
+          if (m) {
+            const ws = splitList(m[2]);
+            parts.push(`「${m[1].trim()}」：${ws.join('、')}`);
+            if (ws[0]) speakParts.push(ws[0]);
+          }
+        }
+        out.push({
+          options: [],
+          image: '',
+          lang: 'zh',
+          front: `多音字\n${ch}`,
+          answer: parts.join('\n'),
+          tip: opts.tip || '看語詞的意思來判斷讀音。',
+          speech: speakParts.join('、'),
+        });
+      } else if (key === 'words') {
+        const [word, zy = '', mean = ''] = cols;
+        const cat = opts.cat ? `【${opts.cat}】\n` : '';
+        out.push({
+          options: [],
+          image: '',
+          lang: 'zh',
+          front: `${cat}${word}`,
+          answer: `${zy ? zy + '　' : ''}${mean}`,
+          tip: opts.ex ? '例句：' + opts.ex : '',
+          speech: word,
+        });
+      } else if (key === 'patterns') {
+        const [prompt = '', example = ''] = cols;
+        out.push({
+          options: [],
+          image: '',
+          lang: 'zh',
+          front: prompt.replace(/\\n/g, '\n'),
+          answer: example,
+          tip: opts.tip || '試著換成生活中的新情境造句看看！',
+          speech: example,
+        });
+      } else if (key === 'synant') {
+        const [w1 = '', w2 = ''] = cols;
+        const kind = opts.kind || '相似';
+        out.push({
+          options: [],
+          image: '',
+          lang: 'zh',
+          front: `${kind}詞配對\n${w1}`,
+          answer: `${w1} ${kind === '相反' ? '↔' : '＝'} ${w2}`,
+          tip: opts.tip || `「${w1}」與「${w2}」是${kind}詞。`,
+          speech: `${w1}、${w2}`,
+        });
+      }
     }
   }
   return out;

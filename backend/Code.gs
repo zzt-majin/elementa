@@ -6,6 +6,7 @@
 // 「登入」是那一天有來玩，一天一筆；每日登入獎勵由網站從這些紀錄算，不另外記。
 
 const ACCOUNTS = '帳號';
+const PARENT_ACCOUNT = '家長';
 const SETTINGS = '設定';
 const PROGRESS = '進度';
 const LOG = '作答紀錄';
@@ -36,7 +37,7 @@ function setup() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const a = sheet_(ss, ACCOUNTS, ['小孩', '密碼（爸媽在這一欄設定）']);
   a.getRange('B:B').setNumberFormat('@');
-  if (a.getLastRow() < 2) a.getRange(2, 1, 2, 1).setValues([['姐姐'], ['妹妹']]);
+  if (a.getLastRow() < 2) a.getRange(2, 1, 3, 1).setValues([['姐姐'], ['妹妹'], [PARENT_ACCOUNT]]);
   const s = sheet_(ss, SETTINGS, ['設定', '姐姐', '妹妹', '可以填的值']);
   if (s.getLastRow() < 2) {
     s.getRange(2, 1, SETTING_DEFS.length, 4).setValues(SETTING_DEFS.map(function (d) {
@@ -89,6 +90,17 @@ function doPost(e) {
 }
 
 function handle_(d) {
+  // 家長驗證碼（國語造詞／造句檢核用，2026-12-02）：在「帳號」工作表新增一列「家長」與密碼即可，不回傳密碼
+  if (d.action === 'verifyParent') {
+    const ppw = password_(PARENT_ACCOUNT);
+    if (ppw === null || !ppw) return { ok: false, error: 'nopw' };
+    if (String(d.password || '').trim() !== ppw) {
+      Utilities.sleep(500);
+      return { ok: false, error: 'auth' };
+    }
+    return { ok: true };
+  }
+
   const name = String(d.name || '').trim();
   const pw = password_(name);
   if (pw === null) {

@@ -4,6 +4,7 @@
 // 「我會了／再看一次」只記在這一次的畫面裡，不存進裝置、也不送到試算表。
 import { buildCards, createDeck, currentCard, flip, moveTo, mark, allMarked, deckSummary } from '../engine/cards.js';
 import { speakButtons } from './speech.js';
+import { ensureZhuyinFont, appendRubyText } from './zhuyin.js';
 
 /**
  * root：放看卡畫面的元素（index.html 的 #cards）。
@@ -54,6 +55,7 @@ export function createCardsUI(root, { text, settings, onClose, onOpenChange, spe
 
   function open(lv) {
     level = lv;
+    if (lv?.meta?.subject === '國語') ensureZhuyinFont();
     cards = buildCards(lv, settings);
     subset = null;
     newDeck();
@@ -90,15 +92,17 @@ export function createCardsUI(root, { text, settings, onClose, onOpenChange, spe
     card.type = 'button';
     card.setAttribute('aria-label', deck.flipped ? T.flipBack : T.flip);
     if (!deck.flipped) {
-      card.append(el('span', 'face-label', (c.lang === 'en' ? T.word || T.front : T.front) + '　' + c.no));
+      card.append(el('span', 'face-label', (c.lang === 'en' ? T.word || T.front : c.lang === 'zh' ? T.zhFront || T.front : T.front) + '　' + c.no));
       if (c.image) {
         const img = el('img', 'card-pic');
         img.src = c.image;
         img.alt = '';
         card.append(img);
       }
-      const front = el('span', 'prompt', c.front);
-      if (c.lang === 'en') front.lang = 'en';
+      const front = el('span', 'prompt' + (c.lang === 'zh' ? ' zh-card-front' : ''));
+      if (c.lang === 'en') { front.lang = 'en'; front.textContent = c.front; }
+      else if (c.lang === 'zh') appendRubyText(front, c.front);
+      else front.textContent = c.front;
       card.append(front);
       if (c.options.length) {
         const ul = el('span', 'card-opts');
@@ -107,10 +111,16 @@ export function createCardsUI(root, { text, settings, onClose, onOpenChange, spe
       }
       card.append(el('span', 'flip-hint', T.flip));
     } else {
-      card.append(el('span', 'face-label', c.lang === 'en' ? T.meaning || T.answer : T.answer), el('span', 'card-answer', c.answer));
+      const ansEl = el('span', 'card-answer' + (c.lang === 'zh' ? ' zh-card-ans' : ''));
+      if (c.lang === 'zh') appendRubyText(ansEl, c.answer);
+      else ansEl.textContent = c.answer;
+      card.append(el('span', 'face-label', c.lang === 'en' ? T.meaning || T.answer : c.lang === 'zh' ? T.zhAnswer || T.answer : T.answer), ansEl);
       if (c.tip) {
         const tip = el('span', 'card-tip');
-        tip.append(el('strong', '', c.lang === 'en' ? T.example || T.tip : T.tip), el('span', '', c.tip));
+        const tipBody = el('span', '');
+        if (c.lang === 'zh') appendRubyText(tipBody, c.tip);
+        else tipBody.textContent = c.tip;
+        tip.append(el('strong', '', c.lang === 'en' ? T.example || T.tip : c.lang === 'zh' ? T.zhTip || T.tip : T.tip), tipBody);
         card.append(tip);
       }
       card.append(el('span', 'flip-hint', T.flipBack));
@@ -141,8 +151,10 @@ export function createCardsUI(root, { text, settings, onClose, onOpenChange, spe
       button(T.leave, 'btn ghost small', leave),
     );
 
-    // 英語卡：喇叭按鈕放在卡片外面（卡片本身是翻面按鈕）
-    const speak = c.speech && c.lang === 'en' ? [speakButtons(speaker, c.speech, text.speech || {})] : [];
+    // 英語卡／國語卡：喇叭按鈕放在卡片外面（卡片本身是翻面按鈕）
+    const speak = c.speech && (c.lang === 'en' || c.lang === 'zh')
+      ? [speakButtons(speaker, c.speech, text.speech || {}, { lang: c.lang === 'zh' ? 'zh-TW' : undefined })]
+      : [];
     show([bar, progress, card, ...speak, judge, nav, extra, el('p', 'muted keys', T.keys)]);
     if (focus === 'card') root.querySelector('.study-card')?.focus({ preventScroll: true });
     if (focus === 'judge') root.querySelector('.card-judge .btn:last-child')?.focus({ preventScroll: true });

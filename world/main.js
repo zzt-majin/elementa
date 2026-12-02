@@ -53,6 +53,8 @@ import { createRaceUI } from '../games/quiz-race/race-ui.js';
 import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry } from '../engine/economy.js';
 import { localDate } from '../engine/lunar.js';
 import { masteryOf, masteryUps, recommend, sortTowerLevels } from '../engine/mastery.js';
+import { createParentPin, createPendingStore } from '../engine/chinese.js';
+import { ensureZhuyinFont } from './zhuyin.js';
 
 const store = {
   get(k) { try { return localStorage.getItem('elementa.' + k); } catch { return null; } },
@@ -424,9 +426,17 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     hudRoot.hidden = open;
     canvas.hidden = open;
   };
+  const parentPin = createParentPin(globalThis.localStorage);
+  const pendingReviews = createPendingStore(globalThis.localStorage);
   const quiz = createQuizUI(quizRoot, {
     text,
     settings,
+    parentPin,
+    pendingStore: pendingReviews,
+    kidOf: () => kid,
+    onPendingChange: () => { if (lastBuilding) openBuilding(lastBuilding.code, lastBuilding.kind, lastBuilding.visit); },
+    useCloudParent: () => !!hooks.cloudEnabled?.(),
+    verifyParent: (pw) => (hooks.verifyParent ? hooks.verifyParent(pw) : Promise.resolve({ ok: false, error: 'off' })),
     // 作答畫面最上面的歐巴幣規則（錯題重練、在姐妹的島上不顯示）
     ruleNote: () => (visitActivity ? '' : fill(RW().quizNote, { w: econ.wrongRates.length, coin: coinName(), ...econ.manyWrong })),
     refresh: (l) => freshen(l), // 「整關再挑戰」出新題目
@@ -1751,6 +1761,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       mastery: kind === 'tower' && !visit ? masteryExtra(def, info, visit) : null,
       mix: kind === 'tower' && presetsFor(def.subject).length ? mixExtra(def, info, visit) : null,
       towerReward: kind === 'tower' && !visit ? towerReward(def) : null,
+      pending: kind === 'tower' && !visit ? {
+        list: pendingReviews.list(kid).filter((e) => e.subject === def.subject),
+        onOpen: (entry) => quiz.openPendingReview(entry),
+      } : null,
       house: kind === 'house' && cardsUI ? houseExtra(code, visit, def.subject) : null,
       tent: kind === 'tent' && raceUI ? tentExtra(def, info, visit) : null,
       visitNote: visit ? visitNote() : '',
@@ -1871,6 +1885,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         if (!p.sources.length) { openBuilding(def.code, 'tent', visit); return; }
         const shown = shownDef(def, visit);
         gate(visit, () => {
+          if (def.subject === '國語') ensureZhuyinFont();
           raceMeta = { id, kid: visit ? otherKid() : kid, visit, subject: def.subject, grade: p.levels[0].meta.grade || '', name: fill(T.levelName, { island: shown.name }), source: T.title };
           raceUI.open({
             title: fill(T.screenTitle, { island: shown.name }),

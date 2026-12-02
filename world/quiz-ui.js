@@ -1,11 +1,18 @@
 // world/quiz-ui.js
-// 測驗塔的作答畫面和成績畫面。規則全在 engine/quiz.js，這裡只負責畫出來和接按鈕。
-// 畫面文字從 config/text.json 的 quiz 區讀；從關卡檔來的文字一律用 textContent，不會被當成 HTML。
+// 測驗塔的作答畫面和成績畫面。規則全在 engine/quiz.js 與 engine/chinese.js，這裡只負責畫出來和接按鈕。
+// 畫面文字從 config/text.json 的 quiz 與 chinese 區讀；從關卡檔來的文字一律用 textContent，不會被當成 HTML。
+// 2026-12-02 新增國語島作答介面：系統手寫/鍵盤寫國字、螢幕注音小鍵盤、常用標點快捷鍵、
+//   作答前爸媽檢核提醒、系統自動檢核（指定詞/標點/字數）＋ 本機家長 PIN 碼解鎖批改與暫存待檢核。
 import {
   createSession, setAnswer, goTo, answered, blankCount, secondsLeft,
   grade, wrongIndices, createCountdown, mmss, joinTiles,
 } from '../engine/quiz.js';
+import {
+  levelNeedsParentCheck, evaluateForReview, finalizeParentReview,
+  createParentPin, createPendingStore,
+} from '../engine/chinese.js';
 import { speakButtons } from './speech.js';
+import { ensureZhuyinFont, appendRubyText, buildZhuyinKeypad, buildPunctBar } from './zhuyin.js';
 
 /**
  * root：放測驗畫面的元素（index.html 的 #quiz）。
@@ -17,11 +24,17 @@ import { speakButtons } from './speech.js';
  * refresh(level)：按「整關再挑戰」時呼叫，回傳同一關的新題目（出題模組用）；不給就用原來的題目。
  * speaker：world/speech.js 的 createSpeaker()；題目有「語音」時顯示喇叭按鈕（聽寫題只有喇叭，不顯示英文）。
  * prepare(level)：按「整關再挑戰」時，照第幾次打折限時（回傳 { level }），今天寫滿了回傳 { block: true }。
- * 關卡的 meta.tryText（「第 3 次挑戰・限時 6 分 18 秒（9 折）」）會寫在作答畫面上方。
+ * parentPin / pendingStore / kidOf / onPendingChange：國語造詞造句的家長本機 PIN 驗證與待檢核暫存。
  */
-export function createQuizUI(root, { text, settings, onResult, onClose, onOpenChange, onQuiet, refresh, ruleNote, speaker, prepare }) {
+export function createQuizUI(root, {
+  text, settings, onResult, onClose, onOpenChange, onQuiet, refresh, ruleNote, speaker, prepare,
+  parentPin, pendingStore, kidOf, onPendingChange, useCloudParent, verifyParent,
+}) {
   const T = text.quiz;
-  const fill = (s, vals) => String(s).replace(/\{(\w+)\}/g, (_, k) => String(vals[k] ?? ''));
+  const ZH = text.chinese || {};
+  const pinMgr = parentPin || createParentPin(globalThis.localStorage);
+  const pendingMgr = pendingStore || createPendingStore(globalThis.localStorage);
+  const fill = (s, vals) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String(vals[k] ?? ''));
   let level = null;
   let session = null;
   let countdown = null;
@@ -61,10 +74,18 @@ export function createQuizUI(root, { text, settings, onResult, onClose, onOpenCh
 
   // ---------- 作答 ----------
 
-  function start(lv, { only = null, backLabel: back } = {}) {
+  function start(lv, { only = null, backLabel: back, skipNotice = false } = {}) {
     stopClock();
     if (back !== undefined) backLabel = back || '';
     level = lv;
+    if (lv?.meta?.subject === '國語') ensureZhuyinFont();
+
+    // 造詞／造句實戰關：開始計時前先清楚提醒需要爸媽在場輸入 PIN 碼檢核才能領歐巴幣
+    if (!only && !skipNotice && levelNeedsParentCheck(lv)) {
+      drawParentNotice(lv);
+      return;
+    }
+
     session = createSession(lv, { only, settings });
     confirm = null;
     drawQuiz();
@@ -73,6 +94,27 @@ export function createQuizUI(root, { text, settings, onResult, onClose, onOpenCh
       onTick: updateClock,
       onEnd: () => finish(true),
     });
+  }
+
+  /** 開場前提醒：這一關需要爸媽輸入驗證碼檢核語意才能領歐巴幣 */
+  function drawParentNotice(lv) {
+    const bar = el('div', 'quiz-bar');
+    bar.append(el('h2', '', lv.meta.name));
+    const card = el('section', 'quiz-card parent-notice');
+    card.append(
+      el('p', 'pcheck-badge', ZH.badge || '👨‍👩‍👧 需爸媽檢核'),
+      el('h3', '', ZH.noticeTitle || '這一關需要爸爸或媽媽檢核才能領歐巴幣喔！'),
+      el('p', '', ZH.noticeBody || '寫完造詞和造句後，系統會先幫你檢查指定語詞、標點和字數，再請爸媽輸入「家長 PIN 碼」核對語意通不通順，確認送出後才會發放歐巴幣和寶石。'),
+      el('p', 'muted', ZH.noticeTip || '如果爸媽現在剛好在忙，寫完也可以按「先暫存答案」，等爸媽有空再一起打開檢核領獎喔！'),
+    );
+    const acts = el('div', 'actions');
+    acts.append(
+      button(ZH.noticeGo || '爸媽在旁邊，開始作答！', 'btn', () => start(lv, { skipNotice: true })),
+      button(ZH.noticeBack || '先練習別關', 'btn ghost', () => { hide(); onClose?.(); }),
+    );
+    card.append(acts);
+    show([bar, card]);
+    acts.firstChild?.focus();
   }
 
   let clockEl = null;
@@ -97,7 +139,7 @@ export function createQuizUI(root, { text, settings, onResult, onClose, onOpenCh
     // 上方右邊：重新開始、離開、交卷，最右邊是計時
     const tools = el('div', 'quiz-tools');
     tools.append(
-      button(T.restart, 'btn ghost small', () => ask('restart', () => start(level, { only: session.retry ? session.order : null }))),
+      button(T.restart, 'btn ghost small', () => ask('restart', () => start(level, { only: session.retry ? session.order : null, skipNotice: true }))),
       button(T.leave, 'btn ghost small', () => ask('leave', () => { hide(); onClose?.(); })),
       button(T.submit, 'btn submit', trySubmit),
       clockEl,
@@ -116,20 +158,99 @@ export function createQuizUI(root, { text, settings, onResult, onClose, onOpenCh
     });
 
     const card = el('section', 'quiz-card');
-    card.append(el('p', 'muted', fill(T.counter, { n: session.current + 1, total: n })), el('p', 'prompt', q.text));
+    const isZh = q.lang === 'zh' || level.meta.subject === '國語';
+    const promptEl = el('p', 'prompt' + (isZh ? ' zh-prompt' : ''));
+    if (isZh) appendRubyText(promptEl, q.text);
+    else promptEl.textContent = q.text;
+    card.append(el('p', 'muted', fill(T.counter, { n: session.current + 1, total: n })), promptEl);
     if (q.image) card.append(picture(q.image, 'quiz-pic'));
-    if (q.speech) card.append(speakButtons(speaker, q.speech, text.speech || {}, { again: !!q.speechOnly }));
+    if (q.speech) {
+      card.append(speakButtons(speaker, q.speech, text.speech || {}, {
+        again: !!q.speechOnly,
+        lang: isZh ? 'zh-TW' : undefined,
+      }));
+    }
+
+    const warnBox = el('div', 'warns');
+    warnBox.setAttribute('aria-live', 'polite');
+
     let input = null;
     if (q.type === '選擇') {
       const opts = el('div', 'opts');
       q.options.forEach((o, k) => {
-        const b = button(o.text, 'opt', () => { setAnswer(session, k); confirm = null; drawQuiz({ focus: false }); focusOption(k); });
+        const b = button('', 'opt', () => { setAnswer(session, k); confirm = null; drawQuiz({ focus: false }); focusOption(k); });
+        if (isZh) appendRubyText(b, o.text);
+        else b.textContent = o.text;
         b.setAttribute('aria-pressed', String(session.answers[qi] === k));
         opts.append(b);
       });
       card.append(opts);
     } else if (Array.isArray(q.tiles) && q.tiles.length) {
       card.append(tileBoard(q, qi));
+    } else if (q.lang === 'zh' && q.zhMode === 'zhuyin') {
+      // 國語寫注音：上方注音顯示欄＋下方螢幕注音小鍵盤（電腦也可直接鍵盤輸入）
+      const row = el('div', 'fill zh-fill');
+      const label = el('label', '', ZH.zhuyinLabel || '注音：');
+      input = el('input');
+      input.id = 'quiz-answer';
+      label.htmlFor = input.id;
+      input.className = 'zh-zhuyin';
+      input.lang = 'zh-Hant';
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      input.placeholder = ZH.zhuyinPlaceholder || '點下方注音鍵盤或直接輸入';
+      input.value = session.answers[qi] ?? '';
+      const syncZy = (val) => {
+        input.value = val;
+        setAnswer(session, val);
+        confirm = null;
+        dots.children[session.current].classList.toggle('done', answered(session, qi));
+        warnBox.replaceChildren();
+      };
+      input.addEventListener('input', () => syncZy(input.value));
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); if (session.current < n - 1) move(session.current + 1); }
+      });
+      row.append(label, input);
+      card.append(row, buildZhuyinKeypad({
+        getValue: () => input.value,
+        setValue: syncZy,
+        labels: { padLabel: ZH.padLabel, back: ZH.padBack, clear: ZH.padClear },
+      }));
+    } else if (q.lang === 'zh' && (q.zhMode === 'sentence' || q.zhMode === 'phrase')) {
+      // 國語造句／照樣寫短語：寬敞手寫/輸入文字區＋常用中文標點快捷鍵
+      const box = el('div', 'zh-write-box');
+      const label = el('label', '', ZH.sentenceLabel || '請寫下你的句子：');
+      input = el('textarea', 'zh-sentence');
+      input.id = 'quiz-answer';
+      label.htmlFor = input.id;
+      input.rows = 3;
+      input.lang = 'zh-Hant';
+      input.autocomplete = 'off';
+      input.placeholder = q.zhMode === 'phrase'
+        ? (ZH.phrasePlaceholder || '用手寫筆或鍵盤寫出短語')
+        : (ZH.sentencePlaceholder || '用手寫筆或鍵盤寫出完整句子，記得加標點符號喔！');
+      input.value = session.answers[qi] ?? '';
+      const syncSent = (val) => {
+        input.value = val;
+        setAnswer(session, val);
+        confirm = null;
+        dots.children[session.current].classList.toggle('done', answered(session, qi));
+        warnBox.replaceChildren();
+      };
+      input.addEventListener('input', () => syncSent(input.value));
+      box.append(label, input, buildPunctBar({
+        label: ZH.punctLabel || '常用標點：',
+        onPick: (ch) => {
+          const startPos = input.selectionStart ?? input.value.length;
+          const endPos = input.selectionEnd ?? input.value.length;
+          const next = input.value.slice(0, startPos) + ch + input.value.slice(endPos);
+          syncSent(next);
+          input.focus();
+          try { input.setSelectionRange(startPos + ch.length, startPos + ch.length); } catch { /* 忽略 */ }
+        },
+      }));
+      card.append(box);
     } else {
       const row = el('div', 'fill');
       const label = el('label', '', T.answerLabel);
@@ -145,6 +266,14 @@ export function createQuizUI(root, { text, settings, onResult, onClose, onOpenCh
         input.className = 'en';
         input.setAttribute('autocapitalize', 'off');
         input.setAttribute('autocorrect', 'off');
+      } else if (q.lang === 'zh') {
+        // 國語寫國字（方案 B）或造詞：平板系統手寫輸入框／一般中文鍵盤
+        input.inputMode = 'text';
+        input.lang = 'zh-Hant';
+        input.className = q.zhMode === 'char' ? 'zh-char' : 'zh-word';
+        input.placeholder = q.zhMode === 'char'
+          ? (ZH.charPlaceholder || '手寫或輸入國字')
+          : (ZH.wordPlaceholder || '寫一個 2～4 字的語詞');
       } else {
         input.inputMode = 'decimal';
       }
@@ -163,8 +292,6 @@ export function createQuizUI(root, { text, settings, onResult, onClose, onOpenCh
       card.append(row);
     }
 
-    const warnBox = el('div', 'warns');
-    warnBox.setAttribute('aria-live', 'polite');
     if (confirm === 'submit') warnBox.append(el('p', 'warn', fill(T.blankWarn, { n: blankCount(session) })));
     if (confirm === 'restart') warnBox.append(el('p', 'warn', T.restartWarn));
     if (confirm === 'leave') warnBox.append(el('p', 'warn', T.leaveWarn));
@@ -182,7 +309,7 @@ export function createQuizUI(root, { text, settings, onResult, onClose, onOpenCh
     const noteEl = note ? el('p', 'quiz-rule', note) : null;
     // 提醒（還有幾題沒寫、確定要重新開始嗎…）放在按鈕下面，按了馬上看得到
     show([bar, ...(noteEl ? [noteEl] : []), warnBox, dots, card, nav], { quiet: !!q.speech });
-    if (focus && input) input.focus();
+    if (focus && input && q.zhMode !== 'zhuyin') input.focus();
   }
 
   // 點字卡：點下面的字卡排到上面，點上面的字卡拿回來；排好的句子就是答案
@@ -259,10 +386,239 @@ export function createQuizUI(root, { text, settings, onResult, onClose, onOpenCh
   function finish(timeUp) {
     if (!session || session.finished) return;
     stopClock();
+    // 含有需爸媽檢核題目的關卡：先由系統自動檢查結構／標點／常用詞，再進入家長 PIN 檢核畫面
+    if (levelNeedsParentCheck(level)) {
+      session.finished = true;
+      const review = evaluateForReview(session, level, { timeUp });
+      if (review.needsParent) {
+        drawParentReview(level, review, { pendingId: null });
+        return;
+      }
+      const result = finalizeParentReview(review, {});
+      const extra = onResult?.(result, level) || {};
+      lastResult = result;
+      drawResult(result, extra);
+      return;
+    }
     const result = grade(session, level, { timeUp });
     const extra = onResult?.(result, level) || {};
     lastResult = result;
     drawResult(result, extra);
+  }
+
+  // ---------- 家長本機 PIN 碼檢核畫面（方案 2） ----------
+
+  function openPendingReview(entry) {
+    if (!entry?.level || !entry?.review) return;
+    stopClock();
+    level = entry.level;
+    session = null;
+    ensureZhuyinFont();
+    drawParentReview(entry.level, entry.review, { pendingId: entry.id });
+  }
+
+  function drawParentReview(lv, review, { pendingId = null, unlocked = false, decisions = {}, pinErr = '', showChange = false, busy = false } = {}) {
+    const needList = review.items.filter((x) => x.needsParent);
+    const decidedCount = needList.filter((x) => decisions[x.index] === true || decisions[x.index] === false).length;
+    const allDecided = decidedCount === needList.length;
+    const cloudMode = !!(useCloudParent?.() && verifyParent);
+
+    const bar = el('div', 'quiz-bar');
+    bar.append(el('h2', '', fill(ZH.reviewTitle || '{name}・家長檢核', { name: lv.meta.name })));
+
+    // 上方解鎖區塊（方案 1：Google 試算表「家長」驗證碼；無雲端後台時自動退回本機 PIN）
+    const gate = el('section', 'quiz-card parent-gate');
+    if (!unlocked) {
+      gate.append(el('p', 'pcheck-badge', cloudMode ? (ZH.cloudLockBadge || '🔒 需輸入家長驗證碼解鎖批改') : (ZH.lockBadge || '🔒 需家長 PIN 碼解鎖批改')));
+      const firstTime = !cloudMode && !pinMgr.hasPin();
+      gate.append(el('p', '', cloudMode
+        ? (ZH.cloudPinDesc || '系統已先檢查指定詞、標點與字數。請爸爸或媽媽輸入 Google 試算表「帳號」工作表裡的「家長」驗證碼，解鎖下方語意批改按鈕：')
+        : firstTime
+          ? (ZH.pinSetupDesc || '這台裝置尚未設定家長 PIN 碼。請爸爸或媽媽設定一組 4～8 位數字 PIN 碼（只存在這台裝置，用來解鎖造詞／造句批改並發放歐巴幣）：')
+          : (ZH.pinEnterDesc || '系統已先檢查指定詞、標點與字數。請爸爸或媽媽輸入家長 PIN 碼，解鎖下方語意批改按鈕：')));
+
+      const form = el('div', 'pin-form');
+      const p1 = el('input', 'pin-input');
+      p1.type = 'password';
+      p1.inputMode = cloudMode ? 'text' : 'numeric';
+      p1.maxLength = cloudMode ? 40 : 8;
+      p1.autocomplete = 'off';
+      p1.disabled = busy;
+      p1.placeholder = cloudMode
+        ? (ZH.cloudPinPlaceholder || '輸入家長驗證碼')
+        : firstTime ? (ZH.pinNewPlaceholder || '輸入 4～8 位數字') : (ZH.pinPlaceholder || '輸入家長 PIN 碼');
+      form.append(p1);
+
+      let p2 = null;
+      if (firstTime) {
+        p2 = el('input', 'pin-input');
+        p2.type = 'password';
+        p2.inputMode = 'numeric';
+        p2.maxLength = 8;
+        p2.autocomplete = 'off';
+        p2.placeholder = ZH.pinConfirmPlaceholder || '再輸入一次確認';
+        form.append(p2);
+      }
+
+      const submitPin = async () => {
+        if (busy) return;
+        if (cloudMode) {
+          const val = p1.value.trim();
+          if (!val) return;
+          drawParentReview(lv, review, { pendingId, unlocked: false, decisions, busy: true });
+          const r = await verifyParent(val);
+          if (r?.ok) {
+            drawParentReview(lv, review, { pendingId, unlocked: true, decisions });
+            return;
+          }
+          const msg = r?.error === 'nopw'
+            ? (ZH.cloudErrNopw || '試算表的「帳號」工作表還沒填「家長」驗證碼，請先到試算表加上一列「家長」與密碼，並確認已貼上新版 Code.gs。')
+            : r?.error === 'auth'
+              ? (ZH.cloudErrAuth || '家長驗證碼不正確，請再試一次（若剛更新功能，請確認 Apps Script 已重新部署最新版 Code.gs）。')
+              : (ZH.cloudErrNet || '目前連不上雲端驗證，請檢查網路，或先點下方「先暫存答案」等有網路時再批改！');
+          drawParentReview(lv, review, { pendingId, unlocked: false, decisions, pinErr: msg });
+          return;
+        }
+        if (firstTime) {
+          if (p1.value.trim() !== p2.value.trim()) {
+            drawParentReview(lv, review, { pendingId, unlocked: false, decisions, pinErr: ZH.pinMismatch || '兩次輸入的 PIN 碼不一樣喔！' });
+            return;
+          }
+          const r = pinMgr.setPin(p1.value);
+          if (!r.ok) {
+            drawParentReview(lv, review, { pendingId, unlocked: false, decisions, pinErr: r.error });
+            return;
+          }
+          drawParentReview(lv, review, { pendingId, unlocked: true, decisions });
+        } else {
+          if (!pinMgr.verify(p1.value)) {
+            drawParentReview(lv, review, { pendingId, unlocked: false, decisions, pinErr: ZH.pinWrong || '家長 PIN 碼不正確，請再試一次。' });
+            return;
+          }
+          drawParentReview(lv, review, { pendingId, unlocked: true, decisions });
+        }
+      };
+      p1.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (p2) p2.focus(); else submitPin(); } });
+      p2?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitPin(); } });
+      form.append(button(
+        busy ? (ZH.cloudPinBusy || '驗證中…') : firstTime ? (ZH.pinSetupBtn || '設定 PIN 並解鎖') : (ZH.pinUnlockBtn || '解鎖批改'),
+        'btn',
+        submitPin,
+        { disabled: busy },
+      ));
+      gate.append(form);
+      if (pinErr) gate.append(el('p', 'warn', pinErr));
+
+      // 暫存按鈕：如果爸媽剛好不在旁邊，先把妹妹寫好的答案存起來！
+      const subActs = el('div', 'actions pin-sub');
+      if (!pendingId) {
+        subActs.append(button(ZH.savePending || '先暫存答案，等爸媽有空再批改', 'btn ghost', () => {
+          pendingMgr.save(kidOf?.() || lv.meta.kid || '', lv, review);
+          onPendingChange?.();
+          hide();
+          onClose?.();
+        }));
+      } else {
+        subActs.append(button(ZH.keepPending || '先返回（保留待檢核）', 'btn ghost', () => { hide(); onClose?.(); }));
+      }
+      gate.append(subActs);
+    } else {
+      gate.append(
+        el('p', 'pcheck-badge ok', ZH.unlockedBadge || '🔓 家長模式已解鎖'),
+        el('p', '', fill(ZH.reviewProgress || '請幫下列 {total} 題確認語意是否通順（已核對 {done} / {total} 題），完成後按下「確認送出成績」就會正式發放歐巴幣！', { done: decidedCount, total: needList.length })),
+      );
+      const topActs = el('div', 'actions');
+      topActs.append(
+        button(ZH.confirmSubmit || '確認送出成績並領取獎勵', 'btn', () => {
+          const result = finalizeParentReview(review, decisions);
+          if (pendingId) {
+            pendingMgr.remove(pendingId);
+            onPendingChange?.();
+          }
+          const extra = onResult?.(result, lv) || {};
+          lastResult = result;
+          drawResult(result, extra);
+        }, { disabled: !allDecided }),
+      );
+      if (!cloudMode) {
+        topActs.append(
+          button(showChange ? (ZH.cancelChangePin || '取消修改 PIN') : (ZH.changePinBtn || '修改家長 PIN 碼'), 'btn ghost small', () => {
+            drawParentReview(lv, review, { pendingId, unlocked: true, decisions, showChange: !showChange });
+          }),
+        );
+      }
+      gate.append(topActs);
+      if (!cloudMode && showChange) {
+        const ch = el('div', 'pin-form pin-change');
+        const oldIn = el('input', 'pin-input');
+        oldIn.type = 'password'; oldIn.inputMode = 'numeric'; oldIn.maxLength = 8; oldIn.placeholder = ZH.pinOldPlaceholder || '舊 PIN 碼';
+        const newIn = el('input', 'pin-input');
+        newIn.type = 'password'; newIn.inputMode = 'numeric'; newIn.maxLength = 8; newIn.placeholder = ZH.pinNewPlaceholder || '新 4～8 位數字';
+        ch.append(oldIn, newIn, button(ZH.pinSaveNew || '儲存新 PIN', 'btn small', () => {
+          const r = pinMgr.changePin(oldIn.value, newIn.value);
+          drawParentReview(lv, review, { pendingId, unlocked: true, decisions, showChange: !r.ok, pinErr: r.ok ? (ZH.pinChanged || '已更新這台裝置的家長 PIN 碼！') : r.error });
+        }));
+        gate.append(ch);
+      }
+      if (pinErr) gate.append(el('p', pinErr.includes('已更新') ? 'best won' : 'warn', pinErr));
+    }
+
+    // 逐題檢視與批改清單
+    const list = el('ol', 'review parent-review-list');
+    review.items.forEach((x, i) => {
+      const dec = decisions[x.index];
+      const cls = !x.needsParent
+        ? (x.ok ? 'ok' : 'bad')
+        : (dec === true ? 'ok' : dec === false ? 'bad' : 'pending');
+      const li = el('li', cls);
+      const h = el('h3', '');
+      appendRubyText(h, (i + 1) + '. ' + x.question.text);
+      li.append(h);
+
+      const ans = el('p', 'ans');
+      ans.append(T.yourAnswer, el('b', x.givenText ? '' : 'r', x.givenText || T.blank));
+      if (!x.needsParent) {
+        ans.append('　', el('span', x.ok ? 'auto-tag ok' : 'auto-tag bad', x.ok ? (ZH.autoOk || '✔ 系統已自動通過') : (ZH.autoBad || '✘ 系統判定未通過')));
+      }
+      li.append(ans);
+
+      // 系統自動檢查明細（指定詞、標點、字數、詞庫）
+      if (x.check?.checks?.length) {
+        const ul = el('ul', 'zh-checks');
+        for (const ck of x.check.checks) {
+          ul.append(el('li', ck.ok ? 'ok' : 'bad', (ck.ok ? '✔ ' : '✘ ') + ck.text));
+        }
+        li.append(ul);
+      }
+
+      // 參考範例與寫作提示
+      const tip = el('p', 'tip');
+      tip.append(el('strong', '', ZH.refLabel || '參考範例：'), ' ' + x.rightText + (x.question.tip ? '\n' + x.question.tip : ''));
+      li.append(tip);
+
+      // 家長判定按鈕（解鎖後可點）
+      if (x.needsParent) {
+        const judge = el('div', 'parent-judge');
+        if (!unlocked) {
+          judge.append(el('span', 'muted', ZH.waitUnlock || '🔒 解鎖家長 PIN 碼後即可點選通過／再練習'));
+        } else {
+          const bOk = button(ZH.judgePass || '✔ 語意通過', 'btn small judge-ok' + (dec === true ? ' on' : ''), () => {
+            drawParentReview(lv, review, { pendingId, unlocked: true, decisions: { ...decisions, [x.index]: true } });
+          });
+          const bNo = button(ZH.judgeFail || '✘ 再練習', 'btn ghost small judge-no' + (dec === false ? ' on' : ''), () => {
+            drawParentReview(lv, review, { pendingId, unlocked: true, decisions: { ...decisions, [x.index]: false } });
+          });
+          bOk.setAttribute('aria-pressed', String(dec === true));
+          bNo.setAttribute('aria-pressed', String(dec === false));
+          judge.append(bOk, bNo);
+        }
+        li.append(judge);
+      }
+      list.append(li);
+    });
+
+    show([bar, gate, list]);
+    if (!unlocked) root.querySelector('.pin-input')?.focus();
   }
 
   // ---------- 成績 ----------
@@ -292,7 +648,7 @@ export function createQuizUI(root, { text, settings, onResult, onClose, onOpenCh
     if (extra.rewardText) card.append(el('p', 'reward', extra.rewardText));
 
     const actions = el('div', 'actions');
-    if (wrong.length) actions.append(button(fill(T.retry, { n: wrong.length }), 'btn', () => start(level, { only: wrong })));
+    if (wrong.length) actions.append(button(fill(T.retry, { n: wrong.length }), 'btn', () => start(level, { only: wrong, skipNotice: true })));
     actions.append(
       button(T.again, 'btn ghost', (ev) => {
         let lv = level;
@@ -312,8 +668,11 @@ export function createQuizUI(root, { text, settings, onResult, onClose, onOpenCh
     const list = el('ol', 'review');
     r.items.forEach((x, i) => {
       const half = x.credit > 0 && x.credit < 1;
+      const isZh = x.question.lang === 'zh' || level.meta.subject === '國語';
       const li = el('li', x.ok ? 'ok' : half ? 'half' : 'bad');
-      const h = el('h3', '', (i + 1) + '. ' + x.question.text);
+      const h = el('h3', '');
+      if (isZh) appendRubyText(h, (i + 1) + '. ' + x.question.text);
+      else h.textContent = (i + 1) + '. ' + x.question.text;
       if (half) h.append(el('span', 'half-tag', T.halfTag));
       li.append(h);
       if (x.question.image) li.append(picture(x.question.image, 'review-pic'));
@@ -341,6 +700,7 @@ export function createQuizUI(root, { text, settings, onResult, onClose, onOpenCh
 
   return {
     start,
+    openPendingReview,
     close: hide,
     get open() { return !root.hidden; },
     get lastResult() { return lastResult; },

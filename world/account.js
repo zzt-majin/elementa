@@ -90,6 +90,10 @@ export function createAccount({ hudRoot, configPath = 'config/', fetchFn = globa
         if (cloud) { cloud.enqueueBuild(kid, build); ui?.render(); }
         else earlyBuilds.push([kid, build]);
       },
+      /** 試算表後台是否有啟用（決定國語造詞造句用方案 1 雲端驗證碼，或離線本機 PIN） */
+      cloudEnabled: () => !!cloud?.enabled,
+      /** 驗證試算表「帳號」工作表裡的「家長」驗證碼 */
+      verifyParent: (password) => (cloud ? cloud.verifyParent(password) : Promise.resolve({ ok: false, error: 'off' })),
     },
     /** 給之後的學習屋、搶答賽讀家長在試算表「設定」填的規則 */
     settingsOf: (kid) => cloud?.settingsOf(kid) || null,

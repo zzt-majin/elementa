@@ -398,6 +398,24 @@ export function createHud(root, text) {
       if (kind === 'tent' && extra.tent) nodes.push(tentBlock(extra.tent));
       if (kind === 'house' && extra.house) nodes.push(el('p', 'rule-line muted', extra.house.ruleText));
       if (kind === 'tower' && extra.towerReward) nodes.push(rewardBox(extra.towerReward.title, [], extra.towerReward.rule, ''));
+      // 國語造詞／造句暫存待爸媽檢核通知條（2026-12-02）
+      if (kind === 'tower' && extra.pending?.list?.length) {
+        const ZH = text.chinese || {};
+        const pbox = el('section', 'pending-box');
+        pbox.append(el('h4', '', fill(ZH.pendingTitle || '📝 有 {n} 份造詞／造句作業等爸媽檢核', { n: extra.pending.list.length })));
+        for (const entry of extra.pending.list) {
+          const row = el('div', 'pending-item');
+          const d = new Date(entry.at);
+          const timeStr = Number.isFinite(d.getTime()) ? `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : '';
+          row.append(el('span', '', `${entry.unit ? entry.unit + '・' : ''}${entry.levelName}${timeStr ? '（' + timeStr + '）' : ''}`));
+          const b = el('button', 'btn small', ZH.pendingOpen || '打開檢核');
+          b.type = 'button';
+          b.addEventListener('click', () => extra.pending.onOpen(entry));
+          row.append(b);
+          pbox.append(row);
+        }
+        nodes.push(pbox);
+      }
       // 測驗塔：上方兩個分頁「關卡」「我的熟練度」
       const M = kind === 'tower' ? extra.mastery : null;
       const levelNodes = [];
@@ -411,6 +429,9 @@ export function createHud(root, text) {
         if (unitTitle) li.append(el('span', 'lv-unit', unitTitle));
         const head = el('div', 'lv-head');
         head.append(el('strong', '', l.meta.name), el('span', 'muted', fill(text.questionsAndMinutes, { n: l.questions.length, m: extra.minutes(l) })));
+        if (l.meta?.parentCheck === true || String(l.meta?.parentCheck) === 'true') {
+          head.append(el('span', 'pcheck-pill', text.chinese?.badge || '👨‍👩‍👧 需爸媽檢核'));
+        }
         if (M && l.questions.length) {
           head.append(masteryBadge(M, l));
           if (r) head.append(el('span', 'rec-tag', r.bonus ? fill(M.text.recBonus, { n: M.rules.bonus }) : M.text.rec));

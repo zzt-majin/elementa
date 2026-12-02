@@ -3,6 +3,8 @@
 // 純邏輯，不碰畫面、不含題目和小孩名字，瀏覽器和 Node 都能用。
 // 時間一律用「毫秒時間戳」傳進來（now），方便測試，也不受分頁休眠影響。
 
+import { checkChineseAnswer } from './chinese.js';
+
 /** 預設參數；實際值從 config/quiz.json 讀，沒填的才用這裡的 */
 export const QUIZ_DEFAULTS = {
   minutesPerQuestion: 1,        // 關卡沒填 minutes 時，一題幾分鐘
@@ -50,6 +52,7 @@ export function isCorrect(q, given) {
     return Number(given) === i;
   }
   if (q.lang === 'en') return englishCredit(q, given).credit === 1;
+  if (q.lang === 'zh') return checkChineseAnswer(q, given).credit === 1;
   const g = normalizeAnswer(given);
   if (!g) return false;
   return q.answers.some((a) => {
@@ -113,6 +116,10 @@ export function englishCredit(q, given) {
 /** 這一題拿幾分（0～1）和原因；數學和選擇題只有 1 或 0 */
 export function creditOf(q, given) {
   if (q.lang === 'en' && q.type !== '選擇') return englishCredit(q, given);
+  if (q.lang === 'zh' && q.type !== '選擇') {
+    const r = checkChineseAnswer(q, given);
+    return { credit: r.credit, notes: [] };
+  }
   return { credit: isCorrect(q, given) ? 1 : 0, notes: [] };
 }
 

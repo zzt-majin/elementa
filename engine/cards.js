@@ -72,7 +72,7 @@ export function buildCards(level, settings = CARD_DEFAULTS) {
   if (Array.isArray(level?.cards) && level.cards.length) {
     return level.cards.map((c, i) => ({
       index: i, no: c.no || String(i + 1), front: c.front, options: [], answer: c.answer || '', tip: c.tip || '',
-      speech: c.speech || '', image: c.image || '', lang: 'en',
+      speech: c.speech || '', image: c.image || '', lang: c.lang || 'en',
     }));
   }
   return (level?.questions || []).map((q, i) => ({

@@ -7,9 +7,10 @@ import { createRng, newSeed } from './rng.js';
 import { MATH_TYPES, isRetry } from './generators/math.js';
 import { MATH_G4_TYPES } from './generators/math-g4.js'; // 四上數學（代號 g4- 開頭）
 import { ENGLISH_TYPES } from './generators/english.js'; // 英語（代號 en- 開頭，題目從教材檔來）
+import { CHINESE_TYPES } from './generators/chinese.js'; // 國語（代號 zh- 開頭，題目從教材檔來）
 import { bankCards, bankOf } from './words.js';
 
-const REGISTRY = { ...MATH_TYPES, ...MATH_G4_TYPES, ...ENGLISH_TYPES };
+const REGISTRY = { ...MATH_TYPES, ...MATH_G4_TYPES, ...ENGLISH_TYPES, ...CHINESE_TYPES };
 
 /** 之後國語、英語的產生器用這個加進來 */
 export function registerTypes(types) { Object.assign(REGISTRY, types); }
@@ -129,9 +130,12 @@ export function mixLevel(units, { count, seed = newSeed(), cfg = {}, meta = {} }
     // 每個題型記住它那一關的參數（英語每一關可以有自己的教材檔）
     const pool = [];
     for (const l of u.levels) {
+      // 需要爸媽檢核的造詞造句關不進限時綜合練習，確保小孩獨自練習流暢
+      if (l.meta?.parentCheck === true || String(l.meta?.parentCheck) === 'true') continue;
       const lc = levelCfg(l, cfg);
       for (const { type, count: c } of parseMake(l.meta.make || '')) for (let k = 0; k < c; k++) pool.push({ type, lc });
     }
+    if (!pool.length) return;
     let bag = [];
     for (let n = 0; n < per[i]; n++) {
       if (!bag.length) bag = rng.shuffle(pool);

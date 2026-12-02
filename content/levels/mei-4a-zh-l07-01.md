@@ -1,0 +1,16 @@
+---
+id: mei-4a-zh-l07-01
+kid: 妹妹
+grade: 四上
+subject: 國語
+source: 單元練習
+unit: 第七課 到此「藝」遊
+unitOrder: 7
+name: 寫國字與注音
+why: 看注音寫國字（可用手寫筆直接寫入）＋ 用螢幕注音鍵盤寫注音 ＋ 多音字「禁」辨音
+minutes: 8
+order: 1
+bank: mei-4a-zh-l07
+make: zh-write-char*3, zh-write-zhuyin*3, zh-poly-choose*2
+cards: chars, poly
+---

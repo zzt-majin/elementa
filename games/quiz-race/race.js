@@ -87,7 +87,7 @@ export function choiceSources(level) {
     let parts = [];
     try { parts = parseMake(level.meta.make); } catch { parts = []; }
     for (const { type, count } of parts) {
-      if (!qs.some((q) => q.gen === type && q.type === '選擇')) continue;
+      if (!qs.some((q) => q.gen === type && q.type === '選擇' && !q.noRace)) continue;
       const had = out.find((x) => x.type === type);
       if (had) had.weight += count; else out.push({ kind: 'gen', type, weight: count, subject, ...(level.meta.bank ? { bank: level.meta.bank } : {}) });
     }
