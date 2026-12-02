@@ -128,11 +128,11 @@ function chineseBankCards(bank, keys) {
       continue;
     }
     const items = sectionItems(bank, key);
-    // 句型卡若標有 card=1，學習屋只收精華句型，不隨題庫擴充暴增
-    const hasFeaturedPatterns = key === 'patterns' && items.some((x) => x.opts.card === '1');
+    // 句型卡與語文辨析卡若標有 card=1，學習屋只收精華卡片，不隨題庫擴充暴增
+    const hasFeatured = (key === 'patterns' || key === 'usage') && items.some((x) => x.opts.card === '1');
     for (const { cols, opts } of items) {
       if (opts.card === '0') continue;
-      if (hasFeaturedPatterns && opts.card !== '1') continue;
+      if (hasFeatured && opts.card !== '1') continue;
       if (key === 'chars') {
         const [ch, zy = '', rad = '', strokes = '', mean = ''] = cols;
         const words = splitList(opts.words);
@@ -200,6 +200,17 @@ function chineseBankCards(bank, keys) {
           answer: `${w1} ${kind === '相反' ? '↔' : '＝'} ${w2}`,
           tip: opts.tip || `「${w1}」與「${w2}」是${kind}詞。`,
           speech: `${w1}、${w2}`,
+        });
+      } else if (key === 'usage') {
+        const [cat = '語文辨析', question = '', right = ''] = cols;
+        out.push({
+          options: [],
+          image: '',
+          lang: 'zh',
+          front: `【${cat}】\n${question.replace(/\\n/g, '\n')}`,
+          answer: right,
+          tip: opts.tip || '',
+          speech: '',
         });
       }
     }

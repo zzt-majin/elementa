@@ -183,23 +183,27 @@ test('暫存待檢核與家長核對結算分數', () => {
   assert.equal(pending.count('妹妹'), 0);
 });
 
-// ---------- 4. 實際關卡、11 種題型、學習卡、綜合練習與搶答賽 ----------
-test('教材檔與 10 個四上國語關卡都能零錯誤載入', () => {
+// ---------- 4. 實際關卡、12 種題型、學習卡、綜合練習與搶答賽 ----------
+const ALL_BANKS = ['mei-4a-zh-l07', 'mei-4a-zh-l08', 'jie-6a-zh-l07', 'jie-6a-zh-l08', 'jie-6a-zh-l09'];
+const G6_BANKS = ['jie-6a-zh-l07', 'jie-6a-zh-l08', 'jie-6a-zh-l09'];
+
+test('教材檔與 25 個四上／六上國語關卡都能零錯誤載入', () => {
   assert.deepEqual(lvErrors, []);
   assert.deepEqual(bkErrors, []);
-  assert.equal(zhLevels.length, 10, '第七、八課各 5 關，共 10 關');
-  assert.ok(banks['mei-4a-zh-l07'] && banks['mei-4a-zh-l08']);
+  assert.equal(zhLevels.length, 25, '妹妹兩課 10 關＋姐姐三課 15 關，共 25 關');
+  for (const id of ALL_BANKS) assert.ok(banks[id], `缺少教材檔 ${id}`);
 });
 
-const ALL_ZH_TYPES = [
+const BASE_ZH_TYPES = [
   'zh-write-char', 'zh-write-zhuyin', 'zh-poly-choose', 'zh-radical-choose',
   'zh-similar-choose', 'zh-typo-choose', 'zh-word-choose', 'zh-synant-choose',
   'zh-reading-choose', 'zh-make-word', 'zh-make-sentence',
 ];
-for (const bankId of ['mei-4a-zh-l07', 'mei-4a-zh-l08']) {
-  for (const type of ALL_ZH_TYPES) {
+for (const bankId of ALL_BANKS) {
+  const types = G6_BANKS.includes(bankId) ? [...BASE_ZH_TYPES, 'zh-usage-choose'] : BASE_ZH_TYPES;
+  for (const type of types) {
     test(`${bankId} / ${type}：抽 120 題都合格`, () => {
-      const rng = createRng(bankId.length * 100 + type.length);
+      const rng = createRng(bankId.length * 100 + bankId.charCodeAt(bankId.length - 1) * 13 + type.length);
       for (let i = 0; i < 120; i++) {
         const q = generateQuestion(type, rng, { bank: banks[bankId] });
         assert.equal(q.lang, 'zh');
@@ -232,28 +236,39 @@ test('國語學習卡：預設一開始就能看，兩課卡片完整產生', as
   }
 });
 
-test('國語綜合練習自動排除需家長檢核的造詞造句關', () => {
-  const u7 = { unit: '第七課 到此「藝」遊', levels: zhLevels.filter((l) => l.meta.unitOrder === 7) };
-  const u8 = { unit: '第八課 四季的頭髮', levels: zhLevels.filter((l) => l.meta.unitOrder === 8) };
+test('國語綜合練習自動排除需家長檢核的造詞造句關（妹妹四上＋姐姐六上）', () => {
+  const u7 = { unit: '第七課 到此「藝」遊', levels: zhLevels.filter((l) => l.meta.kid === '妹妹' && l.meta.unitOrder === 7) };
+  const u8 = { unit: '第八課 四季的頭髮', levels: zhLevels.filter((l) => l.meta.kid === '妹妹' && l.meta.unitOrder === 8) };
   const mix = mixLevel([u7, u8], { count: 15, seed: 42, cfg: { banks }, meta: { id: 'mei-4a-zh-mix-15', subject: '國語' } });
   assert.equal(mix.questions.length, 15);
-  assert.ok(mix.questions.every((q) => !q.parentCheck), '綜合練習不應混入需家長檢核的題目');
+  assert.ok(mix.questions.every((q) => !q.parentCheck), '妹妹綜合練習不應混入需家長檢核的題目');
+
+  const jUnits = [7, 8, 9].map((ord) => ({
+    unit: zhLevels.find((l) => l.meta.kid === '姐姐' && l.meta.unitOrder === ord).meta.unit,
+    levels: zhLevels.filter((l) => l.meta.kid === '姐姐' && l.meta.unitOrder === ord),
+  }));
+  const jMix = mixLevel(jUnits, { count: 15, seed: 88, cfg: { banks }, meta: { id: 'jie-6a-zh-mix-15', subject: '國語' } });
+  assert.equal(jMix.questions.length, 15);
+  assert.ok(jMix.questions.every((q) => !q.parentCheck), '姐姐綜合練習不應混入需家長檢核的題目');
 });
 
-test('國語搶答賽只抽快節奏選擇題，不抽長篇閱讀與手寫造句', () => {
-  const pool = buildPool(zhLevels, () => ({ best: 8 }), 'always');
-  assert.ok(pool.sources.length >= 6);
-  const drawer = createDrawer(pool.sources, { seed: 99, cfgOf: (s, src) => ({ bank: banks[src.bank] }) });
-  for (let i = 0; i < 30; i++) {
-    const q = drawer.next();
-    assert.equal(q.type, '選擇');
-    assert.ok(!q.noRace, '長篇閱讀不應進入 60 秒搶答賽');
+test('國語搶答賽只抽快節奏選擇題，不抽長篇閱讀與手寫造句（妹妹＋姐姐）', () => {
+  for (const kid of ['妹妹', '姐姐']) {
+    const kidLevels = zhLevels.filter((l) => l.meta.kid === kid);
+    const pool = buildPool(kidLevels, () => ({ best: 8 }), 'always');
+    assert.ok(pool.sources.length >= 6, `${kid} 搶答賽題源不足`);
+    const drawer = createDrawer(pool.sources, { seed: 99, cfgOf: (s, src) => ({ bank: banks[src.bank] }) });
+    for (let i = 0; i < 40; i++) {
+      const q = drawer.next();
+      assert.equal(q.type, '選擇');
+      assert.ok(!q.noRace, `${kid} 長篇閱讀不應進入 60 秒搶答賽`);
+    }
   }
 });
 
-// ---------- 5. 七、八課大規模題庫：題量自動檢核、品質防呆、閱讀連題與部首三問法 ----------
-test('自動題量檢核：七、八課每個題型獨立題目數皆達標（合計 500+ 題）', () => {
-  const targets = {
+// ---------- 5. 四上＋六上大規模題庫：題量自動檢核、品質防呆、閱讀連題與部首三問法 ----------
+test('自動題量檢核：四上兩課＋六上三課每個題型獨立題目數皆達標', () => {
+  const baseTargets = {
     'zh-write-char': 45,
     'zh-write-zhuyin': 45,
     'zh-poly-choose': 30,
@@ -266,13 +281,14 @@ test('自動題量檢核：七、八課每個題型獨立題目數皆達標（�
     'zh-make-sentence': 25,
   };
   let grandTotal = 0;
-  for (const bankId of ['mei-4a-zh-l07', 'mei-4a-zh-l08']) {
+  for (const bankId of ALL_BANKS) {
     const bank = banks[bankId];
+    const targets = G6_BANKS.includes(bankId) ? { ...baseTargets, 'zh-usage-choose': 30 } : baseTargets;
     for (const [type, minCount] of Object.entries(targets)) {
-      const rng = createRng(bankId.charCodeAt(bankId.length - 1) * 1000 + type.length * 37);
+      const rng = createRng(bankId.charCodeAt(bankId.length - 1) * 1000 + bankId.charCodeAt(0) * 17 + type.length * 37);
       const seen = new Set();
       // 針對「生字部首」的 3 種問法，用完整題目鍵（含選項）計數；其餘題型以題幹 text 計數確保絕不灌水
-      const samples = type === 'zh-radical-choose' ? 900 : 1200;
+      const samples = type === 'zh-radical-choose' ? 900 : 1400;
       for (let i = 0; i < samples; i++) {
         const q = generateQuestion(type, rng, { bank });
         seen.add(type === 'zh-radical-choose' ? questionKey(q) : q.text);
@@ -290,23 +306,31 @@ test('自動題量檢核：七、八課每個題型獨立題目數皆達標（�
     }
     grandTotal += chars.length;
   }
-  assert.ok(grandTotal >= 600, `兩課總獨立題數 ${grandTotal} 低於預期`);
+  assert.ok(grandTotal >= 1500, `五課總獨立題數 ${grandTotal} 低於預期`);
 });
 
-test('多音字題量專檢：第七課「禁」>= 15 句、第八課「嚇／乘／散」各 >= 10 句', () => {
+test('多音字題量專檢：四上與六上各課主多音字句數皆達標', () => {
   const countQ = (bankId, ch) => {
     const row = sectionItems(banks[bankId], 'poly').find((r) => r.cols[0] === ch);
     assert.ok(row, `${bankId} 找不到多音字「${ch}」`);
     return String(row.opts.q || '').split(';;').map((s) => s.trim()).filter(Boolean).length;
   };
-  assert.ok(countQ('mei-4a-zh-l07', '禁') >= 15, '第七課「禁」應至少 15 句');
-  for (const ch of ['嚇', '乘', '散']) {
-    assert.ok(countQ('mei-4a-zh-l08', ch) >= 10, `第八課「${ch}」應至少 10 句`);
-  }
+  assert.ok(countQ('mei-4a-zh-l07', '禁') >= 15, '四上第七課「禁」應至少 15 句');
+  for (const ch of ['嚇', '乘', '散']) assert.ok(countQ('mei-4a-zh-l08', ch) >= 10, `四上第八課「${ch}」應至少 10 句`);
+  assert.ok(countQ('jie-6a-zh-l07', '勞') >= 15, '六上第七課「勞」應至少 15 句');
+  for (const ch of ['艾', '枕']) assert.ok(countQ('jie-6a-zh-l08', ch) >= 10, `六上第八課「${ch}」應至少 10 句`);
+  for (const ch of ['簸', '否']) assert.ok(countQ('jie-6a-zh-l09', ch) >= 10, `六上第九課「${ch}」應至少 10 句`);
 });
 
-test('閱讀理解：每課 6 篇各 5 題，且每次測驗隨機抽 1 篇完整文本連答 5 題', () => {
-  for (const [bankId, levelId] of [['mei-4a-zh-l07', 'mei-4a-zh-l07-04'], ['mei-4a-zh-l08', 'mei-4a-zh-l08-04']]) {
+test('閱讀理解：五課皆為 6 篇各 5 題，且每次測驗隨機抽 1 篇完整文本連答 5 題', () => {
+  const pairs = [
+    ['mei-4a-zh-l07', 'mei-4a-zh-l07-04'],
+    ['mei-4a-zh-l08', 'mei-4a-zh-l08-04'],
+    ['jie-6a-zh-l07', 'jie-6a-zh-l07-04'],
+    ['jie-6a-zh-l08', 'jie-6a-zh-l08-04'],
+    ['jie-6a-zh-l09', 'jie-6a-zh-l09-04'],
+  ];
+  for (const [bankId, levelId] of pairs) {
     const rows = sectionItems(banks[bankId], 'reading');
     const byTitle = new Map();
     for (const r of rows) {
@@ -332,8 +356,8 @@ test('閱讀理解：每課 6 篇各 5 題，且每次測驗隨機抽 1 篇完�
 });
 
 test('生字部首 3 種問法齊全（直接問部首、找同部首字、挑哪一個部首不同）', () => {
-  for (const bankId of ['mei-4a-zh-l07', 'mei-4a-zh-l08']) {
-    const rng = createRng(bankId === 'mei-4a-zh-l07' ? 1234 : 5678);
+  for (const bankId of ALL_BANKS) {
+    const rng = createRng(bankId.charCodeAt(0) * 100 + bankId.charCodeAt(bankId.length - 1) * 77);
     let direct = 0, same = 0, odd = 0;
     for (let i = 0; i < 200; i++) {
       const q = generateQuestion('zh-radical-choose', rng, { bank: banks[bankId] });
@@ -346,7 +370,7 @@ test('生字部首 3 種問法齊全（直接問部首、找同部首字、挑�
 });
 
 test('相似／相反詞支援雙向出題且無選項碰撞', () => {
-  for (const bankId of ['mei-4a-zh-l07', 'mei-4a-zh-l08']) {
+  for (const bankId of ALL_BANKS) {
     const rows = sectionItems(banks[bankId], 'synant');
     assert.ok(rows.length >= 15, `${bankId} synant 應至少 15 組`);
     const rng = createRng(4321);
@@ -356,14 +380,13 @@ test('相似／相反詞支援雙向出題且無選項碰撞', () => {
       const m = q.text.match(/「([^」]+)」/);
       if (m) asked.add(m[1]);
     }
-    // 16 組雙向應涵蓋大多數詞1與詞2
     assert.ok(asked.size >= 28, `${bankId} synant 雙向涵蓋詞數僅 ${asked.size}`);
   }
 });
 
 test('教材資料防呆：改錯字含錯字、寫國字含空格、造句範例符合自身規則、學習屋卡片維持精簡', () => {
   const cardConf = cardSettings({ bySubject: { 國語: 'always' } });
-  for (const bankId of ['mei-4a-zh-l07', 'mei-4a-zh-l08']) {
+  for (const bankId of ALL_BANKS) {
     const bank = banks[bankId];
     for (const c of sectionItems(bank, 'chars')) {
       const ctxs = String(c.opts.ctx || '').split(';;').map((s) => s.trim()).filter(Boolean);
@@ -381,7 +404,7 @@ test('教材資料防呆：改錯字含錯字、寫國字含空格、造句範�
       const fakeQ = {
         type: '填答', lang: 'zh', zhMode: mode, parentCheck: true,
         must: String(p.opts.must || '').split(';;').map((x) => x.trim()).filter(Boolean),
-        forbid: [], // 檢核範例本身是否符合結構規則，略過防抄襲
+        forbid: [],
         endPunct: p.opts.punct ?? (mode === 'sentence' ? '。！？' : ''),
         needComma: p.opts.needComma === '1',
         minLen: Number(p.opts.minLen) || (mode === 'sentence' ? 8 : 5),
@@ -390,8 +413,8 @@ test('教材資料防呆：改錯字含錯字、寫國字含空格、造句範�
       assert.ok(res.structOk, `${bankId} 句型範例未通過自身規則：${prompt} => ${example} (${res.checks.filter((x) => !x.ok).map((x) => x.text).join('; ')})`);
     }
   }
-  // 學習屋關 5 句型卡只收精華（<= 8 張，不隨題庫 28 題暴增）
-  for (const id of ['mei-4a-zh-l07-05', 'mei-4a-zh-l08-05']) {
+  // 學習屋關 5 句型卡只收精華（5～8 張，不隨題庫 26～28 題暴增）
+  for (const id of ['mei-4a-zh-l07-05', 'mei-4a-zh-l08-05', 'jie-6a-zh-l07-05', 'jie-6a-zh-l08-05', 'jie-6a-zh-l09-05']) {
     const lv = zhLevels.find((l) => l.meta.id === id);
     const cards = buildCards(lv, cardConf);
     assert.ok(cards.length >= 5 && cards.length <= 8, `${id} 學習屋句型卡應維持精華 5～8 張，實際 ${cards.length} 張`);
