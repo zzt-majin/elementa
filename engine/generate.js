@@ -85,9 +85,12 @@ export function buildQuestions(make, rng, cfg = {}) {
   const out = [];
   const seen = new Set();
   for (const { type, count } of parseMake(make)) {
+    // 同一組連續題型共用暫存狀態（例如國語閱讀理解：一次抽定 1 篇短文，依序連答 5 題）
+    const batch = {};
+    const c = { ...cfg, _batch: batch, _batchCount: count };
     for (let i = 0; i < count; i++) {
-      let q = generateQuestion(type, rng, cfg);
-      for (let t = 0; t < 20 && seen.has(questionKey(q)); t++) q = generateQuestion(type, rng, cfg);
+      let q = generateQuestion(type, rng, c);
+      for (let t = 0; t < 20 && seen.has(questionKey(q)); t++) q = generateQuestion(type, rng, c);
       seen.add(questionKey(q));
       out.push(q);
     }

@@ -24,13 +24,45 @@ function need(cfg, key) {
   return arr;
 }
 
+// 常用部首對應國小常見國字（依教育部標準部首整理，供部首 3 種問法出題；不寫死特定課文或小孩資料）
+const RADICAL_CHARS = {
+  人: ['他', '你', '休', '作', '位', '住', '伴', '信', '借', '假'],
+  刀: ['切', '分', '刻', '刷', '剪', '刮', '割', '別', '利', '到'],
+  口: ['吃', '喝', '唱', '吹', '叫', '喊', '吐', '咬', '呼', '問'],
+  土: ['地', '坡', '城', '場', '塊', '壁', '塔', '堆', '坐', '境'],
+  广: ['店', '座', '庭', '床', '度', '庫', '府', '底', '康', '廳'],
+  心: ['想', '思', '感', '忙', '怕', '快', '情', '忘', '急', '懂'],
+  手: ['打', '推', '拉', '抱', '拍', '抓', '摘', '提', '找', '排'],
+  攴: ['放', '改', '教', '救', '收', '故', '政', '效', '數', '敏'],
+  斗: ['料', '斜'],
+  日: ['明', '早', '春', '暖', '星', '晚', '晨', '暗', '時', '昨'],
+  木: ['樹', '林', '桌', '椅', '橋', '校', '松', '果', '杯', '枝'],
+  水: ['河', '海', '洗', '清', '流', '泳', '湯', '溫', '汽', '湖'],
+  目: ['眼', '看', '睡', '眉', '盯', '眨', '睜', '睛', '盼', '瞄'],
+  示: ['祝', '福', '禮', '神', '票', '祭', '祥', '祖', '社', '祈'],
+  糸: ['紅', '線', '紙', '細', '綠', '結', '給', '練', '級', '約'],
+  肉: ['胖', '背', '肩', '胃', '肚', '胸', '腳', '腰', '肌', '肥'],
+  艸: ['花', '草', '茶', '菜', '芽', '葉', '芳', '藍', '苗', '蘋'],
+  足: ['跑', '跳', '踢', '踩', '踏', '路', '跟', '跌', '跨', '距'],
+  辵: ['遠', '近', '送', '迎', '進', '退', '追', '逃', '迷', '連'],
+  阜: ['陽', '陰', '階', '院', '降', '隊', '陸', '除', '附', '險'],
+  里: ['重', '野', '量'],
+  丿: ['乖', '久', '之', '乒', '乓'],
+  麥: ['麥'],
+};
+
+const normRad = (r) => String(r || '').trim().replace(/部$/, '');
+
 // ---------- 1. 看注音寫國字（方案 B：平板系統手寫進輸入框／鍵盤打字，系統自動判分） ----------
 function zhWriteChar(rng, cfg) {
   const rows = need(cfg, 'chars').filter((x) => x.opts.ctx && x.cols[0] && x.cols[1]);
-  const it = pick(rng, rows);
+  // 展開成「生字 × 每個原創句」，讓每個情境句被抽到的機率均等
+  const pool = [];
+  for (const it of rows) {
+    for (const sentence of list(it.opts.ctx)) pool.push({ it, sentence });
+  }
+  const { it, sentence } = pick(rng, pool);
   const [ch, zy, rad = '', strokes = '', mean = ''] = it.cols;
-  const ctxList = list(it.opts.ctx);
-  const sentence = pick(rng, ctxList);
   const prompt = sentence.replace(/＿＿|__/g, `（ ${zy} ）`);
   const words = list(it.opts.words).slice(0, 3).join('、');
   return {
@@ -64,50 +96,125 @@ function zhWriteZhuyin(rng, cfg) {
 // ---------- 3. 多音字情境辨音（選擇題，可進搶答賽） ----------
 function zhPolyChoose(rng, cfg) {
   const rows = need(cfg, 'poly');
-  const it = pick(rng, rows);
-  const ch = it.cols[0];
-  const readings = [];
-  for (let i = 1; i < it.cols.length; i++) {
-    const m = it.cols[i].match(/^([^=]+)=(.+)$/);
-    if (m) readings.push({ zy: normalizeZhuyin(m[1]), words: list(m[2]) });
+  const extraZys = sectionItems(cfg?.bank, 'chars').map((c) => normalizeZhuyin(c.cols[1])).filter(Boolean);
+  // 展開所有多音字例句，避免句數多的主多音字（例如第七課「禁」）權重被稀釋
+  const pool = [];
+  for (const it of rows) {
+    const ch = it.cols[0];
+    const readings = [];
+    for (let i = 1; i < it.cols.length; i++) {
+      const m = it.cols[i].match(/^([^=]+)=(.+)$/);
+      if (m) readings.push({ zy: normalizeZhuyin(m[1]), words: list(m[2]) });
+    }
+    const allZys = readings.map((r) => r.zy);
+    const qs = list(it.opts.q);
+    if (qs.length) {
+      for (const raw of qs) {
+        const [sent, ans] = raw.split('=>').map((s) => s.trim());
+        if (sent && ans) pool.push({ ch, allZys, tip: it.opts.tip, sent, right: normalizeZhuyin(ans) });
+      }
+    } else {
+      for (const r of readings) {
+        for (const w of r.words) pool.push({ ch, allZys, tip: it.opts.tip, word: w, right: r.zy });
+      }
+    }
   }
-  const qs = list(it.opts.q);
-  const allZys = readings.map((r) => r.zy);
-  // 額外從本課其他生字補干擾音，讓選項豐富不單調
-  const extraZys = sectionItems(cfg?.bank, 'chars').map((c) => normalizeZhuyin(c.cols[1])).filter((z) => z && !allZys.includes(z));
-  if (qs.length) {
-    const raw = pick(rng, qs);
-    const [sent, ans] = raw.split('=>').map((s) => s.trim());
-    if (!sent || !ans) retry();
-    const right = normalizeZhuyin(ans);
-    const wrongs = [...allZys.filter((z) => z !== right), ...rng.shuffle(extraZys).slice(0, 2)];
+  const item = pick(rng, pool);
+  const otherZys = extraZys.filter((z) => !item.allZys.includes(z) && z !== item.right);
+  const wrongs = [...item.allZys.filter((z) => z !== item.right), ...rng.shuffle(otherZys).slice(0, 2)];
+  if (item.sent) {
     return {
       type: '選擇',
       lang: 'zh',
-      text: `下面句子中「${ch}」的讀音是什麼？\n${sent}`,
-      options: opts(rng, right, wrongs),
-      tip: it.opts.tip || `多音字「${ch}」在這裡唸「${right}」。`,
+      text: `下面句子中「${item.ch}」的讀音是什麼？\n${item.sent}`,
+      options: opts(rng, item.right, wrongs),
+      tip: item.tip || `多音字「${item.ch}」在這裡唸「${item.right}」。`,
     };
   }
-  const chosen = pick(rng, readings);
-  const w = pick(rng, chosen.words);
-  const wrongs = [...allZys.filter((z) => z !== chosen.zy), ...rng.shuffle(extraZys).slice(0, 2)];
   return {
     type: '選擇',
     lang: 'zh',
-    text: `語詞「${w}」中，「${ch}」的讀音是什麼？`,
-    options: opts(rng, chosen.zy, wrongs),
-    tip: it.opts.tip || `「${w}」的「${ch}」唸「${chosen.zy}」。`,
+    text: `語詞「${item.word}」中，「${item.ch}」的讀音是什麼？`,
+    options: opts(rng, item.right, wrongs),
+    tip: item.tip || `「${item.word}」的「${item.ch}」唸「${item.right}」。`,
   };
 }
 
-// ---------- 4. 生字部首辨識（選擇題，可進搶答賽） ----------
+// ---------- 4. 生字部首辨識（3 種問法：直接問部首、找同部首字、挑哪一個部首不同；可進搶答賽） ----------
 function zhRadicalChoose(rng, cfg) {
   const rows = need(cfg, 'chars').filter((x) => x.cols[0] && x.cols[2]);
   const it = pick(rng, rows);
-  const [ch, zy, rad, strokes = ''] = it.cols;
-  const radText = rad.endsWith('部') ? rad : rad + '部';
-  const pool = [...new Set(rows.map((r) => (r.cols[2].endsWith('部') ? r.cols[2] : r.cols[2] + '部')))].filter((r) => r !== radText);
+  const [ch, zy, rawRad, strokes = ''] = it.cols;
+  const rad = normRad(rawRad);
+  const radText = rad + '部';
+
+  // 收集和本生字同部首的其他字（本課同部首生字 + 教材選填 same + 常用部首字庫）
+  const sameInLesson = rows.filter((r) => r.cols[0] !== ch && normRad(r.cols[2]) === rad).map((r) => r.cols[0]);
+  const sameExtra = list(it.opts.same);
+  const sameCommon = (RADICAL_CHARS[rad] || []).filter((c) => c !== ch);
+  const samePool = [...new Set([...sameInLesson, ...sameExtra, ...sameCommon])].filter((c) => c && c !== ch);
+
+  // 收集不同部首的字（優先本課其他生字，再補其他部首常見字）
+  const diffRows = rows.filter((r) => normRad(r.cols[2]) !== rad);
+  const diffFromLesson = diffRows.map((r) => ({ ch: r.cols[0], rad: normRad(r.cols[2]) }));
+  const diffFromCommon = Object.entries(RADICAL_CHARS)
+    .filter(([r]) => r !== rad)
+    .flatMap(([r, cs]) => cs.map((c) => ({ ch: c, rad: r })))
+    .filter((x) => x.ch !== ch && !samePool.includes(x.ch));
+
+  // 可用問法：0=直接問部首、1=找同部首字、2=挑哪一個部首不同
+  const modes = [0];
+  if (samePool.length >= 1 && (diffFromLesson.length + diffFromCommon.length) >= 3) modes.push(1);
+  if (samePool.length >= 2 && (diffFromLesson.length + diffFromCommon.length) >= 1) modes.push(2);
+  const mode = pick(rng, modes);
+
+  if (mode === 1) {
+    const rightChar = pick(rng, samePool);
+    const diffCandidates = [...rng.shuffle(diffFromLesson), ...rng.shuffle(diffFromCommon)];
+    const wrongChars = [];
+    const usedRads = new Set([rad]);
+    for (const d of diffCandidates) {
+      if (wrongChars.length >= 3) break;
+      if (d.ch === ch || d.ch === rightChar || wrongChars.includes(d.ch)) continue;
+      // 盡量讓三個干擾字的部首彼此也不同，題目更乾淨
+      if (usedRads.has(d.rad) && diffCandidates.length > 8) continue;
+      usedRads.add(d.rad);
+      wrongChars.push(d.ch);
+    }
+    if (wrongChars.length < 3) {
+      for (const d of diffCandidates) {
+        if (wrongChars.length >= 3) break;
+        if (d.ch !== ch && d.ch !== rightChar && !wrongChars.includes(d.ch)) wrongChars.push(d.ch);
+      }
+    }
+    return {
+      type: '選擇',
+      lang: 'zh',
+      text: `下面哪一個字和「${ch}」（${zy}）屬於同一個部首？`,
+      options: opts(rng, rightChar, wrongChars),
+      tip: `「${ch}」和「${rightChar}」都是「${radText}」喔！`,
+    };
+  }
+
+  if (mode === 2) {
+    const peers = rng.shuffle(samePool).slice(0, 2);
+    const triad = [ch, ...peers];
+    const oddSource = diffFromLesson.length ? diffFromLesson : diffFromCommon;
+    const odd = pick(rng, oddSource);
+    const askByName = rng.int(0, 1) === 1;
+    const text = askByName
+      ? `下面哪一個字的部首「不是」${radText}？`
+      : '下面四個字中，哪一個字的部首和其他三個不同？';
+    return {
+      type: '選擇',
+      lang: 'zh',
+      text,
+      options: opts(rng, odd.ch, triad),
+      tip: `「${odd.ch}」是「${odd.rad}部」，其他三個字（${triad.join('、')}）都是「${radText}」。`,
+    };
+  }
+
+  const pool = [...new Set(rows.map((r) => normRad(r.cols[2]) + '部'))].filter((r) => r !== radText);
   const extras = ['手部', '木部', '水部', '糸部', '目部', '心部', '人部', '阜部', '广部', '足部', '刀部', '攴部'].filter((r) => r !== radText && !pool.includes(r));
   return {
     type: '選擇',
@@ -168,9 +275,13 @@ function zhTypoChoose(rng, cfg) {
 // ---------- 7. 語詞與疊字詞情境應用（選擇題，可進搶答賽） ----------
 function zhWordChoose(rng, cfg) {
   const rows = need(cfg, 'words').filter((x) => x.cols[0] && x.opts.ctx);
-  const it = pick(rng, rows);
+  // 展開「語詞 × 每個情境句」，讓每句原創題都有同等抽中機率
+  const sentPool = [];
+  for (const r of rows) {
+    for (const s of list(r.opts.ctx)) sentPool.push({ it: r, sent: s });
+  }
+  const { it, sent } = pick(rng, sentPool);
   const [word, zy = '', mean = ''] = it.cols;
-  const sent = pick(rng, list(it.opts.ctx));
   const cat = it.opts.cat || '';
   // 優先挑同類別語詞當干擾項（例如疊字詞配疊字詞、感受語詞配感受語詞），題目更有鑑別度
   const sameCat = rows.filter((r) => r.cols[0] !== word && (!cat || r.opts.cat === cat)).map((r) => r.cols[0]);
@@ -185,28 +296,58 @@ function zhWordChoose(rng, cfg) {
   };
 }
 
-// ---------- 8. 相似詞與相反詞配對（選擇題，可進搶答賽） ----------
+// ---------- 8. 相似詞與相反詞配對（支援雙向出題，選擇題，可進搶答賽） ----------
 function zhSynAntChoose(rng, cfg) {
   const rows = need(cfg, 'synant');
   const it = pick(rng, rows);
   const [w1, w2] = it.cols;
   const kind = it.opts.kind || '相似';
-  const wrongs = list(it.opts.wrong);
-  const fromBank = sectionItems(cfg?.bank, 'words').map((r) => r.cols[0]).filter((w) => w && w !== w1 && w !== w2);
   const askOpposite = kind === '相反';
+  const wrongs1 = list(it.opts.wrong);
+  const wrongs2 = list(it.opts.wrong2);
+  // 雙向出題：相似詞天然對稱；相反詞在有專屬 wrong2 時才反問，避免反向干擾詞撞到正解
+  const canReverse = it.opts.oneWay !== '1' && (!askOpposite || wrongs2.length >= 3);
+  const reverse = canReverse && rng.int(0, 1) === 1;
+  const askWord = reverse ? w2 : w1;
+  const rightWord = reverse ? w1 : w2;
+  const baseWrongs = reverse ? (wrongs2.length ? wrongs2 : wrongs1) : wrongs1;
+  const fromBank = sectionItems(cfg?.bank, 'words').map((r) => r.cols[0]).filter((w) => w && w !== w1 && w !== w2);
+  const safeWrongs = baseWrongs.filter((w) => w && w !== askWord && w !== rightWord);
   return {
     type: '選擇',
     lang: 'zh',
-    text: `哪一個語詞和「${w1}」的意思最${askOpposite ? '相反' : '相近'}？`,
-    options: opts(rng, w2, [...wrongs, ...fromBank]),
+    text: `哪一個語詞和「${askWord}」的意思最${askOpposite ? '相反' : '相近'}？`,
+    options: opts(rng, rightWord, [...safeWrongs, ...fromBank]),
     tip: it.opts.tip || `「${w1}」和「${w2}」是一組${askOpposite ? '相反詞' : '相似詞'}。`,
   };
 }
 
-// ---------- 9. 原創短文／童詩閱讀理解（選擇題，標記 noRace 不進 60 秒搶答賽） ----------
+// ---------- 9. 原創短文／童詩閱讀理解（同一關先隨機抽定 1 篇完整文本連答 5 題；標記 noRace 不進搶答賽） ----------
 function zhReadingChoose(rng, cfg) {
   const rows = need(cfg, 'reading');
-  const it = pick(rng, rows);
+  let it;
+  if (cfg?._batch && cfg._batchCount > 1) {
+    if (!cfg._batch.reading) {
+      // 依標題將短文／童詩分組，隨機鎖定 1 篇題數足夠的完整文本
+      const groups = new Map();
+      for (const r of rows) {
+        const title = r.cols[0];
+        if (!title) continue;
+        if (!groups.has(title)) groups.set(title, []);
+        groups.get(title).push(r);
+      }
+      const allGroups = [...groups.values()];
+      const maxLen = Math.max(...allGroups.map((g) => g.length));
+      const eligible = allGroups.filter((g) => g.length >= Math.min(cfg._batchCount, maxLen));
+      const chosen = pick(rng, eligible.length ? eligible : allGroups);
+      cfg._batch.reading = { items: chosen, next: 0 };
+    }
+    const state = cfg._batch.reading;
+    it = state.items[state.next % state.items.length];
+    state.next += 1;
+  } else {
+    it = pick(rng, rows);
+  }
   const [title, passage, question, right] = it.cols;
   if (!passage || !question || !right) retry();
   const body = passage.replace(/\\n/g, '\n');
@@ -215,6 +356,7 @@ function zhReadingChoose(rng, cfg) {
     type: '選擇',
     lang: 'zh',
     noRace: true,
+    passageTitle: title,
     text: `【${title}】\n${body}\n\n問題：${question}`,
     options: opts(rng, right, wrongs),
     tip: it.opts.tip || '回頭讀短文中的關鍵句，就能找到答案喔！',

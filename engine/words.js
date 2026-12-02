@@ -102,13 +102,16 @@ function chineseBankCards(bank, keys) {
   const out = [];
   for (const key of keys) {
     if (key === 'similar') {
-      // 同組形近字合併成一張清楚的對照卡
+      // 同組形近字合併成一張清楚的對照卡（每個字只取 1 句代表例句，題庫擴充時卡片仍維持精簡）
       const grouped = new Map();
       for (const { cols, opts } of sectionItems(bank, key)) {
         const [pair, sent = '', right = ''] = cols;
-        if (!grouped.has(pair)) grouped.set(pair, { pair, lines: [], tips: [] });
+        if (!grouped.has(pair)) grouped.set(pair, { pair, lines: [], tips: [], seenRight: new Set() });
         const g = grouped.get(pair);
-        if (right && sent) g.lines.push(`${right}：${sent.replace(/＿＿|__/g, right)}`);
+        if (right && sent && !g.seenRight.has(right)) {
+          g.seenRight.add(right);
+          g.lines.push(`${right}：${sent.replace(/＿＿|__/g, right)}`);
+        }
         if (opts.tip && !g.tips.includes(opts.tip)) g.tips.push(opts.tip);
       }
       for (const g of grouped.values()) {
@@ -117,14 +120,19 @@ function chineseBankCards(bank, keys) {
           image: '',
           lang: 'zh',
           front: `形近字比一比\n${g.pair}`,
-          answer: g.lines.slice(0, 3).join('\n'),
+          answer: g.lines.slice(0, 4).join('\n'),
           tip: g.tips[0] || '注意觀察部首和字義，就不容易寫錯！',
           speech: '',
         });
       }
       continue;
     }
-    for (const { cols, opts } of sectionItems(bank, key)) {
+    const items = sectionItems(bank, key);
+    // 句型卡若標有 card=1，學習屋只收精華句型，不隨題庫擴充暴增
+    const hasFeaturedPatterns = key === 'patterns' && items.some((x) => x.opts.card === '1');
+    for (const { cols, opts } of items) {
+      if (opts.card === '0') continue;
+      if (hasFeaturedPatterns && opts.card !== '1') continue;
       if (key === 'chars') {
         const [ch, zy = '', rad = '', strokes = '', mean = ''] = cols;
         const words = splitList(opts.words);

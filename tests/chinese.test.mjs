@@ -10,8 +10,8 @@ import {
   createParentPin, createPendingStore, hashPin,
 } from '../engine/chinese.js';
 import { loadLevels } from '../engine/levels.js';
-import { loadBanks } from '../engine/words.js';
-import { materialize, mixLevel, generateQuestion } from '../engine/generate.js';
+import { loadBanks, sectionItems } from '../engine/words.js';
+import { materialize, mixLevel, generateQuestion, questionKey } from '../engine/generate.js';
 import { createRng } from '../engine/rng.js';
 import { createSession, setAnswer, grade, isCorrect } from '../engine/quiz.js';
 import { buildCards, ruleFor, cardSettings } from '../engine/cards.js';
@@ -248,6 +248,153 @@ test('國語搶答賽只抽快節奏選擇題，不抽長篇閱讀與手寫造�
     const q = drawer.next();
     assert.equal(q.type, '選擇');
     assert.ok(!q.noRace, '長篇閱讀不應進入 60 秒搶答賽');
+  }
+});
+
+// ---------- 5. 七、八課大規模題庫：題量自動檢核、品質防呆、閱讀連題與部首三問法 ----------
+test('自動題量檢核：七、八課每個題型獨立題目數皆達標（合計 500+ 題）', () => {
+  const targets = {
+    'zh-write-char': 45,
+    'zh-write-zhuyin': 45,
+    'zh-poly-choose': 30,
+    'zh-radical-choose': 40,
+    'zh-similar-choose': 32,
+    'zh-typo-choose': 32,
+    'zh-word-choose': 36,
+    'zh-synant-choose': 30,
+    'zh-reading-choose': 30,
+    'zh-make-sentence': 25,
+  };
+  let grandTotal = 0;
+  for (const bankId of ['mei-4a-zh-l07', 'mei-4a-zh-l08']) {
+    const bank = banks[bankId];
+    for (const [type, minCount] of Object.entries(targets)) {
+      const rng = createRng(bankId.charCodeAt(bankId.length - 1) * 1000 + type.length * 37);
+      const seen = new Set();
+      // 針對「生字部首」的 3 種問法，用完整題目鍵（含選項）計數；其餘題型以題幹 text 計數確保絕不灌水
+      const samples = type === 'zh-radical-choose' ? 900 : 1200;
+      for (let i = 0; i < samples; i++) {
+        const q = generateQuestion(type, rng, { bank });
+        seen.add(type === 'zh-radical-choose' ? questionKey(q) : q.text);
+      }
+      assert.ok(seen.size >= minCount, `${bankId} / ${type} 獨立題數僅 ${seen.size}，低於目標 ${minCount}`);
+      grandTotal += seen.size;
+    }
+    // 造詞題確認涵蓋所有生字，且每生字詞庫充足
+    const chars = sectionItems(bank, 'chars');
+    assert.ok(chars.length >= 13, `${bankId} 生字數不足`);
+    for (const c of chars) {
+      const ws = String(c.opts.words || '').split(';;').map((s) => s.trim()).filter(Boolean);
+      assert.ok(ws.length >= 4, `${bankId} 生字「${c.cols[0]}」詞庫不足 4 詞`);
+      assert.ok(ws.every((w) => w.includes(c.cols[0])), `${bankId} 生字「${c.cols[0]}」詞庫含無關詞：${ws.join(',')}`);
+    }
+    grandTotal += chars.length;
+  }
+  assert.ok(grandTotal >= 600, `兩課總獨立題數 ${grandTotal} 低於預期`);
+});
+
+test('多音字題量專檢：第七課「禁」>= 15 句、第八課「嚇／乘／散」各 >= 10 句', () => {
+  const countQ = (bankId, ch) => {
+    const row = sectionItems(banks[bankId], 'poly').find((r) => r.cols[0] === ch);
+    assert.ok(row, `${bankId} 找不到多音字「${ch}」`);
+    return String(row.opts.q || '').split(';;').map((s) => s.trim()).filter(Boolean).length;
+  };
+  assert.ok(countQ('mei-4a-zh-l07', '禁') >= 15, '第七課「禁」應至少 15 句');
+  for (const ch of ['嚇', '乘', '散']) {
+    assert.ok(countQ('mei-4a-zh-l08', ch) >= 10, `第八課「${ch}」應至少 10 句`);
+  }
+});
+
+test('閱讀理解：每課 6 篇各 5 題，且每次測驗隨機抽 1 篇完整文本連答 5 題', () => {
+  for (const [bankId, levelId] of [['mei-4a-zh-l07', 'mei-4a-zh-l07-04'], ['mei-4a-zh-l08', 'mei-4a-zh-l08-04']]) {
+    const rows = sectionItems(banks[bankId], 'reading');
+    const byTitle = new Map();
+    for (const r of rows) {
+      const t = r.cols[0];
+      if (!byTitle.has(t)) byTitle.set(t, []);
+      byTitle.get(t).push(r);
+    }
+    assert.ok(byTitle.size >= 6, `${bankId} 閱讀短文／童詩應至少 6 篇，目前 ${byTitle.size}`);
+    for (const [t, qs] of byTitle) {
+      assert.ok(qs.length >= 5, `${bankId}〈${t}〉應至少 5 題，目前 ${qs.length}`);
+    }
+    const lvRaw = zhRaw.find((l) => l.meta.id === levelId);
+    const seenTitles = new Set();
+    for (let seed = 1; seed <= 30; seed++) {
+      const mat = materialize(lvRaw, { seed: 9000 + seed, cfg: { banks } });
+      assert.equal(mat.questions.length, 5);
+      const titles = new Set(mat.questions.map((q) => q.passageTitle));
+      assert.equal(titles.size, 1, `${levelId}（seed ${seed}）5 題應來自同一篇短文，實際：${[...titles].join(',')}`);
+      seenTitles.add(mat.questions[0].passageTitle);
+    }
+    assert.ok(seenTitles.size >= 5, `${levelId} 多次測驗應隨機抽到不同篇文本，僅抽到 ${seenTitles.size} 篇`);
+  }
+});
+
+test('生字部首 3 種問法齊全（直接問部首、找同部首字、挑哪一個部首不同）', () => {
+  for (const bankId of ['mei-4a-zh-l07', 'mei-4a-zh-l08']) {
+    const rng = createRng(bankId === 'mei-4a-zh-l07' ? 1234 : 5678);
+    let direct = 0, same = 0, odd = 0;
+    for (let i = 0; i < 200; i++) {
+      const q = generateQuestion('zh-radical-choose', rng, { bank: banks[bankId] });
+      if (q.text.includes('的部首是哪一個')) direct++;
+      else if (q.text.includes('屬於同一個部首')) same++;
+      else if (q.text.includes('不同') || q.text.includes('不是')) odd++;
+    }
+    assert.ok(direct > 15 && same > 15 && odd > 15, `${bankId} 部首三問法分布異常：${direct}/${same}/${odd}`);
+  }
+});
+
+test('相似／相反詞支援雙向出題且無選項碰撞', () => {
+  for (const bankId of ['mei-4a-zh-l07', 'mei-4a-zh-l08']) {
+    const rows = sectionItems(banks[bankId], 'synant');
+    assert.ok(rows.length >= 15, `${bankId} synant 應至少 15 組`);
+    const rng = createRng(4321);
+    const asked = new Set();
+    for (let i = 0; i < 400; i++) {
+      const q = generateQuestion('zh-synant-choose', rng, { bank: banks[bankId] });
+      const m = q.text.match(/「([^」]+)」/);
+      if (m) asked.add(m[1]);
+    }
+    // 16 組雙向應涵蓋大多數詞1與詞2
+    assert.ok(asked.size >= 28, `${bankId} synant 雙向涵蓋詞數僅 ${asked.size}`);
+  }
+});
+
+test('教材資料防呆：改錯字含錯字、寫國字含空格、造句範例符合自身規則、學習屋卡片維持精簡', () => {
+  const cardConf = cardSettings({ bySubject: { 國語: 'always' } });
+  for (const bankId of ['mei-4a-zh-l07', 'mei-4a-zh-l08']) {
+    const bank = banks[bankId];
+    for (const c of sectionItems(bank, 'chars')) {
+      const ctxs = String(c.opts.ctx || '').split(';;').map((s) => s.trim()).filter(Boolean);
+      assert.ok(ctxs.length >= 3, `${bankId}「${c.cols[0]}」ctx 少於 3 句`);
+      for (const s of ctxs) assert.ok(/＿＿|__/.test(s), `${bankId}「${c.cols[0]}」ctx 缺空格：${s}`);
+    }
+    for (const t of sectionItems(bank, 'typo')) {
+      const [sent, wrong, right] = t.cols;
+      assert.ok(sent.includes(wrong), `${bankId} 改錯字句中找不到錯字「${wrong}」：${sent}`);
+      assert.notEqual(wrong, right, `${bankId} 改錯字錯字與正字相同：${sent}`);
+    }
+    for (const p of sectionItems(bank, 'patterns')) {
+      const [prompt, example] = p.cols;
+      const mode = p.opts.mode === 'phrase' ? 'phrase' : 'sentence';
+      const fakeQ = {
+        type: '填答', lang: 'zh', zhMode: mode, parentCheck: true,
+        must: String(p.opts.must || '').split(';;').map((x) => x.trim()).filter(Boolean),
+        forbid: [], // 檢核範例本身是否符合結構規則，略過防抄襲
+        endPunct: p.opts.punct ?? (mode === 'sentence' ? '。！？' : ''),
+        needComma: p.opts.needComma === '1',
+        minLen: Number(p.opts.minLen) || (mode === 'sentence' ? 8 : 5),
+      };
+      const res = checkChineseAnswer(fakeQ, example);
+      assert.ok(res.structOk, `${bankId} 句型範例未通過自身規則：${prompt} => ${example} (${res.checks.filter((x) => !x.ok).map((x) => x.text).join('; ')})`);
+    }
+  }
+  // 學習屋關 5 句型卡只收精華（<= 8 張，不隨題庫 28 題暴增）
+  for (const id of ['mei-4a-zh-l07-05', 'mei-4a-zh-l08-05']) {
+    const lv = zhLevels.find((l) => l.meta.id === id);
+    const cards = buildCards(lv, cardConf);
+    assert.ok(cards.length >= 5 && cards.length <= 8, `${id} 學習屋句型卡應維持精華 5～8 張，實際 ${cards.length} 張`);
   }
 });
 
