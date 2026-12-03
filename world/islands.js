@@ -18,11 +18,11 @@ import { rectHitsCircle, rectCircles } from '../engine/craft.js';
 import { makeCraft } from './crafts.js';
 
 const MAKERS = { tower: makeTower, house: makeHouse, tent: makeTent };
-// 每種建築在 scale = 1 時：擋路圓的半徑、門在建築前面多遠（模型面向 +z）
+// 每種建築在 scale = 1 時：擋路圓的半徑、門在建築前面多遠（模型面向 +z；2026-12-03 配合小公主真實比例建築更新）
 const SHAPE = {
-  tower: { r: 1.1, door: 0.9 },
-  house: { r: 1.3, door: 0.9 },
-  tent: { r: 1.45, door: 1.15 },
+  tower: { r: 1.62, door: 0.92 },
+  house: { r: 1.72, door: 0.92 },
+  tent: { r: 1.88, door: 0.96 },
 };
 const TOP = 0.9; // 草地表面的高度
 const SAND_TOP = 0.6; // 沙灘表面的高度（小公主與寵物足跡的高度）

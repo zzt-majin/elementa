@@ -227,7 +227,7 @@ function makeTentStripeTexture(mainCol, wallCol) {
   return tex;
 }
 
-/** 測驗塔：石砌底座石階、拱門金環、暖光十字拱窗、雉堞陽台、微凹弧頂與燕尾旗 */
+/** 測驗塔（2026-12-03 重設計為小公主真實人體比例）：門高 2.48m 雙開石砌大拱門＋門旁暖光雙壁燈、三層挑高塔身、暖光大十字拱窗、雉堞陽台、微凹弧頂與燕尾旗 */
 export function makeTower(c) {
   const g = new THREE.Group();
   const stoneM = smoothMat(c.rock, { roughness: 0.86 });
@@ -237,99 +237,120 @@ export function makeTower(c) {
   const roofM = smoothMat(c.main, { roughness: 0.55 });
   const trimM = smoothMat(c.soft, { roughness: 0.65 });
   const woodM = smoothMat(shadeHex(c.wood, 0.86), { roughness: 0.74 });
+  const woodDark = smoothMat(shadeHex(c.wood, 0.58), { roughness: 0.78 });
   const goldM = smoothMat('#f6c94c', { roughness: 0.28, metalness: 0.42 });
+  const glowM = smoothMat('#ffe99d', { roughness: 0.2, emissive: '#ffca50', emissiveIntensity: 0.72 });
 
-  // 1. 石砌底座（由下往上排的平滑錐形台座＋底座石塊＋門口兩階石階）
+  // 1. 寬厚石砌底座＋環繞石塊＋門口兩階寬石階
   g.add(mesh(latheGeo([
-    [1.10, 0.0],
-    [1.07, 0.24],
-    [0.99, 0.46],
-    [0.93, 0.56],
-    [0.86, 0.58],
-  ], 24), stoneM));
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    if (Math.cos(a) > 0.88) continue; // 門口位置留給石階
-    g.add(mesh(new THREE.BoxGeometry(0.32, 0.22, 0.16), i % 2 ? stoneLight : stoneDark, {
-      x: Math.sin(a) * 1.01, y: 0.12, z: Math.cos(a) * 1.01, ry: a,
+    [1.62, 0.0],
+    [1.57, 0.32],
+    [1.48, 0.64],
+    [1.40, 0.78],
+    [1.32, 0.80],
+  ], 28), stoneM));
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    if (Math.cos(a) > 0.78) continue; // 門口位置留給寬大石階
+    g.add(mesh(new THREE.BoxGeometry(0.42, 0.28, 0.2), i % 2 ? stoneLight : stoneDark, {
+      x: Math.sin(a) * 1.50, y: 0.15, z: Math.cos(a) * 1.50, ry: a,
     }));
   }
-  // 門口石階（朝 +z，留在半徑 1.15 內）
-  g.add(mesh(new THREE.BoxGeometry(0.76, 0.14, 0.26), stoneLight, { y: 0.07, z: 1.06 }));
-  g.add(mesh(new THREE.BoxGeometry(0.68, 0.28, 0.22), stoneM, { y: 0.14, z: 0.94 }));
+  // 門口寬石階（朝 +z）
+  g.add(mesh(new THREE.BoxGeometry(1.56, 0.14, 0.36), stoneLight, { y: 0.07, z: 1.62 }));
+  g.add(mesh(new THREE.BoxGeometry(1.42, 0.28, 0.30), stoneM, { y: 0.14, z: 1.44 }));
 
-  // 2. 平滑塔身＋石砌腰線帶
+  // 2. 三層挑高平滑塔身＋雙道石砌腰線帶
   g.add(mesh(latheGeo([
-    [0.91, 0.54],
-    [0.86, 1.85],
-    [0.81, 3.25],
-  ], 24), wallM));
-  g.add(mesh(torusGeo(0.885, 0.042, 8, 24), stoneLight, { y: 1.78, rx: Math.PI / 2 }));
-  g.add(mesh(torusGeo(0.835, 0.038, 8, 24), stoneLight, { y: 3.16, rx: Math.PI / 2 }));
+    [1.38, 0.76],
+    [1.32, 2.95],
+    [1.24, 5.05],
+  ], 28), wallM));
+  g.add(mesh(torusGeo(1.345, 0.055, 8, 28), stoneLight, { y: 2.92, rx: Math.PI / 2 }));
+  g.add(mesh(torusGeo(1.265, 0.05, 8, 28), stoneLight, { y: 4.92, rx: Math.PI / 2 }));
 
-  // 3. 圓拱木門＋石砌門框＋金環門把（面向 +z）
+  // 3. 莊嚴寬大雙開圓拱木門＋厚實石砌門框＋雙金環門把＋兩側暖光壁燈（門高 2.16 × 1.15 = 2.48m，寬 1.12 × 1.15 = 1.29m）
   const doorG = new THREE.Group();
-  doorG.position.set(0, 0.28, 0.88);
-  doorG.add(mesh(new THREE.BoxGeometry(0.64, 0.62, 0.14), stoneLight, { y: 0.31 }));
-  doorG.add(mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.14, 18), stoneLight, { y: 0.62, rx: Math.PI / 2 }));
-  doorG.add(mesh(new THREE.BoxGeometry(0.48, 0.58, 0.1), woodM, { y: 0.29, z: 0.045 }));
-  doorG.add(mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.1, 18), woodM, { y: 0.58, z: 0.045, rx: Math.PI / 2 }));
-  // 木板縫與金屬門環
-  for (const dx of [-0.11, 0.11]) {
-    doorG.add(mesh(new THREE.BoxGeometry(0.018, 0.72, 0.03), smoothMat(shadeHex(c.wood, 0.62)), { x: dx, y: 0.38, z: 0.095, shadow: false }));
+  doorG.position.set(0, 0.28, 1.32);
+  // 石砌外拱框
+  doorG.add(mesh(new THREE.BoxGeometry(1.42, 1.62, 0.24), stoneLight, { y: 0.81 }));
+  doorG.add(mesh(new THREE.CylinderGeometry(0.71, 0.71, 0.24, 22), stoneLight, { y: 1.62, rx: Math.PI / 2 }));
+  // 雙開拱形實木門片
+  doorG.add(mesh(new THREE.BoxGeometry(1.12, 1.56, 0.16), woodM, { y: 0.78, z: 0.075 }));
+  doorG.add(mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.16, 22), woodM, { y: 1.56, z: 0.075, rx: Math.PI / 2 }));
+  // 中央門縫＋左右門板豎縫＋橫向鍛鐵飾帶
+  doorG.add(mesh(new THREE.BoxGeometry(0.036, 2.08, 0.04), woodDark, { y: 1.04, z: 0.155, shadow: false }));
+  for (const dx of [-0.28, 0.28]) {
+    doorG.add(mesh(new THREE.BoxGeometry(0.022, 1.94, 0.03), woodDark, { x: dx, y: 0.98, z: 0.15, shadow: false }));
   }
-  doorG.add(mesh(new THREE.SphereGeometry(0.036, 10, 8), goldM, { x: 0.14, y: 0.44, z: 0.115 }));
-  doorG.add(mesh(torusGeo(0.055, 0.014, 8, 16), goldM, { x: 0.14, y: 0.39, z: 0.125 }));
+  for (const hy of [0.46, 1.38]) {
+    doorG.add(mesh(new THREE.BoxGeometry(1.06, 0.06, 0.035), woodDark, { y: hy, z: 0.152, shadow: false }));
+  }
+  // 雙開金色門環把
+  for (const sx of [-0.16, 0.16]) {
+    doorG.add(mesh(new THREE.SphereGeometry(0.052, 10, 8), goldM, { x: sx, y: 0.96, z: 0.175 }));
+    doorG.add(mesh(torusGeo(0.082, 0.02, 8, 16), goldM, { x: sx, y: 0.89, z: 0.19 }));
+  }
+  // 門口兩側古典暖光小壁燈
+  for (const sx of [-0.90, 0.90]) {
+    doorG.add(mesh(new THREE.BoxGeometry(0.07, 0.07, 0.2), woodDark, { x: sx, y: 1.52, z: 0.02, shadow: false }));
+    doorG.add(mesh(new THREE.ConeGeometry(0.11, 0.1, 8), woodDark, { x: sx, y: 1.62, z: 0.1, shadow: false }));
+    doorG.add(mesh(new THREE.SphereGeometry(0.095, 10, 8), glowM, { x: sx, y: 1.50, z: 0.1, shadow: false }));
+  }
   g.add(doorG);
 
-  // 4. 暖光十字拱窗（4 扇分佈在高層與中層）
-  const winAngles = [0, Math.PI * 0.55, Math.PI * 1.1, Math.PI * 1.55];
+  // 4. 二樓暖光大十字拱窗（4 扇分佈在高層與中層）
+  const winAngles = [0, Math.PI * 0.52, Math.PI * 1.05, Math.PI * 1.52];
   winAngles.forEach((a, idx) => {
-    const wy = idx % 2 === 0 ? 2.52 : 2.15;
-    const rad = 0.84 - (wy - 1.85) * 0.032;
-    const win = makeArchedWindow({ frameCol: mixHex(c.rock, '#ffffff', 0.15), woodCol: shadeHex(c.wood, 0.68) });
+    const wy = idx % 2 === 0 ? 4.02 : 3.58;
+    const rad = 1.29 - (wy - 2.95) * 0.036;
+    const win = makeArchedWindow({
+      w: 0.56,
+      h: 0.82,
+      frameCol: mixHex(c.rock, '#ffffff', 0.15),
+      woodCol: shadeHex(c.wood, 0.68),
+    });
     win.position.set(Math.sin(a) * rad, wy, Math.cos(a) * rad);
     win.rotation.y = a;
     g.add(win);
   });
 
-  // 5. 雉堞陽台（外擴托座＋8 顆圓邊石砌雉堞）
+  // 5. 雉堞陽台（外擴石砌托座＋10 顆圓邊石砌雉堞）
   g.add(mesh(latheGeo([
-    [0.80, 3.20],
-    [0.93, 3.36],
-    [1.06, 3.50],
-    [1.06, 3.68],
-    [0.80, 3.68],
-  ], 24), stoneLight));
-  g.add(mesh(torusGeo(1.04, 0.04, 8, 24), trimM, { y: 3.52, rx: Math.PI / 2 }));
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-    const merlon = mesh(new THREE.BoxGeometry(0.32, 0.26, 0.18), stoneLight, {
-      x: Math.sin(a) * 0.96, y: 3.80, z: Math.cos(a) * 0.96, ry: a,
-    });
-    g.add(merlon);
-    g.add(mesh(new THREE.BoxGeometry(0.35, 0.055, 0.21), stoneM, {
-      x: Math.sin(a) * 0.96, y: 3.94, z: Math.cos(a) * 0.96, ry: a,
+    [1.22, 4.96],
+    [1.40, 5.18],
+    [1.58, 5.38],
+    [1.58, 5.62],
+    [1.22, 5.62],
+  ], 28), stoneLight));
+  g.add(mesh(torusGeo(1.56, 0.055, 8, 28), trimM, { y: 5.40, rx: Math.PI / 2 }));
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 10;
+    g.add(mesh(new THREE.BoxGeometry(0.38, 0.34, 0.22), stoneLight, {
+      x: Math.sin(a) * 1.44, y: 5.78, z: Math.cos(a) * 1.44, ry: a,
+    }));
+    g.add(mesh(new THREE.BoxGeometry(0.42, 0.07, 0.26), stoneM, {
+      x: Math.sin(a) * 1.44, y: 5.96, z: Math.cos(a) * 1.44, ry: a,
     }));
   }
 
-  // 6. 微凹童話弧頂（由下往上排確保實心）＋簷邊白金飾環＋燕尾旗
+  // 6. 微凹童話高尖頂＋簷邊粉金飾環＋燕尾旗
   g.add(mesh(latheGeo([
-    [1.20, 3.74],
-    [1.02, 4.02],
-    [0.74, 4.44],
-    [0.44, 4.92],
-    [0.19, 5.40],
-    [0.002, 5.82],
-  ], 26), roofM));
-  g.add(mesh(torusGeo(1.18, 0.045, 8, 26), trimM, { y: 3.76, rx: Math.PI / 2 }));
-  g.add(mesh(new THREE.SphereGeometry(0.11, 12, 10), goldM, { y: 5.80 }));
-  g.add(makeSwallowtailFlag(c.main, c.soft, 5.80, 0.82));
+    [1.76, 5.70],
+    [1.48, 6.08],
+    [1.06, 6.64],
+    [0.62, 7.26],
+    [0.26, 7.82],
+    [0.002, 8.26],
+  ], 28), roofM));
+  g.add(mesh(torusGeo(1.74, 0.06, 8, 28), trimM, { y: 5.72, rx: Math.PI / 2 }));
+  g.add(mesh(new THREE.SphereGeometry(0.15, 12, 10), goldM, { y: 8.26 }));
+  g.add(makeSwallowtailFlag(c.main, c.soft, 8.26, 1.05));
 
   return g;
 }
 
-/** 學習屋：石磚腰線與半木構樑、白邊瓦頂與冒煙紅磚煙囪、雨遮小壁燈、窗台花箱 */
+/** 學習屋（2026-12-03 重設計為小公主真實人體比例）：門高 2.46m 挑高歐風門廊大木門、一樓牆高 3.15m、正面閣樓小老虎窗、白邊瓦頂與冒煙紅磚煙囪 */
 export function makeHouse(c) {
   const g = new THREE.Group();
   const wallM = smoothMat(c.wall, { roughness: 0.8 });
@@ -342,167 +363,179 @@ export function makeHouse(c) {
   const whiteM = smoothMat('#fffdf8', { roughness: 0.62 });
   const brickM = smoothMat('#c96152', { roughness: 0.82 });
   const goldM = smoothMat('#f6c94c', { roughness: 0.28, metalness: 0.4 });
-  const glowM = smoothMat('#ffe99d', { roughness: 0.22, emissive: '#ffca50', emissiveIntensity: 0.6 });
+  const glowM = smoothMat('#ffe99d', { roughness: 0.22, emissive: '#ffca50', emissiveIntensity: 0.62 });
   const leafM = smoothMat(c.grassDark || '#6ab855', { roughness: 0.75 });
 
-  // 1. 底座石磚腰線＋上半暖白牆身
-  const W = 2.08;
-  const D = 1.68;
-  g.add(mesh(new THREE.BoxGeometry(W + 0.08, 0.52, D + 0.08), stoneM, { y: 0.26 }));
-  g.add(mesh(new THREE.BoxGeometry(W + 0.12, 0.08, D + 0.12), stoneLight, { y: 0.54 }));
-  g.add(mesh(new THREE.BoxGeometry(W, 1.06, D), wallM, { y: 1.06 }));
+  // 1. 寬敞石磚腰線底座＋挑高暖白半木構牆身（W = 3.44 × 1.15 ≈ 3.96m，D = 2.68 × 1.15 ≈ 3.08m，牆高 2.74 × 1.15 ≈ 3.15m）
+  const W = 3.44;
+  const D = 2.68;
+  const wallH = 2.74;
+  g.add(mesh(new THREE.BoxGeometry(W + 0.12, 0.72, D + 0.12), stoneM, { y: 0.36 }));
+  g.add(mesh(new THREE.BoxGeometry(W + 0.18, 0.10, D + 0.18), stoneLight, { y: 0.75 }));
+  g.add(mesh(new THREE.BoxGeometry(W, wallH - 0.74, D), wallM, { y: 0.74 + (wallH - 0.74) / 2 }));
   // 四角石磚轉角點綴
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      g.add(mesh(new THREE.BoxGeometry(0.16, 0.14, 0.16), stoneLight, { x: sx * (W / 2 + 0.02), y: 0.18, z: sz * (D / 2 + 0.02) }));
-      g.add(mesh(new THREE.BoxGeometry(0.16, 0.14, 0.16), stoneLight, { x: sx * (W / 2 + 0.02), y: 0.38, z: sz * (D / 2 + 0.02) }));
+      g.add(mesh(new THREE.BoxGeometry(0.22, 0.20, 0.22), stoneLight, { x: sx * (W / 2 + 0.03), y: 0.22, z: sz * (D / 2 + 0.03) }));
+      g.add(mesh(new THREE.BoxGeometry(0.22, 0.20, 0.22), stoneLight, { x: sx * (W / 2 + 0.03), y: 0.52, z: sz * (D / 2 + 0.03) }));
     }
   }
 
-  // 2. 半木構樑（四角立柱、腰樑、簷樑、斜木撐）
+  // 2. 歐風半木構樑（四角立柱、腰樑、簷樑、側面斜木撐）
+  const upperH = wallH - 0.74;
+  const upperMidY = 0.74 + upperH / 2;
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      g.add(mesh(new THREE.BoxGeometry(0.11, 1.08, 0.11), timberM, { x: sx * (W / 2 + 0.005), y: 1.08, z: sz * (D / 2 + 0.005) }));
+      g.add(mesh(new THREE.BoxGeometry(0.15, upperH + 0.04, 0.15), timberM, { x: sx * (W / 2 + 0.01), y: upperMidY, z: sz * (D / 2 + 0.01) }));
     }
   }
   for (const sz of [-1, 1]) {
-    g.add(mesh(new THREE.BoxGeometry(W + 0.08, 0.09, 0.08), timberM, { y: 0.60, z: sz * (D / 2 + 0.01) }));
-    g.add(mesh(new THREE.BoxGeometry(W + 0.08, 0.09, 0.08), timberM, { y: 1.54, z: sz * (D / 2 + 0.01) }));
+    g.add(mesh(new THREE.BoxGeometry(W + 0.12, 0.12, 0.11), timberM, { y: 0.82, z: sz * (D / 2 + 0.02) }));
+    g.add(mesh(new THREE.BoxGeometry(W + 0.12, 0.12, 0.11), timberM, { y: wallH - 0.02, z: sz * (D / 2 + 0.02) }));
   }
   for (const sx of [-1, 1]) {
-    g.add(mesh(new THREE.BoxGeometry(0.08, 0.09, D + 0.08), timberM, { x: sx * (W / 2 + 0.01), y: 0.60 }));
-    g.add(mesh(new THREE.BoxGeometry(0.08, 0.09, D + 0.08), timberM, { x: sx * (W / 2 + 0.01), y: 1.54 }));
-    // 側面中央立樑＋斜撐
-    g.add(mesh(new THREE.BoxGeometry(0.07, 0.96, 0.08), timberM, { x: sx * (W / 2 + 0.01), y: 1.08 }));
+    g.add(mesh(new THREE.BoxGeometry(0.11, 0.12, D + 0.12), timberM, { x: sx * (W / 2 + 0.02), y: 0.82 }));
+    g.add(mesh(new THREE.BoxGeometry(0.11, 0.12, D + 0.12), timberM, { x: sx * (W / 2 + 0.02), y: wallH - 0.02 }));
+    g.add(mesh(new THREE.BoxGeometry(0.10, upperH - 0.1, 0.11), timberM, { x: sx * (W / 2 + 0.02), y: upperMidY }));
     g.add(strutMesh(
-      { x: sx * (W / 2 + 0.01), y: 0.62, z: -0.02 },
-      { x: sx * (W / 2 + 0.01), y: 1.50, z: -0.74 },
-      0.036, timberM, 6, false
+      { x: sx * (W / 2 + 0.02), y: 0.88, z: -0.04 },
+      { x: sx * (W / 2 + 0.02), y: wallH - 0.08, z: -D / 2 + 0.14 },
+      0.048, timberM, 6, false
     ));
     g.add(strutMesh(
-      { x: sx * (W / 2 + 0.01), y: 0.62, z: 0.02 },
-      { x: sx * (W / 2 + 0.01), y: 1.50, z: 0.74 },
-      0.036, timberM, 6, false
+      { x: sx * (W / 2 + 0.02), y: 0.88, z: 0.04 },
+      { x: sx * (W / 2 + 0.02), y: wallH - 0.08, z: D / 2 - 0.14 },
+      0.048, timberM, 6, false
     ));
   }
 
-  // 3. 人字形雙坡白邊瓦頂（屋脊沿 x 軸，前後兩坡朝 ±z，兩側三角形山牆）
-  const roofH = 1.02;
-  const eaveY = 1.52;
+  // 3. 人字形雙坡白邊瓦頂（屋脊沿 x 軸，前後兩坡朝 ±z，兩側山牆）
+  const roofH = 1.56;
+  const eaveY = wallH - 0.04;
   const ridgeY = eaveY + roofH;
-  const halfSpan = D / 2 + 0.28; // 1.12
+  const halfSpan = D / 2 + 0.36;
   const slopeLen = Math.hypot(halfSpan, roofH);
   const slopeAng = Math.atan2(roofH, halfSpan);
-  const roofW = W + 0.44;
+  const roofW = W + 0.56;
 
-  // 兩側山牆（用等腰三角錐壓扁貼合 ±x 端面）
   for (const sx of [-1, 1]) {
-    // 用兩片梯形疊出乾淨的三角山牆，相容 fake-three
-    for (let s = 0; s < 5; s++) {
-      const k = s / 5;
+    for (let s = 0; s < 6; s++) {
+      const k = s / 6;
       const wStrip = D * (1 - k * 0.88);
-      g.add(mesh(new THREE.BoxGeometry(0.08, roofH / 5 + 0.04, wStrip), wallM, {
-        x: sx * (W / 2 - 0.02), y: eaveY + roofH * (k + 0.1),
+      g.add(mesh(new THREE.BoxGeometry(0.12, roofH / 6 + 0.05, wStrip), wallM, {
+        x: sx * (W / 2 - 0.02), y: eaveY + roofH * (k + 0.085),
       }));
     }
-    // 山牆中央木樑
-    g.add(mesh(new THREE.BoxGeometry(0.09, roofH * 0.82, 0.08), timberM, { x: sx * (W / 2 + 0.01), y: eaveY + roofH * 0.42 }));
+    g.add(mesh(new THREE.BoxGeometry(0.12, roofH * 0.82, 0.11), timberM, { x: sx * (W / 2 + 0.02), y: eaveY + roofH * 0.42 }));
   }
 
-  // 前後雙坡屋頂＋瓦層橫紋＋白邊收邊
   for (const sz of [-1, 1]) {
     const slope = new THREE.Group();
     slope.position.set(0, eaveY + roofH / 2, sz * (halfSpan / 2));
     slope.rotation.x = sz * slopeAng;
-    slope.add(mesh(new THREE.BoxGeometry(roofW, 0.11, slopeLen + 0.08), roofM));
-    // 瓦片層疊條紋
+    slope.add(mesh(new THREE.BoxGeometry(roofW, 0.14, slopeLen + 0.1), roofM));
     for (let r = -1; r <= 1; r++) {
-      slope.add(mesh(new THREE.BoxGeometry(roofW - 0.06, 0.04, 0.12), roofShade, { y: 0.06, z: r * 0.34, shadow: false }));
+      slope.add(mesh(new THREE.BoxGeometry(roofW - 0.08, 0.05, 0.16), roofShade, { y: 0.075, z: r * 0.54, shadow: false }));
     }
-    // 簷口白邊
-    slope.add(mesh(new THREE.BoxGeometry(roofW + 0.04, 0.13, 0.09), whiteM, { y: 0.01, z: sz * (slopeLen / 2 + 0.02) }));
-    // 左右白邊山牆封簷板
+    slope.add(mesh(new THREE.BoxGeometry(roofW + 0.06, 0.16, 0.12), whiteM, { y: 0.01, z: sz * (slopeLen / 2 + 0.03) }));
     for (const sx of [-1, 1]) {
-      slope.add(mesh(new THREE.BoxGeometry(0.09, 0.14, slopeLen + 0.12), whiteM, { x: sx * (roofW / 2 + 0.01), y: 0.01 }));
+      slope.add(mesh(new THREE.BoxGeometry(0.12, 0.18, slopeLen + 0.14), whiteM, { x: sx * (roofW / 2 + 0.01), y: 0.01 }));
     }
     g.add(slope);
   }
-  // 白色屋脊蓋條
-  g.add(mesh(new THREE.CylinderGeometry(0.075, 0.075, roofW + 0.1, 12), whiteM, { y: ridgeY + 0.03, rz: Math.PI / 2 }));
+  g.add(mesh(new THREE.CylinderGeometry(0.10, 0.10, roofW + 0.14, 12), whiteM, { y: ridgeY + 0.04, rz: Math.PI / 2 }));
 
-  // 4. 冒煙紅磚煙囪（右側後方屋坡）
-  const chX = 0.62;
-  const chZ = -0.36;
-  g.add(mesh(new THREE.BoxGeometry(0.36, 0.88, 0.36), brickM, { x: chX, y: 2.34, z: chZ }));
-  g.add(mesh(new THREE.BoxGeometry(0.44, 0.1, 0.44), stoneLight, { x: chX, y: 2.79, z: chZ }));
-  g.add(mesh(new THREE.BoxGeometry(0.28, 0.08, 0.28), smoothMat('#4a3a3a'), { x: chX, y: 2.86, z: chZ }));
-  // 飄逸小煙團（name = 'smoke' 讓 main.js 輕輕上下飄動）
+  // 3b. 正面屋坡可愛歐風「閣樓小老虎窗（Dormer Window）」（2026-12-03 新增）
+  const dormer = new THREE.Group();
+  dormer.position.set(0, eaveY + 0.62, D / 2 - 0.34);
+  dormer.add(mesh(new THREE.BoxGeometry(0.96, 0.78, 0.74), wallM));
+  dormer.add(mesh(new THREE.BoxGeometry(0.68, 0.54, 0.08), whiteM, { y: -0.02, z: 0.37 }));
+  dormer.add(mesh(new THREE.BoxGeometry(0.56, 0.42, 0.06), glowM, { y: -0.02, z: 0.40, shadow: false }));
+  dormer.add(mesh(new THREE.BoxGeometry(0.045, 0.44, 0.075), whiteM, { y: -0.02, z: 0.41, shadow: false }));
+  dormer.add(mesh(new THREE.BoxGeometry(0.58, 0.045, 0.075), whiteM, { y: -0.02, z: 0.41, shadow: false }));
+  for (const sx of [-1, 1]) {
+    const dp = new THREE.Group();
+    dp.position.set(sx * 0.32, 0.54, 0.02);
+    dp.rotation.z = -sx * 0.62;
+    dp.add(mesh(new THREE.BoxGeometry(0.76, 0.09, 0.92), roofM));
+    dp.add(mesh(new THREE.BoxGeometry(0.78, 0.11, 0.08), whiteM, { z: 0.45 }));
+    dormer.add(dp);
+  }
+  g.add(dormer);
+
+  // 4. 冒煙紅磚煙囪（右側後方屋坡，煙團 baseY 隨新屋頂挑高）
+  const chX = 1.05;
+  const chZ = -0.58;
+  g.add(mesh(new THREE.BoxGeometry(0.48, 1.32, 0.48), brickM, { x: chX, y: 3.92, z: chZ }));
+  g.add(mesh(new THREE.BoxGeometry(0.58, 0.13, 0.58), stoneLight, { x: chX, y: 4.58, z: chZ }));
+  g.add(mesh(new THREE.BoxGeometry(0.36, 0.10, 0.36), smoothMat('#4a3a3a'), { x: chX, y: 4.66, z: chZ }));
   const smokeG = new THREE.Group();
   smokeG.name = 'smoke';
-  smokeG.position.set(chX, 2.94, chZ);
+  smokeG.position.set(chX, 4.78, chZ);
+  smokeG.userData.baseY = 4.78;
   const smokeM = smoothMat('#ffffff', { roughness: 0.9, transparent: true, opacity: 0.78 });
   const puffs = [
-    { x: 0.02, y: 0.08, z: -0.02, r: 0.11 },
-    { x: 0.09, y: 0.28, z: -0.05, r: 0.15 },
-    { x: 0.19, y: 0.52, z: -0.08, r: 0.19 },
-    { x: 0.31, y: 0.78, z: -0.10, r: 0.15 },
+    { x: 0.02, y: 0.10, z: -0.02, r: 0.14 },
+    { x: 0.11, y: 0.34, z: -0.05, r: 0.19 },
+    { x: 0.24, y: 0.64, z: -0.09, r: 0.24 },
+    { x: 0.38, y: 0.96, z: -0.12, r: 0.19 },
   ];
   for (const p of puffs) {
     smokeG.add(mesh(new THREE.SphereGeometry(p.r, 10, 8), smokeM, { x: p.x, y: p.y, z: p.z, shadow: false }));
   }
   g.add(smokeG);
 
-  // 5. 木門＋石階＋雨遮＋暖黃小壁燈（面向 +z）
+  // 5. 挑高歐風拱頂大木門＋石階＋高雨遮＋暖黃小壁燈（門高 2.14 × 1.15 = 2.46m，寬 1.10 × 1.15 = 1.26m）
   const fz = D / 2;
-  g.add(mesh(new THREE.BoxGeometry(0.7, 0.1, 0.24), stoneLight, { y: 0.05, z: fz + 0.14 }));
-  g.add(mesh(new THREE.BoxGeometry(0.62, 0.94, 0.09), timberM, { y: 0.48, z: fz + 0.02 }));
-  g.add(mesh(new THREE.BoxGeometry(0.5, 0.86, 0.07), woodM, { y: 0.45, z: fz + 0.05 }));
-  g.add(mesh(new THREE.SphereGeometry(0.036, 10, 8), goldM, { x: 0.16, y: 0.46, z: fz + 0.10 }));
-  // 門上小玻璃窗
-  g.add(mesh(new THREE.BoxGeometry(0.22, 0.2, 0.04), glowM, { y: 0.72, z: fz + 0.08, shadow: false }));
-  // 可愛門廊雨遮＋斜撐
-  const awning = mesh(new THREE.BoxGeometry(0.84, 0.07, 0.42), roofM, { y: 1.07, z: fz + 0.20, rx: 0.34 });
-  g.add(awning);
-  g.add(mesh(new THREE.BoxGeometry(0.86, 0.06, 0.06), whiteM, { y: 1.0, z: fz + 0.39 }));
-  for (const sx of [-0.32, 0.32]) {
-    g.add(strutMesh({ x: sx, y: 0.84, z: fz + 0.04 }, { x: sx, y: 1.04, z: fz + 0.32 }, 0.025, timberM, 6, false));
-  }
-  // 門旁暖黃小壁燈
-  const lx = 0.42;
-  g.add(mesh(new THREE.BoxGeometry(0.05, 0.05, 0.14), timberM, { x: lx, y: 0.95, z: fz + 0.09, shadow: false }));
-  g.add(mesh(new THREE.ConeGeometry(0.08, 0.07, 8), smoothMat('#5d4b40'), { x: lx, y: 0.93, z: fz + 0.16, shadow: false }));
-  g.add(mesh(new THREE.SphereGeometry(0.062, 10, 8), glowM, { x: lx, y: 0.86, z: fz + 0.16, shadow: false }));
-
-  // 6. 前面兩扇暖光窗＋窗台花箱（綻放小花）
-  const flowerCols = [c.main, '#ffd859', '#ffffff', c.soft];
+  g.add(mesh(new THREE.BoxGeometry(1.48, 0.14, 0.38), stoneLight, { y: 0.07, z: fz + 0.20 }));
+  g.add(mesh(new THREE.BoxGeometry(1.28, 2.22, 0.12), timberM, { y: 1.15, z: fz + 0.03 }));
+  g.add(mesh(new THREE.BoxGeometry(1.10, 2.08, 0.09), woodM, { y: 1.11, z: fz + 0.07 }));
+  // 門上暖光小格子玻璃窗與金色圓門把
+  g.add(mesh(new THREE.BoxGeometry(0.56, 0.48, 0.05), glowM, { y: 1.66, z: fz + 0.11, shadow: false }));
+  g.add(mesh(new THREE.BoxGeometry(0.036, 0.50, 0.06), timberM, { y: 1.66, z: fz + 0.12, shadow: false }));
+  g.add(mesh(new THREE.BoxGeometry(0.58, 0.036, 0.06), timberM, { y: 1.66, z: fz + 0.12, shadow: false }));
+  g.add(mesh(new THREE.SphereGeometry(0.055, 10, 8), goldM, { x: 0.36, y: 1.06, z: fz + 0.14 }));
+  // 挑高門廊雨遮（雨遮高 2.48 × 1.15 = 2.85m，完全不撞小公主皇冠）＋斜撐
+  g.add(mesh(new THREE.BoxGeometry(1.66, 0.10, 0.62), roofM, { y: 2.46, z: fz + 0.28, rx: 0.30 }));
+  g.add(mesh(new THREE.BoxGeometry(1.70, 0.09, 0.09), whiteM, { y: 2.36, z: fz + 0.57 }));
   for (const sx of [-0.66, 0.66]) {
-    g.add(mesh(new THREE.BoxGeometry(0.46, 0.42, 0.07), whiteM, { x: sx, y: 1.06, z: fz + 0.025 }));
-    g.add(mesh(new THREE.BoxGeometry(0.38, 0.34, 0.05), glowM, { x: sx, y: 1.06, z: fz + 0.048, shadow: false }));
-    g.add(mesh(new THREE.BoxGeometry(0.028, 0.36, 0.065), whiteM, { x: sx, y: 1.06, z: fz + 0.055, shadow: false }));
-    g.add(mesh(new THREE.BoxGeometry(0.4, 0.028, 0.065), whiteM, { x: sx, y: 1.06, z: fz + 0.055, shadow: false }));
-    // 木花箱
-    g.add(mesh(new THREE.BoxGeometry(0.50, 0.13, 0.17), woodM, { x: sx, y: 0.78, z: fz + 0.10 }));
+    g.add(strutMesh({ x: sx, y: 2.04, z: fz + 0.05 }, { x: sx, y: 2.40, z: fz + 0.46 }, 0.036, timberM, 6, false));
+  }
+  // 門旁暖黃復古壁燈
+  const lx = 0.80;
+  g.add(mesh(new THREE.BoxGeometry(0.06, 0.06, 0.18), timberM, { x: lx, y: 1.88, z: fz + 0.11, shadow: false }));
+  g.add(mesh(new THREE.ConeGeometry(0.11, 0.10, 8), smoothMat('#5d4b40'), { x: lx, y: 1.85, z: fz + 0.21, shadow: false }));
+  g.add(mesh(new THREE.SphereGeometry(0.088, 10, 8), glowM, { x: lx, y: 1.75, z: fz + 0.21, shadow: false }));
+
+  // 6. 前面兩扇加大暖光十字窗＋盛開花箱
+  const flowerCols = [c.main, '#ffd859', '#ffffff', c.soft];
+  for (const sx of [-1.18, 1.18]) {
+    g.add(mesh(new THREE.BoxGeometry(0.76, 0.78, 0.09), whiteM, { x: sx, y: 1.76, z: fz + 0.035 }));
+    g.add(mesh(new THREE.BoxGeometry(0.64, 0.66, 0.06), glowM, { x: sx, y: 1.76, z: fz + 0.065, shadow: false }));
+    g.add(mesh(new THREE.BoxGeometry(0.042, 0.68, 0.08), whiteM, { x: sx, y: 1.76, z: fz + 0.075, shadow: false }));
+    g.add(mesh(new THREE.BoxGeometry(0.66, 0.042, 0.08), whiteM, { x: sx, y: 1.76, z: fz + 0.075, shadow: false }));
+    g.add(mesh(new THREE.BoxGeometry(0.82, 0.18, 0.24), woodM, { x: sx, y: 1.28, z: fz + 0.14 }));
     for (let i = -2; i <= 2; i++) {
-      g.add(mesh(new THREE.SphereGeometry(0.055, 8, 6), leafM, { x: sx + i * 0.09, y: 0.86, z: fz + 0.11, shadow: false }));
+      g.add(mesh(new THREE.SphereGeometry(0.082, 8, 6), leafM, { x: sx + i * 0.145, y: 1.40, z: fz + 0.15, shadow: false }));
       if (i % 2 === 0 || i === -1) {
-        g.add(mesh(new THREE.SphereGeometry(0.042, 8, 6), smoothMat(flowerCols[(i + 4) % flowerCols.length]), {
-          x: sx + i * 0.095, y: 0.91, z: fz + 0.13, shadow: false,
+        g.add(mesh(new THREE.SphereGeometry(0.062, 8, 6), smoothMat(flowerCols[(i + 4) % flowerCols.length]), {
+          x: sx + i * 0.15, y: 1.48, z: fz + 0.18, shadow: false,
         }));
       }
     }
   }
-  // 兩側各補一扇暖光小窗
+  // 兩側各補一扇大暖光窗
   for (const sx of [-1, 1]) {
-    g.add(mesh(new THREE.BoxGeometry(0.07, 0.38, 0.42), whiteM, { x: sx * (W / 2 + 0.025), y: 1.06, z: 0 }));
-    g.add(mesh(new THREE.BoxGeometry(0.05, 0.30, 0.34), glowM, { x: sx * (W / 2 + 0.045), y: 1.06, z: 0, shadow: false }));
-    g.add(mesh(new THREE.BoxGeometry(0.06, 0.32, 0.026), whiteM, { x: sx * (W / 2 + 0.052), y: 1.06, z: 0, shadow: false }));
-    g.add(mesh(new THREE.BoxGeometry(0.06, 0.026, 0.36), whiteM, { x: sx * (W / 2 + 0.052), y: 1.06, z: 0, shadow: false }));
+    g.add(mesh(new THREE.BoxGeometry(0.09, 0.72, 0.76), whiteM, { x: sx * (W / 2 + 0.035), y: 1.76, z: 0 }));
+    g.add(mesh(new THREE.BoxGeometry(0.06, 0.60, 0.64), glowM, { x: sx * (W / 2 + 0.06), y: 1.76, z: 0, shadow: false }));
+    g.add(mesh(new THREE.BoxGeometry(0.075, 0.62, 0.04), whiteM, { x: sx * (W / 2 + 0.07), y: 1.76, z: 0, shadow: false }));
+    g.add(mesh(new THREE.BoxGeometry(0.075, 0.04, 0.66), whiteM, { x: sx * (W / 2 + 0.07), y: 1.76, z: 0, shadow: false }));
   }
 
   return g;
 }
 
-/** 遊戲帳篷：直條紋微凹馬戲團傘頂、波浪流蘇金球邊、雙片掀簾門廊、門口三角彩旗 */
+/** 遊戲帳篷（2026-12-03 重設計為小公主真實人體比例）：門高 2.62m 寬敞挑高雙片掀簾大門廊、帳壁高 2.83m、波浪流蘇金球邊、微凹馬戲團大傘頂 */
 export function makeTent(c) {
   const g = new THREE.Group();
   const stripeTex = makeTentStripeTexture(c.main, c.wall);
@@ -515,72 +548,70 @@ export function makeTent(c) {
   const goldM = smoothMat('#f6c94c', { roughness: 0.28, metalness: 0.42 });
   const poleM = smoothMat('#fff3dc', { roughness: 0.55 });
 
-  // 1. 圓形直條紋帳篷壁（由下往上排的圓柱壁）
+  // 1. 挑高圓形直條紋帳篷壁（半徑 1.84 × 1.15 ≈ 2.12m，壁高 2.46 × 1.15 ≈ 2.83m）
   g.add(mesh(latheGeo([
-    [1.34, 0.0],
-    [1.32, 0.55],
-    [1.30, 1.08],
-  ], 24), stripedMat));
-  // 底部草邊壓條
-  g.add(mesh(torusGeo(1.33, 0.04, 8, 24), softM, { y: 0.04, rx: Math.PI / 2 }));
+    [1.86, 0.0],
+    [1.84, 1.25],
+    [1.82, 2.46],
+  ], 28), stripedMat));
+  g.add(mesh(torusGeo(1.85, 0.06, 8, 28), softM, { y: 0.06, rx: Math.PI / 2 }));
 
-  // 2. 直條紋微凹馬戲團傘頂（由下往上排確保外層實心！）
+  // 2. 直條紋微凹馬戲團大傘頂（由下往上排確保外層實心，總高 4.75 × 1.15 ≈ 5.46m）
   g.add(mesh(latheGeo([
-    [1.48, 1.06],
-    [1.20, 1.32],
-    [0.84, 1.66],
-    [0.48, 2.02],
-    [0.18, 2.34],
-    [0.002, 2.54],
-  ], 24), stripedMat));
+    [2.08, 2.44],
+    [1.70, 2.84],
+    [1.20, 3.38],
+    [0.68, 3.96],
+    [0.25, 4.44],
+    [0.002, 4.76],
+  ], 28), stripedMat));
 
-  // 3. 波浪流蘇金球邊（16 片圓潤波浪垂片＋金色小流蘇球）
-  const scallops = 16;
+  // 3. 波浪流蘇金球邊（20 片圓潤波浪垂片＋金色小流蘇球）
+  const scallops = 20;
   for (let i = 0; i < scallops; i++) {
     const a = (i / scallops) * Math.PI * 2;
     const scM = i % 2 === 0 ? mainM : softM;
-    const sx = Math.sin(a) * 1.44;
-    const sz = Math.cos(a) * 1.44;
-    g.add(mesh(new THREE.SphereGeometry(0.16, 10, 8), scM, {
-      x: sx, y: 1.02, z: sz, sx: 1.15, sy: 0.9, sz: 0.55, ry: a,
+    const sx = Math.sin(a) * 2.02;
+    const sz = Math.cos(a) * 2.02;
+    g.add(mesh(new THREE.SphereGeometry(0.22, 10, 8), scM, {
+      x: sx, y: 2.38, z: sz, sx: 1.15, sy: 0.9, sz: 0.55, ry: a,
     }));
-    g.add(mesh(new THREE.SphereGeometry(0.048, 8, 6), goldM, {
-      x: Math.sin(a) * 1.47, y: 0.84, z: Math.cos(a) * 1.47, shadow: false,
-    }));
-  }
-
-  // 4. 頂部金球＋小燕尾旗
-  g.add(mesh(new THREE.SphereGeometry(0.14, 12, 10), goldM, { y: 2.56 }));
-  g.add(makeSwallowtailFlag(c.soft, c.main, 2.58, 0.72));
-
-  // 5. 雙片掀簾門廊（面向 +z，深色帳篷內影＋左右兩片掀開的布簾＋金繩束帶＋迎賓地墊）
-  g.add(mesh(new THREE.BoxGeometry(0.84, 0.88, 0.14), deepM, { y: 0.44, z: 1.24, shadow: false }));
-  g.add(mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.14, 16), deepM, { y: 0.88, z: 1.24, rx: Math.PI / 2, shadow: false }));
-  // 迎賓地墊
-  g.add(mesh(new THREE.CylinderGeometry(0.55, 0.58, 0.04, 18), softM, { y: 0.02, z: 1.38, sx: 1.15, sz: 0.65, shadow: false }));
-  // 左右掀簾（上端在門頂中央、下端往兩旁拉開並繫上金色束帶）
-  for (const s of [-1, 1]) {
-    g.add(mesh(capsuleGeo(0.11, 0.68, 6, 10), mainM, {
-      x: s * 0.34, y: 0.74, z: 1.32, rz: s * 0.42, sx: 1.05, sz: 0.62,
-    }));
-    g.add(mesh(capsuleGeo(0.10, 0.44, 6, 10), mainM, {
-      x: s * 0.52, y: 0.25, z: 1.30, rz: -s * 0.12, sx: 1.0, sz: 0.62,
-    }));
-    // 金色束帶
-    g.add(mesh(torusGeo(0.11, 0.024, 8, 14), goldM, {
-      x: s * 0.49, y: 0.48, z: 1.32, rx: Math.PI / 2, ry: s * 0.2,
+    g.add(mesh(new THREE.SphereGeometry(0.068, 8, 6), goldM, {
+      x: Math.sin(a) * 2.06, y: 2.14, z: Math.cos(a) * 2.06, shadow: false,
     }));
   }
 
-  // 6. 門口兩根裝飾旗桿＋三角彩旗
+  // 4. 頂部金球＋燕尾旗
+  g.add(mesh(new THREE.SphereGeometry(0.18, 12, 10), goldM, { y: 4.78 }));
+  g.add(makeSwallowtailFlag(c.soft, c.main, 4.80, 0.96));
+
+  // 5. 寬敞挑高雙片掀簾大門廊（門高 2.28 × 1.15 = 2.62m，寬 1.36 × 1.15 = 1.56m）
+  g.add(mesh(new THREE.BoxGeometry(1.36, 1.60, 0.22), deepM, { y: 0.80, z: 1.74, shadow: false }));
+  g.add(mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.22, 20), deepM, { y: 1.60, z: 1.74, rx: Math.PI / 2, shadow: false }));
+  // 粉彩迎賓地毯
+  g.add(mesh(new THREE.CylinderGeometry(0.86, 0.90, 0.05, 20), softM, { y: 0.025, z: 1.94, sx: 1.18, sz: 0.68, shadow: false }));
+  // 左右兩片厚實掀開布簾＋金色粗繩束帶
   for (const s of [-1, 1]) {
-    g.add(mesh(new THREE.CylinderGeometry(0.036, 0.044, 1.32, 10), poleM, { x: s * 0.82, y: 0.66, z: 1.12 }));
-    g.add(mesh(new THREE.SphereGeometry(0.072, 10, 8), goldM, { x: s * 0.82, y: 1.34, z: 1.12 }));
+    g.add(mesh(capsuleGeo(0.16, 1.24, 6, 10), mainM, {
+      x: s * 0.50, y: 1.54, z: 1.84, rz: s * 0.36, sx: 1.05, sz: 0.65,
+    }));
+    g.add(mesh(capsuleGeo(0.15, 0.88, 6, 10), mainM, {
+      x: s * 0.78, y: 0.50, z: 1.82, rz: -s * 0.10, sx: 1.0, sz: 0.65,
+    }));
+    g.add(mesh(torusGeo(0.17, 0.036, 8, 14), goldM, {
+      x: s * 0.74, y: 0.96, z: 1.84, rx: Math.PI / 2, ry: s * 0.2,
+    }));
+  }
+
+  // 6. 門口高挑彩旗門柱＋三角彩旗拱門（柱高 2.78 × 1.15 = 3.20m）
+  for (const s of [-1, 1]) {
+    g.add(mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.78, 10), poleM, { x: s * 1.16, y: 1.39, z: 1.56 }));
+    g.add(mesh(new THREE.SphereGeometry(0.10, 10, 8), goldM, { x: s * 1.16, y: 2.82, z: 1.56 }));
   }
   g.add(makeBuntingGarland(
-    { x: -0.82, y: 1.26, z: 1.12 },
-    { x: 0.82, y: 1.26, z: 1.12 },
-    { sag: 0.18, count: 6, colors: [c.main, '#ffd166', c.soft, '#7ad3f0', '#ffffff'], flagW: 0.15, flagH: 0.18 }
+    { x: -1.16, y: 2.68, z: 1.56 },
+    { x: 1.16, y: 2.68, z: 1.56 },
+    { sag: 0.24, count: 7, colors: [c.main, '#ffd166', c.soft, '#7ad3f0', '#ffffff'], flagW: 0.21, flagH: 0.26 }
   ));
 
   return g;
