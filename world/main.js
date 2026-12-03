@@ -1431,7 +1431,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const p = portalWorldPos();
     gwPortal = makeMagicPortal(colors, {
       labelText: unlocked ? (GW().portalSignOpen || '遊戲世界') : (GW().portalSignLocked || '開啟遊戲世界'),
-      labelSub: unlocked ? (GW().portalSignSubOpen || '穿過任意門去遊樂園') : (GW().portalSignSubLocked || '100 歐巴幣＋各 5 寶石'),
+      labelSub: unlocked ? (GW().portalSignSubOpen || '穿過任意門去遊樂園') : (GW().portalSignSubLocked || '100 歐巴幣＋5 鑽石＋5 黃金＋5 紅寶石'),
       tag: 'gw-portal',
     });
     gwPortal.group.position.set(p.x, 0.9, p.z);
@@ -1612,6 +1612,13 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       lockedText: T.locked || '',
       buildLabel: fill(isUnlock ? (T.unlockBuild || '開啟遊戲世界') : (T.ticketBuild || '付門票進入遊樂園'), vals),
       confirmLabel: fill(isUnlock ? (T.unlockConfirm || '確定花 {price}嗎？') : (T.ticketConfirm || '確定花 {price}嗎？'), vals),
+      confirmModal: {
+        title: isUnlock ? (T.unlockConfirmTitle || '確定要開啟遊戲世界嗎？') : (T.ticketConfirmTitle || '確定要購買今日門票進入遊戲世界嗎？'),
+        body: fill(isUnlock ? (T.unlockConfirmBody || '開啟遊戲世界需要花費 {price}，確定要開啟嗎？') : (T.ticketConfirmBody || '今日第一次進入需要花費 {price}，確定要進入嗎？'), vals),
+        ok: isUnlock ? (T.unlockConfirmOk || '確定開啟') : (T.ticketConfirmOk || '確定進入'),
+        cancel: T.confirmCancel || '先不要',
+        focusCancel: true,
+      },
       nthText: '',
       whyLabel: '',
       onBuild() {

@@ -527,6 +527,14 @@ export function createHud(root, text) {
         let armed = false;
         go.addEventListener('click', () => {
           if (b.state !== 'ready') return;
+          // 重要消費（如開啟遊戲世界）跳出置中二次確認視窗，避免平板／鍵盤誤按兩下
+          if (b.confirmModal) {
+            this.showNotice(b.confirmModal, () => {
+              go.disabled = true;
+              b.onBuild();
+            });
+            return;
+          }
           if (!armed) { armed = true; go.textContent = b.confirmLabel; go.classList.add('armed'); return; }
           go.disabled = true;
           b.onBuild();
@@ -616,7 +624,7 @@ export function createHud(root, text) {
       });
       back.append(box);
       root.append(back);
-      ok.focus();
+      (n.focusCancel && n.cancel ? no : ok).focus();
     },
 
     /** 上方中間的小標籤「拜訪中・不記成績」（在姐妹的島上時）；t 是空的就藏起來 */

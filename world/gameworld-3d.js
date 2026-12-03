@@ -173,24 +173,26 @@ export function makeMagicPortal(colors = {}, { labelText = '遊戲世界', label
     sparks.push({ mesh: sp, phase: (i / 6) * Math.PI * 2, r: 1.4 + (i % 2) * 0.28, y: 1.2 + i * 0.42 });
   }
 
-  // 招牌 Sprite
+  // 招牌 Sprite（依副標字數自動調整寬度，避免「100 歐巴幣＋5 鑽石＋5 黃金＋5 紅寶石」被壓扁）
   const sign = new THREE.Sprite(new THREE.SpriteMaterial({ depthWrite: false }));
-  sign.scale.set(4.4, 4.4 * (200 / 512), 1);
   sign.position.set(0, 5.1, 0);
   sign.renderOrder = 9;
   g.add(sign);
 
   function setSign(title, sub = '') {
+    const w = sub.length > 14 ? 760 : 512;
+    const h = 200;
     const tex = textTexture(title, {
       fg: '#5a2d4c',
       bg: 'rgba(255, 250, 253, 0.95)',
-      w: 512,
-      h: 200,
-      size: 76,
+      w,
+      h,
+      size: 74,
       sub,
       round: true,
       border: main,
     });
+    sign.scale.set(1.72 * (w / h), 1.72, 1);
     sign.material.map?.dispose?.();
     sign.material.map = tex;
     sign.material.needsUpdate = true;
