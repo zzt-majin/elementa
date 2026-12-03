@@ -109,7 +109,7 @@ export function economyRules(raw = {}) {
 }
 
 /** 某個時間是哪一天（這台裝置的時區），例如 2026-11-25 */
-export function localDay(ms) {
+export function localDay(ms = Date.now()) {
   const d = new Date(ms);
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }

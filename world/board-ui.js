@@ -154,7 +154,7 @@ export function createBoardUI(root, opts) {
     strokes = [];
     activeStroke = null;
     erasing = false;
-    selectedDay = opts.book().latestDay('', localDay());
+    selectedDay = opts.book().latestDay('', localDay(Date.now()));
     backdrop.hidden = false;
     render();
     opts.onOpen?.();
@@ -174,7 +174,7 @@ export function createBoardUI(root, opts) {
     if (!openFlag || mode !== 'read') return;
     const book = opts.book();
     if (!selectedDay || !book.notesOn(selectedDay, filterAuthor).length) {
-      const latest = book.latestDay(filterAuthor, localDay());
+      const latest = book.latestDay(filterAuthor, localDay(Date.now()));
       if (book.notesOn(latest, filterAuthor).length) selectedDay = latest;
     }
     renderRead();
@@ -189,7 +189,7 @@ export function createBoardUI(root, opts) {
   function renderRead() {
     const t = T();
     const book = opts.book();
-    const today = localDay();
+    const today = localDay(Date.now());
     const days = book.days(filterAuthor);
     if (!selectedDay) selectedDay = days[0]?.day || today;
 

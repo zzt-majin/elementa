@@ -61,6 +61,7 @@ ok(days.length === 2 && days[0].day === '2026-12-03' && days[0].count === 1 && d
 const dec1 = book.notesOn('2026-12-01');
 ok(dec1.length === 2 && dec1[0].id === 'n1' && dec1[1].id === 'n2', '同一天照時間由舊到新排');
 ok(book.latestDay() === '2026-12-03', '預設最近有留言的一天');
+ok(/^\d{4}-\d{2}-\d{2}$/.test(latestNoteDay([])), '沒有留言時預設回傳合法 YYYY-MM-DD（不出現 NaN）');
 ok(book.latestDay('爸爸') === '2026-12-01', '依作者篩選最近一天');
 ok(book.adjacentDay('2026-12-03', -1) === '2026-12-01', '往前一天跳到 12-01');
 ok(book.adjacentDay('2026-12-01', 1) === '2026-12-03', '往後一天跳回 12-03');

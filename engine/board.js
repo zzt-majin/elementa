@@ -127,9 +127,9 @@ export function notesOnDay(notes, day, filterAuthor = '') {
 }
 
 /** 最近有留言的一天；完全沒有留言時回傳 today */
-export function latestNoteDay(notes, filterAuthor = '', today = localDay()) {
+export function latestNoteDay(notes, filterAuthor = '', today = localDay(Date.now())) {
   const ds = noteDays(notes, filterAuthor);
-  return ds.length ? ds[0].day : today;
+  return ds.length ? ds[0].day : (DAY_RE.test(String(today || '')) ? String(today) : localDay(Date.now()));
 }
 
 /** 在有留言的日期之間往前（dir = -1，較早）或往後（dir = +1，較晚）跳一天；沒有就回傳 '' */
@@ -186,7 +186,7 @@ export function createBoardBook(storage, key = 'elementa.board.v1', maxNotes = B
     },
     days: (filterAuthor = '') => noteDays(cache, filterAuthor),
     notesOn: (day, filterAuthor = '') => notesOnDay(cache, day, filterAuthor),
-    latestDay: (filterAuthor = '', today = localDay()) => latestNoteDay(cache, filterAuthor, today),
+    latestDay: (filterAuthor = '', today = localDay(Date.now())) => latestNoteDay(cache, filterAuthor, today),
     adjacentDay: (day, dir, filterAuthor = '') => adjacentNoteDay(cache, day, dir, filterAuthor),
   };
 }
