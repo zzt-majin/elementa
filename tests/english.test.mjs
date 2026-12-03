@@ -47,10 +47,14 @@ test('字數提示', () => {
 });
 
 const EN_ALL = typeNames().filter((t) => t.startsWith('en-'));
-test('英語題型有 15 種', () => eq(EN_ALL.length, 15));
-// 姐姐六上 Unit 1 用的 8 種；妹妹四上 Unit 1 / Unit 2 / Review 1 的另外測
+test('英語題型有 19 種', () => eq(EN_ALL.length, 19));
+// 姐姐六上 Unit 1 用的 8 種；妹妹四上 Unit 1 / Unit 2 / Review 1 / Unit 3 的另外測
 const MEI_TYPES = ['en-pic-spell', 'en-pic-choose', 'en-do-does', 'en-pattern-choose', 'en-long-e', 'en-dictation', 'en-tiles'];
-const EN = EN_ALL.filter((t) => !['en-do-does', 'en-long-e', 'en-tiles', 'en-how-many', 'en-long-i', 'en-vowel-mix', 'en-reading'].includes(t));
+const EN = EN_ALL.filter((t) => ![
+  'en-do-does', 'en-long-e', 'en-tiles',
+  'en-how-many', 'en-long-i', 'en-vowel-mix', 'en-reading',
+  'en-day-spell', 'en-day-choose', 'en-proper-noun', 'en-long-o',
+].includes(t));
 
 const N = 1500;
 for (const type of EN) {
@@ -346,6 +350,83 @@ test('Review 1 學習卡（三長母音與三音聽辨組）', () => {
   ok(rc.every((x) => x.front && x.answer && x.speech), '每張都有正反面與朗讀');
 });
 
+// ---------- 妹妹四上 Unit 3（星期、專有名詞大寫、長母音 o、一週計畫閱讀） ----------
+const meiU3 = parseBank(await read(root + 'content/words/mei-4a-en-u3.md'));
+const meiU3Cfg = { ...enCfg, bank: meiU3 };
+test('妹妹 Unit 3 教材檔解析', () => {
+  eq(meiU3.meta.id, 'mei-4a-en-u3');
+  for (const [k, n] of [['days', 7], ['proper', 12], ['common', 10], ['patterns', 6], ['make', 6], ['sentences', 8], ['long-o', 26], ['short-o', 15], ['extras', 28], ['passages', 4], ['reading', 12]]) {
+    eq(meiU3.sections[k]?.items.length, n, k);
+  }
+});
+for (const type of ['en-day-spell', 'en-day-choose', 'en-proper-noun', 'en-pattern-choose', 'en-long-o', 'en-dictation', 'en-tiles', 'en-reading']) {
+  test('妹妹 U3 ' + type + '：' + N + ' 題都合格', () => {
+    const rng = createRng(4040);
+    const keys = new Set();
+    for (let i = 0; i < N; i++) {
+      const q = generateQuestion(type, rng, meiU3Cfg);
+      const bad = checkQuestion(q);
+      if (bad) throw new Error(bad + '：' + q.text);
+      const all = q.text + q.tip + (q.options || []).map((o) => o.text).join('') + q.answers.join('') + (q.tiles || []).join('');
+      if (/\{\w+\}|undefined/.test(all)) throw new Error('有沒換掉的字：' + q.text);
+      if (q.type === '填答') for (const a of q.answers) if (englishCredit(q, a).credit !== 1) throw new Error('標準答案自己不是滿分：' + a);
+      if (q.speechOnly && q.type === '填答' && q.text.toLowerCase().includes(q.answers[0].toLowerCase())) throw new Error('聽寫題目露出答案');
+      if (type === 'en-day-spell' && q.text.includes(q.answers[0])) throw new Error('星期拼字露出答案');
+      if (type === 'en-reading') ok(q.noRace === true, '閱讀題需標記 noRace');
+      keys.add(questionKey(q) + (q.tiles || []).join(' '));
+    }
+    const minKinds = type === 'en-day-spell' ? 7 : 8;
+    if (keys.size < minKinds) throw new Error('題目太少種：' + keys.size);
+  });
+}
+test('長母音 o：填字母還原正確、聽音對比一長一非長', () => {
+  const longs = new Map(meiU3.sections['long-o'].items.map((x) => [x.cols[0], x.opts.spell]));
+  const rng = createRng(32);
+  for (let i = 0; i < 1500; i++) {
+    const q = generateQuestion('en-long-o', rng, meiU3Cfg);
+    const right = q.options.find((o) => o.correct).text;
+    if (q.text.includes('空格')) {
+      const blank = q.text.split('\n')[1].replace(/（.*$/, '').trim();
+      const word = right === 'o_e'
+        ? (' ' + blank).replace(' _ ', 'o').replace(' _', 'e').trim()
+        : blank.replace(/\s*_ _\s*/, right);
+      eq(q.speech.toLowerCase(), word.toLowerCase(), blank + ' + ' + right);
+      ok(longs.get(q.speech) === right, q.speech);
+    } else if (q.speechOnly) {
+      eq(right, q.speech);
+      eq(q.options.filter((o) => longs.has(o.text)).length, 1, '一個長 o');
+    } else {
+      ok(longs.has(right), right);
+      for (const o of q.options) if (!o.correct) ok(!longs.has(o.text), '錯的選項也是長 o：' + o.text);
+    }
+  }
+});
+test('Unit 3 點字卡與學習卡', () => {
+  const rng = createRng(33);
+  for (let i = 0; i < 600; i++) {
+    const q = generateQuestion('en-tiles', rng, meiU3Cfg);
+    const en = q.answers[0];
+    const pool = [...q.tiles];
+    const used = [];
+    let rest = en.replace(/[.?]$/, '');
+    while (rest) {
+      const k = pool.findIndex((t) => t.length && (rest === t || rest.startsWith(t + ' ')));
+      ok(k >= 0, '找不到字卡：' + rest + ' ← ' + q.tiles.join('|'));
+      used.push(pool[k]); rest = rest.slice(pool[k].length).trim(); pool.splice(k, 1);
+    }
+    const pk = pool.indexOf(en.slice(-1));
+    ok(pk >= 0, '少了標點');
+    used.push(pool.splice(pk, 1)[0]);
+    eq(joinTiles(used), en);
+    eq(englishCredit(q, joinTiles(used)).credit, 1);
+    eq(pool.length, 2, '多一張干擾字卡和一個標點');
+  }
+  const u3c = bankCards(meiU3, 'days, proper, common, long-o, short-o, sentences, extras', enCfg);
+  eq(u3c.length, 7 + 12 + 10 + 26 + 15 + 8 + 28);
+  ok(u3c[0].front.includes('SUN'), u3c[0].front);
+  ok(u3c.every((x) => x.front && x.answer && x.speech), '每張都有正反面與朗讀');
+});
+
 // ---------- 判分 ----------
 const word = { type: '填答', lang: 'en', answers: ['flew a kite'] };
 const sent = { type: '填答', lang: 'en', sentence: true, answers: ['I rode a bike yesterday.', 'Yesterday, I rode a bike.'] };
@@ -452,11 +533,11 @@ test('學習卡畫面用的卡：關卡有 cards 就用教材卡', () => {
 const { levels: raw } = await loadLevels(root + 'content/levels', read);
 const en = raw.filter((l) => l.meta.subject === '英語');
 const { banks, errors } = await loadBanks(en, root + 'content/words', read);
-test('英語關卡都讀得到教材檔（姐姐六關、妹妹十六關）', () => {
+test('英語關卡都讀得到教材檔（姐姐六關、妹妹二十三關）', () => {
   eq(en.filter((l) => l.meta.kid === '姐姐').length, 6);
-  eq(en.filter((l) => l.meta.kid === '妹妹').length, 16);
+  eq(en.filter((l) => l.meta.kid === '妹妹').length, 23);
   eq(errors, []);
-  eq(Object.keys(banks).sort(), ['jie-6a-en-u1', 'mei-4a-en-r1', 'mei-4a-en-u1', 'mei-4a-en-u2']);
+  eq(Object.keys(banks).sort(), ['jie-6a-en-u1', 'mei-4a-en-r1', 'mei-4a-en-u1', 'mei-4a-en-u2', 'mei-4a-en-u3']);
 });
 const subjCfg = { ...enCfg, banks };
 test('每一關出題、學習卡都正常（含閱讀關同篇連答）', () => {
@@ -468,7 +549,7 @@ test('每一關出題、學習卡都正常（含閱讀關同篇連答）', () =>
       ok(m.cards?.length >= 6, l.meta.id + ' 學習卡');
       const keys = new Set(m.questions.map(questionKey));
       ok(keys.size === m.questions.length, l.meta.id + ' 同一關有重複題目');
-      if (l.meta.id === 'mei-4a-en-r1-04') {
+      if (l.meta.id === 'mei-4a-en-r1-04' || l.meta.id === 'mei-4a-en-u3-07') {
         const titles = m.questions.map((q) => q.text.split('\n')[0]);
         eq(titles[0], titles[1], '前 3 題同一篇'); eq(titles[1], titles[2], '前 3 題同一篇');
         eq(titles[3], titles[4], '後 3 題同一篇'); eq(titles[4], titles[5], '後 3 題同一篇');
@@ -502,7 +583,7 @@ test('搶答賽：只抽看題可答的選擇題（不抽純聽音與長短文�
   const lv = en.map((l, i) => materialize(l, { seed: i + 1, cfg: subjCfg }));
   const sources = lv.flatMap(choiceSources);
   eq([...new Set(sources.map((s) => s.type))].sort(), [
-    'en-c-sound', 'en-do-does', 'en-how-many', 'en-long-e', 'en-long-i', 'en-pattern-choose', 'en-pic-choose', 'en-vowel-mix',
+    'en-c-sound', 'en-day-choose', 'en-do-does', 'en-how-many', 'en-long-e', 'en-long-i', 'en-long-o', 'en-pattern-choose', 'en-pic-choose', 'en-proper-noun', 'en-vowel-mix',
   ]);
   const d = createDrawer(sources, { seed: 3, cfgOf: (subject, s) => levelCfg({ meta: { bank: s?.bank } }, subjCfg) });
   for (let i = 0; i < 200; i++) {

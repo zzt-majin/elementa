@@ -50,14 +50,16 @@ const isThird = (x) => x.opts.pron === 'he' || x.opts.pron === 'she';
 /** 中文名字後面空一格：「Kate 喜歡…」；中文稱呼（媽媽）不空 */
 const zhName = (zh) => zh + (/[A-Za-z]$/.test(zh) ? ' ' : '');
 
-/** 飲料課／水果課／總複習（教材檔有 drinks 或 fruits）：組出隨機飲料、水果、數量、單數人物與群組 */
+/** 飲料課／水果課／星期課／總複習：組出隨機飲料、水果、數量、星期、人物與群組 */
 function foodScene(rng, bank) {
-  const third = rng.pick(items(bank, 'people', isThird));
-  const group = rng.pick(items(bank, 'people', (x) => x.opts.pron === 'they'));
-  const v = {
-    who: third.cols[0], whoZh: zhName(third.cols[1]), pron: third.opts.pron, Pron: cap(third.opts.pron),
-    group: group.cols[0], groupZh: zhName(group.cols[1]), Group: cap(group.cols[0]),
-  };
+  const v = {};
+  let third = null;
+  if (has(bank, 'people')) {
+    third = rng.pick(items(bank, 'people', isThird));
+    const group = rng.pick(items(bank, 'people', (x) => x.opts.pron === 'they'));
+    v.who = third.cols[0]; v.whoZh = zhName(third.cols[1]); v.pron = third.opts.pron; v.Pron = cap(third.opts.pron);
+    v.group = group.cols[0]; v.groupZh = zhName(group.cols[1]); v.Group = cap(group.cols[0]);
+  }
   if (has(bank, 'drinks')) {
     const [d1, d2] = rng.shuffle(items(bank, 'drinks'));
     v.drink = d1.cols[0]; v.drinkZh = d1.cols[1];
@@ -69,9 +71,21 @@ function foodScene(rng, bank) {
     const num = nums.length ? rng.pick(nums) : { cols: ['two', '兩'], opts: { n: '2' } };
     v.fruit = f1.cols[0]; v.fruitSg = f1.opts.sg || f1.cols[0].replace(/s$/, '');
     v.fruitZh = f1.cols[1]; v.fruitUnit = f1.opts.unit || '個';
-    v.fruit2 = f2?.cols[0] || f1.cols[0]; v.fruit2Sg = f2?.opts?.sg || v.fruit2.replace(/s$/, '');
+    v.fruit2 = f2?.cols[0] || f1.cols[0]; v.fruit2Sg = f2?.opts.sg || v.fruit2.replace(/s$/, '');
     v.fruit2Zh = f2?.cols[1] || f1.cols[1];
     v.num = num.cols[0]; v.numZh = num.cols[1];
+  }
+  if (has(bank, 'days')) {
+    const ds = items(bank, 'days');
+    const idx = rng.int(0, ds.length - 1);
+    const d1 = ds[idx];
+    const prev = ds[(idx + ds.length - 1) % ds.length];
+    const next = ds[(idx + 1) % ds.length];
+    const d2 = rng.pick(ds.filter((x) => x !== d1));
+    v.day = d1.cols[0]; v.dayZh = d1.cols[1]; v.dayAbbr = d1.opts.abbr || '';
+    v.day2 = d2.cols[0]; v.day2Zh = d2.cols[1]; v.day2Abbr = d2.opts.abbr || '';
+    v.prevDay = prev.cols[0]; v.prevDayZh = prev.cols[1]; v.prevAbbr = prev.opts.abbr || '';
+    v.nextDay = next.cols[0]; v.nextDayZh = next.cols[1]; v.nextAbbr = next.opts.abbr || '';
   }
   // 造句的 {Who} 一定是 he／she（He likes… / He needs…），所以 who 也給同一個人
   return { v, who: third };
@@ -79,7 +93,7 @@ function foodScene(rng, bank) {
 
 /** 一組隨機的人、地方、事情、時間，給句型和造句用 */
 function scene(rng, bank, { whoFilter } = {}) {
-  if ((has(bank, 'drinks') || has(bank, 'fruits')) && !has(bank, 'places')) return foodScene(rng, bank);
+  if ((has(bank, 'drinks') || has(bank, 'fruits') || has(bank, 'days')) && !has(bank, 'places')) return foodScene(rng, bank);
   const places = items(bank, 'places');
   const acts = items(bank, 'activities');
   const people = items(bank, 'people', whoFilter);
@@ -101,6 +115,7 @@ function scene(rng, bank, { whoFilter } = {}) {
 
 /** 造句的人放進變數：{Who} 開頭大寫、{whoZh} 中文 */
 function withSubject(v, who) {
+  if (!who) return v;
   return { ...v, Who: cap(who.cols[0]), whoZh: zhName(who.cols[1]) };
 }
 
@@ -121,7 +136,7 @@ function sentenceVariants(en, v) {
 
 function makeSentence(rng, bank) {
   const { v, who } = scene(rng, bank);
-  const vv = { ...withSubject(v, who), whoIsName: !!who.opts.name };
+  const vv = { ...withSubject(v, who), whoIsName: !!who?.opts?.name };
   const tpl = rng.pick(items(bank, 'make'));
   const en = tidy(fillT(tpl.cols[0], vv));
   const zh = fillT(tpl.cols[1] || '', vv).replace(/\s+/g, '');
@@ -142,6 +157,8 @@ const TILE_PAIRS = {
   Do: 'Does', Does: 'Do', do: 'does', does: 'do',
   like: 'likes', likes: 'like', need: 'needs', needs: 'need',
   "don't": "doesn't", "doesn't": "don't",
+  is: "isn't", "isn't": 'is', "It's": 'Is', Is: "It's",
+  'Yes,': 'No,', 'No,': 'Yes,',
 };
 
 /** 長母音 i 的字挖空：b _ t _、p _ _、l _ _ _ t */
@@ -154,6 +171,17 @@ function longIBlank(word, spell) {
   if (i < 0) return '';
   const blanks = spell.split('').map(() => '_').join(' ');
   return (word.slice(0, i) + ' ' + blanks + ' ' + word.slice(i + spell.length)).replace(/\s+/g, ' ').trim();
+}
+
+/** 長母音 o 的字挖空：h _ l _、b _ _ t、sn _ _ */
+function longOBlank(word, spell) {
+  if (spell === 'o_e') {
+    const m = word.match(/^(.*)o([^aeiou])e$/i);
+    return m ? (m[1] + ' _ ' + m[2] + ' _').trim() : '';
+  }
+  const i = word.toLowerCase().indexOf(spell);
+  if (i < 0) return '';
+  return (word.slice(0, i) + ' _ _ ' + word.slice(i + 2)).replace(/\s+/g, ' ').trim();
 }
 
 /** 長 e 的字挖空：r _ _ d、th _ s _ */
@@ -309,7 +337,7 @@ export const ENGLISH_TYPES = {
       };
     }
     const pool = [...sectionItems(bank, 'places'), ...sectionItems(bank, 'activities'), ...sectionItems(bank, 'drinks'),
-      ...sectionItems(bank, 'fruits'), ...sectionItems(bank, 'times').filter((x) => !x.opts.now)];
+      ...sectionItems(bank, 'fruits'), ...sectionItems(bank, 'days'), ...sectionItems(bank, 'times').filter((x) => !x.opts.now)];
     if (!pool.length) throw new Error('教材檔沒有可以聽寫的單字');
     const it = rng.pick(pool);
     return {
@@ -461,7 +489,11 @@ export const ENGLISH_TYPES = {
     const all = [...tiles, ...extra, punct, punct === '?' ? '.' : '?'];
     let shuffled = rng.shuffle(all);
     for (let i = 0; i < 5 && shuffled.slice(0, tiles.length).join(' ') === tiles.join(' '); i++) shuffled = rng.shuffle(all);
-    const verbHint = /\bneeds?\b/.test(en) ? 'do／does、need／needs 和單複數' : 'do／does、like／likes';
+    const verbHint = /\bneeds?\b/.test(en)
+      ? 'do／does、need／needs 和單複數'
+      : /\b(day|today|isn't|It's)\b/i.test(en)
+        ? "問句開頭（What day / Is it）和 is／isn't"
+        : 'do／does、like／likes';
     return {
       type: '填答', lang: 'en', speech: '', sentence: true, tiles: shuffled,
       text: '把字卡排成英文句子：\n' + zh + '\n（有一張字卡和一個標點用不到）',
@@ -666,6 +698,137 @@ export const ENGLISH_TYPES = {
       text: '【閱讀短文】' + title + '\n' + body + '\n\n問題：' + qText,
       options: choice(rng, right, wrongs),
       tip: item.opts.tip || ('正確答案：' + right),
+    };
+  },
+
+  /** M 星期拼字：給中文＋英文縮寫＋字數底線提示，寫出完整星期單字 */
+  'en-day-spell'(rng, cfg) {
+    const bank = need(cfg);
+    const it = rng.pick(items(bank, 'days'));
+    const en = it.cols[0];
+    return {
+      type: '填答', lang: 'en', speech: '',
+      text: '看中文和縮寫，拼出星期的完整英文（首字要大寫）：\n' + it.cols[1] + '（縮寫：' + it.opts.abbr + '）\n' + letterHint(en)
+        + '\n✏️ 要寫出完整的英文，提示裡已經給的字母也要寫（一條底線是一個字母）。',
+      answers: [en],
+      tip: en + '（' + it.cols[1] + '，縮寫 ' + it.opts.abbr + '）。' + (it.opts.tip || '星期是專有名詞，首字一定要大寫喔！'),
+    };
+  },
+
+  /** N 星期選字：看日曆縮寫或前後天推算選出正確星期 */
+  'en-day-choose'(rng, cfg) {
+    const bank = need(cfg);
+    const ds = items(bank, 'days');
+    const idx = rng.int(0, ds.length - 1);
+    const it = ds[idx];
+    const prev = ds[(idx + ds.length - 1) % ds.length];
+    const next = ds[(idx + 1) % ds.length];
+    const others = ds.filter((x) => x !== it).map((x) => x.cols[0]);
+    if (rng.chance(0.5)) {
+      return {
+        type: '選擇', lang: 'en', speech: '',
+        text: '日曆上寫著「' + it.opts.abbr + '」（' + it.cols[1] + '），這是星期幾？',
+        options: choice(rng, it.cols[0], others),
+        tip: it.opts.abbr + ' 是 ' + it.cols[0] + '（' + it.cols[1] + '）的縮寫。' + (it.opts.tip || ''),
+      };
+    }
+    return {
+      type: '選擇', lang: 'en', speech: '',
+      text: '【日曆順序】' + prev.opts.abbr + '（' + prev.cols[1] + '）→［今天］→ ' + next.opts.abbr + '（' + next.cols[1] + '）\n今天是星期幾？',
+      options: choice(rng, it.cols[0], others),
+      tip: prev.cols[1] + '的隔天、' + next.cols[1] + '的前一天是' + it.cols[1] + '：' + it.cols[0] + '。',
+    };
+  },
+
+  /** O 專有名詞與大小寫（一般名詞 vs 專有名詞、句子填空大小寫、星期推算＋大寫） */
+  'en-proper-noun'(rng, cfg) {
+    const bank = need(cfg);
+    const propers = items(bank, 'proper');
+    const commons = items(bank, 'common');
+    const ds = sectionItems(bank, 'days');
+    const mode = ds.length ? rng.int(0, 2) : rng.int(0, 1);
+    if (mode === 0) {
+      // 哪一個字是專有名詞，字首一定要大寫？（全部先用小寫呈現，考觀念）
+      const p = rng.pick(propers);
+      const wrongs = rng.shuffle(commons).slice(0, 3).map((x) => x.cols[0].toLowerCase());
+      return {
+        type: '選擇', lang: 'en', speech: '',
+        text: '下面哪一個字是「專有名詞」，字首字母一定要大寫？',
+        options: choice(rng, p.cols[0].toLowerCase(), wrongs),
+        tip: p.cols[0] + '（' + p.cols[1] + '）是「' + (p.opts.cat || '專有名詞') + '」，字首一定要大寫！其他三個是一般名詞，在句中用小寫。',
+      };
+    }
+    if (mode === 1) {
+      // 句子填空選正確大小寫寫法
+      const isProp = rng.chance(0.5);
+      const it = rng.pick((isProp ? propers : commons).filter((x) => x.opts.sent));
+      if (!it) retry();
+      const right = isProp ? it.cols[0] : it.cols[0].toLowerCase();
+      const wrong = isProp ? it.cols[0].toLowerCase() : cap(it.cols[0]);
+      return {
+        type: '選擇', lang: 'en', speech: '',
+        text: '選出大小寫正確的字填入空格：\n' + it.opts.sent,
+        options: rng.shuffle([{ text: right, correct: true }, { text: wrong, correct: false }]),
+        tip: isProp
+          ? right + '（' + it.cols[1] + '）是「' + (it.opts.cat || '專有名詞') + '」，字首一定要大寫：' + right + '。'
+          : right + '（' + it.cols[1] + '）是一般名詞，不在句首時用小寫：' + right + '。',
+      };
+    }
+    // 星期推算＋正確大小寫
+    const idx = rng.int(0, ds.length - 1);
+    const it = ds[idx];
+    const prev = ds[(idx + ds.length - 1) % ds.length];
+    const wrongDay = rng.pick(ds.filter((x) => x !== it && x !== prev));
+    return {
+      type: '選擇', lang: 'en', speech: '',
+      text: '昨天是 ' + prev.opts.abbr + '（' + prev.cols[1] + '），今天是星期幾？（注意大小寫）',
+      options: rng.shuffle([
+        { text: it.cols[0], correct: true },
+        { text: it.cols[0].toLowerCase(), correct: false },
+        { text: wrongDay.cols[0], correct: false },
+      ]),
+      tip: prev.cols[1] + '的隔天是' + it.cols[1] + '，而且星期是專有名詞，字首要大寫：' + it.cols[0] + '。',
+    };
+  },
+
+  /** P 長母音 o：o_e、oa、ow 都唸 /oʊ/；分辨非長母音 o */
+  'en-long-o'(rng, cfg) {
+    const bank = need(cfg);
+    const longs = items(bank, 'long-o');
+    const shorts = items(bank, 'short-o');
+    const mode = rng.int(0, 2);
+    if (mode === 0) {
+      const it = rng.pick(longs);
+      const wrongs = rng.shuffle(shorts).slice(0, 3).map((x) => x.cols[0]);
+      return {
+        type: '選擇', lang: 'en', speech: '',
+        text: '哪一個字裡有長母音 o（唸 /oʊ/，像 hole、boat、snow）？',
+        options: choice(rng, it.cols[0], wrongs),
+        tip: it.cols[0] + '（' + it.cols[1] + '）的 ' + it.opts.spell + ' 唸長母音 /oʊ/。o_e、oa、ow 都是長母音 o。',
+      };
+    }
+    if (mode === 1) {
+      const it = rng.pick(longs);
+      const blank = longOBlank(it.cols[0], it.opts.spell);
+      if (!blank) retry();
+      return {
+        type: '選擇', lang: 'en', speech: it.cols[0],
+        text: '按「🔊 聽」，空格要填哪一組字母？\n' + blank + '（' + it.cols[1] + '）',
+        options: rng.shuffle(['o_e', 'oa', 'ow'].map((x) => ({ text: x, correct: x === it.opts.spell }))),
+        tip: it.cols[0] + '（' + it.cols[1] + '）寫成 ' + it.opts.spell + '。o_e、oa、ow 都唸長母音 /oʊ/，要多看幾次記住拼法。',
+      };
+    }
+    const pairs = shorts.filter((x) => x.opts.long);
+    const sh = rng.pick(pairs);
+    const lg = longs.find((x) => x.cols[0] === sh.opts.long);
+    if (!lg) retry();
+    const sayLong = rng.chance(0.5);
+    const said = sayLong ? lg : sh;
+    return {
+      type: '選擇', lang: 'en', speech: said.cols[0], speechOnly: true,
+      text: '按「🔊 聽」，選出你聽到的字：',
+      options: rng.shuffle([{ text: lg.cols[0], correct: sayLong }, { text: sh.cols[0], correct: !sayLong }]),
+      tip: said.cols[0] + '（' + said.cols[1] + '）。' + lg.cols[0] + ' 唸長母音 /oʊ/，' + sh.cols[0] + ' 唸的音不同喔。',
     };
   },
 };

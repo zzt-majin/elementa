@@ -86,10 +86,15 @@ export function bankCards(bank, sections, { picPath = '' } = {}) {
       else if (key === 'places') card = { front: a, speech: a, answer: b, tip: 'I went to the ' + a + ' last weekend.', image: pic(opts.pic) };
       else if (key === 'drinks') card = { front: a, speech: a, answer: b, tip: 'Do you like ' + a + '?', image: pic(opts.pic) };
       else if (key === 'fruits') card = { front: a + (opts.sg ? '（單數 ' + opts.sg + '）' : ''), speech: a, answer: b, tip: 'How many ' + a + ' do you need?', image: pic(opts.pic) };
+      else if (key === 'days') card = { front: a + (opts.abbr ? '（' + opts.abbr + '）' : ''), speech: a, answer: b, tip: opts.tip || ('What day is today? It\'s ' + a + '.') };
+      else if (key === 'proper') card = { front: a + '（專有名詞）', speech: a, answer: b + '　字首大寫', tip: '類別：' + (opts.cat || '專有名詞') + '，不管在句中哪裡字首都一定要大寫！' };
+      else if (key === 'common') card = { front: a + '（一般名詞）', speech: a, answer: b + '　句中小寫', tip: '一般名詞不是特定名稱，不在句首時字首用小寫。' };
       else if (key === 'long-e') card = { front: a, speech: a, answer: b, tip: '長母音 e（唸 /i/），寫成 ' + (opts.spell || '') + '。' };
       else if (key === 'short') card = { front: a, speech: a, answer: b, tip: '短母音，不是長 e' + (opts.long ? '；' + opts.long + ' 的音比較長。' : '。') };
       else if (key === 'long-i') card = { front: a, speech: a, answer: b, tip: '長母音 i（唸 /aɪ/），寫成 ' + (opts.spell || '') + '。' };
       else if (key === 'short-i') card = { front: a, speech: a, answer: b, tip: '不是長母音 i' + (opts.long ? '；和 ' + opts.long + ' 聽起來不同。' : '。') };
+      else if (key === 'long-o') card = { front: a, speech: a, answer: b, tip: '長母音 o（唸 /oʊ/），寫成 ' + (opts.spell || '') + '。' };
+      else if (key === 'short-o') card = { front: a, speech: a, answer: b, tip: '不是長母音 o' + (opts.long ? '；和 ' + opts.long + ' 聽起來不同。' : '。') };
       else if (key === 'vowel-a') card = { front: a, speech: a, answer: b, tip: '長母音 a（唸 /eɪ/），寫成 ' + (opts.spell || '') + '。' };
       else if (key === 'vowel-e') card = { front: a, speech: a, answer: b, tip: '長母音 e（唸 /i/），寫成 ' + (opts.spell || '') + '。' };
       else if (key === 'vowel-i') card = { front: a, speech: a, answer: b, tip: '長母音 i（唸 /aɪ/），寫成 ' + (opts.spell || '') + '。' };
