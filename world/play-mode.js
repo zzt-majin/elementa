@@ -306,9 +306,78 @@ export function createPlayMode(ctx) {
     return true;
   }
 
+  // ---------- 遊戲世界遊樂園：可實際搭乘的旋轉木馬與摩天輪（2026-12-03 家長定）----------
+  const GWT = () => ctx.gwText?.() || {};
+  function refreshParkRideButtons() {
+    const st = state;
+    if (!st || (st.kind !== 'carousel' && st.kind !== 'ferris')) return;
+    const G = GWT();
+    const fast = (st.ride.speedMult?.() || 1) > 1.3;
+    const speedBtn = [fast ? (G.rideSlow || '🌸 切回悠閒速度') : (G.rideFast || '⚡ 切換輕快速度'), 'go', () => {
+      st.ride.setSpeed(fast ? 1 : 2.15);
+      refreshParkRideButtons();
+    }];
+    const list = [];
+    if (st.kind === 'ferris') {
+      list.push([st.wide ? (G.rideViewClose || '👑 近看小公主') : (G.rideViewWide || '🔭 遠景俯瞰樂園'), 'ghost', () => {
+        st.wide = !st.wide;
+        ctx.parkPanoramic?.(st.wide);
+        refreshParkRideButtons();
+      }]);
+    } else {
+      list.push([G.rideNextHorse || '🐴 換一匹小馬', 'ghost', () => {
+        st.seatIdx = (st.seatIdx + 1) % 6;
+      }]);
+    }
+    list.push(speedBtn, [G.rideOff || '下來', 'ghost off', stop]);
+    setButtons(list);
+  }
+  function startParkRide(kind, door) {
+    if (state || !ctx.canPlay()) return false;
+    const info = ctx.parkRide?.(kind);
+    if (!info || !info.ride) return false;
+    const G = GWT();
+    const ride = info.ride;
+    const seatIdx = kind === 'ferris' ? ride.nearestCab() : ride.nearestPony(here().x, here().z);
+    const exitPos = door ? { ...spot(door), heading: door.face ?? 0 } : info.exit;
+    state = {
+      kind,
+      ride,
+      seatIdx,
+      wide: false,
+      waveT: 0,
+      phase: 'ride',
+      moving: 0,
+      heading: 0,
+      exit: exitPos,
+    };
+    enterUI(kind);
+    ctx.setHint(G.rideHint || '按「下來」或 Esc 鍵可以回到地面');
+    status.textContent = kind === 'ferris'
+      ? (G.rideFerrisStatus || '🎡 正在搭摩天輪看風景！')
+      : (G.rideCarouselStatus || '🎠 正在搭旋轉木馬！');
+    refreshParkRideButtons();
+    stepParkRide(0);
+    return true;
+  }
+  function stepParkRide(dt) {
+    const st = state;
+    if (!st || (st.kind !== 'carousel' && st.kind !== 'ferris')) return;
+    st.waveT += dt;
+    const seat = st.ride.getSeatWorld(st.seatIdx);
+    const g = P().group;
+    g.position.set(seat.x, seat.y, seat.z);
+    g.rotation.y = seat.heading;
+    st.heading = seat.heading;
+    st.moving = 0;
+  }
+
   // ---------- 開始、結束 ----------
   function start(door) {
-    if (state || !door || door.kind !== 'play') return false;
+    if (state || !door) return false;
+    if (door.kind === 'gw-carousel') return startParkRide('carousel', door);
+    if (door.kind === 'gw-ferris') return startParkRide('ferris', door);
+    if (door.kind !== 'play') return false;
     if (!ctx.canPlay()) { hud.flash(T().playBusy || '', 3000); return false; }
     const fn = { swing: startSwing, slide: startSlide, zipline: startZip }[door.craft];
     return fn ? fn(door) : false;
@@ -322,6 +391,17 @@ export function createPlayMode(ctx) {
       if (ok && st.s.top > st.best) ctx.onBest(st.s.top);
     }
     if (st.kind === 'slide') ctx.dogsRelease(rules.slide.dogStay);
+    if (st.kind === 'carousel' || st.kind === 'ferris') {
+      st.ride?.setSpeed?.(1);
+      ctx.parkPanoramic?.(false);
+      const p = P().parts;
+      if (p) {
+        if (p.legL) p.legL.rotation.z = 0;
+        if (p.legR) p.legR.rotation.z = 0;
+        if (p.armL) p.armL.rotation.z = 0;
+        if (p.armR) p.armR.rotation.z = 0;
+      }
+    }
     const exit = st.exit;
     exitUI();
     ctx.finish(exit);
@@ -334,6 +414,13 @@ export function createPlayMode(ctx) {
     st.leaving = true;
     ring.visible = false;
     setButtons([]);
+    if (st.kind === 'carousel' || st.kind === 'ferris') {
+      const p = spot(st.exit);
+      P().group.position.set(p.x, TOP, p.z);
+      st.exit = { x: p.x, z: p.z, heading: st.exit.heading ?? 0 };
+      finish(true);
+      return true;
+    }
     if (st.kind === 'swing') {
       const top = st.s.top;
       const best = top > st.best && top > 0;
@@ -396,8 +483,9 @@ export function createPlayMode(ctx) {
       if (state.wait > 0) state.wait -= dt;
       const moved = stepPath(dt);
       if (!moved && state.kind === 'swing') stepSwing(dt, t);
+      if (!moved && (state.kind === 'carousel' || state.kind === 'ferris')) stepParkRide(dt);
     },
-    /** 小公主擺好動作（在 princess.animate 之後叫）：坐鞦韆腳往前伸、溜索手舉高 */
+    /** 小公主擺好動作（在 princess.animate 之後叫）：坐鞦韆腳往前伸、溜索手舉高、旋轉木馬騎坐扶杆、摩天輪坐著揮手 */
     pose() {
       if (!state) return;
       const p = P().parts;
@@ -410,6 +498,26 @@ export function createPlayMode(ctx) {
         p.armL.rotation.x = -0.5;
         p.armR.rotation.x = -0.5;
         if (p.elbowL && p.elbowR) { p.elbowL.rotation.x = -0.68; p.elbowR.rotation.x = -0.68; }
+      } else if (state.kind === 'carousel') {
+        // 騎小木馬：雙腿微張跨坐馬鞍，雙手前伸扶著金色立柱
+        p.legL.rotation.x = -0.95;
+        p.legR.rotation.x = -0.95;
+        p.legL.rotation.z = 0.28;
+        p.legR.rotation.z = -0.28;
+        if (p.kneeL && p.kneeR) { p.kneeL.rotation.x = 0.78; p.kneeR.rotation.x = 0.78; }
+        p.armL.rotation.x = -0.92;
+        p.armR.rotation.x = -0.92;
+        if (p.elbowL && p.elbowR) { p.elbowL.rotation.x = -0.35; p.elbowR.rotation.x = -0.35; }
+      } else if (state.kind === 'ferris') {
+        // 搭摩天輪：坐長椅上，右手開心輕輕朝天空與樂園揮手
+        p.legL.rotation.x = -1.32;
+        p.legR.rotation.x = -1.32;
+        if (p.kneeL && p.kneeR) { p.kneeL.rotation.x = 1.12; p.kneeR.rotation.x = 1.12; }
+        p.armL.rotation.x = -0.28;
+        p.armR.rotation.x = -2.35 + Math.sin(state.waveT * 4.2) * 0.26;
+        p.armR.rotation.z = -0.25;
+        if (p.elbowL) p.elbowL.rotation.x = -0.2;
+        if (p.elbowR) p.elbowR.rotation.x = -0.35;
       } else if (state.kind === 'slide' && state.phase === 'slide' && state.path) {
         p.legL.rotation.x = -1.3;
         p.legR.rotation.x = -1.3;
@@ -434,6 +542,7 @@ export function createPlayMode(ctx) {
       const base = { mode: state.kind, phase: state.phase, status: status.textContent, note: note.textContent, step: state.path ? state.path.i : -1 };
       if (state.kind === 'swing') return { ...base, amp: state.s.amp, angle: swingAngle(state.s), top: state.s.top, best: state.best, ring: ring.visible, cycle: state.s.cycle };
       if (state.kind === 'slide') return { ...base, n: state.n, wait: state.wait || 0 };
+      if (state.kind === 'carousel' || state.kind === 'ferris') return { ...base, seatIdx: state.seatIdx, wide: !!state.wide, speed: state.ride?.speedMult?.() || 1 };
       return { ...base, hang: !!state.hang, len: state.z.len, to: state.z.toName };
     },
     /** 檢查用：把盪鞦韆轉到後面最高點前 sec 秒（負的是過了） */

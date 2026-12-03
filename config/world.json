@@ -108,7 +108,19 @@
     "range": 14,
     "footprints": { "stride": 0.2, "side": 0.07, "stay": 3, "fade": 1.5, "max": 60, "size": [0.05, 0.06], "color": "#9c7a48", "opacity": 0.8 }
   },
-  "sea": { "size": 520, "segments": 90, "waveHeight": 0.18, "waveSpeed": 0.9 },
+  "sea": {
+    "_說明": "故事島海面海浪擺動（2026-12-03 升級）：waveHeight 浪高、waveSpeed 擺動速度、crests 海面白色碎浪紋數量（進入空中遊戲世界會自動隱藏）。",
+    "size": 520,
+    "segments": 90,
+    "waveHeight": 0.32,
+    "waveSpeed": 1.15,
+    "crests": 44
+  },
+  "skyBirds": {
+    "_說明": "故事島天空飛過的海鷗與鴿子（2026-12-03 家長選方案 C 兩種都有）：seagulls 海鷗隻數（海上盤旋滑翔）、doves 鴿子隻數（成對飛過村莊上空），進入遊戲世界自動隱藏。",
+    "seagulls": 5,
+    "doves": 6
+  },
   "fog": { "near": 160, "far": 460 },
   "shadow": {
     "_說明": "陰影只畫在鏡頭看的地方附近（半邊長 size 公尺），平板才不會變慢。",

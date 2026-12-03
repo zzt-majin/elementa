@@ -62,6 +62,7 @@ import {
   bigTwoResultRecord, bigTwoTodayStatus, gameWorldRecords, gameWorldWalletAdjust, isGameWorldUnlocked,
 } from '../engine/gameworld.js';
 import { makeMagicPortal, buildGameWorldPark } from './gameworld-3d.js';
+import { createSkyBirds } from './sky-birds.js';
 import { createBigTwoUI, buildRecordsNodes } from '../games/big-two/bigtwo-ui.js';
 import { createSecretTrigger, createMemoryStorage, createMemoryBookStorage, buildTestModeBuilds, applyTestWallet, applyTestMaterials } from '../engine/test-mode.js';
 
@@ -268,6 +269,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const parkGroup = new THREE.Group(); // 獨立 3D 遊戲世界遊樂園（進入時顯示）
   parkGroup.visible = false;
   view.scene.add(parkGroup);
+  const skyBirds = createSkyBirds(world.skyBirds, subjects.islands); // 故事島天空海鷗與鴿子（進遊戲世界隱藏）
+  view.scene.add(skyBirds.group);
   const roadRaw = world.road || {};
   const [roadOx, roadOz] = Array.isArray(roadRaw.offset) && roadRaw.offset.length === 2 ? roadRaw.offset.map(Number) : [0, 150];
   const visitDefs = subjects.islands.map((d) => ({ ...d, position: [d.position[0] + roadOx, d.position[1] + roadOz] }));
@@ -1519,6 +1522,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     mistGroup.visible = !showPark;
     zipGroup.visible = !showPark;
     portalGroup.visible = !showPark;
+    skyBirds.group.visible = !showPark;
     parkGroup.visible = showPark;
     for (const p of petViews.values()) if (p.model?.group) p.model.group.visible = !showPark;
     for (const v of chestViews.values()) if (v.group) v.group.visible = !showPark;
@@ -1663,6 +1667,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
 
   function exitGameWorld() {
     if (!inGameWorld) return;
+    playMode?.abort();
     if (bigTwoUI.isOpen) bigTwoUI.close();
     inGameWorld = false;
     pendingHarvest = null;
@@ -2576,12 +2581,23 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
 
   /** 走到門口後按「進入」或空白鍵 */
+  function startParkRideByKind(kind) {
+    if (!inGameWorld || !parkView) return false;
+    const d = parkView.area.doors.find((x) => x.kind === kind);
+    if (d && playMode?.start(d)) {
+      door = null;
+      hud.setEnter(null);
+      return true;
+    }
+    return false;
+  }
   function enterDoor() {
     if (mode !== 'walk' || !door || hud.isOpen() || paused) return;
     walker.stop();
     if (door.kind === 'bridge') openBridge(door.key);
     else if (door.kind === 'gw-portal' || door.kind === 'road') openGameWorldPortal();
-    else if (door.kind === 'gw-bigtwo') bigTwoUI.open();
+    else if (door.kind === 'gw-bigtwo') { playMode?.abort(); bigTwoUI.open(); }
+    else if (door.kind === 'gw-carousel' || door.kind === 'gw-ferris') { if (playMode.start(door)) { door = null; hud.setEnter(null); } }
     else if (door.kind === 'gw-records') openGameWorldRecords();
     else if (door.kind === 'gw-soon') hud.flash(GW().soonFlash || '🎁 神秘新遊戲籌備中，敬請期待喔！', 3200);
     else if (door.kind === 'gw-return') exitGameWorld();
@@ -2641,13 +2657,14 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 走路模式點畫面：點建築就走到它的門口，拿斧頭／鏟子點樹／石頭自動走過去砍挖，點地面就走過去（點海裡會走到岸邊） */
   function tapWalk(e) {
-    if (!area) return;
+    if (!area || playMode?.active()) return;
     pendingHarvest = null;
     if (hud.isOpen()) backToAll();
     const w = hitAt(e);
     if (w && w.gwAction) {
       if (w.gwAction === 'gw-portal') { openGameWorldPortal(); return; }
-      if (w.gwAction === 'gw-bigtwo') { bigTwoUI.open(); return; }
+      if (w.gwAction === 'gw-bigtwo') { playMode?.abort(); bigTwoUI.open(); return; }
+      if (w.gwAction === 'gw-carousel' || w.gwAction === 'gw-ferris') { startParkRideByKind(w.gwAction); return; }
       if (w.gwAction === 'gw-records') { openGameWorldRecords(); return; }
       if (w.gwAction === 'gw-soon') { hud.flash(GW().soonFlash || '🎁 神秘新遊戲籌備中，敬請期待喔！', 3200); return; }
       if (w.gwAction === 'gw-return') { exitGameWorld(); return; }
@@ -2689,7 +2706,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   });
   canvas.addEventListener('pointerup', (e) => {
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return;
-    if (paused || craft?.active()) return; // 蓋建築、調整位置：world/craft-mode.js 自己處理
+    if (paused || craft?.active() || playMode?.active()) return; // 蓋建築、調整位置、搭設施中不處理點擊
     // 點到寵物：叫一聲（走路模式和地圖模式都一樣），不走過去
     if (!inGameWorld && (!hud.isOpen() || mode === 'walk')) { const p = petAt(e); if (p) { bark(p); return; } }
     if (mode === 'walk') { tapWalk(e); return; }
@@ -2698,6 +2715,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (w.gwAction) {
       if (w.gwAction === 'gw-portal') { openGameWorldPortal(); return; }
       if (w.gwAction === 'gw-bigtwo') { bigTwoUI.open(); return; }
+      if (w.gwAction === 'gw-carousel' || w.gwAction === 'gw-ferris') { setMode('walk'); startParkRideByKind(w.gwAction); return; }
       if (w.gwAction === 'gw-records') { openGameWorldRecords(); return; }
       if (w.gwAction === 'gw-soon') { hud.flash(GW().soonFlash || '🎁 神秘新遊戲籌備中，敬請期待喔！', 3200); return; }
       if (w.gwAction === 'gw-return') { exitGameWorld(); return; }
@@ -2904,12 +2922,26 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     rules: playConf,
     touch,
     text: TY,
+    gwText: GW,
     princess: () => princessModel,
     speed: () => Number(av.speed) || 4.2,
     canPlay: () => !!kid && mode === 'walk' && !paused && !hud.isOpen() && !growing && !harvesting && !calendar.isOpen() && !craft?.active() && !onVisit,
     blocked: () => paused || hud.isOpen() || calendar.isOpen(),
     craftOf,
     zipOf,
+    parkRide(kind) {
+      if (!inGameWorld || !parkView?.rides?.[kind]) return null;
+      const d = parkView.area.doors.find((x) => x.kind === 'gw-' + kind);
+      return {
+        ride: parkView.rides[kind],
+        exit: d ? { x: d.x, z: d.z, heading: d.face ?? 0 } : { ...parkView.spawn },
+      };
+    },
+    parkPanoramic(on) {
+      if (!inGameWorld) return;
+      if (on) rig.flyTo(new THREE.Vector3(2, 5.5, -4), 34, 22);
+      else if (mode === 'walk') rig.follow(playerPoint);
+    },
     resolve: (pt) => (area ? resolveWalk(pt, area, Number(av.body) || 0.35) : pt),
     best: () => (kid ? playsOf(builds.effective(kid)).best : 0),
     onFirst(type) {
@@ -2987,9 +3019,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     }
     for (const v of bridgeViews.values()) if (v.view.buoy) v.view.buoy.position.y = Math.sin(t * 1.6 + v.line.len) * 0.15;
     if (inGameWorld) {
-      parkView?.update(t);
+      parkView?.update(t, dt);
     } else {
       gwPortal?.update(t);
+      skyBirds.update(t);
     }
     stepGrowing(dt);
     playMode?.update(dt, t);
@@ -3067,6 +3100,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         label = unlocked ? (GW().doorEnter || '🎡 進入遊戲世界') : (GW().doorUnlock || '✨ 開啟遊戲世界');
       } else if (want?.kind === 'gw-bigtwo') {
         label = GW().doorBigTwo || '🃏 進入大老二撲克牌館';
+      } else if (want?.kind === 'gw-carousel') {
+        label = GW().doorCarousel || '🎠 搭旋轉木馬';
+      } else if (want?.kind === 'gw-ferris') {
+        label = GW().doorFerris || '🎡 搭摩天輪';
       } else if (want?.kind === 'gw-records') {
         label = GW().doorRecords || '🏆 查看遊戲成績';
       } else if (want?.kind === 'gw-soon') {

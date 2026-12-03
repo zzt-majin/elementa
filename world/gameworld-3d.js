@@ -63,30 +63,220 @@ function makeSwirlTexture() {
   return tex;
 }
 
-/** 撲克花色拱門彩繪貼圖 */
-function makeCardArchTexture() {
+/** 巴洛克古典拱形對開木門貼圖（酒紅胡桃木描金雕花線板＋撲克小徽飾＋頂部暖光扇形氣窗） */
+function makeBaroqueDoorTexture() {
   if (typeof document === 'undefined' || typeof THREE.CanvasTexture !== 'function') return null;
   const cv = document.createElement('canvas');
   cv.width = 512;
-  cv.height = 128;
+  cv.height = 640;
   const ctx = cv.getContext?.('2d');
   if (!ctx) return null;
-  ctx.fillStyle = '#fff5ea';
-  ctx.fillRect(0, 0, 512, 128);
-  ctx.strokeStyle = '#f2b829';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(4, 4, 504, 120);
-  const suits = [
-    ['♠', '#2d2330'], ['♥', '#e03e52'], ['♣', '#2d2330'], ['♦', '#e03e52'],
-    ['♠', '#2d2330'], ['♥', '#e03e52'], ['♣', '#2d2330'], ['♦', '#e03e52'],
-  ];
-  ctx.font = 'bold 56px "Noto Sans TC", sans-serif';
+
+  // 外圍奶油石拱壁底色
+  ctx.fillStyle = '#f5ecdc';
+  ctx.fillRect(0, 0, 512, 640);
+
+  // 拱門深酒紅門框剪裁區
+  const cx = 256;
+  const archY = 195;
+  const archR = 205;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, archY, archR, Math.PI, 0, false);
+  ctx.lineTo(cx + archR, 632);
+  ctx.lineTo(cx - archR, 632);
+  ctx.closePath();
+  ctx.fillStyle = '#48171c';
+  ctx.fill();
+  ctx.clip();
+
+  // 1. 頂部暖光扇形氣窗（Fanlight）
+  const gGlow = ctx.createRadialGradient(cx, archY, 16, cx, archY - 20, archR);
+  gGlow.addColorStop(0, '#fff7cc');
+  gGlow.addColorStop(0.55, '#f8cc6d');
+  gGlow.addColorStop(1, '#c9853b');
+  ctx.fillStyle = gGlow;
+  ctx.fillRect(cx - archR, 0, archR * 2, archY);
+
+  // 氣窗金色放射肋條與內拱
+  ctx.strokeStyle = '#e5b23a';
+  ctx.lineWidth = 10;
+  for (let i = 1; i <= 5; i++) {
+    const a = Math.PI + (i / 6) * Math.PI;
+    ctx.beginPath();
+    ctx.moveTo(cx, archY);
+    ctx.lineTo(cx + Math.cos(a) * archR, archY + Math.sin(a) * archR);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.arc(cx, archY, archR * 0.48, Math.PI, 0, false);
+  ctx.stroke();
+
+  // 2. 酒紅胡桃木對開門片
+  const woodG = ctx.createLinearGradient(cx - archR, 0, cx + archR, 0);
+  woodG.addColorStop(0, '#5a1f26');
+  woodG.addColorStop(0.25, '#792d36');
+  woodG.addColorStop(0.5, '#4b181e');
+  woodG.addColorStop(0.75, '#792d36');
+  woodG.addColorStop(1, '#5a1f26');
+  ctx.fillStyle = woodG;
+  ctx.fillRect(cx - archR, archY + 14, archR * 2, 632 - archY);
+
+  // 金色橫樑與中央門縫
+  ctx.fillStyle = '#e7b944';
+  ctx.fillRect(cx - archR, archY - 4, archR * 2, 22);
+  ctx.fillStyle = '#330e12';
+  ctx.fillRect(cx - 4, archY + 18, 8, 430);
+
+  // 左右對開門片巴洛克描金雙層雕花框
+  const drawPanel = (px, py, pw, ph, suit, col) => {
+    ctx.fillStyle = '#68242c';
+    ctx.fillRect(px, py, pw, ph);
+    ctx.strokeStyle = '#f0c44d';
+    ctx.lineWidth = 7;
+    ctx.strokeRect(px, py, pw, ph);
+    ctx.strokeStyle = 'rgba(255, 232, 160, 0.55)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(px + 12, py + 12, pw - 24, ph - 24);
+    if (suit) {
+      ctx.font = 'bold 62px "Noto Sans TC", serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = col;
+      ctx.fillText(suit, px + pw / 2, py + ph / 2 + 2);
+    }
+  };
+  drawPanel(82, 244, 146, 164, '♠', '#ffe494');
+  drawPanel(284, 244, 146, 164, '♥', '#ffa8be');
+  drawPanel(82, 438, 146, 158, '♣', '#ffe494');
+  drawPanel(284, 438, 146, 158, '♦', '#ffa8be');
+
+  ctx.restore();
+
+  // 門框描金外拱線
+  ctx.strokeStyle = '#e5b33d';
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.arc(cx, archY, archR, Math.PI, 0, false);
+  ctx.lineTo(cx + archR, 632);
+  ctx.moveTo(cx - archR, archY);
+  ctx.lineTo(cx - archR, 632);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(cv);
+  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** 巴洛克古典拱形暖光格子窗貼圖（暖光水晶燈透亮感＋十字與扇形窗格＋斜向反光） */
+function makeBaroqueWindowTexture() {
+  if (typeof document === 'undefined' || typeof THREE.CanvasTexture !== 'function') return null;
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 384;
+  const ctx = cv.getContext?.('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#f8f1e3';
+  ctx.fillRect(0, 0, 256, 384);
+
+  const cx = 128;
+  const archY = 114;
+  const archR = 96;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, archY, archR, Math.PI, 0, false);
+  ctx.lineTo(cx + archR, 366);
+  ctx.lineTo(cx - archR, 366);
+  ctx.closePath();
+  const g = ctx.createRadialGradient(cx, 175, 18, cx, 195, 185);
+  g.addColorStop(0, '#fff7cc');
+  g.addColorStop(0.55, '#f6c86a');
+  g.addColorStop(1, '#c48036');
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.clip();
+
+  // 玻璃斜向柔和反光
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+  ctx.beginPath();
+  ctx.moveTo(42, 290);
+  ctx.lineTo(132, 128);
+  ctx.lineTo(164, 128);
+  ctx.lineTo(74, 290);
+  ctx.closePath();
+  ctx.fill();
+
+  // 象牙白古典十字與扇形窗格
+  ctx.strokeStyle = '#fff9eb';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.moveTo(cx, 18); ctx.lineTo(cx, 366);
+  ctx.moveTo(cx - archR, archY); ctx.lineTo(cx + archR, archY);
+  ctx.moveTo(cx - archR, 238); ctx.lineTo(cx + archR, 238);
+  ctx.stroke();
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(cx, archY); ctx.lineTo(cx - 68, archY - 68);
+  ctx.moveTo(cx, archY); ctx.lineTo(cx + 68, archY - 68);
+  ctx.stroke();
+  ctx.restore();
+
+  // 金色拱窗內邊框
+  ctx.strokeStyle = '#dfb03b';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.arc(cx, archY, archR, Math.PI, 0, false);
+  ctx.lineTo(cx + archR, 366);
+  ctx.lineTo(cx - archR, 366);
+  ctx.closePath();
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(cv);
+  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** 巴洛克描金木製招牌貼圖（滿版酒紅底＋雙層金色邊框，零黑角） */
+function makeBaroqueSignTexture(titleText) {
+  if (typeof document === 'undefined' || typeof THREE.CanvasTexture !== 'function') return null;
+  const cv = document.createElement('canvas');
+  cv.width = 640;
+  cv.height = 152;
+  const ctx = cv.getContext?.('2d');
+  if (!ctx) return null;
+
+  const g = ctx.createLinearGradient(0, 0, 0, 152);
+  g.addColorStop(0, '#6e232c');
+  g.addColorStop(0.5, '#581b23');
+  g.addColorStop(1, '#441319');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 640, 152);
+
+  // 雙層巴洛克描金框
+  ctx.strokeStyle = '#f2c64d';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(8, 8, 624, 136);
+  ctx.strokeStyle = 'rgba(255, 232, 160, 0.7)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(20, 20, 600, 112);
+
+  // 四角小金飾圓點
+  ctx.fillStyle = '#ffe28a';
+  for (const [x, y] of [[30, 30], [610, 30], [30, 122], [610, 122]]) {
+    ctx.beginPath();
+    ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = '#fff6dc';
+  ctx.font = 'bold 62px "LXGW WenKai TC", "Noto Sans TC", serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  suits.forEach(([s, col], i) => {
-    ctx.fillStyle = col;
-    ctx.fillText(s, 32 + i * 64, 66);
-  });
+  const clean = String(titleText || '大老二撲克牌館').replace(/^🃏\s*/, '');
+  ctx.fillText(clean, 320, 78);
+
   const tex = new THREE.CanvasTexture(cv);
   if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -224,120 +414,328 @@ export function makeMagicPortal(colors = {}, { labelText = '遊戲世界', label
   };
 }
 
-/** 中央主建築：大老二撲克牌館 */
+/** 中央主建築：巴洛克古典風格「大老二撲克牌館」（2026-12-03 家長選方案 1：巴洛克藍金穹頂＋象牙白壁柱外牆＋拱形對開門＋拱心石暖光格子窗） */
 function makeBigTwoPavilion(colors, titleText) {
   const g = new THREE.Group();
-  const cream = smoothMat('#fff4e4', { roughness: 0.7 });
-  const wood = smoothMat('#b57c4b', { roughness: 0.72 });
-  const gold = smoothMat('#f2bf42', { roughness: 0.36, metalness: 0.28 });
-  const pink = smoothMat(colors.main || '#ff7fa8', { roughness: 0.5 });
-  const blue = smoothMat('#7ec8f2', { roughness: 0.5 });
-  const yellow = smoothMat('#ffe07d', { roughness: 0.5 });
-  const warmGlow = smoothMat('#ffe499', { roughness: 0.2, emissive: '#ffbe45', emissiveIntensity: 0.75 });
+  const ivory = smoothMat('#fbf5e9', { roughness: 0.68 });
+  const warmStone = smoothMat('#e5dac6', { roughness: 0.76 });
+  const trimStone = smoothMat('#f2e8d6', { roughness: 0.7 });
+  const gold = smoothMat('#e8b83f', { roughness: 0.32, metalness: 0.34 });
+  const burgundy = smoothMat('#5c1d25', { roughness: 0.58 });
+  const domeBlue = smoothMat('#5c9cc6', { roughness: 0.42, metalness: 0.08 });
+  const lampGlow = smoothMat('#fff3b0', { roughness: 0.18, emissive: '#ffca4b', emissiveIntensity: 0.85 });
 
-  // 圓形基座＋台階
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(4.1, 4.35, 0.34, 24), cream);
-  base.position.y = 0.17;
-  base.receiveShadow = true;
-  base.castShadow = true;
-  g.add(base);
+  // 1. 古典大理石雙層圓形基座＋門前半圓雙階梯
+  const baseLow = new THREE.Mesh(new THREE.CylinderGeometry(4.48, 4.65, 0.22, 32), warmStone);
+  baseLow.position.y = 0.11;
+  baseLow.receiveShadow = true;
+  baseLow.castShadow = true;
+  g.add(baseLow);
 
-  // 主體圓館牆身
-  const wall = new THREE.Mesh(new THREE.CylinderGeometry(3.65, 3.8, 3.0, 24), smoothMat('#f7d8b5', { roughness: 0.74 }));
-  wall.position.y = 1.84;
+  const baseTop = new THREE.Mesh(new THREE.CylinderGeometry(4.18, 4.32, 0.18, 32), ivory);
+  baseTop.position.y = 0.31;
+  baseTop.receiveShadow = true;
+  baseTop.castShadow = true;
+  g.add(baseTop);
+
+  // 門前兩階半圓大理石台階
+  for (let s = 0; s < 2; s++) {
+    const step = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.75 - s * 0.24, 1.85 - s * 0.24, 0.14, 20, 1, false, -Math.PI / 2, Math.PI),
+      s === 0 ? warmStone : ivory,
+    );
+    step.position.set(0, 0.07 + s * 0.14, 3.85);
+    step.receiveShadow = true;
+    g.add(step);
+  }
+
+  // 2. 象牙白石雕外牆＋底部切石基座帶＋腰線＋古典齒飾簷口
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(3.68, 3.74, 3.16, 32), ivory);
+  wall.position.y = 1.98;
   wall.castShadow = true;
   wall.receiveShadow = true;
   g.add(wall);
 
-  // 條紋馬戲團帳篷大屋頂（12 片粉／黃／藍彩條）
-  const panels = 12;
-  const roofMats = [pink, yellow, blue];
-  for (let i = 0; i < panels; i++) {
-    const a0 = (i / panels) * Math.PI * 2;
-    const wedge = new THREE.Mesh(
-      new THREE.ConeGeometry(4.35, 3.3, 12, 1, false, a0, (Math.PI * 2) / panels + 0.02),
-      roofMats[i % roofMats.length],
-    );
-    wedge.position.y = 4.95;
-    wedge.castShadow = true;
-    g.add(wedge);
+  const rusticated = new THREE.Mesh(new THREE.CylinderGeometry(3.82, 3.86, 0.68, 32), warmStone);
+  rusticated.position.y = 0.74;
+  rusticated.receiveShadow = true;
+  g.add(rusticated);
+
+  const belt = new THREE.Mesh(torusGeo(3.84, 0.075, 8, 36), trimStone);
+  belt.position.y = 1.1;
+  belt.rotation.x = Math.PI / 2;
+  g.add(belt);
+
+  // 環繞外牆 10 根立體古典壁柱（避開正前方大門區）
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    if (Math.cos(a) > 0.82 && Math.abs(Math.sin(a)) < 0.62) continue; // 正面保留給雙柱大門門廊
+    const px = Math.sin(a) * 3.74;
+    const pz = Math.cos(a) * 3.74;
+    const pil = new THREE.Group();
+    pil.position.set(px, 0.4, pz);
+    pil.rotation.y = a;
+
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 0.26), warmStone);
+    plinth.position.y = 0.36;
+    pil.add(plinth);
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.22, 0.18), trimStone);
+    shaft.position.y = 1.83;
+    pil.add(shaft);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.18, 0.26), gold);
+    cap.position.y = 3.0;
+    pil.add(cap);
+    g.add(pil);
   }
-  // 屋簷波浪金邊
-  const trim = new THREE.Mesh(torusGeo(4.25, 0.13, 8, 28), gold);
-  trim.position.y = 3.35;
-  trim.rotation.x = Math.PI / 2;
-  g.add(trim);
 
-  // 頂端金色尖頂＋小紅旗
-  const spire = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.9, 10), gold);
-  spire.position.y = 6.9;
+  // 上緣古典簷口、金色飾帶與齒飾（Dentils）
+  const cornice = new THREE.Mesh(new THREE.CylinderGeometry(4.06, 3.92, 0.26, 32), ivory);
+  cornice.position.y = 3.64;
+  cornice.castShadow = true;
+  g.add(cornice);
+
+  const goldFrieze = new THREE.Mesh(torusGeo(3.88, 0.08, 8, 36), gold);
+  goldFrieze.position.y = 3.47;
+  goldFrieze.rotation.x = Math.PI / 2;
+  g.add(goldFrieze);
+
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * Math.PI * 2;
+    const dentil = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.16), trimStone);
+    dentil.position.set(Math.sin(a) * 3.92, 3.36, Math.cos(a) * 3.92);
+    dentil.rotation.y = a;
+    g.add(dentil);
+  }
+
+  // 3. 巴洛克藍金穹頂（方案 1）：鼓座女兒牆＋藍金肋圓穹頂＋金色小燈籠塔
+  const parapet = new THREE.Mesh(new THREE.CylinderGeometry(3.96, 4.02, 0.34, 32), trimStone);
+  parapet.position.y = 3.92;
+  g.add(parapet);
+
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const urn = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), gold);
+    urn.position.set(Math.sin(a) * 3.92, 4.18, Math.cos(a) * 3.92);
+    g.add(urn);
+  }
+
+  // 優美巴洛克弧線藍穹頂
+  const domePts = [];
+  for (let i = 0; i <= 14; i++) {
+    const u = i / 14;
+    const ang = u * (Math.PI / 2);
+    const rad = Math.max(0.05, Math.cos(ang) * 3.74);
+    const yy = 4.02 + Math.sin(ang) * 2.75 + Math.sin(u * Math.PI) * 0.22;
+    domePts.push([rad, yy]);
+  }
+  const dome = new THREE.Mesh(latheGeo(domePts, 36), domeBlue);
+  dome.castShadow = true;
+  g.add(dome);
+
+  // 12 條立體金色穹頂肋條
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    for (let k = 0; k < 10; k++) {
+      const u = (k + 0.5) / 10;
+      const ang = u * (Math.PI / 2);
+      const rad = Math.cos(ang) * 3.77;
+      const yy = 4.02 + Math.sin(ang) * 2.75 + Math.sin(u * Math.PI) * 0.22;
+      const seg = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), gold);
+      seg.position.set(Math.sin(a) * rad, yy, Math.cos(a) * rad);
+      g.add(seg);
+    }
+  }
+
+  // 頂端巴洛克金色小燈籠塔（Cupola）與皇冠尖頂
+  const cupBase = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.88, 0.22, 16), gold);
+  cupBase.position.y = 6.78;
+  g.add(cupBase);
+  const cupCore = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.72, 14), lampGlow);
+  cupCore.position.y = 7.22;
+  g.add(cupCore);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.78, 8), ivory);
+    col.position.set(Math.sin(a) * 0.62, 7.24, Math.cos(a) * 0.62);
+    g.add(col);
+  }
+  const cupCap = new THREE.Mesh(new THREE.SphereGeometry(0.68, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), gold);
+  cupCap.position.y = 7.58;
+  g.add(cupCap);
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.68, 10), gold);
+  spire.position.y = 8.48;
   g.add(spire);
-  const flag = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.42, 0.05), smoothMat('#ee5a6f', { roughness: 0.5 }));
-  flag.position.set(0.45, 7.25, 0);
-  flag.name = 'park-flag';
-  g.add(flag);
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), lampGlow);
+  orb.position.y = 8.84;
+  g.add(orb);
 
-  // 前方發光拱門入口＋撲克花色牌框
-  const archTex = makeCardArchTexture();
-  const archFrame = new THREE.Mesh(
-    new THREE.BoxGeometry(2.7, 2.5, 0.7),
-    archTex ? smoothMat('#ffffff', { map: archTex, roughness: 0.55 }) : cream,
+  // 4. 正面巴洛克古典大門門廊（雙凹槽圓柱＋酒紅描金對開拱門＋扇形氣窗＋捲渦斷山花＋皇冠徽章）
+  const portal = new THREE.Group();
+  portal.position.set(0, 0.4, 3.62);
+  g.add(portal);
+
+  // 石雕門廊框座
+  const surround = new THREE.Mesh(new THREE.BoxGeometry(2.96, 2.86, 0.52), trimStone);
+  surround.position.set(0, 1.43, -0.04);
+  surround.castShadow = true;
+  portal.add(surround);
+
+  // 酒紅對開雕花木門＋扇形暖光氣窗貼圖
+  const doorTex = makeBaroqueDoorTexture();
+  const doorMat = doorTex
+    ? smoothMat('#ffffff', { map: doorTex, roughness: 0.48 })
+    : burgundy;
+  const doorFace = new THREE.Mesh(
+    new THREE.BoxGeometry(2.04, 2.54, 0.14),
+    [burgundy, burgundy, burgundy, burgundy, doorMat, burgundy],
   );
-  archFrame.position.set(0, 1.55, 3.55);
-  archFrame.castShadow = true;
-  g.add(archFrame);
+  doorFace.position.set(0, 1.27, 0.2);
+  portal.add(doorFace);
 
-  const doorGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.2, 16), warmGlow);
-  doorGlow.rotation.x = Math.PI / 2;
-  doorGlow.position.set(0, 1.35, 3.85);
-  doorGlow.scale.set(1, 1.25, 1);
-  g.add(doorGlow);
+  // 立體金色黃銅門把（雙環凸出光澤）
+  for (const sx of [-0.14, 0.14]) {
+    const handle = new THREE.Mesh(torusGeo(0.065, 0.02, 8, 14), gold);
+    handle.position.set(sx, 1.06, 0.3);
+    portal.add(handle);
+  }
 
-  // 門口上方木製招牌
-  const signTex = textTexture(titleText || '大老二撲克牌館', {
-    fg: '#fff9ec',
-    bg: '#8c532e',
-    w: 512,
-    h: 140,
-    size: 62,
-    round: true,
-    border: '#f5c443',
-  });
-  const signMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(3.4, 0.92, 0.16),
-    [wood, wood, wood, wood, smoothMat('#ffffff', { map: signTex, roughness: 0.5 }), wood],
-  );
-  signMesh.position.set(0, 3.12, 3.92);
-  g.add(signMesh);
-
-  // 左右兩扇暖光小窗
+  // 左右古典古典圓柱（大理石柱礎＋象牙白圓柱＋金色捲渦柱頭）
   for (const side of [-1, 1]) {
-    const win = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.0, 0.2), warmGlow);
-    win.position.set(side * 3.25, 1.85, 1.8);
-    win.rotation.y = side * 0.95;
-    g.add(win);
+    const cx = side * 1.28;
+    const ped = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.42, 0.5), warmStone);
+    ped.position.set(cx, 0.21, 0.28);
+    ped.castShadow = true;
+    portal.add(ped);
+
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 2.26, 14), ivory);
+    col.position.set(cx, 1.54, 0.28);
+    col.castShadow = true;
+    portal.add(col);
+
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 0.46), gold);
+    cap.position.set(cx, 2.74, 0.28);
+    portal.add(cap);
+    for (const vx of [-0.19, 0.19]) {
+      const volute = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), gold);
+      volute.position.set(cx + vx, 2.66, 0.44);
+      portal.add(volute);
+    }
+
+    // 兩側復古暖光小壁燈
+    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.26), gold);
+    bracket.position.set(side * 1.66, 1.72, 0.16);
+    portal.add(bracket);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), lampGlow);
+    bulb.position.set(side * 1.66, 1.84, 0.26);
+    portal.add(bulb);
+  }
+
+  // 門廊上橫樑與巴洛克斷山花＋中央金色皇冠徽章
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.22, 0.22, 0.64), ivory);
+  lintel.position.set(0, 2.94, 0.24);
+  lintel.castShadow = true;
+  portal.add(lintel);
+
+  for (const side of [-1, 1]) {
+    const pedWing = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.16, 0.42), trimStone);
+    pedWing.position.set(side * 0.92, 3.22, 0.26);
+    pedWing.rotation.z = -side * 0.28;
+    portal.add(pedWing);
+    const goldEdge = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.06, 0.46), gold);
+    goldEdge.position.set(side * 0.92, 3.31, 0.26);
+    goldEdge.rotation.z = -side * 0.28;
+    portal.add(goldEdge);
+  }
+
+  const cartoucheRim = new THREE.Mesh(torusGeo(0.32, 0.06, 8, 20), gold);
+  cartoucheRim.position.set(0, 3.3, 0.34);
+  portal.add(cartoucheRim);
+  const cartoucheCore = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.1, 18), burgundy);
+  cartoucheCore.rotation.x = Math.PI / 2;
+  cartoucheCore.position.set(0, 3.3, 0.32);
+  portal.add(cartoucheCore);
+  const crownGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), gold);
+  crownGem.position.set(0, 3.3, 0.4);
+  portal.add(crownGem);
+
+  // 巴洛克描金酒紅木製招牌（滿版無黑角，置於門楣與簷口之間清晰可見）
+  const signTex = makeBaroqueSignTexture(titleText || '大老二撲克牌館');
+  const signFrame = new THREE.Mesh(new THREE.BoxGeometry(3.56, 0.88, 0.16), gold);
+  signFrame.position.set(0, 3.84, 0.32);
+  portal.add(signFrame);
+  const signMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(3.42, 0.78, 0.18),
+    [burgundy, burgundy, burgundy, burgundy, signTex ? smoothMat('#ffffff', { map: signTex, roughness: 0.42 }) : burgundy, burgundy],
+  );
+  signMesh.position.set(0, 3.84, 0.34);
+  portal.add(signMesh);
+
+  // 5. 四扇巴洛克拱心石暖光格子窗（環繞建築兩側與側後方）
+  const winTex = makeBaroqueWindowTexture();
+  const winFaceMat = winTex
+    ? smoothMat('#ffffff', { map: winTex, roughness: 0.35, emissive: '#ffcf6e', emissiveIntensity: 0.22 })
+    : lampGlow;
+  const winAngles = [-1.02, 1.02, -2.14, 2.14];
+  for (const ang of winAngles) {
+    const wg = new THREE.Group();
+    wg.position.set(Math.sin(ang) * 3.74, 1.96, Math.cos(ang) * 3.74);
+    wg.rotation.y = ang;
+
+    // 象牙白拱窗立體石框
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.26, 1.66, 0.18), trimStone);
+    wg.add(frame);
+    // 暖光十字格子窗面
+    const pane = new THREE.Mesh(
+      new THREE.BoxGeometry(1.08, 1.48, 0.22),
+      [trimStone, trimStone, trimStone, trimStone, winFaceMat, trimStone],
+    );
+    wg.add(pane);
+    // 頂部金色拱心石（Keystone）
+    const keystone = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.28, 0.26), gold);
+    keystone.position.set(0, 0.84, 0.04);
+    wg.add(keystone);
+    // 底部凸出雕花窗台與迷你石柱欄杆
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.14, 0.34), ivory);
+    sill.position.set(0, -0.86, 0.08);
+    wg.add(sill);
+    for (const bx of [-0.46, -0.16, 0.16, 0.46]) {
+      const bal = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.22, 8), warmStone);
+      bal.position.set(bx, -1.03, 0.1);
+      wg.add(bal);
+    }
+    g.add(wg);
   }
 
   g.traverse((o) => { o.userData.gwAction = 'gw-bigtwo'; });
   return g;
 }
 
-/** 會緩緩旋轉的 3D 粉彩摩天輪 */
+/** 會緩緩旋轉、可實際入座觀景的 3D 粉彩摩天輪（2026-12-03 升級開放式觀景車廂＋即時座位座標 API） */
 function makeFerrisWheel() {
   const g = new THREE.Group();
   const legMat = smoothMat('#c3a6e8', { roughness: 0.55 });
-  const rimMat = smoothMat('#f5c443', { roughness: 0.4, metalness: 0.22 });
+  const rimMat = smoothMat('#f5c443', { roughness: 0.38, metalness: 0.24 });
   const spokeMat = smoothMat('#fff0d6', { roughness: 0.5 });
+  const seatWood = smoothMat('#fff4df', { roughness: 0.65 });
   const cabCols = ['#ff85ad', '#7fd4f5', '#ffd166', '#8be0a4', '#cfa8ff', '#ffad85', '#7fd4f5', '#ffd166'];
 
-  // 底座與 A 字支架
-  const base = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.45, 3.2), smoothMat('#f2e6dc', { roughness: 0.78 }));
+  const WHEEL_Y = 7.25;
+  const WHEEL_R = 4.8;
+  const FLOOR_OFF = -1.24; // 車廂地板相對掛點的 y 偏移
+
+  // 底座與登車小台階＋A 字支架
+  const base = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.45, 3.4), smoothMat('#f4ede2', { roughness: 0.76 }));
   base.position.y = 0.22;
+  base.receiveShadow = true;
   g.add(base);
-  for (const zSide of [-0.75, 0.75]) {
+  const deckRim = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.16, 1.0), smoothMat('#ffe3ec', { roughness: 0.7 }));
+  deckRim.position.set(0, 0.08, 2.0);
+  g.add(deckRim);
+
+  for (const zSide of [-0.82, 0.82]) {
     for (const xSide of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 7.6, 8), legMat);
-      leg.position.set(xSide * 1.35, 3.85, zSide);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 7.8, 8), legMat);
+      leg.position.set(xSide * 1.38, 3.92, zSide);
       leg.rotation.z = xSide * 0.34;
       leg.castShadow = true;
       g.add(leg);
@@ -346,104 +744,288 @@ function makeFerrisWheel() {
 
   // 轉輪群組
   const wheel = new THREE.Group();
-  wheel.position.set(0, 7.1, 0);
+  wheel.position.set(0, WHEEL_Y, 0);
   g.add(wheel);
 
-  for (const zOff of [-0.42, 0.42]) {
-    const rim = new THREE.Mesh(torusGeo(4.8, 0.12, 8, 32), rimMat);
+  for (const zOff of [-0.52, 0.52]) {
+    const rim = new THREE.Mesh(torusGeo(WHEEL_R, 0.12, 8, 36), rimMat);
     rim.position.z = zOff;
     wheel.add(rim);
   }
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 1.3, 16), smoothMat('#ff8fb1', { roughness: 0.4 }));
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 1.45, 16), smoothMat('#ff8fb1', { roughness: 0.4 }));
   hub.rotation.x = Math.PI / 2;
   wheel.add(hub);
 
   const gondolas = [];
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
-    const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 9.6, 6), spokeMat);
+    const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, WHEEL_R * 2, 6), spokeMat);
     spoke.rotation.z = a;
     wheel.add(spoke);
 
+    // 開放式觀景車廂（底板＋半高彩繪護欄＋車內長椅＋四角細金柱＋小涼亭頂篷，坐進去從外面清楚可見）
     const cab = new THREE.Group();
-    cab.position.set(Math.cos(a) * 4.8, Math.sin(a) * 4.8, 0);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.05, 0.95), smoothMat(cabCols[i], { roughness: 0.45 }));
-    body.position.y = -0.62;
-    body.castShadow = true;
-    cab.add(body);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.75, 0.38, 4), rimMat);
-    roof.position.y = 0.05;
+    cab.position.set(Math.cos(a) * WHEEL_R, Math.sin(a) * WHEEL_R, 0);
+    const colMat = smoothMat(cabCols[i], { roughness: 0.45 });
+
+    // 車廂底板與內部小長椅
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.14, 1.18), colMat);
+    floor.position.y = FLOOR_OFF;
+    floor.castShadow = true;
+    cab.add(floor);
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.22, 0.42), seatWood);
+    bench.position.set(0, FLOOR_OFF + 0.18, -0.2);
+    cab.add(bench);
+
+    // 四面半高彩繪護欄（正面較低，從正面看小公主最清楚）
+    const railBack = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.48, 0.08), colMat);
+    railBack.position.set(0, FLOOR_OFF + 0.3, -0.55);
+    cab.add(railBack);
+    const railFront = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.32, 0.08), colMat);
+    railFront.position.set(0, FLOOR_OFF + 0.22, 0.55);
+    cab.add(railFront);
+    for (const sx of [-0.59, 0.59]) {
+      const railSide = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 1.14), colMat);
+      railSide.position.set(sx, FLOOR_OFF + 0.28, 0);
+      cab.add(railSide);
+    }
+
+    // 四角纖細金色頂棚柱＋涼亭尖頂
+    for (const sx of [-0.55, 0.55]) {
+      for (const sz of [-0.5, 0.5]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.32, 6), rimMat);
+        post.position.set(sx, FLOOR_OFF + 0.72, sz);
+        cab.add(post);
+      }
+    }
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.96, 0.42, 4), colMat);
+    roof.position.y = 0.26;
     roof.rotation.y = Math.PI / 4;
     cab.add(roof);
+    const roofRim = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.08, 1.24), rimMat);
+    roofRim.position.y = 0.05;
+    cab.add(roofRim);
+
     wheel.add(cab);
-    gondolas.push(cab);
+    gondolas.push({ mesh: cab, baseAngle: a });
+  }
+
+  g.traverse((o) => { o.userData.gwAction = 'gw-ferris'; });
+
+  let angle = 0;
+  let speedMult = 1;
+  const BASE_SPEED = 0.22;
+
+  function cabSeatWorld(index) {
+    const idx = ((index % gondolas.length) + gondolas.length) % gondolas.length;
+    const totalA = gondolas[idx].baseAngle + angle;
+    const lx = Math.cos(totalA) * WHEEL_R;
+    const ly = WHEEL_Y + Math.sin(totalA) * WHEEL_R + FLOOR_OFF + 0.08;
+    const lz = -0.06;
+    const ry = g.rotation.y || 0;
+    const c = Math.cos(ry);
+    const s = Math.sin(ry);
+    return {
+      x: g.position.x + lx * c + lz * s,
+      y: g.position.y + ly,
+      z: g.position.z - lx * s + lz * c,
+      heading: ry,
+    };
+  }
+
+  function nearestBottomCab() {
+    let best = 0;
+    let minY = Infinity;
+    for (let i = 0; i < gondolas.length; i++) {
+      const y = Math.sin(gondolas[i].baseAngle + angle);
+      if (y < minY) { minY = y; best = i; }
+    }
+    return best;
   }
 
   return {
     group: g,
-    update(t) {
-      const ang = t * 0.22;
-      wheel.rotation.z = ang;
-      for (const cab of gondolas) cab.rotation.z = -ang; // 保持車廂永遠垂直向上
+    setSpeed(mult = 1) { speedMult = mult > 0 ? mult : 1; },
+    speedMult: () => speedMult,
+    nearestCab: nearestBottomCab,
+    getSeatWorld: cabSeatWorld,
+    update(t, dt = 1 / 60) {
+      angle += Math.min(dt, 0.1) * BASE_SPEED * speedMult;
+      wheel.rotation.z = angle;
+      for (const cab of gondolas) cab.mesh.rotation.z = -angle; // 保持車廂永遠水平垂直
     },
   };
 }
 
-/** 迷你旋轉木馬 */
+/** 圓潤可愛、可實際騎乘的 3D 旋轉木馬（2026-12-03 升級雕塑小木馬＋即時騎乘座位 API） */
 function makeCarousel() {
   const g = new THREE.Group();
-  const gold = smoothMat('#f4c44e', { roughness: 0.35, metalness: 0.3 });
-  const stage = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.45, 0.48, 24), smoothMat('#fff1da', { roughness: 0.65 }));
+  const gold = smoothMat('#f4c44e', { roughness: 0.34, metalness: 0.3 });
+  const stage = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.6, 0.48, 28), smoothMat('#fff2dc', { roughness: 0.65 }));
   stage.position.y = 0.24;
   stage.receiveShadow = true;
   g.add(stage);
+
+  const stageTrim = new THREE.Mesh(torusGeo(3.38, 0.08, 8, 32), gold);
+  stageTrim.position.y = 0.48;
+  stageTrim.rotation.x = Math.PI / 2;
+  g.add(stageTrim);
 
   const spin = new THREE.Group();
   spin.position.y = 0.48;
   g.add(spin);
 
-  const centerPole = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 3.4, 12), gold);
-  centerPole.position.y = 1.7;
+  const centerPole = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 3.45, 14), gold);
+  centerPole.position.y = 1.72;
   spin.add(centerPole);
 
-  // 紅白粉條紋圓頂
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(3.55, 1.85, 16), smoothMat('#ff8ca8', { roughness: 0.5 }));
-  roof.position.y = 4.2;
-  roof.castShadow = true;
-  spin.add(roof);
-  const rim = new THREE.Mesh(torusGeo(3.45, 0.12, 8, 24), gold);
+  // 粉白條紋旋轉圓頂＋金邊與頂飾
+  const panels = 12;
+  const roofMats = [smoothMat('#ff8ca8', { roughness: 0.48 }), smoothMat('#fff7ee', { roughness: 0.55 })];
+  for (let i = 0; i < panels; i++) {
+    const a0 = (i / panels) * Math.PI * 2;
+    const wedge = new THREE.Mesh(
+      new THREE.ConeGeometry(3.65, 1.9, 12, 1, false, a0, (Math.PI * 2) / panels + 0.02),
+      roofMats[i % 2],
+    );
+    wedge.position.y = 4.22;
+    wedge.castShadow = true;
+    spin.add(wedge);
+  }
+  const rim = new THREE.Mesh(torusGeo(3.55, 0.13, 8, 28), gold);
   rim.position.y = 3.28;
   rim.rotation.x = Math.PI / 2;
   spin.add(rim);
+  const topOrb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), gold);
+  topOrb.position.y = 5.26;
+  spin.add(topOrb);
 
+  const PONY_R = 2.28;
+  const PONY_BASE_Y = 1.02;
   const ponies = [];
   const ponyCols = ['#ffffff', '#ffd6e6', '#cfeaff', '#fff0b3', '#e2d1ff', '#d6f5d6'];
+  const saddleCols = ['#ff7fa8', '#6ec3f5', '#f5b829', '#b284f0', '#63c78d', '#ff9966'];
+
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    const px = Math.cos(a) * 2.25;
-    const pz = Math.sin(a) * 2.25;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 3.2, 6), gold);
-    pole.position.set(px, 1.6, pz);
+    const px = Math.cos(a) * PONY_R;
+    const pz = Math.sin(a) * PONY_R;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 3.25, 8), gold);
+    pole.position.set(px, 1.62, pz);
     spin.add(pole);
 
+    // 圓潤可愛小木馬（沿切線面向前方旋轉方向：heading = Math.PI - a）
     const pony = new THREE.Group();
-    pony.position.set(px, 1.05, pz);
-    pony.rotation.y = -a;
-    const mat = smoothMat(ponyCols[i], { roughness: 0.45 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.38, 0.85), mat);
-    pony.add(body);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.36, 0.32), mat);
-    head.position.set(0, 0.28, 0.42);
+    pony.position.set(px, PONY_BASE_Y, pz);
+    pony.rotation.y = Math.PI - a;
+
+    const bodyMat = smoothMat(ponyCols[i], { roughness: 0.45 });
+    const saddleMat = smoothMat(saddleCols[i], { roughness: 0.42 });
+    const maneMat = smoothMat(mixHex(saddleCols[i], '#ffffff', 0.35), { roughness: 0.5 });
+
+    // 圓潤馬身
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), bodyMat);
+    torso.scale.set(0.82, 0.85, 1.68);
+    torso.castShadow = true;
+    pony.add(torso);
+
+    // 彩色馬鞍（坐墊）
+    const saddle = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), saddleMat);
+    saddle.scale.set(0.94, 0.52, 1.02);
+    saddle.position.set(0, 0.17, -0.02);
+    pony.add(saddle);
+
+    // 優雅馬頸與圓潤馬頭、小耳朵、鬃毛
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 0.46, 10), bodyMat);
+    neck.position.set(0, 0.28, 0.42);
+    neck.rotation.x = 0.42;
+    pony.add(neck);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), bodyMat);
+    head.scale.set(0.85, 0.9, 1.38);
+    head.position.set(0, 0.5, 0.58);
+    head.rotation.x = 0.28;
     pony.add(head);
+
+    for (const ex of [-0.08, 0.08]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.13, 6), bodyMat);
+      ear.position.set(ex, 0.65, 0.5);
+      pony.add(ear);
+    }
+    const mane = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.18), maneMat);
+    mane.position.set(0, 0.4, 0.34);
+    mane.rotation.x = 0.38;
+    pony.add(mane);
+
+    // 蓬鬆小尾巴
+    const tail = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), maneMat);
+    tail.scale.set(0.75, 1.55, 0.85);
+    tail.position.set(0, 0.05, -0.56);
+    tail.rotation.x = -0.32;
+    pony.add(tail);
+
+    // 四隻活潑踏步小馬腿
+    const legPos = [[-0.14, -0.32, 0.28, -0.25], [0.14, -0.32, 0.28, 0.2], [-0.14, -0.34, -0.28, 0.22], [0.14, -0.34, -0.28, -0.2]];
+    for (const [lx, ly, lz, rx] of legPos) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.42, 8), bodyMat);
+      leg.position.set(lx, ly, lz);
+      leg.rotation.x = rx;
+      pony.add(leg);
+    }
+
     spin.add(pony);
-    ponies.push({ mesh: pony, phase: i * 1.05 });
+    ponies.push({ mesh: pony, baseAngle: a, phase: i * 1.05, curY: PONY_BASE_Y });
+  }
+
+  g.traverse((o) => { o.userData.gwAction = 'gw-carousel'; });
+
+  let angle = 0;
+  let bobTime = 0;
+  let speedMult = 1;
+  const BASE_SPEED = 0.55;
+
+  function seatWorld(index) {
+    const idx = ((index % ponies.length) + ponies.length) % ponies.length;
+    const p = ponies[idx];
+    const px = Math.cos(p.baseAngle) * PONY_R;
+    const pz = Math.sin(p.baseAngle) * PONY_R;
+    const totalRot = angle + (g.rotation.y || 0);
+    const c = Math.cos(totalRot);
+    const s = Math.sin(totalRot);
+    return {
+      x: g.position.x + px * c + pz * s,
+      y: g.position.y + 0.48 + p.curY - 0.14,
+      z: g.position.z - px * s + pz * c,
+      heading: Math.PI - p.baseAngle + totalRot,
+    };
+  }
+
+  function nearestPony(wx, wz) {
+    let best = 0;
+    let bestD = Infinity;
+    for (let i = 0; i < ponies.length; i++) {
+      const s = seatWorld(i);
+      const d = Math.hypot(s.x - wx, s.z - wz);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
   }
 
   return {
     group: g,
-    update(t) {
-      spin.rotation.y = t * 0.55;
-      for (const p of ponies) p.mesh.position.y = 1.05 + Math.sin(t * 2.6 + p.phase) * 0.22;
+    setSpeed(mult = 1) { speedMult = mult > 0 ? mult : 1; },
+    speedMult: () => speedMult,
+    nearestPony,
+    getSeatWorld: seatWorld,
+    update(t, dt = 1 / 60) {
+      const step = Math.min(dt, 0.1);
+      angle += step * BASE_SPEED * speedMult;
+      bobTime += step * (2.6 * (0.65 + speedMult * 0.35));
+      spin.rotation.y = angle;
+      for (const p of ponies) {
+        p.curY = PONY_BASE_Y + Math.sin(bobTime + p.phase) * 0.22;
+        p.mesh.position.y = p.curY;
+      }
     },
   };
 }
@@ -763,33 +1345,6 @@ function makeSkyLamp() {
   return g;
 }
 
-/** 漂浮氣球串（裝飾） */
-function makeBalloonCluster(x, z) {
-  const g = new THREE.Group();
-  g.position.set(x, TOP, z);
-  const cols = ['#ff85ad', '#7fd4f5', '#ffd166'];
-  const items = [];
-  cols.forEach((col, i) => {
-    const bx = (i - 1) * 0.32;
-    const by = 2.4 + (i === 1 ? 0.35 : 0);
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), smoothMat(col, { roughness: 0.3 }));
-    b.scale.set(0.92, 1.15, 0.92);
-    b.position.set(bx, by, 0);
-    g.add(b);
-    const str = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, by, 4), smoothMat('#ffffff'));
-    str.position.set(bx * 0.5, by * 0.5, 0);
-    g.add(str);
-    items.push({ b, by, phase: x + i });
-  });
-  g.traverse((o) => { o.raycast = () => {}; });
-  return {
-    group: g,
-    update(t) {
-      for (const it of items) it.b.position.y = it.by + Math.sin(t * 2 + it.phase) * 0.12;
-    },
-  };
-}
-
 /**
  * 建造獨立的 3D 空中遊戲世界遊樂園（位於原點 (0, 0)，淡藍地磚浮空平台＋兩層浮動雲朵包圍）。
  */
@@ -917,15 +1472,7 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
   recStand.rotation.y = 0.45;
   g.add(recStand);
 
-  // 8. 氣球、星光小路燈與包圍平台的浮動雲朵
-  const balloons = [
-    makeBalloonCluster(-4.8, 4.2),
-    makeBalloonCluster(4.8, 4.2),
-    makeBalloonCluster(6.2, 11.4),
-    makeBalloonCluster(-7.8, -2.0),
-  ];
-  for (const bl of balloons) g.add(bl.group);
-
+  // 8. 星光小路燈與包圍平台的浮動雲朵（2026-12-03：依家長指示移除氣球）
   const clouds = makeCloudSurround(walkR);
   g.add(clouds.group);
 
@@ -934,7 +1481,7 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
     [-16.8, -4.2], [16.8, -4.2], [-6.2, -16.4], [6.2, -16.4],
   ];
   const obstacles = [
-    { x: 0, z: -2.5, r: 4.35 },       // 大老二撲克牌館
+    { x: 0, z: -2.5, r: 4.5 },        // 巴洛克大老二撲克牌館
     { x: 11.8, z: -10.2, r: 3.3 },    // 摩天輪
     { x: -12.2, z: -9.0, r: 3.6 },    // 旋轉木馬
     { x: -9.4, z: 3.2, r: 1.55 },     // 神秘攤位左
@@ -949,9 +1496,11 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
     obstacles.push({ x: lx, z: lz, r: 0.48 });
   });
 
-  // 互動門口
+  // 互動門口（含可實際搭乘的旋轉木馬與摩天輪）
   const doors = [
-    { kind: 'gw-bigtwo', id: 'gw-bigtwo', x: 0, z: 2.8, face: Math.PI, reach: 2.5 },
+    { kind: 'gw-bigtwo', id: 'gw-bigtwo', x: 0, z: 3.0, face: Math.PI, reach: 2.5 },
+    { kind: 'gw-carousel', id: 'gw-carousel', x: -10.2, z: -5.0, face: -2.5, reach: 2.8 },
+    { kind: 'gw-ferris', id: 'gw-ferris', x: 9.6, z: -6.4, face: 2.6, reach: 2.9 },
     { kind: 'gw-records', id: 'gw-records', x: -4.5, z: 10.6, face: -1.1, reach: 2.1 },
     { kind: 'gw-soon', id: 'gw-soon-l', x: -7.7, z: 4.4, face: -0.9, reach: 2.0 },
     { kind: 'gw-soon', id: 'gw-soon-r', x: 7.7, z: 4.4, face: 0.9, reach: 2.0 },
@@ -969,15 +1518,13 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
   return {
     group: g,
     area,
+    rides: { carousel, ferris },
     spawn: { x: 0, z: 10.8, heading: Math.PI },
-    update(t) {
+    update(t, dt = 1 / 60) {
       returnPortal.update(t);
-      ferris.update(t);
-      carousel.update(t);
+      ferris.update(t, dt);
+      carousel.update(t, dt);
       clouds.update(t);
-      for (const bl of balloons) bl.update(t);
-      const fl = pavilion.getObjectByName('park-flag');
-      if (fl) fl.rotation.y = Math.sin(t * 3.2) * 0.32;
     },
   };
 }

@@ -89,28 +89,179 @@ function skyTexture(top, bottom, mid = '') {
   return tex;
 }
 
+/** 程式繪製海面柔和流動波光貼圖（512×512 無縫，讓海洋有陽光波光擺動感） */
+function makeSeaRippleTexture(baseColor) {
+  if (typeof document === 'undefined' || typeof THREE.CanvasTexture !== 'function') return null;
+  const cv = document.createElement('canvas');
+  cv.width = 512;
+  cv.height = 512;
+  const ctx = cv.getContext?.('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = baseColor || '#48b8e6';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // 柔和深淺海波色塊
+  for (let i = 0; i < 18; i++) {
+    const y = (i / 18) * 512;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.16)' : 'rgba(20, 118, 172, 0.14)';
+    ctx.lineWidth = 10 + (i % 3) * 4;
+    ctx.beginPath();
+    for (let x = 0; x <= 512; x += 16) {
+      const a = (x / 512) * Math.PI * 2;
+      const dy = Math.sin(a * 2 + i * 1.1) * 9 + Math.cos(a * 3 - i * 0.7) * 5;
+      if (x === 0) ctx.moveTo(x, y + dy);
+      else ctx.lineTo(x, y + dy);
+    }
+    ctx.stroke();
+  }
+
+  // 陽光水面細碎亮帶
+  ctx.strokeStyle = 'rgba(235, 252, 255, 0.28)';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 36; i++) {
+    const sx = ((i * 137) % 460) + 26;
+    const sy = ((i * 89) % 480) + 16;
+    const len = 26 + (i % 4) * 14;
+    ctx.beginPath();
+    ctx.moveTo(sx - len / 2, sy + 2);
+    ctx.quadraticCurveTo(sx, sy - 4, sx + len / 2, sy + 2);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(cv);
+  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  if (THREE.RepeatWrapping) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(14, 14);
+  }
+  return tex;
+}
+
+/** 海面白色碎浪弧線貼圖（柔邊弧形白浪） */
+function makeWaveCrestTexture() {
+  if (typeof document === 'undefined' || typeof THREE.CanvasTexture !== 'function') return null;
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 64;
+  const ctx = cv.getContext?.('2d');
+  if (!ctx) return null;
+
+  const grad = ctx.createLinearGradient(0, 0, 256, 0);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+  grad.addColorStop(0.25, 'rgba(255, 255, 255, 0.72)');
+  grad.addColorStop(0.5, 'rgba(255, 255, 255, 0.95)');
+  grad.addColorStop(0.75, 'rgba(255, 255, 255, 0.72)');
+  grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+  ctx.strokeStyle = grad;
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(16, 40);
+  ctx.quadraticCurveTo(128, 12, 240, 40);
+  ctx.stroke();
+
+  ctx.strokeStyle = grad;
+  ctx.lineWidth = 4;
+  ctx.globalAlpha = 0.55;
+  ctx.beginPath();
+  ctx.moveTo(44, 50);
+  ctx.quadraticCurveTo(128, 30, 212, 50);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(cv);
+  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function makeSea(colors, cfg) {
   const geo = new THREE.PlaneGeometry(cfg.size, cfg.size, cfg.segments || 70, cfg.segments || 70);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   const base = Float32Array.from(pos.array);
-  const material = new THREE.MeshStandardMaterial({ color: colors.sea, roughness: 0.35, metalness: 0, flatShading: true, transparent: true, opacity: 0.94 });
+  const rippleTex = makeSeaRippleTexture(colors.sea);
+  const material = new THREE.MeshStandardMaterial({
+    color: rippleTex ? '#ffffff' : colors.sea,
+    map: rippleTex || null,
+    roughness: 0.28,
+    metalness: 0.04,
+    flatShading: false,
+    transparent: true,
+    opacity: 0.95,
+  });
   const mesh = new THREE.Mesh(geo, material);
   mesh.receiveShadow = true;
+
   // 遠處的深色海
-  const deep = new THREE.Mesh(new THREE.PlaneGeometry(cfg.size * 3, cfg.size * 3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: colors.seaDeep }));
+  const deep = new THREE.Mesh(
+    new THREE.PlaneGeometry(cfg.size * 3, cfg.size * 3).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: colors.seaDeep }),
+  );
   deep.position.y = -1.2;
   mesh.add(deep);
+
+  // 海面柔和碎浪白紋（2026-12-03：順海風擺動推進與淡入淡出，讓海浪擺動更生動）
+  const crestCount = Number(cfg.crests) > 0 ? Math.min(80, Math.round(cfg.crests)) : 44;
+  const crestTex = makeWaveCrestTexture();
+  const crestGeo = new THREE.PlaneGeometry(5.6, 1.5);
+  crestGeo.rotateX(-Math.PI / 2);
+  const crests = [];
+  for (let i = 0; i < crestCount; i++) {
+    const a = i * 2.39996; // 黃金角均勻分布海上
+    const dist = 28 + (i / crestCount) * 145;
+    const bx = Math.cos(a) * dist;
+    const bz = Math.sin(a) * dist;
+    const mat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      map: crestTex || null,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+    });
+    const m = new THREE.Mesh(crestGeo, mat);
+    const sc = 0.75 + (i % 4) * 0.25;
+    m.scale.set(sc, 1, sc);
+    m.rotation.y = -0.35 + (i % 5) * 0.14;
+    m.position.set(bx, 0.12, bz);
+    m.raycast = () => {};
+    mesh.add(m);
+    crests.push({ mesh: m, mat, bx, bz, phase: i * 0.87, speed: 0.85 + (i % 4) * 0.18, amp: 1.4 + (i % 3) * 0.6 });
+  }
+
+  let frame = 0;
+  const waveH = Number(cfg.waveHeight) || 0.32;
+  const waveS = Number(cfg.waveSpeed) || 1.15;
+  const waveY = (x, z, s) => (
+    Math.sin(x * 0.14 + s) * Math.cos(z * 0.11 + s * 0.72)
+    + Math.sin((x * 0.09 - z * 0.12) + s * 1.35) * 0.45
+  ) * waveH * 0.72;
+
   return {
     mesh,
     update(t) {
-      const s = t * cfg.waveSpeed;
+      const s = t * waveS;
       for (let i = 0; i < pos.count; i++) {
         const x = base[i * 3];
         const z = base[i * 3 + 2];
-        pos.array[i * 3 + 1] = Math.sin(x * 0.16 + s) * Math.cos(z * 0.13 + s * 0.8) * cfg.waveHeight;
+        pos.array[i * 3 + 1] = waveY(x, z, s);
       }
       pos.needsUpdate = true;
+      frame += 1;
+      if (frame % 2 === 0) geo.computeVertexNormals?.();
+      if (rippleTex?.offset?.set) {
+        rippleTex.offset.set(t * 0.018, Math.sin(t * 0.28) * 0.035 + t * 0.011);
+      }
+      for (const c of crests) {
+        const sway = Math.sin(t * c.speed + c.phase);
+        const cx = c.bx + sway * c.amp;
+        const cz = c.bz + Math.cos(t * c.speed * 0.7 + c.phase) * (c.amp * 0.65);
+        c.mesh.position.set(cx, waveY(cx, cz, s) + 0.12, cz);
+        const pulse = 0.5 + 0.5 * Math.sin(t * 0.95 + c.phase * 1.4);
+        c.mat.opacity = 0.14 + pulse * 0.44;
+      }
     },
   };
 }
