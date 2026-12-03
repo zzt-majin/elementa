@@ -173,9 +173,13 @@ export function createShop({ button, root, hud, text = {}, onOpen = () => {}, it
       b.addEventListener('click', () => { if (code !== tab) show(st, onBack, code); });
       tabs.append(b);
     }
-    const off = el('span', 'shop-tab off', T.tabCloset);
-    off.setAttribute('aria-disabled', 'true');
-    tabs.append(off);
+    const salonBtn = el('button', 'shop-tab shop-tab-salon', T.tabCloset || '✨ 造型室');
+    salonBtn.type = 'button';
+    salonBtn.dataset.tab = 'salon';
+    salonBtn.addEventListener('click', () => {
+      if (typeof st.onOpenSalon === 'function') st.onOpenSalon();
+    });
+    tabs.append(salonBtn);
     nodes.push(tabs);
     if (tab === 'items') nodes.push(...itemsTab(st));
     else if (tab === 'looks') nodes.push(...looksTab(st, onBack, pick));

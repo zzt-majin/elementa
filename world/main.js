@@ -67,6 +67,8 @@ import { createBigTwoUI, buildRecordsNodes } from '../games/big-two/bigtwo-ui.js
 import { createBoardBook } from '../engine/board.js';
 import { createBoardUI } from './board-ui.js';
 import { createSecretTrigger, createMemoryStorage, createMemoryBookStorage, buildTestModeBuilds, applyTestWallet, applyTestMaterials } from '../engine/test-mode.js';
+import { salonRules, currentStyle, salonState, salonRecord, sameStyle } from '../engine/salon.js';
+import { createSalonUI } from './salon-ui.js';
 
 const store = {
   get(k) { try { return localStorage.getItem('elementa.' + k); } catch { return null; } },
@@ -140,7 +142,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     removeItem: (k) => { if (testMode && testMemStore) testMemStore.removeItem(k); else globalThis.localStorage?.removeItem?.(k); },
   };
 
-  const [subjects, theme, world, text, quizConfig, cardsConfig, mixConfig, gameConfig, economyConfig, familyConfig, musicLoaded, calendarConfig, petsConfig, speechConfig, toysConfig, updatesConfig, gameWorldConfig] = await Promise.all([
+  const [subjects, theme, world, text, quizConfig, cardsConfig, mixConfig, gameConfig, economyConfig, familyConfig, musicLoaded, calendarConfig, petsConfig, speechConfig, toysConfig, updatesConfig, gameWorldConfig, salonConfig] = await Promise.all([
     ...['subjects', 'theme', 'world', 'text'].map((n) => getJSON(configPath + n + '.json')),
     getJSON(configPath + 'quiz.json').catch(() => ({})), // 沒有 quiz.json 就用引擎預設
     getJSON(configPath + 'cards.json').catch(() => ({})), // 沒有 cards.json 就用引擎預設
@@ -155,9 +157,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     getJSON(configPath + 'toys.json').catch(() => ({})), // 寶箱、裝備、飛盤、海邊女神
     getJSON(configPath + 'updates.json').catch(() => ({})), // 版本更新公告：跳幾天、歷史清單先列幾版
     getJSON(configPath + 'gameworld.json').catch(() => ({})), // 遊戲世界（任意門、3D 遊樂園、大老二）
+    getJSON(configPath + 'salon.json').catch(() => ({})), // 商店「造型室」（臉部與服裝各 20 種）
   ]);
   const gwConf = gameWorldRules(gameWorldConfig);
+  const salonConf = salonRules(salonConfig);
   const GW = () => text.gameWorld || {};
+  const SL = () => text.salon || {};
   const TM = () => text.testMode || {};
   const BD = () => text.board || {};
   // 綜合練習的題數和限時：先看 mix.json 的 byGrade（四上的英語放寬），再看 bySubject（英語 4 題 4 分…），沒有就用 presets
@@ -1225,8 +1230,53 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     return true;
   }
 
-  // ---------- 商店（時鐘左邊）：寵物商店（2026-12-03：寵物圖換成遊戲內真實 3D 模樣） ----------
+  // ---------- 商店（時鐘左邊）：寵物商店、道具、改變寵物造型、✨ 造型室 ----------
   const petPicture3D = createPetPreviewer(view.renderer);
+  const salonUI = createSalonUI({ root: hudRoot, renderer: view.renderer, themeColors: princess, avatarCfg: av, rules: salonConf, text, econ });
+  function syncPrincessStyle() {
+    const list = kid ? builds.effective(kid) : [];
+    const cur = currentStyle(list, salonConf, av);
+    princessModel.applyStyle?.(cur, salonConf);
+  }
+  function salonNow() {
+    const list = kid ? builds.effective(kid) : [];
+    const w = kid ? walletOf(kid) : { coins: 0, gems: {} };
+    const st = salonState({ kid, wallet: w, builds: list, rules: salonConf });
+    return {
+      kid,
+      wallet: w,
+      currentStyle: currentStyle(list, salonConf, av),
+      ...st,
+      onApply: (draft) => applySalonStyle(draft),
+      onSwitchShopTab: (t) => openShop(t),
+    };
+  }
+  function openSalon() {
+    if (paused || growing) return;
+    hud.close();
+    focused = null;
+    lastBuilding = null;
+    walker.stop();
+    door = null;
+    hud.setEnter(null);
+    salonUI.open(salonNow, backToAll);
+  }
+  function applySalonStyle(draft) {
+    if (!kid) return false;
+    const list = builds.effective(kid);
+    const cur = currentStyle(list, salonConf, av);
+    if (sameStyle(draft, cur, salonConf)) return false;
+    const w = walletOf(kid);
+    const st = salonState({ kid, wallet: w, builds: list, rules: salonConf });
+    if (st.state !== 'ready') return false;
+    const rec = salonRecord({ id: newEntryId(), at: Date.now(), style: draft, price: st.price, rules: salonConf, existing: list });
+    if (!rec || !builds.add(kid, rec)) return false;
+    try { hooks.onBuild?.(kid, { ...rec, name: SL().sheetName || '造型室換新造型' }); } catch (err) { console.error(err); }
+    showWallet();
+    syncPrincessStyle();
+    hud.flash(testMode ? (SL().doneTest || '✨ 換好新造型囉！（測試模式不會儲存紀錄）') : (SL().done || '✨ 換好新造型囉！小公主變得超好看！'), 5000);
+    return true;
+  }
   const shop = createShop({ button: hudRoot.querySelector('#shop'), root: hudRoot, hud, text: ST(), onOpen: () => openShop(), itemPicture, petPicture: petPicture3D });
   function shopNow() {
     const w = kid ? walletOf(kid) : { coins: 0 };
@@ -1262,6 +1312,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         preview: (pet, n) => recolored(petConf.breeds.find((b) => b.code === pet.code) || pet.look, n, petConf),
       },
       onRecolor: (pet, n) => recolorPet(pet.key, n),
+      // 造型室（臉部與服裝各 20 種）
+      onOpenSalon: () => openSalon(),
     };
   }
   function openShop(tab = 'pets', pick = '') {
@@ -2055,6 +2107,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     visitIslands.clear();
     drawBridges();
     showWallet();
+    syncPrincessStyle();
     placeAtHome();
     applyHeld(); // 這個小孩上次有沒有把飛盤拿在手上
     showLabels();
@@ -2526,6 +2579,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (craft?.active()) craft.cancel();
     playMode?.abort();
     if (boardUI?.isOpen()) boardUI.close();
+    if (salonUI?.isOpen) salonUI.close();
     if (calendar.isOpen()) calendar.close();
     hudRoot.querySelector('.intro-back')?.remove();
     hud.close();
@@ -2655,7 +2709,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
 
   const controls = createControls({
-    enabled: () => mode === 'walk' && !paused && !hud.isOpen() && !calendar.isOpen() && !boardUI?.isOpen() && !craft?.active() && !playMode?.active(),
+    enabled: () => mode === 'walk' && !paused && !hud.isOpen() && !calendar.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !craft?.active() && !playMode?.active(),
     onAction: enterDoor,
     // T：拿著飛盤時按住蓄力、放開丟出去
     onThrowDown: () => (canThrow() ? play.press() : false),
@@ -2900,10 +2954,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     ghost: toysConfig?.craft?.ghost || {},
     touch,
     text: TY,
-    canBuild: (o = {}) => !inGameWorld && !!kid && heldItem() === 'wand' && toolsReady(ownedItems(builds.effective(kid))) && !onVisit && mode === 'walk' && !paused && (o.panel || !hud.isOpen()) && !growing && !harvesting && !calendar.isOpen() && !boardUI?.isOpen() && !!area && !playMode?.active(),
+    canBuild: (o = {}) => !inGameWorld && !!kid && heldItem() === 'wand' && toolsReady(ownedItems(builds.effective(kid))) && !onVisit && mode === 'walk' && !paused && (o.panel || !hud.isOpen()) && !growing && !harvesting && !calendar.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !!area && !playMode?.active(),
     hasKid: () => !!kid,
-    showAdjust: () => !inGameWorld && !!kid && mode === 'walk' && !paused && !growing && !boardUI?.isOpen() && !!area && !playMode?.active(),
-    canAdjust: () => (inGameWorld || !kid || !area ? 'adjustBusy' : onVisit ? 'adjustNoVisit' : mode !== 'walk' || paused || growing || harvesting || calendar.isOpen() || boardUI?.isOpen() || playMode?.active() ? 'adjustBusy' : ''),
+    showAdjust: () => !inGameWorld && !!kid && mode === 'walk' && !paused && !growing && !boardUI?.isOpen() && !salonUI?.isOpen && !!area && !playMode?.active(),
+    canAdjust: () => (inGameWorld || !kid || !area ? 'adjustBusy' : onVisit ? 'adjustNoVisit' : mode !== 'walk' || paused || growing || harvesting || calendar.isOpen() || boardUI?.isOpen() || salonUI?.isOpen || playMode?.active() ? 'adjustBusy' : ''),
     mats: () => materialsNow(),
     princess: () => ({ x: walker.x, z: walker.z, heading: walker.heading }),
     princessIsland,
@@ -2981,8 +3035,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     princess: () => princessModel,
     cameraPos: () => view.camera.position,
     speed: () => Number(av.speed) || 4.2,
-    canPlay: () => !!kid && mode === 'walk' && !paused && !hud.isOpen() && !growing && !harvesting && !calendar.isOpen() && !boardUI?.isOpen() && !craft?.active() && !onVisit,
-    blocked: () => paused || hud.isOpen() || calendar.isOpen() || boardUI?.isOpen(),
+    canPlay: () => !!kid && mode === 'walk' && !paused && !hud.isOpen() && !growing && !harvesting && !calendar.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !craft?.active() && !onVisit,
+    blocked: () => paused || hud.isOpen() || calendar.isOpen() || boardUI?.isOpen() || salonUI?.isOpen,
     craftOf,
     zipOf,
     parkRide(kind) {
@@ -3065,7 +3119,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     refreshBuilds(k = kid) {
       if (testMode) return;
       if ((k !== kid && k !== otherKid()) || growing) { showWallet(); return; }
-      if (k === kid) { if (playMode?.active()) needRebuild = true; else buildOwnIslands(); } // 別台裝置蓋的建築、調整的位置（玩到一半等玩完再重畫）
+      if (k === kid) { if (playMode?.active()) needRebuild = true; else buildOwnIslands(); syncPrincessStyle(); } // 別台裝置蓋的建築、調整的位置與造型（玩到一半等玩完再重畫）
       drawBridges();
       area = computeArea();
       showWallet();
@@ -3073,7 +3127,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     wallet: (k = kid) => walletOf(k),
     refresh() {
       if (testMode) return;
-      if (quizRoot.hidden === false || cardsUI?.isOpen || raceUI?.isOpen || bigTwoUI?.isOpen) return; // 作答、看卡、玩牌中不動
+      if (quizRoot.hidden === false || cardsUI?.isOpen || raceUI?.isOpen || bigTwoUI?.isOpen || salonUI?.isOpen) return; // 作答、看卡、玩牌、換造型中不動
       if (lastBuilding) openBuilding(lastBuilding.code, lastBuilding.kind, lastBuilding.visit);
     },
   };
@@ -3133,7 +3187,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       if (door) { door = null; hud.setEnter(null); }
       return;
     }
-    const free = mode === 'walk' && !hud.isOpen() && !boardUI?.isOpen() && !growing && !harvesting && !craft?.active(); // 蓋橋動畫、砍樹、蓋建築、調整位置、看留言板時先不能走
+    const free = mode === 'walk' && !hud.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !growing && !harvesting && !craft?.active(); // 蓋橋動畫、砍樹、蓋建築、調整位置、看留言板、造型室時先不能走
     if (area) {
       const ax = controls.axis();
       const dir = free ? screenToGround(ax.x, ax.y, rig.yaw()) : { x: 0, z: 0 };

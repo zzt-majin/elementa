@@ -143,7 +143,10 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
         return nm ? fill(t.item || '買道具・{name}', { name: nm }) : (t.itemNoName || '買道具');
       }
       if (row.kind === 'slot') return t.slot || '增加寵物額度';
-      if (row.kind === 'look') return t.look || '寵物換毛色';
+      if (row.kind === 'look') {
+        if (String(row.key || '').startsWith('sty-')) return t.salon || '造型室換新造型';
+        return t.look || '寵物換毛色';
+      }
       return t.spendOther || '建設花費';
     }
     return '';

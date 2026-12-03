@@ -8,26 +8,18 @@
 //      並預留 neck、back、forearmL/R、handL/R、aura 等掛點，日後新增翅膀／眼鏡／光環不需大改骨架。
 import * as THREE from 'three';
 import { ANCHOR_NAMES, DEFAULT_SLOTS, createMotionState, stepPrincessPose, createSlotManager } from './slots.js';
-
-/** 調整 #rrggbb 顏色明暗（k > 1 變亮、k < 1 變暗），不依賴 THREE.Color 以相容假場景 */
-function shadeHex(hex, k) {
-  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
-  if (!m) return hex || '#888888';
-  const n = parseInt(m[1], 16);
-  const ch = (v) => Math.max(0, Math.min(255, Math.round(v * k))).toString(16).padStart(2, '0');
-  return '#' + ch((n >> 16) & 255) + ch((n >> 8) & 255) + ch(n & 255);
-}
-
-/** 混合兩個 #rrggbb 顏色（t = 0 回傳 a，t = 1 回傳 b） */
-function mixHex(a, b, t) {
-  const pa = /^#?([0-9a-f]{6})$/i.exec(String(a || ''));
-  const pb = /^#?([0-9a-f]{6})$/i.exec(String(b || ''));
-  if (!pa || !pb) return a || b || '#ffffff';
-  const na = parseInt(pa[1], 16);
-  const nb = parseInt(pb[1], 16);
-  const ch = (s) => Math.round(((na >> s) & 255) * (1 - t) + ((nb >> s) & 255) * t).toString(16).padStart(2, '0');
-  return '#' + ch(16) + ch(8) + ch(0);
-}
+import { shadeHex, mixHex, renderFaceCanvas } from './face-draw.js';
+import {
+  buildHair3D,
+  buildGlasses3D,
+  buildHat3D,
+  buildTop3D,
+  buildBottom3D,
+  buildOutfit3D,
+  buildShoes3D,
+  disposeTree,
+} from './wardrobe.js';
+import { normalizeStyle, itemOf } from '../engine/salon.js';
 
 /** 平滑膠囊體（相容缺少 CapsuleGeometry 的測試用假 three.js） */
 function capsuleGeo(radius, length, capSegs = 8, radialSegs = 14) {
@@ -39,140 +31,12 @@ function capsuleGeo(radius, length, capSegs = 8, radialSegs = 14) {
 
 /**
  * 程式繪製臉部貼圖（1024x512 等距球面貼圖，中央 u = 0.5 對應臉部正前方 +z）。
- * 純瀏覽器 Canvas 繪製，零外部圖片、零版權問題；換瞳色或表情時重畫即可。
+ * 純瀏覽器 Canvas 繪製，零外部圖片、零版權問題；支援造型室 20 種眼眉鼻嘴臉型與自訂瞳色。
  */
-function makeFaceTexture({ skin, eye, cheek, hair }, closed = false) {
+function makeFaceTexture(lookState, closed = false) {
   if (typeof document === 'undefined' || typeof THREE.CanvasTexture !== 'function') return null;
-  const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 512;
-  const ctx = c.getContext?.('2d');
-  if (!ctx) return null;
-
-  // 膚色底（整個頭一致，完全沒有貼片邊線）
-  ctx.fillStyle = skin;
-  ctx.fillRect(0, 0, c.width, c.height);
-
-  const cx = 512;
-  const cy = 256; // 球面赤道
-  const eyeDX = 64;
-  const eyeY = cy + 12;
-
-  // 1. 柔邊漸層腮紅
-  const cheekRgb = /^#?([0-9a-f]{6})$/i.exec(cheek || '#ff9fb5');
-  const cr = cheekRgb ? parseInt(cheekRgb[1].slice(0, 2), 16) : 255;
-  const cg = cheekRgb ? parseInt(cheekRgb[1].slice(2, 4), 16) : 159;
-  const cb = cheekRgb ? parseInt(cheekRgb[1].slice(4, 6), 16) : 181;
-  for (const s of [-1, 1]) {
-    const bx = cx + s * 98;
-    const by = cy + 44;
-    const rg = ctx.createRadialGradient(bx, by, 3, bx, by, 32);
-    rg.addColorStop(0, `rgba(${cr},${cg},${cb},0.56)`);
-    rg.addColorStop(0.6, `rgba(${cr},${cg},${cb},0.22)`);
-    rg.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
-    ctx.fillStyle = rg;
-    ctx.beginPath();
-    ctx.ellipse(bx, by, 32, 22, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // 2. 雙眼與彎彎眉毛
-  const eyeDark = shadeHex(eye, 0.55);
-  const eyeLight = mixHex(eye, '#ffffff', 0.42);
-  const browColor = shadeHex(hair, 0.85);
-  for (const s of [-1, 1]) {
-    const ex = cx + s * eyeDX;
-
-    // 柔和眉毛
-    ctx.strokeStyle = browColor;
-    ctx.lineWidth = 4.5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(ex - s * 16, eyeY - 38);
-    ctx.quadraticCurveTo(ex, eyeY - 45, ex + s * 16, eyeY - 36);
-    ctx.stroke();
-
-    if (closed) {
-      // 眨眼瞬間：柔和微笑弧線
-      ctx.strokeStyle = eyeDark;
-      ctx.lineWidth = 6.5;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(ex, eyeY + 8, 20, Math.PI * 1.15, Math.PI * 1.85);
-      ctx.stroke();
-      // 外眼角小睫毛
-      ctx.lineWidth = 4.5;
-      ctx.beginPath();
-      ctx.moveTo(ex + s * 17, eyeY - 2);
-      ctx.lineTo(ex + s * 24, eyeY - 6);
-      ctx.stroke();
-    } else {
-      // 眼白底
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.ellipse(ex, eyeY, 23, 27, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 虹膜漸層（上深下亮，有透明感）
-      const ig = ctx.createLinearGradient(ex, eyeY - 24, ex, eyeY + 25);
-      ig.addColorStop(0, eyeDark);
-      ig.addColorStop(0.55, eye);
-      ig.addColorStop(1, eyeLight);
-      ctx.fillStyle = ig;
-      ctx.beginPath();
-      ctx.ellipse(ex, eyeY + 1, 19.5, 24, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 瞳孔
-      ctx.fillStyle = shadeHex(eye, 0.35);
-      ctx.beginPath();
-      ctx.ellipse(ex, eyeY + 1, 9.5, 11.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 下緣柔和反光月牙
-      ctx.fillStyle = 'rgba(255,255,255,0.34)';
-      ctx.beginPath();
-      ctx.ellipse(ex, eyeY + 15, 11, 5.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 上眼線與微翹睫毛
-      ctx.strokeStyle = eyeDark;
-      ctx.lineWidth = 6.5;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(ex, eyeY + 2, 23.5, Math.PI * 1.12, Math.PI * 1.88);
-      ctx.stroke();
-      ctx.lineWidth = 4.5;
-      ctx.beginPath();
-      ctx.moveTo(ex + s * 20, eyeY - 10);
-      ctx.lineTo(ex + s * 27, eyeY - 15);
-      ctx.stroke();
-
-      // 雙重白色眼神光（統一左上主光、右下小亮點）
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(ex - 7, eyeY - 9, 6.8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(ex + 7.5, eyeY + 8, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  // 3. 淡淡的小鼻點
-  ctx.fillStyle = shadeHex(skin, 0.90);
-  ctx.beginPath();
-  ctx.ellipse(cx, cy + 34, 4, 2.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 4. 溫柔微笑小嘴
-  ctx.strokeStyle = '#d96b80';
-  ctx.lineWidth = 5;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.arc(cx, cy + 48, 13, Math.PI * 0.2, Math.PI * 0.8);
-  ctx.stroke();
-
+  const c = renderFaceCanvas(lookState, closed);
+  if (!c) return null;
   const tex = new THREE.CanvasTexture(c);
   if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
@@ -311,6 +175,7 @@ export function makePrincess(colors, look = {}) {
     knee.name = 'knee' + tag;
     knee.position.set(0, -0.21, 0);
     hip.add(knee);
+    makeAnchor('knee' + tag, knee, 0, 0, 0);
 
     knee.add(mesh(capsuleGeo(0.052, 0.11, 8, 14), skinMat, 0, -0.10, 0));
     const foot = makeAnchor('foot' + tag, knee, 0, -0.21, 0);
@@ -657,13 +522,16 @@ export function makePrincess(colors, look = {}) {
     };
   }
 
-  // ---------- 啟用可擴充紙娃娃插槽管理器（先載入六格，保留任意擴充能力） ----------
+  // ---------- 啟用可擴充紙娃娃插槽管理器（原六格＋造型室動態註冊 glasses、outfit） ----------
   const slots = createSlotManager({
     anchors,
     initialSlots: DEFAULT_SLOTS,
     onFace: applyFaceTextures,
   });
+  slots.registerSlot('glasses', { anchors: ['head'], kind: 'mesh' });
+  slots.registerSlot('outfit', { anchors: ['torso', 'armL', 'armR', 'forearmL', 'forearmR', 'waist', 'legL', 'legR', 'kneeL', 'kneeR'], kind: 'mesh' });
 
+  const baseSkinHex = stateLook.skin;
   const defaultHair = buildDefaultHair(stateLook.hair);
   const defaultCrown = buildDefaultCrown(stateLook.crown);
   slots.mount('face', { id: 'default', look: stateLook });
@@ -672,6 +540,118 @@ export function makePrincess(colors, look = {}) {
   slots.mount('top', { id: 'default', ...buildDefaultTop() });
   slots.mount('skirt', { id: 'default', object: buildDefaultSkirt() });
   slots.mount('shoes', { id: 'default', ...buildDefaultShoes() });
+
+  /** 套用造型室完整造型（臉部 6 項＋自訂眼色／髮色＋服裝 6 項含套裝互斥） */
+  function applyStyle(rawStyle, rules) {
+    if (!rules) return;
+    const s = normalizeStyle(rawStyle, rules);
+    const eyeItem = itemOf(rules, 'eye', s.eye);
+    const browItem = itemOf(rules, 'brow', s.brow);
+    const noseItem = itemOf(rules, 'nose', s.nose);
+    const mouthItem = itemOf(rules, 'mouth', s.mouth);
+    const faceItem = itemOf(rules, 'faceShape', s.faceShape);
+    const hairItem = itemOf(rules, 'hair', s.hair);
+    const outfitItem = s.outfit > 0 ? itemOf(rules, 'outfit', s.outfit) : null;
+    const topItem = s.top > 0 ? itemOf(rules, 'top', s.top) : null;
+    const bottomItem = s.bottom > 0 ? itemOf(rules, 'bottom', s.bottom) : null;
+    const glassesItem = s.glasses > 0 ? itemOf(rules, 'glasses', s.glasses) : null;
+    const hatItem = s.hat > 0 ? itemOf(rules, 'hat', s.hat) : null;
+    const shoesItem = itemOf(rules, 'shoes', s.shoes);
+
+    // 1. 臉型 3D 頭型比例與膚色連動（臉和身體顏色一致）
+    const sc = Array.isArray(faceItem?.scale) && faceItem.scale.length === 3 ? faceItem.scale : [1.02, 0.96, 0.98];
+    headMesh.scale.set(sc[0], sc[1], sc[2]);
+    const activeSkin = faceItem?.skin || baseSkinHex;
+    skinMat.color?.set?.(activeSkin);
+    skinShadeMat.color?.set?.(shadeHex(activeSkin, 0.94));
+
+    // 2. 五官 Canvas 貼圖
+    slots.mount('face', {
+      id: `face-${s.eye}-${s.brow}-${s.nose}-${s.mouth}-${s.faceShape}`,
+      look: {
+        ...stateLook,
+        skin: activeSkin,
+        eye: s.eyeColor,
+        hair: s.hairColor,
+        eyeShape: eyeItem?.shape || 'classic',
+        browShape: browItem?.shape || 'classic',
+        noseShape: noseItem?.shape || 'classic',
+        mouthShape: mouthItem?.shape || 'classic',
+        faceShape: faceItem || {},
+      },
+    });
+    lastBlink = false;
+
+    // 3. 3D 髮型（含走路擺動樞紐）
+    const builtHair = buildHair3D(hairItem, s.hairColor, colors);
+    hairBackPivot = builtHair.pivot || null;
+    slots.mount('hair', {
+      id: 'hair-' + s.hair,
+      object: builtHair.object,
+      dispose: () => disposeTree(builtHair.object),
+    });
+
+    // 4. 3D 眼鏡（0 = 不戴）
+    if (glassesItem) {
+      const glObj = buildGlasses3D(glassesItem);
+      slots.mount('glasses', {
+        id: 'glasses-' + s.glasses,
+        object: glObj,
+        dispose: () => disposeTree(glObj),
+      });
+    } else {
+      slots.clear('glasses');
+    }
+
+    // 5. 3D 帽子／頭飾（0 = 不戴）
+    if (hatItem) {
+      const hatObj = buildHat3D(hatItem, colors);
+      slots.mount('headwear', {
+        id: 'hat-' + s.hat,
+        object: hatObj,
+        dispose: () => disposeTree(hatObj),
+      });
+    } else {
+      slots.clear('headwear');
+    }
+
+    // 6. 套裝 vs 上衣＋褲子（嚴格互斥）
+    skirtPivot = null;
+    if (outfitItem) {
+      slots.clear('top');
+      slots.clear('skirt');
+      const builtOutfit = buildOutfit3D(outfitItem, colors);
+      skirtPivot = builtOutfit.skirtPivot || null;
+      slots.mount('outfit', {
+        id: 'outfit-' + s.outfit,
+        parts: builtOutfit.parts,
+        dispose: () => disposeTree(Object.values(builtOutfit.parts)),
+      });
+    } else {
+      slots.clear('outfit');
+      const builtTop = buildTop3D(topItem, colors);
+      slots.mount('top', {
+        id: 'top-' + s.top,
+        parts: builtTop.parts,
+        dispose: () => disposeTree(Object.values(builtTop.parts)),
+      });
+      const builtBottom = buildBottom3D(bottomItem, colors);
+      skirtPivot = builtBottom.skirtPivot || null;
+      slots.mount('skirt', {
+        id: 'bottom-' + s.bottom,
+        parts: builtBottom.parts,
+        dispose: () => disposeTree(Object.values(builtBottom.parts)),
+      });
+    }
+
+    // 7. 3D 鞋子
+    const builtShoes = buildShoes3D(shoesItem, colors);
+    slots.mount('shoes', {
+      id: 'shoes-' + s.shoes,
+      parts: builtShoes.parts,
+      dispose: () => disposeTree(Object.values(builtShoes.parts)),
+    });
+  }
 
   const scale = look.scale || 1;
   group.scale.setScalar(scale);
@@ -742,10 +722,19 @@ export function makePrincess(colors, look = {}) {
       anchors,
       slots,
     },
-    /** 更新臉部顏色或表情（之後更衣室換眼色、換腮紅直接呼叫） */
+    /** 更新臉部顏色或表情 */
     setLook(nextLook) {
       slots.mount('face', { id: nextLook?.id || 'custom', look: { ...stateLook, ...nextLook } });
       lastBlink = false;
+    },
+    /** 套用造型室完整造型 */
+    applyStyle,
+    /** 釋放小公主佔用的貼圖與幾何資源（造型室預覽關閉時使用） */
+    dispose() {
+      for (const s of slots.listSlots()) slots.clear(s.id);
+      faceTexOpen?.dispose?.();
+      faceTexClosed?.dispose?.();
+      disposeTree(group);
     },
     /** speed：每秒走幾公尺（0 = 停著） */
     animate(dt, speed) {
