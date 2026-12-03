@@ -370,8 +370,9 @@ button.shop-tab.on { background: var(--main); color: #fff; }
 .pet-row { display: grid; grid-template-columns: 92px minmax(0, 1fr); grid-template-areas: "pic info" "act act"; gap: 6px 12px; align-items: center; padding: 10px 12px; border-radius: 18px; background: #fff; border: 2px solid #f6e3c3; }
 .pet-row.dim { background: #fbf8f9; border-style: dashed; border-color: #e6d6dc; }
 .pet-row.owned { border-color: #9fdc8c; background: #f3fbef; }
-.pet-pic { grid-area: pic; width: 92px; height: 78px; border-radius: 14px; background: #fff2c9; display: grid; place-items: center; }
+.pet-pic { grid-area: pic; width: 92px; height: 78px; border-radius: 14px; background: #fff2c9; display: grid; place-items: center; overflow: hidden; }
 .pet-pic.big { width: 150px; height: 120px; border-radius: 22px; align-self: center; }
+.pet-3d-img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; pointer-events: none; }
 .pet-info { grid-area: info; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .pet-name { font-size: 18px; }
 .pet-blurb, .pet-fee { font-size: 13px; color: #6b5d62; line-height: 1.45; }
@@ -395,6 +396,7 @@ button.shop-tab.on { background: var(--main); color: #fff; }
 
 /* 裝備（商店左邊的按鈕）、我的裝備、寶箱、丟飛盤的 T 按鈕 world/equip.js、world/frisbee.js */
 .equip-btn { display: inline-flex; align-items: center; gap: 6px; background: #4aa3df; box-shadow: 0 3px 0 #2a78ad; }
+.equip-btn:disabled { background: #9db6c9; box-shadow: 0 2px 0 #7a92a5; opacity: .62; cursor: not-allowed; }
 .equip-btn svg { fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .equip-btn svg .fillstar { fill: #fff; stroke: none; }
 .equip-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 6px 0 12px; }

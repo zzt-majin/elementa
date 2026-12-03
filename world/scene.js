@@ -9,8 +9,13 @@ export function createScene(canvas, sceneColors, cfg) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  scene.background = skyTexture(sceneColors.skyTop, sceneColors.skyBottom);
-  scene.fog = new THREE.Fog(sceneColors.skyBottom, cfg.fog?.near ?? 70, cfg.fog?.far ?? 170);
+  const seaSky = skyTexture(sceneColors.skyTop, sceneColors.skyBottom);
+  // 遊戲世界空中模式（2026-12-03 家長定）：高空晴朗藍天漸層到柔白雲海，完全不見海洋
+  const cloudSky = skyTexture('#68b8ff', '#f3faff', '#bde4ff');
+  const seaFogNear = cfg.fog?.near ?? 70;
+  const seaFogFar = cfg.fog?.far ?? 170;
+  scene.background = seaSky;
+  scene.fog = new THREE.Fog(sceneColors.skyBottom, seaFogNear, seaFogFar);
 
   const camera = new THREE.PerspectiveCamera(cfg.camera.fov, 1, 0.1, cfg.camera.far || 400);
 
@@ -31,6 +36,19 @@ export function createScene(canvas, sceneColors, cfg) {
   const sea = makeSea(sceneColors, cfg.sea);
   scene.add(sea.mesh);
 
+  let backdrop = 'sea';
+  function setBackdrop(mode = 'sea') {
+    backdrop = mode === 'sky' ? 'sky' : 'sea';
+    const isSky = backdrop === 'sky';
+    sea.mesh.visible = !isSky;
+    scene.background = isSky ? cloudSky : seaSky;
+    if (scene.fog) {
+      scene.fog.color?.set?.(isSky ? '#e4f4ff' : sceneColors.skyBottom);
+      scene.fog.near = isSky ? 62 : seaFogNear;
+      scene.fog.far = isSky ? 155 : seaFogFar;
+    }
+  }
+
   function resize() {
     const w = canvas.clientWidth || window.innerWidth;
     const h = canvas.clientHeight || window.innerHeight;
@@ -42,10 +60,10 @@ export function createScene(canvas, sceneColors, cfg) {
   resize();
 
   return {
-    renderer, scene, camera, resize,
+    renderer, scene, camera, resize, setBackdrop,
     /** focus：鏡頭看的地方（太陽和陰影跟過去） */
     update(t, focus) {
-      sea.update(t);
+      if (backdrop === 'sea') sea.update(t);
       if (focus) {
         sun.target.position.set(focus.x, 0, focus.z);
         sun.position.set(focus.x + SUN.x, SUN.y, focus.z + SUN.z);
@@ -55,13 +73,14 @@ export function createScene(canvas, sceneColors, cfg) {
   };
 }
 
-function skyTexture(top, bottom) {
+function skyTexture(top, bottom, mid = '') {
   const c = document.createElement('canvas');
   c.width = 2;
   c.height = 256;
   const ctx = c.getContext('2d');
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
   grad.addColorStop(0, top);
+  if (mid) grad.addColorStop(0.55, mid);
   grad.addColorStop(1, bottom);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 2, 256);

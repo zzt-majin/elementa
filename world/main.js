@@ -28,6 +28,7 @@ import { createWalletUI } from './wallet-ui.js';
 import { makePet } from '../avatar/pet.js';
 import { createPetBrain } from '../avatar/pet-walk.js';
 import { createShop } from './shop.js';
+import { createPetPreviewer } from './pet-preview.js';
 import { toyRules, itemRecord, ownedItems, chestStates, chestSpot, shopItems, itemShopState, gatherSpots } from '../engine/toys.js';
 import { harvestRules, harvestRecord, materialsOf, toolsReady, cleanBag, addToBag, bagDue, cleanNature, cutOne, tickNature, isActive, pickTapHarvest, NOT_MONEY } from '../engine/harvest.js';
 import { createHarvestView } from './harvest.js';
@@ -1072,7 +1073,23 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const wantRing = touch && heldItem() === 'bell' && ok;
     if (ringBtn && wantRing !== ringShown) { ringShown = wantRing; ringBtn.hidden = !wantRing; }
   }
-  const equip = createEquip({ button: hudRoot.querySelector('#equip'), root: hudRoot, hud, text: TY(), onOpen: () => openEquip() });
+  const equipBtn = hudRoot.querySelector('#equip');
+  const equip = createEquip({ button: equipBtn, root: hudRoot, hud, text: TY(), onOpen: () => openEquip() });
+  function syncEquipButton() {
+    if (!equipBtn) return;
+    equipBtn.disabled = inGameWorld;
+    equipBtn.setAttribute('aria-disabled', String(inGameWorld));
+    if (inGameWorld) equipBtn.title = GW().equipDisabledTip || '遊戲世界內無法使用裝備喔！';
+    else equipBtn.removeAttribute('title');
+  }
+  /** 進入遊戲世界前自動解除手中裝備（2026-12-03 家長定） */
+  function unequipForGameWorld() {
+    if (!heldItem()) return;
+    store.set(heldKey(), '');
+    applyHeld();
+    syncThrow();
+    syncPutAway();
+  }
   function equipNow() {
     return {
       items: toyConf.items,
@@ -1084,7 +1101,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     };
   }
   function openEquip(pick = '') {
-    if (paused || growing) return;
+    if (paused || growing || inGameWorld) return;
     focused = null;
     lastBuilding = null;
     walker.stop();
@@ -1095,7 +1112,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 「使用」：拿在手上（手上原本的自動收起來），下方提示怎麼玩 */
   function useItem(code) {
-    if (!kid || !ownedItems(builds.effective(kid)).includes(code)) return false;
+    if (inGameWorld || !kid || !ownedItems(builds.effective(kid)).includes(code)) return false;
     store.set(heldKey(), code);
     applyHeld();
     backToAll();
@@ -1175,8 +1192,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     return true;
   }
 
-  // ---------- 商店（時鐘左邊）：寵物商店 ----------
-  const shop = createShop({ button: hudRoot.querySelector('#shop'), root: hudRoot, hud, text: ST(), onOpen: () => openShop(), itemPicture });
+  // ---------- 商店（時鐘左邊）：寵物商店（2026-12-03：寵物圖換成遊戲內真實 3D 模樣） ----------
+  const petPicture3D = createPetPreviewer(view.renderer);
+  const shop = createShop({ button: hudRoot.querySelector('#shop'), root: hudRoot, hud, text: ST(), onOpen: () => openShop(), itemPicture, petPicture: petPicture3D });
   function shopNow() {
     const w = kid ? walletOf(kid) : { coins: 0 };
     const owned = kid ? ownedPets(builds.effective(kid), petConf) : [];
@@ -1613,6 +1631,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     walker.stop();
     door = null;
     hud.setEnter(null);
+    unequipForGameWorld();
     if (!parkView) {
       parkView = buildGameWorldPark(colors, gwConf, {
         bigTwoTitle: GW().bigTwoTitle || '大老二撲克牌館',
@@ -1624,7 +1643,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     }
     inGameWorld = true;
     setWorldVisibility(true);
-    waves.build([{ position: [0, 0], size: gwConf.park.radius / (world.island?.radius || 23.4) }], world.island);
+    view.setBackdrop?.('sky');
+    waves.build([], world.island);
+    footprints.clear();
     area = computeArea();
     walker.place(parkView.spawn);
     princessModel.group.position.set(walker.x, 0.9, walker.z);
@@ -1633,6 +1654,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     rig.follow(playerPoint, { snap: true });
     hud.setMap(false, () => setMode(mode === 'map' ? 'walk' : 'map'));
     syncGwBar();
+    syncEquipButton();
+    syncThrow();
+    syncPutAway();
     toolSfx.play('portal');
     setTimeout(checkCelebrate, 300);
   }
@@ -1647,6 +1671,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     door = null;
     hud.setEnter(null);
     setWorldVisibility(false);
+    view.setBackdrop?.('sea');
     waves.build(subjects.islands, world.island);
     area = computeArea();
     const p = portalWorldPos();
@@ -1657,6 +1682,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     rig.follow(playerPoint, { snap: true });
     hud.setMap(false, () => setMode(mode === 'map' ? 'walk' : 'map'));
     syncGwBar();
+    syncEquipButton();
+    syncThrow();
+    syncPutAway();
     toolSfx.play('portal');
   }
 
@@ -1671,7 +1699,19 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     }
     const day = todayKey() || new Date().toISOString().slice(0, 10);
     const st = entryStateOf({ builds: builds.effective(kid), now: Date.now(), day });
+    const hasHeld = !!heldItem();
+    const unequipMsg = T.unequipNote || '進遊戲世界時會解除裝備喔！';
     if (st.state === 'free') {
+      if (hasHeld) {
+        hud.showNotice({
+          title: T.unequipTitle || '🎡 進入遊戲世界',
+          body: T.unequipBody || unequipMsg,
+          ok: T.unequipOk || '確定進入',
+          cancel: T.confirmCancel || '先不要',
+          focusCancel: false,
+        }, () => enterGameWorld());
+        return;
+      }
       enterGameWorld();
       return;
     }
@@ -1684,10 +1724,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       have: haveText(w, cost),
       short: roadPriceText({ coins: pay.shortCoins, gems: pay.shortGems }, '、'),
     };
+    const baseNote = isUnlock ? (T.unlockNote || '') : (T.ticketNote || '');
+    const baseConfirmBody = fill(isUnlock ? (T.unlockConfirmBody || '開啟遊戲世界需要花費 {price}，確定要開啟嗎？') : (T.ticketConfirmBody || '今日第一次進入需要花費 {price}，確定要進入嗎？'), vals);
     hud.showBridge({
       title: isUnlock ? (T.unlockTitle || '✨ 開啟遊戲世界') : (T.ticketTitle || '🎡 進入遊戲世界'),
       body: isUnlock ? (T.unlockBody || '') : (T.ticketBody || ''),
-      note: isUnlock ? (T.unlockNote || '') : (T.ticketNote || ''),
+      note: hasHeld ? (baseNote ? baseNote + ' ' + unequipMsg : unequipMsg) : baseNote,
       price: fill(T.price || '需要：{price}', vals),
       have: fill(T.have || '現在有：{have}', vals),
       short: fill(T.short || '還差 {short}', vals),
@@ -1698,7 +1740,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       confirmLabel: fill(isUnlock ? (T.unlockConfirm || '確定花 {price}嗎？') : (T.ticketConfirm || '確定花 {price}嗎？'), vals),
       confirmModal: {
         title: isUnlock ? (T.unlockConfirmTitle || '確定要開啟遊戲世界嗎？') : (T.ticketConfirmTitle || '確定要購買今日門票進入遊戲世界嗎？'),
-        body: fill(isUnlock ? (T.unlockConfirmBody || '開啟遊戲世界需要花費 {price}，確定要開啟嗎？') : (T.ticketConfirmBody || '今日第一次進入需要花費 {price}，確定要進入嗎？'), vals),
+        body: hasHeld ? `${baseConfirmBody}（${unequipMsg}）` : baseConfirmBody,
         ok: isUnlock ? (T.unlockConfirmOk || '確定開啟') : (T.ticketConfirmOk || '確定進入'),
         cancel: T.confirmCancel || '先不要',
         focusCancel: true,
@@ -2963,7 +3005,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       play.update(dt, t);
       bell.update(dt);
     }
-    waves.update(t);
+    if (!inGameWorld) waves.update(t);
     footprints.update(t);
     rig.update(dt);
     view.update(t, rig.target);
@@ -3004,7 +3046,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       // 走下沙灘時慢慢降下去，不會一下子掉下去
       const y = princessModel.group.position.y;
       princessModel.group.position.set(walker.x, Math.abs(y - ground.y) > 0.6 ? ground.y : y + (ground.y - y) * Math.min(1, dt * 12), walker.z);
-      footprints.step(walker, walker.heading, ground.beach && walker.moving > 0.2, ground.y);
+      footprints.step(walker, walker.heading, !inGameWorld && ground.beach && walker.moving > 0.2, ground.y);
       princessModel.group.rotation.y = walker.heading;
       if (walker.moving > 0.2) markActive(); // 今天有來玩（一天只記一次）
     }

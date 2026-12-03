@@ -1,13 +1,12 @@
 // world/gameworld-3d.js
-// 遊戲世界 3D 物件（2026-12-03 家長確認示意圖實作）：
+// 遊戲世界 3D 物件（2026-12-03 家長確認實作）：
 //   1. makeMagicPortal：數學島南岸與遊樂園入口的原創粉紅金色「魔法任意門」（流光星光旋渦，無卡通版權問題）
-//   2. buildGameWorldPark：獨立 3D 夢幻遊樂園島（大老二撲克牌館、旋轉摩天輪、迷你旋轉木馬、神秘「？」攤位、戰績告示牌、氣球花圃）
+//   2. buildGameWorldPark：獨立 3D 空中夢幻遊樂園（淡藍色地磚浮空平台、兩層浮動白雲包圍、大老二撲克牌館、旋轉摩天輪、迷你旋轉木馬、神秘「？」攤位、戰績告示牌、星光路燈與氣球）
 // 全部以 three.js 原生幾何與 CanvasTexture 繪製，零外部素材，安全相容 fake-three。
 import * as THREE from 'three';
-import { smoothMat, shadeHex, mixHex, latheGeo, torusGeo, textTexture, makeTree } from './buildings.js';
+import { smoothMat, shadeHex, mixHex, latheGeo, torusGeo, textTexture } from './buildings.js';
 
 const TOP = 0.9;
-const SAND_TOP = 0.6;
 
 /** 流光星光旋渦貼圖（任意門傳送膜用） */
 function makeSwirlTexture() {
@@ -485,34 +484,282 @@ function makeMysteryBooth(tag, accent) {
   return g;
 }
 
-/** 遊樂園裡的「🏆 遊戲成績」告示牌 */
+/** 遊樂園裡的「🏆 遊戲成績」告示牌（2026-12-03 修正：木柱收於牌背後方，完全不遮擋文字） */
 function makeRecordsStand(labelText = '遊戲成績') {
   const g = new THREE.Group();
   const wood = smoothMat('#a97142', { roughness: 0.75 });
-  for (const sx of [-0.75, 0.75]) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 2.2, 8), wood);
-    leg.position.set(sx, 1.1, 0);
+  const darkWood = smoothMat('#8a5830', { roughness: 0.78 });
+  // 兩根木柱置於牌板後方（z = -0.11），柱頂收在牌背上緣內，正面零穿模
+  for (const sx of [-0.74, 0.74]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 2.1, 10), wood);
+    leg.position.set(sx, 1.05, -0.11);
     leg.castShadow = true;
     g.add(leg);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.12, 10), darkWood);
+    foot.position.set(sx, 0.06, -0.11);
+    g.add(foot);
+  }
+  // 背面木橫條固定牌板
+  for (const ry of [1.66, 2.24]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.1, 0.08), darkWood);
+    rail.position.set(0, ry, -0.07);
+    g.add(rail);
   }
   const tex = textTexture('🏆 ' + labelText, {
     fg: '#5a3518',
     bg: '#fff9e6',
-    w: 512,
-    h: 220,
-    size: 72,
+    w: 560,
+    h: 240,
+    size: 68,
     sub: '點我看對戰戰績',
     round: true,
     border: '#f2b829',
   });
   const board = new THREE.Mesh(
-    new THREE.BoxGeometry(2.2, 1.05, 0.14),
+    new THREE.BoxGeometry(2.36, 1.08, 0.12),
     [wood, wood, wood, wood, smoothMat('#ffffff', { map: tex, roughness: 0.45 }), wood],
   );
-  board.position.set(0, 1.95, 0);
+  board.position.set(0, 1.98, 0.03);
   board.castShadow = true;
   g.add(board);
   g.traverse((o) => { o.userData.gwAction = 'gw-records'; });
+  return g;
+}
+
+/** 空中遊樂園淡藍色地磚貼圖（512×512 無縫 4×4 方磚，柔和天藍微棋盤格＋細白磚縫與星點高光） */
+function makeSkyTileTexture() {
+  if (typeof document === 'undefined' || typeof THREE.CanvasTexture !== 'function') return null;
+  const cv = document.createElement('canvas');
+  cv.width = 512;
+  cv.height = 512;
+  const ctx = cv.getContext?.('2d');
+  if (!ctx) return null;
+
+  // 磚縫底色（淡雪白藍）
+  ctx.fillStyle = '#eaf6ff';
+  ctx.fillRect(0, 0, 512, 512);
+
+  const cells = 4;
+  const step = 512 / cells;
+  const palette = ['#bfe4ff', '#cbeaff', '#b7dfff', '#d3efff'];
+  const gap = 5;
+
+  for (let row = 0; row < cells; row++) {
+    for (let col = 0; col < cells; col++) {
+      const x = col * step + gap / 2;
+      const y = row * step + gap / 2;
+      const w = step - gap;
+      const h = step - gap;
+      const tone = palette[(row * 3 + col) % palette.length];
+
+      // 圓角淡藍磁磚主體
+      ctx.fillStyle = tone;
+      ctx.beginPath();
+      const rad = 10;
+      ctx.moveTo(x + rad, y);
+      ctx.lineTo(x + w - rad, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+      ctx.lineTo(x + w, y + h - rad);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+      ctx.lineTo(x + rad, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+      ctx.lineTo(x, y + rad);
+      ctx.quadraticCurveTo(x, y, x + rad, y);
+      ctx.closePath();
+      ctx.fill();
+
+      // 左上柔和光澤邊
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x + 8, y + h - 10);
+      ctx.lineTo(x + 8, y + 8);
+      ctx.lineTo(x + w - 10, y + 8);
+      ctx.stroke();
+
+      // 右下微淺藍陰影邊（立體磚感）
+      ctx.strokeStyle = 'rgba(116, 175, 224, 0.34)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x + w - 8, y + 10);
+      ctx.lineTo(x + w - 8, y + h - 8);
+      ctx.lineTo(x + 10, y + h - 8);
+      ctx.stroke();
+
+      // 隔塊加上小小的柔和菱形星紋
+      if ((row + col) % 2 === 0) {
+        const cx = x + w / 2;
+        const cy = y + h / 2;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 9);
+        ctx.lineTo(cx + 9, cy);
+        ctx.lineTo(cx, cy + 9);
+        ctx.lineTo(cx - 9, cy);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(cv);
+  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  if (THREE.RepeatWrapping) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(7, 7);
+  }
+  return tex;
+}
+
+/** 單朵蓬鬆白雲團（由多顆柔圓球體組成） */
+function makeCloudPuff(scale = 1, tint = '#ffffff') {
+  const g = new THREE.Group();
+  const topMat = smoothMat(tint, { roughness: 0.94 });
+  const lowMat = smoothMat(mixHex(tint, '#d8ecff', 0.38), { roughness: 0.95 });
+  const puffs = [
+    [0, 0.25, 0, 1.35, 0.95, 1.25, topMat],
+    [-1.1, 0.02, 0.15, 1.0, 0.78, 0.95, topMat],
+    [1.15, 0.05, -0.1, 1.05, 0.8, 0.98, topMat],
+    [-0.45, -0.15, 0.65, 0.92, 0.68, 0.85, lowMat],
+    [0.52, -0.18, -0.58, 0.95, 0.66, 0.88, lowMat],
+  ];
+  for (const [x, y, z, sx, sy, sz, mat] of puffs) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), mat);
+    m.position.set(x, y, z);
+    m.scale.set(sx, sy, sz);
+    g.add(m);
+  }
+  g.scale.setScalar(scale);
+  return g;
+}
+
+/** 圍繞空中遊樂園的兩層浮動雲朵（內圈護邊雲＋外圈與下層空中雲海） */
+function makeCloudSurround(walkR) {
+  const root = new THREE.Group();
+  const clouds = [];
+
+  // 1. 內圈護邊雲：緊貼淡藍地磚邊緣 360° 柔和包圍
+  const rimCount = 28;
+  for (let i = 0; i < rimCount; i++) {
+    const a = (i / rimCount) * Math.PI * 2;
+    const dist = walkR + 1.55 + (i % 3) * 0.48;
+    const scale = 1.45 + (i % 4) * 0.22;
+    const baseY = TOP - 0.55 + (i % 3) * 0.28;
+    const c = makeCloudPuff(scale, i % 5 === 0 ? '#f7fbff' : '#ffffff');
+    const bx = Math.cos(a) * dist;
+    const bz = Math.sin(a) * dist;
+    c.position.set(bx, baseY, bz);
+    c.rotation.y = -a + (i % 2 ? 0.35 : -0.35);
+    root.add(c);
+    clouds.push({
+      mesh: c,
+      bx,
+      by: baseY,
+      bz,
+      phase: i * 0.72,
+      speedY: 0.75 + (i % 4) * 0.14,
+      ampY: 0.22 + (i % 3) * 0.08,
+      driftX: Math.cos(a + 1.57) * 0.28,
+      driftZ: Math.sin(a + 1.57) * 0.28,
+      speedD: 0.32 + (i % 3) * 0.07,
+    });
+  }
+
+  // 2. 外圈空中雲朵：漂浮在更遠處不同高度，營造高空立體感
+  const outerCount = 22;
+  for (let i = 0; i < outerCount; i++) {
+    const a = (i / outerCount) * Math.PI * 2 + 0.18;
+    const dist = walkR + 8.5 + (i % 4) * 4.8;
+    const scale = 2.2 + (i % 3) * 0.75;
+    const baseY = -3.8 + (i % 5) * 1.55;
+    const c = makeCloudPuff(scale, i % 3 === 0 ? '#f4faff' : '#ffffff');
+    const bx = Math.cos(a) * dist;
+    const bz = Math.sin(a) * dist;
+    c.position.set(bx, baseY, bz);
+    c.rotation.y = i * 0.9;
+    root.add(c);
+    clouds.push({
+      mesh: c,
+      bx,
+      by: baseY,
+      bz,
+      phase: i * 1.15 + 1.2,
+      speedY: 0.55 + (i % 3) * 0.12,
+      ampY: 0.45 + (i % 3) * 0.15,
+      driftX: Math.cos(a + 1.57) * 0.65,
+      driftZ: Math.sin(a + 1.57) * 0.65,
+      speedD: 0.22 + (i % 4) * 0.05,
+    });
+  }
+
+  // 3. 平台下方遠景柔雲海（鏡頭拉遠或地圖模式看下方也是雲海）
+  const underSpots = [
+    [0, -6.2, 0, 5.2], [-12, -5.8, -10, 4.0], [13, -6.0, -9, 4.2],
+    [-11, -5.6, 11, 3.8], [12, -5.9, 12, 4.1], [0, -6.5, -18, 4.4], [0, -6.3, 18, 4.2],
+  ];
+  underSpots.forEach(([bx, by, bz, sc], i) => {
+    const c = makeCloudPuff(sc, '#eef7ff');
+    c.position.set(bx, by, bz);
+    c.rotation.y = i * 1.3;
+    root.add(c);
+    clouds.push({
+      mesh: c,
+      bx,
+      by,
+      bz,
+      phase: i * 1.7,
+      speedY: 0.42 + (i % 3) * 0.08,
+      ampY: 0.35,
+      driftX: 0.5,
+      driftZ: 0.35,
+      speedD: 0.18,
+    });
+  });
+
+  root.traverse((o) => { o.raycast = () => {}; });
+  return {
+    group: root,
+    update(t) {
+      for (const cl of clouds) {
+        const dy = Math.sin(t * cl.speedY + cl.phase) * cl.ampY;
+        const dr = Math.sin(t * cl.speedD + cl.phase * 1.3);
+        cl.mesh.position.set(cl.bx + cl.driftX * dr, cl.by + dy, cl.bz + cl.driftZ * dr);
+      }
+    },
+  };
+}
+
+/** 天空遊樂園星光小路燈（取代原本草地邊緣的樹） */
+function makeSkyLamp() {
+  const g = new THREE.Group();
+  const white = smoothMat('#f7fbff', { roughness: 0.55 });
+  const gold = smoothMat('#f4c44e', { roughness: 0.35, metalness: 0.25 });
+  const glow = smoothMat('#fff2b2', { roughness: 0.2, emissive: '#ffd166', emissiveIntensity: 0.72 });
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.32, 10), white);
+  base.position.y = 0.16;
+  base.castShadow = true;
+  g.add(base);
+
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 2.35, 10), white);
+  pole.position.y = 1.45;
+  pole.castShadow = true;
+  g.add(pole);
+
+  const collar = new THREE.Mesh(torusGeo(0.14, 0.04, 8, 14), gold);
+  collar.position.y = 2.55;
+  collar.rotation.x = Math.PI / 2;
+  g.add(collar);
+
+  const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 1), glow);
+  lamp.position.y = 2.88;
+  g.add(lamp);
+
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.26, 8), gold);
+  cap.position.y = 3.24;
+  g.add(cap);
+
   return g;
 }
 
@@ -544,51 +791,84 @@ function makeBalloonCluster(x, z) {
 }
 
 /**
- * 建造獨立的 3D 遊戲世界遊樂園島（位於原點 (0, 0)，進入遊戲世界時切換顯示）。
+ * 建造獨立的 3D 空中遊戲世界遊樂園（位於原點 (0, 0)，淡藍地磚浮空平台＋兩層浮動雲朵包圍）。
  */
 export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
   const park = cfg.park || {};
-  const r = park.radius || 25.5;
-  const grassR = park.grassR || 21.8;
-  const beachWalk = park.beachWalk || 0.94;
+  const walkR = park.grassR || 21.8;
   const g = new THREE.Group();
   g.name = 'game-world-park';
 
-  // 1. 沙灘與草地圓島
-  const beachGeo = latheGeo([
-    [r * 0.86, -1.35],
-    [r * 1.14, -0.4],
-    [r * 1.06, 0.12],
-    [r * 0.96, SAND_TOP],
-    [0.005, SAND_TOP],
-  ], 48);
-  const beach = new THREE.Mesh(beachGeo, smoothMat(colors.sand || '#f5dfb8', { roughness: 0.85 }));
-  beach.receiveShadow = true;
-  g.add(beach);
+  // 1. 空中淡藍色地磚浮空平台（取代原本綠地＋沙灘）
+  const tileTex = makeSkyTileTexture();
+  const topMat = tileTex
+    ? smoothMat('#ffffff', { map: tileTex, roughness: 0.72 })
+    : smoothMat('#c2e6ff', { roughness: 0.74 });
+  const sideMat = smoothMat('#f2f8ff', { roughness: 0.65 });
+  const bottomMat = smoothMat('#cde6ff', { roughness: 0.82 });
 
-  const grassGeo = latheGeo([
-    [r * 0.885, SAND_TOP - 0.02],
-    [r * 0.86, 0.78],
-    [grassR, TOP],
-    [0.005, TOP],
-  ], 48);
-  const grass = new THREE.Mesh(grassGeo, smoothMat(colors.grass || '#8fd68a', { roughness: 0.84 }));
-  grass.receiveShadow = true;
-  g.add(grass);
+  const deck = new THREE.Mesh(
+    new THREE.CylinderGeometry(walkR + 0.65, walkR + 0.35, 0.9, 64),
+    [sideMat, topMat, bottomMat],
+  );
+  deck.position.y = TOP - 0.45;
+  deck.receiveShadow = true;
+  g.add(deck);
 
-  // 2. 遊樂園中央粉彩圓形廣場＋通往大門與攤位的石板路
+  // 平台外緣白雲石飾邊＋細金環
+  const rimWhite = new THREE.Mesh(
+    torusGeo(walkR + 0.56, 0.22, 10, 64),
+    smoothMat('#ffffff', { roughness: 0.6 }),
+  );
+  rimWhite.position.y = TOP - 0.02;
+  rimWhite.rotation.x = Math.PI / 2;
+  rimWhite.receiveShadow = true;
+  rimWhite.raycast = () => {};
+  g.add(rimWhite);
+
+  const rimGold = new THREE.Mesh(
+    torusGeo(walkR + 0.14, 0.075, 8, 64),
+    smoothMat('#f5cf67', { roughness: 0.38, metalness: 0.25 }),
+  );
+  rimGold.position.y = TOP + 0.03;
+  rimGold.rotation.x = Math.PI / 2;
+  rimGold.raycast = () => {};
+  g.add(rimGold);
+
+  // 浮空平台下方柔和錐底（讓整座遊樂園有飄在空中的立體底座感）
+  const underGeo = latheGeo([
+    [0.01, -3.6],
+    [walkR * 0.48, -2.5],
+    [walkR * 0.86, -1.1],
+    [walkR + 0.34, 0],
+    [0.01, 0],
+  ], 40);
+  const underBase = new THREE.Mesh(underGeo, smoothMat('#d8ecff', { roughness: 0.86 }));
+  underBase.raycast = () => {};
+  g.add(underBase);
+
+  // 2. 遊樂園中央珠光圓形廣場＋通往大門的粉彩步道
   const plaza = new THREE.Mesh(
-    new THREE.CylinderGeometry(8.6, 8.8, 0.04, 32),
-    smoothMat('#fff1df', { roughness: 0.78 }),
+    new THREE.CylinderGeometry(8.6, 8.8, 0.04, 36),
+    smoothMat('#f7fbff', { roughness: 0.72 }),
   );
   plaza.position.set(0, TOP + 0.02, 2.8);
   plaza.receiveShadow = true;
   plaza.raycast = () => {};
   g.add(plaza);
 
+  const plazaRim = new THREE.Mesh(
+    torusGeo(8.7, 0.07, 8, 48),
+    smoothMat('#f6d36b', { roughness: 0.4, metalness: 0.2 }),
+  );
+  plazaRim.position.set(0, TOP + 0.04, 2.8);
+  plazaRim.rotation.x = Math.PI / 2;
+  plazaRim.raycast = () => {};
+  g.add(plazaRim);
+
   const walkway = new THREE.Mesh(
     new THREE.BoxGeometry(3.4, 0.04, 12.5),
-    smoothMat('#ffe3ec', { roughness: 0.78 }),
+    smoothMat('#f2e8ff', { roughness: 0.74 }),
   );
   walkway.position.set(0, TOP + 0.022, 8.2);
   walkway.receiveShadow = true;
@@ -637,7 +917,7 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
   recStand.rotation.y = 0.45;
   g.add(recStand);
 
-  // 8. 氣球與邊緣小樹裝飾
+  // 8. 氣球、星光小路燈與包圍平台的浮動雲朵
   const balloons = [
     makeBalloonCluster(-4.8, 4.2),
     makeBalloonCluster(4.8, 4.2),
@@ -646,8 +926,12 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
   ];
   for (const bl of balloons) g.add(bl.group);
 
-  const treeSpots = [
-    [-16, 4], [-14, 11], [16, 4], [14, 11], [-17, -4], [17, -4], [0, -16.5], [-6, -16], [6, -16],
+  const clouds = makeCloudSurround(walkR);
+  g.add(clouds.group);
+
+  const lampSpots = [
+    [-16.2, 4.2], [-13.8, 11.5], [16.2, 4.2], [13.8, 11.5],
+    [-16.8, -4.2], [16.8, -4.2], [-6.2, -16.4], [6.2, -16.4],
   ];
   const obstacles = [
     { x: 0, z: -2.5, r: 4.35 },       // 大老二撲克牌館
@@ -658,12 +942,11 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
     { x: -5.6, z: 9.8, r: 1.15 },     // 遊戲成績牌
     { x: 0, z: 15.2, r: 1.5 },        // 回歸任意門
   ];
-  treeSpots.forEach(([tx, tz], i) => {
-    const tr = makeTree(colors, 0.95 + (i % 3) * 0.14);
-    tr.position.set(tx, TOP, tz);
-    tr.rotation.y = i * 1.1;
-    g.add(tr);
-    obstacles.push({ x: tx, z: tz, r: 0.7 });
+  lampSpots.forEach(([lx, lz]) => {
+    const lamp = makeSkyLamp();
+    lamp.position.set(lx, TOP, lz);
+    g.add(lamp);
+    obstacles.push({ x: lx, z: lz, r: 0.48 });
   });
 
   // 互動門口
@@ -675,8 +958,9 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
     { kind: 'gw-return', id: 'gw-return', x: 0, z: 13.0, face: 0, reach: 2.4 },
   ];
 
+  // 整個淡藍地磚平台高度平坦（TOP）且邊界嚴格夾在 walkR 內，走到雲朵邊緣會自然擋住不會掉下去
   const area = {
-    grounds: [{ type: 'circle', cx: 0, cz: 0, r: r * beachWalk, grassR, slopeR: r * 0.88, sandTop: SAND_TOP, island: 'gameworld' }],
+    grounds: [{ type: 'circle', cx: 0, cz: 0, r: walkR, grassR: walkR, slopeR: walkR, sandTop: TOP, island: 'gameworld' }],
     obstacles,
     doors,
     top: TOP,
@@ -690,6 +974,7 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
       returnPortal.update(t);
       ferris.update(t);
       carousel.update(t);
+      clouds.update(t);
       for (const bl of balloons) bl.update(t);
       const fl = pavilion.getObjectByName('park-flag');
       if (fl) fl.rotation.y = Math.sin(t * 3.2) * 0.32;

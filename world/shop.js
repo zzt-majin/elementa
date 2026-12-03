@@ -133,7 +133,8 @@ const cut = (s, max) => Array.from(s).slice(0, max).join('');
  *   state = { kid, coins, coin（歐巴幣的名字）, breeds, owned, shopState(breed), fee(breed), totalFee, hungry, nameMax, maxOwned, onBuy(breed, name) }
  *   showGift(gift, onClaim(name), onLater)：送寵物的視窗；gift = { breed, coin, fee, nameMax, maxOwned }
  */
-export function createShop({ button, root, hud, text = {}, onOpen = () => {}, itemPicture = null }) {
+export function createShop({ button, root, hud, text = {}, onOpen = () => {}, itemPicture = null, petPicture: customPetPicture = null }) {
+  const drawPet = (b, w) => (customPetPicture ? customPetPicture(b, w, petPicture) : petPicture(b, w));
   if (button) {
     button.replaceChildren(shopIcon(), el('span', '', text.button || ''));
     button.addEventListener('click', () => onOpen());
@@ -209,7 +210,7 @@ export function createShop({ button, root, hud, text = {}, onOpen = () => {}, it
       const mine = (s.mine || []).filter((p) => !p.gift);
       const row = el('section', 'pet-row' + (mine.length ? ' owned' : '') + (s.state === 'ready' ? '' : ' dim'));
       const pic = el('div', 'pet-pic');
-      pic.append(petPicture(b, 92));
+      pic.append(drawPet(b, 92));
       const info = el('div', 'pet-info');
       info.append(el('b', 'pet-name', b.name), el('span', 'pet-blurb', b.blurb), el('span', 'pet-fee', fill(T.feeLine, { fee: st.fee(b), coin })));
       const act = el('div', 'pet-act');
@@ -270,7 +271,7 @@ export function createShop({ button, root, hud, text = {}, onOpen = () => {}, it
       b.type = 'button';
       b.dataset.key = p.key;
       b.setAttribute('aria-pressed', String(p === pet));
-      b.append(petPicture(p.look, 64), el('span', 'look-pet-name', p.name));
+      b.append(drawPet(p.look, 64), el('span', 'look-pet-name', p.name));
       b.addEventListener('click', () => show(st, onBack, 'looks', p.key));
       pets.append(b);
     }
@@ -283,7 +284,7 @@ export function createShop({ button, root, hud, text = {}, onOpen = () => {}, it
     const act = el('div', 'look-act');
     const nameOf = (n) => (n ? sets[n - 1]?.name || '' : T.paletteOriginal);
     function paint() {
-      preview.replaceChildren(petPicture(R.preview(pet, chosen), 132));
+      preview.replaceChildren(drawPet(R.preview(pet, chosen), 132));
       for (const c of grid.children) {
         const on = Number(c.dataset.n) === chosen;
         c.classList.toggle('on', on);
@@ -369,7 +370,7 @@ export function createShop({ button, root, hud, text = {}, onOpen = () => {}, it
     box.setAttribute('aria-modal', 'true');
     box.setAttribute('aria-label', title);
     const pic = el('div', 'pet-pic big');
-    pic.append(petPicture(breed, 132));
+    pic.append(drawPet(breed, 132));
     const label = el('label', 'pet-name-field');
     const cap = el('span', 'pet-name-cap', fill(T.nameLabel, { max }));
     const input = document.createElement('input');
