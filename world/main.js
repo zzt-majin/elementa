@@ -1251,7 +1251,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const roadFast = Math.max(1, Number(roadRaw.fast) || 1);
   const visitIsl = (code) => visitDefs.find((i) => i.code === code);
   const visitLineOf = (b) => bridgeLine(visitIsl(b.from), visitIsl(b.to), world.island, bcfg);
-  const roadLine = hasVisit ? bridgeLine(isl(homeCode), visitIsl(homeCode), world.island, rcfg) : null;
+  const roadLine = null; // 2026-12-03：公路已移除，改為數學島南岸魔法任意門
   const R = () => text.road || {};
   let roadView = null; // { kind: 'built'|'site', view }
   let roadInfo = null; // 公路蓋好了：{ kid（誰蓋的）, build }
