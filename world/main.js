@@ -62,6 +62,7 @@ import {
 } from '../engine/gameworld.js';
 import { makeMagicPortal, buildGameWorldPark } from './gameworld-3d.js';
 import { createBigTwoUI, buildRecordsNodes } from '../games/big-two/bigtwo-ui.js';
+import { createSecretTrigger, createMemoryStorage, createMemoryBookStorage, buildTestModeBuilds, applyTestWallet, applyTestMaterials } from '../engine/test-mode.js';
 
 const store = {
   get(k) { try { return localStorage.getItem('elementa.' + k); } catch { return null; } },
@@ -93,7 +94,46 @@ async function getJSON(url) {
  *   公路（世界設定第 5 步）：姐妹的群島放在 world.json 的 road.offset，蓋好公路才能走過去；
  *     在她的島上寫測驗、看學習卡、玩搶答賽都不記成績、不給歐巴幣和寶石，也不呼叫 onResult。
  */
-export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoot, configPath = 'config/', levelsPath = 'content/levels/', wordsPath = 'content/words/', hooks = {} }) {
+export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoot, configPath = 'config/', levelsPath = 'content/levels/', wordsPath = 'content/words/', hooks: rawHooks = {} }) {
+  // 2026-12-03：隱藏測試模式狀態與記憶體沙盒（宣告在最前面，避免 TDZ；啟用後所有寫入皆只留在記憶體，不碰 localStorage 與雲端）
+  let testMode = false;
+  let testMemStore = null;
+  let testProgress = null;
+  let testLedger = null;
+  let testBuilds = null;
+  let testPending = null;
+  let savedKidBeforeTest = null;
+  let testBarEl = null;
+  const secretTrigger = createSecretTrigger();
+  const store = {
+    get(k) {
+      if (testMode && testMemStore) return testMemStore.getItem('elementa.' + k);
+      try { return localStorage.getItem('elementa.' + k); } catch { return null; }
+    },
+    set(k, v) {
+      if (testMode && testMemStore) { testMemStore.setItem('elementa.' + k, String(v)); return; }
+      try { localStorage.setItem('elementa.' + k, v); } catch { /* 沒有也沒關係 */ }
+    },
+  };
+  const hooks = {
+    ...rawHooks,
+    onResult: (...a) => { if (!testMode) return rawHooks.onResult?.(...a); },
+    onBuild: (...a) => { if (!testMode) return rawHooks.onBuild?.(...a); },
+    onKidChange: (...a) => { if (!testMode) return rawHooks.onKidChange?.(...a); },
+  };
+  const proxyTo = (getTarget) => new Proxy({}, {
+    get(_, prop) {
+      const t = getTarget();
+      const v = t[prop];
+      return typeof v === 'function' ? v.bind(t) : v;
+    },
+  });
+  const liveLocalStorage = {
+    getItem: (k) => (testMode && testMemStore ? testMemStore.getItem(k) : (globalThis.localStorage?.getItem?.(k) ?? null)),
+    setItem: (k, v) => { if (testMode && testMemStore) testMemStore.setItem(k, String(v)); else globalThis.localStorage?.setItem?.(k, v); },
+    removeItem: (k) => { if (testMode && testMemStore) testMemStore.removeItem(k); else globalThis.localStorage?.removeItem?.(k); },
+  };
+
   const [subjects, theme, world, text, quizConfig, cardsConfig, mixConfig, gameConfig, economyConfig, familyConfig, musicLoaded, calendarConfig, petsConfig, speechConfig, toysConfig, updatesConfig, gameWorldConfig] = await Promise.all([
     ...['subjects', 'theme', 'world', 'text'].map((n) => getJSON(configPath + n + '.json')),
     getJSON(configPath + 'quiz.json').catch(() => ({})), // 沒有 quiz.json 就用引擎預設
@@ -112,6 +152,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   ]);
   const gwConf = gameWorldRules(gameWorldConfig);
   const GW = () => text.gameWorld || {};
+  const TM = () => text.testMode || {};
   // 綜合練習的題數和限時：先看 mix.json 的 byGrade（四上的英語放寬），再看 bySubject（英語 4 題 4 分…），沒有就用 presets
   const cleanPresets = (list) => (Array.isArray(list) ? list : [])
     .map((p) => ({ count: Math.round(Number(p.count)), minutes: Number(p.minutes) }))
@@ -239,15 +280,18 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   let focused = null;
   let lastBuilding = null;
 
-  // 成績：先存在這台裝置；登入模組做好後由 hooks 同步到試算表
-  const progress = createProgress(localStorageStorage('elementa.progress'));
+  // 成績：先存在這台裝置；登入模組做好後由 hooks 同步到試算表（測試模式自動切換到記憶體沙盒）
+  const realProgress = createProgress(localStorageStorage('elementa.progress'));
+  const progress = proxyTo(() => (testMode && testProgress ? testProgress : realProgress));
   const minutesOf = (l) => timeLimitMinutes(l, settings.minutesPerQuestion);
 
   // 歐巴幣和寶石：不記餘額，每次從作答紀錄照 config/economy.json 重算（engine/economy.js）
   const econ = { ...economyRules(economyConfig), currencyName: economyConfig?.currencyName || '' };
-  const ledger = createLedger(localStorageStorage('elementa.ledger'));
+  const realLedger = createLedger(localStorageStorage('elementa.ledger'));
+  const ledger = proxyTo(() => (testMode && testLedger ? testLedger : realLedger));
   // 蓋了哪些橋：每個小孩一份（engine/build.js）；花掉的歐巴幣從餘額扣
-  const builds = createBuildBook(localStorageStorage('elementa.builds'));
+  const realBuilds = createBuildBook(localStorageStorage('elementa.builds'));
+  const builds = proxyTo(() => (testMode && testBuilds ? testBuilds : realBuilds));
   const islandOfSubject = (s) => subjects.islands.find((i) => i.subject === s)?.code || '';
   /** 試算表來的紀錄沒有科目：從關卡代號找（一般關卡、綜合練習 xxx-mix-10、搶答賽 game-<島>） */
   function islandOf(e) {
@@ -268,13 +312,14 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const list = builds.effective(k);
     const loginBonuses = loginSummary({ builds: list, rules: loginConf, timeZone: calTz }).bonuses;
     const gwAdj = gameWorldWalletAdjust(list, gwConf);
-    return computeWallet({
+    const w = computeWallet({
       history: ledger.history(k),
       spends: [...list.filter((b) => !NOT_MONEY.has(b.kind)), ...gwAdj.spends, ...feeSpends({ builds: list, rules: petConf, now: Date.now(), timeZone: calTz })],
       bonuses: [...loginBonuses, ...gwAdj.bonuses],
       rules: econ,
       islandOf,
     });
+    return testMode ? applyTestWallet(w, Object.keys(econ.gems || {})) : w;
   };
   /**
    * 今天有來玩（小公主走動、點島或建築）：今天還沒領每日登入獎勵，就跳領獎視窗（2026-11-30 起按「領取」才記、才給錢）。
@@ -282,7 +327,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
    */
   let activeLook = 0;
   function markActive() {
-    if (!kid || !started || loginOpen) return;
+    if (testMode || !kid || !started || loginOpen) return;
     const t = performance.now();
     if (t - activeLook < 2000) return;
     activeLook = t;
@@ -298,6 +343,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
    */
   let loginOpen = false;
   function checkLogin(force = false) {
+    if (testMode) return false;
     if (loginOpen) return true;
     if (!started || !kid || paused || growing || calendar.isOpen() || hudRoot.querySelector('.intro-back') || playMode?.active()) return false;
     if (!force && hud.isOpen()) return false; // 正在測驗、看面板：等關掉以後走動再跳
@@ -358,6 +404,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
    */
   let newsOpen = false;
   function checkNews() {
+    if (testMode) return false;
     if (newsOpen) return true;
     if (!news || !newsReady || !started || !kid || paused || growing || calendar.isOpen() || hudRoot.querySelector('.intro-back') || hud.isOpen() || playMode?.active()) return false;
     const today = todayKey();
@@ -450,8 +497,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     hudRoot.hidden = open;
     canvas.hidden = open;
   };
-  const parentPin = createParentPin(globalThis.localStorage);
-  const pendingReviews = createPendingStore(globalThis.localStorage);
+  const parentPin = createParentPin(liveLocalStorage);
+  const realPending = createPendingStore(globalThis.localStorage);
+  const pendingReviews = proxyTo(() => (testMode && testPending ? testPending : realPending));
   const quiz = createQuizUI(quizRoot, {
     text,
     settings,
@@ -475,7 +523,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       if (visitActivity) return { rewardText: visitResultText() };
       const info = progress.record(level.meta.kid, level.meta.id, result);
       const summary = { ...resultSummary(result, level), id: newEntryId() };
-      const rewardText = earn(summary.kid, summary, result.retry ? 'retry' : 'level');
+      const baseReward = earn(summary.kid, summary, result.retry ? 'retry' : 'level');
+      const rewardText = testMode ? [baseReward, TM().noRecord || '（測試模式：不記錄成績與收支）'].filter(Boolean).join(' ') : baseReward;
       try { hooks.onResult?.(summary, info); } catch (err) { console.error(err); }
       return { ...info, rewardText };
     },
@@ -494,6 +543,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }) : null;
   // subject：科目；試算表沒填時照 config/cards.json 的 bySubject（英語一開始就打開）
   const cardRule = (subject = '') => {
+    if (testMode) return { rule: 'always', from: 'default' };
     let sheet = null;
     try { sheet = hooks.settingsOf?.(kid) || null; } catch (err) { console.error(err); }
     return ruleFor(sheet, cardConf, subject);
@@ -511,7 +561,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const raceRules = () => {
     let sheet = null;
     try { sheet = hooks.settingsOf?.(kid) || null; } catch (err) { console.error(err); }
-    return rulesFor(sheet, raceConf);
+    const r = rulesFor(sheet, raceConf);
+    return testMode ? { ...r, pool: 'always' } : r;
   };
 
   // ---------- 3D 小公主（avatar/）----------
@@ -727,8 +778,11 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 袋子：還沒記到建設本的木材石材（這台裝置） */
   const bagOf = () => cleanBag(readJSON(bagKey()));
   const setBag = (b) => store.set(bagKey(), JSON.stringify(b));
-  /** 現在有多少木材、石材（建設本＋袋子） */
-  const materialsNow = () => (kid ? materialsOf(builds.effective(kid), bagOf()) : { wood: 0, stone: 0 });
+  /** 現在有多少木材、石材（建設本＋袋子；測試模式提供充裕測試建材） */
+  const materialsNow = () => {
+    const m = kid ? materialsOf(builds.effective(kid), bagOf()) : { wood: 0, stone: 0 };
+    return testMode ? applyTestMaterials(m) : m;
+  };
   // 樹和石頭的狀態（哪些砍掉了、玩了多久）：放在記憶體，每幾秒存一次
   let natureMem = null;
   let natureKid = '';
@@ -737,13 +791,13 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (natureKid !== kid) { natureKid = kid; natureMem = cleanNature(readJSON(natureKey())); }
     return natureMem;
   };
-  const saveNature = () => { if (kid && natureMem && natureKid === kid) { store.set(natureKey(), JSON.stringify(natureMem)); natureSaved = Date.now(); } };
+  const saveNature = () => { if (!testMode && kid && natureMem && natureKid === kid) { store.set(natureKey(), JSON.stringify(natureMem)); natureSaved = Date.now(); } };
   // 「有在玩」：最近有按鍵盤、滑鼠或觸控
   let lastInput = 0;
   for (const ev of ['keydown', 'pointerdown', 'wheel', 'touchstart']) window.addEventListener(ev, () => { lastInput = Date.now(); }, { capture: true, passive: true });
   /** 袋子滿了（或放太久）就記成建設本的一筆、送到試算表；force：有就記（換分頁、關網頁） */
   function flushBag(force = false) {
-    if (!kid) return false;
+    if (!kid || testMode) return false;
     const b = bagOf();
     if (!(force ? b.wood || b.stone : bagDue(b, Date.now(), harvestConf))) return false;
     const rec = harvestRecord({ id: newEntryId(), at: Date.now(), wood: b.wood, stone: b.stone });
@@ -1208,6 +1262,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   let giftOpen = false;
   /** 有沒有要送的寵物還沒領：有就跳視窗，回傳 true（祝賀畫面等它關掉再跳） */
   function checkGift() {
+    if (testMode) return false;
     if (giftOpen) return true;
     if (!started || !kid || paused || growing || giftLater.has(kid) || calendar.isOpen() || hudRoot.querySelector('.intro-back')) return false;
     const b = pendingGift(builds.effective(kid), petConf);
@@ -1295,6 +1350,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 有還沒祝賀的里程碑就跳出來（一次一個，按了再跳下一個） */
   function checkCelebrate() {
+    if (testMode) return;
     if (!started || !kid || paused || growing || calendar.isOpen() || playMode?.active()) return; // 玩到一半不跳，玩完再跳
     if (checkNews()) return; // 版本更新公告最先
     if (checkLogin()) return; // 再來每日登入領獎
@@ -1480,9 +1536,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const list = kid ? builds.effective(kid) : [];
       const w = kid ? walletOf(kid) : { coins: 0, gems: {} };
       const day = todayKey() || new Date().toISOString().slice(0, 10);
+      const st = bigTwoTodayStatus(list, { day, rules: gwConf });
       return {
         coins: w.coins,
-        today: bigTwoTodayStatus(list, { day, rules: gwConf }),
+        today: testMode ? { played: st.played, max: gwConf.bigTwo.dailyMax, left: gwConf.bigTwo.dailyMax, nextRound: st.nextRound } : st,
         recordsData: gameWorldRecords(list, gwConf),
       };
     },
@@ -1512,9 +1569,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       }
       showWallet();
       const list = builds.effective(kid);
+      const st = bigTwoTodayStatus(list, { day, rules: gwConf });
       return {
         coins: walletOf(kid).coins,
-        today: bigTwoTodayStatus(list, { day, rules: gwConf }),
+        today: testMode ? { played: st.played, max: gwConf.bigTwo.dailyMax, left: gwConf.bigTwo.dailyMax, nextRound: st.nextRound } : st,
       };
     },
     onOpenChange(open) { paused = open; },
@@ -2082,7 +2140,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (!m || !shouldRecord(result)) return { saved: false };
     const info = progress.record(m.kid, m.id, result);
     const summary = { ...raceSummary(result, m), id: newEntryId() };
-    const rewardText = earn(m.kid, summary, 'game');
+    const baseReward = earn(m.kid, summary, 'game');
+    const rewardText = testMode ? [baseReward, TM().noRecord || '（測試模式：不記錄成績與收支）'].filter(Boolean).join(' ') : baseReward;
     try { hooks.onResult?.(summary, info); } catch (err) { console.error(err); }
     return { ...info, rewardText };
   }
@@ -2120,7 +2179,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const rateName = (rate) => (rate < 1 ? fill(RT().off, { rate: discountName(rate) }) : '');
   /** 開始一關前：照第幾次打折限時；今天寫滿了回傳 { block } */
   function prepareRun(l) {
-    if (!kid) return { level: l };
+    if (!kid || testMode) return { level: l };
     const info = runInfo(l.meta.id);
     if (info.blocked) return { block: true, info };
     const base = baseMinutesOf(l);
@@ -2130,7 +2189,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 今天這一關寫滿了：跳提醒，回傳 true */
   function blockedToday(id) {
-    if (!kid || !runInfo(id).blocked) return false;
+    if (!kid || testMode || !runInfo(id).blocked) return false;
     showBlocked();
     return true;
   }
@@ -2140,7 +2199,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 關卡清單每一關底下：「第 3 次挑戰・限時 6 分 18 秒（9 折）・今天還能寫 3 次」 */
   function tryLine(l, base = baseMinutesOf(l)) {
-    if (!kid) return '';
+    if (!kid || testMode) return '';
     const T = RT();
     const info = runInfo(l.meta.id);
     if (info.blocked) return { text: T.full, full: true };
@@ -2311,8 +2370,128 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     hud.setHint(m === 'map' ? (W.hintMap || text.hint) : touch ? (W.hintTouch || text.hint) : text.hint);
   }
 
+  // ---------- 隱藏測試模式（2026-12-03 家長定）：點視角重置後 8 秒內鍵盤輸入 BABA 切換；全功能解鎖、不留任何紀錄 ----------
+  function ensureTestModeBar() {
+    if (testBarEl) return testBarEl;
+    const bar = document.createElement('div');
+    bar.id = 'test-mode-bar';
+    bar.className = 'test-mode-bar';
+    bar.setAttribute('role', 'status');
+    bar.setAttribute('aria-live', 'polite');
+    bar.hidden = true;
+    const badge = document.createElement('span');
+    badge.className = 'test-mode-badge';
+    badge.textContent = TM().badge || '🧪 測試模式';
+    const note = document.createElement('span');
+    note.className = 'test-mode-note';
+    note.textContent = TM().note || '所有道具、裝扮、關卡與建築皆可使用，不會做任何紀錄';
+    const exitBtn = document.createElement('button');
+    exitBtn.type = 'button';
+    exitBtn.className = 'test-mode-exit';
+    exitBtn.textContent = TM().exit || '離開測試模式';
+    exitBtn.addEventListener('click', exitTestMode);
+    bar.append(badge, note, exitBtn);
+    (document.body || hudRoot).append(bar);
+    testBarEl = bar;
+    return bar;
+  }
+
+  function syncTestModeBar() {
+    const bar = ensureTestModeBar();
+    bar.hidden = !testMode;
+    document.body?.classList?.toggle('test-mode', testMode);
+  }
+
+  function closeAllOverlays() {
+    if (quiz?.open) quiz.close();
+    if (cardsUI?.isOpen) cardsUI.close();
+    if (raceUI?.isOpen) raceUI.close();
+    if (bigTwoUI?.isOpen) bigTwoUI.close();
+    if (craft?.active()) craft.cancel();
+    playMode?.abort();
+    if (calendar.isOpen()) calendar.close();
+    hudRoot.querySelector('.intro-back')?.remove();
+    hud.close();
+    focused = null;
+    lastBuilding = null;
+  }
+
+  function enterTestMode() {
+    if (testMode) return false;
+    closeAllOverlays();
+    if (inGameWorld) exitGameWorld();
+    savedKidBeforeTest = kid;
+    const ls = globalThis.localStorage;
+    const seedMem = {};
+    for (const k of ['kid', 'song', 'muted']) {
+      const v = ls?.getItem?.('elementa.' + k);
+      if (v !== null && v !== undefined) seedMem['elementa.' + k] = v;
+    }
+    testMemStore = createMemoryStorage(seedMem);
+    testProgress = createProgress(createMemoryBookStorage(ls?.getItem?.('elementa.progress')));
+    testLedger = createLedger(createMemoryBookStorage(ls?.getItem?.('elementa.ledger')));
+    testBuilds = createBuildBook(createMemoryBookStorage(ls?.getItem?.('elementa.builds')));
+    testPending = createPendingStore(createMemoryStorage());
+    const now = Date.now();
+    const day = todayKey() || new Date().toISOString().slice(0, 10);
+    for (const k of kids) {
+      const extras = buildTestModeBuilds({ plan, items: toyConf.items, existing: testBuilds.effective(k), now, day });
+      for (const rec of extras) testBuilds.add(k, rec);
+    }
+    testMode = true;
+    natureKid = '';
+    natureMem = null;
+    syncTestModeBar();
+    rebuild();
+    hud.flash(TM().entered || '🧪 已進入測試模式（全功能解鎖，本次操作不會做任何紀錄）', 6000);
+    return true;
+  }
+
+  function exitTestMode() {
+    if (!testMode) return false;
+    closeAllOverlays();
+    if (inGameWorld) exitGameWorld();
+    testMode = false;
+    testMemStore = null;
+    testProgress = null;
+    testLedger = null;
+    testBuilds = null;
+    testPending = null;
+    if (savedKidBeforeTest && kids.includes(savedKidBeforeTest)) kid = savedKidBeforeTest;
+    savedKidBeforeTest = null;
+    natureKid = '';
+    natureMem = null;
+    secretTrigger.reset();
+    syncTestModeBar();
+    rebuild();
+    hud.flash(TM().exited || '已離開測試模式，已還原原本資料', 4000);
+    return true;
+  }
+
+  // 偵測電腦鍵盤輸入「BABA」（需先點視角重置；在 capture 階段攔截，避免 A 鍵移動角色）
+  window.addEventListener('keydown', (e) => {
+    if (testMode) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    const res = secretTrigger.feed({
+      code: e.code,
+      key: e.key,
+      isKeyboard: true,
+      repeat: !!e.repeat,
+      ctrlKey: !!e.ctrlKey,
+      metaKey: !!e.metaKey,
+      altKey: !!e.altKey,
+    }, Date.now());
+    if (res.consume) {
+      e.preventDefault?.();
+      e.stopImmediatePropagation?.();
+    }
+    if (res.matched) enterTestMode();
+  }, true);
+
   /** 視角重置（2026-12-03 家長需求）：走路與地圖模式皆常駐，一鍵還原 3D 鏡頭縮放角度與畫面尺寸 */
   function resetView() {
+    if (!testMode) secretTrigger.arm(Date.now());
     if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo(0, 0);
     view.resize?.();
     if (mode === 'map') {
@@ -2692,16 +2871,17 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   });
 
   const api = {
-    progress,
+    progress: realProgress,
     text,
     kids,
-    kid: () => kid,
-    ledger,
+    kid: () => (testMode ? (savedKidBeforeTest || kid) : kid),
+    ledger: realLedger,
     /** 雲端合併作答紀錄後呼叫，重算畫面上的歐巴幣和寶石 */
-    refreshWallet: () => showWallet(),
-    builds,
+    refreshWallet: () => { if (!testMode) showWallet(); },
+    builds: realBuilds,
     /** 雲端合併建設後呼叫：重畫橋、重算走得到的島和歐巴幣 */
     refreshBuilds(k = kid) {
+      if (testMode) return;
       if ((k !== kid && k !== otherKid()) || growing) { showWallet(); return; }
       if (k === kid) { if (playMode?.active()) needRebuild = true; else buildOwnIslands(); } // 別台裝置蓋的建築、調整的位置（玩到一半等玩完再重畫）
       drawBridges();
@@ -2710,6 +2890,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     },
     wallet: (k = kid) => walletOf(k),
     refresh() {
+      if (testMode) return;
       if (quizRoot.hidden === false || cardsUI?.isOpen || raceUI?.isOpen || bigTwoUI?.isOpen) return; // 作答、看卡、玩牌中不動
       if (lastBuilding) openBuilding(lastBuilding.code, lastBuilding.kind, lastBuilding.visit);
     },
@@ -2836,7 +3017,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
 
   return {
-    ...api, openIsland, openBuilding, backToAll, setMode, resetView, mode: () => mode, quiz, cards: cardsUI, race: raceUI, bigTwo: bigTwoUI, openGameWorldPortal, enterGameWorld, exitGameWorld, openGameWorldRecords, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
+    ...api, openIsland, openBuilding, backToAll, setMode, resetView, mode: () => mode, quiz, cards: cardsUI, race: raceUI, bigTwo: bigTwoUI, openGameWorldPortal, enterGameWorld, exitGameWorld, openGameWorldRecords, enterTestMode, exitTestMode, testMode: () => testMode, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
     /** 檢查用（自動測試讀小公主在哪、走得到哪些島）；網站本身不用 */
     debug: { news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory,
       footprints: () => footprints.count(), walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,
