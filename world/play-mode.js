@@ -325,9 +325,16 @@ export function createPlayMode(ctx) {
         refreshParkRideButtons();
       }]);
     } else {
-      list.push([G.rideNextHorse || '🐴 換一匹小馬', 'ghost', () => {
-        st.seatIdx = (st.seatIdx + 1) % 6;
-      }]);
+      list.push(
+        [st.closeView ? (G.rideCarouselNormal || '🌸 切回一般視角') : (G.rideCarouselClose || '✨ 近距離欣賞'), 'ghost', () => {
+          st.closeView = !st.closeView;
+          ctx.parkCarouselClose?.(st.closeView, st.ride);
+          refreshParkRideButtons();
+        }],
+        [G.rideNextHorse || '🐴 換一匹小馬', 'ghost', () => {
+          st.seatIdx = (st.seatIdx + 1) % 6;
+        }],
+      );
     }
     list.push(speedBtn, [G.rideOff || '下來', 'ghost off', stop]);
     setButtons(list);
@@ -345,6 +352,7 @@ export function createPlayMode(ctx) {
       ride,
       seatIdx,
       wide: false,
+      closeView: kind === 'carousel',
       waveT: 0,
       phase: 'ride',
       moving: 0,
@@ -355,9 +363,10 @@ export function createPlayMode(ctx) {
     ctx.setHint(G.rideHint || '按「下來」或 Esc 鍵可以回到地面');
     status.textContent = kind === 'ferris'
       ? (G.rideFerrisStatus || '🎡 正在搭摩天輪看風景！')
-      : (G.rideCarouselStatus || '🎠 正在搭旋轉木馬！');
+      : (G.rideCarouselStatus || '🎠 正在搭巴洛克旋轉木馬！');
     refreshParkRideButtons();
     stepParkRide(0);
+    if (kind === 'carousel') ctx.parkCarouselClose?.(true, ride);
     return true;
   }
   function stepParkRide(dt) {
@@ -394,6 +403,7 @@ export function createPlayMode(ctx) {
     if (st.kind === 'carousel' || st.kind === 'ferris') {
       st.ride?.setSpeed?.(1);
       ctx.parkPanoramic?.(false);
+      ctx.parkCarouselClose?.(false);
       const p = P().parts;
       if (p) {
         if (p.legL) p.legL.rotation.z = 0;

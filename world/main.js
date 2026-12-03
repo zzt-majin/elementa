@@ -1638,6 +1638,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     unequipForGameWorld();
     if (!parkView) {
       parkView = buildGameWorldPark(colors, gwConf, {
+        pokerSign: GW().pokerSign || 'Poker Room',
         bigTwoTitle: GW().bigTwoTitle || '大老二撲克牌館',
         returnPortal: GW().returnPortal || '返回故事島',
         returnPortalSub: GW().returnPortalSub || '穿過任意門回家',
@@ -2941,6 +2942,24 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       if (!inGameWorld) return;
       if (on) rig.flyTo(new THREE.Vector3(2, 5.5, -4), 34, 22);
       else if (mode === 'walk') rig.follow(playerPoint);
+    },
+    parkCarouselClose(on, ride) {
+      if (!inGameWorld) return;
+      if (on && ride?.centerWorld) {
+        const c = ride.centerWorld();
+        rig.follow(playerPoint, {
+          distance: 4.7,
+          height: 0.28,
+          lookHeight: 1.28,
+          yaw: () => {
+            const p = playerPoint();
+            return Math.atan2(p.x - c.x, p.z - c.z) + 0.36;
+          },
+          freeTurn: true,
+        });
+      } else if (mode === 'walk') {
+        rig.follow(playerPoint);
+      }
     },
     resolve: (pt) => (area ? resolveWalk(pt, area, Number(av.body) || 0.35) : pt),
     best: () => (kid ? playsOf(builds.effective(kid)).best : 0),

@@ -12,6 +12,7 @@ export function createCameraRig(camera, dom, cfg) {
   const state = { angle: defaultAngle, distance: cfg.overviewDistance, height: cfg.overviewHeight, zoom: 1 };
   let mode = 'free';
   let followPoint = null; // 回傳 { x, y, z } 的函式
+  let followOpt = { distance: fc.distance, height: fc.height, lookHeight: fc.lookHeight, yaw: null, freeTurn: false };
   let turn = 0; // 跟隨模式下拖曳轉了多少
   let fly = null;
   let dragging = false;
@@ -38,8 +39,11 @@ export function createCameraRig(camera, dom, cfg) {
       return;
     }
     const dx = (e.clientX - lastX) * cfg.dragSpeed;
-    if (mode === 'follow') turn = Math.max(-maxTurn, Math.min(maxTurn, turn - dx));
-    else state.angle -= dx;
+    if (mode === 'follow') {
+      turn = followOpt.freeTurn ? (turn - dx) : Math.max(-maxTurn, Math.min(maxTurn, turn - dx));
+    } else {
+      state.angle -= dx;
+    }
     lastX = e.clientX;
     idle = 0;
   });
@@ -74,16 +78,21 @@ export function createCameraRig(camera, dom, cfg) {
     state.zoom = 1;
   }
 
+  function followYawNow() {
+    const base = typeof followOpt.yaw === 'function' ? followOpt.yaw() : (Number.isFinite(followOpt.yaw) ? followOpt.yaw : fc.yaw);
+    return base + turn;
+  }
+
   function update(dt) {
     if (mode === 'follow' && followPoint) {
       const p = followPoint();
       const k = 1 - Math.exp(-fc.smooth * dt);
       target.x += (p.x - target.x) * k;
-      target.y += (p.y + fc.lookHeight - target.y) * k;
+      target.y += (p.y + followOpt.lookHeight - target.y) * k;
       target.z += (p.z - target.z) * k;
-      state.distance += (fc.distance - state.distance) * k;
-      state.height += (fc.height - state.height) * k;
-      state.angle += shortest(state.angle, fc.yaw + turn) * k;
+      state.distance += (followOpt.distance - state.distance) * k;
+      state.height += (followOpt.height - state.height) * k;
+      state.angle += shortest(state.angle, followYawNow()) * k;
     } else {
       if (fly) {
         fly.t = Math.min(1, fly.t + dt / cfg.flySeconds);
@@ -109,19 +118,26 @@ export function createCameraRig(camera, dom, cfg) {
     overview(at = null) { const c = at || { x: center[0], z: center[1] }; flyTo(new THREE.Vector3(c.x, 0, c.z), cfg.overviewDistance, cfg.overviewHeight); },
     /** 地圖模式點一座島：飛過去（scale 是島的 size） */
     focus(point, scale = 1) { flyTo(new THREE.Vector3(point.x, 1.5, point.z), cfg.focusDistance * scale, cfg.focusHeight * scale); },
-    /** 跟著小公主。snap = true 時直接跳過去（一開始、換小孩） */
-    follow(getPoint, { snap = false } = {}) {
+    /** 跟著小公主。可傳自訂 distance/height/lookHeight/yaw/freeTurn（如旋轉木馬近距離視角）；snap = true 時直接跳過去 */
+    follow(getPoint, { snap = false, distance, height, lookHeight, yaw = null, freeTurn = false } = {}) {
       mode = 'follow';
       fly = null;
       followPoint = getPoint;
+      followOpt = {
+        distance: Number.isFinite(distance) ? distance : fc.distance,
+        height: Number.isFinite(height) ? height : fc.height,
+        lookHeight: Number.isFinite(lookHeight) ? lookHeight : fc.lookHeight,
+        yaw,
+        freeTurn: !!freeTurn,
+      };
+      turn = 0;
       state.zoom = 1;
       if (snap) {
         const p = getPoint();
-        target.set(p.x, p.y + fc.lookHeight, p.z);
-        state.distance = fc.distance;
-        state.height = fc.height;
-        turn = 0;
-        state.angle = fc.yaw;
+        target.set(p.x, p.y + followOpt.lookHeight, p.z);
+        state.distance = followOpt.distance;
+        state.height = followOpt.height;
+        state.angle = followYawNow();
       }
     },
     /** 視角重置（2026-12-03）：依目前模式立刻把縮放、角度與距離還原回預設值 */
@@ -134,11 +150,11 @@ export function createCameraRig(camera, dom, cfg) {
       state.zoom = 1;
       if (mode === 'follow' && followPoint) {
         const p = followPoint();
-        target.set(p.x, p.y + fc.lookHeight, p.z);
-        state.distance = fc.distance;
-        state.height = fc.height;
+        target.set(p.x, p.y + followOpt.lookHeight, p.z);
+        state.distance = followOpt.distance;
+        state.height = followOpt.height;
         turn = 0;
-        state.angle = fc.yaw;
+        state.angle = followYawNow();
       } else {
         const c = at || { x: center[0], z: center[1] };
         target.set(c.x, 0, c.z);
