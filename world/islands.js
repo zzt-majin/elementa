@@ -18,11 +18,12 @@ import { rectHitsCircle, rectCircles } from '../engine/craft.js';
 import { makeCraft } from './crafts.js';
 
 const MAKERS = { tower: makeTower, house: makeHouse, tent: makeTent };
-// 每種建築在 scale = 1 時：擋路圓的半徑、門在建築前面多遠（模型面向 +z；2026-12-03 配合小公主真實比例建築更新）
+// 每種建築在 scale = 1 時的碰撞範圍與門口距離（模型面向 +z；2026-12-03 配合真實比例建築與旋轉長方形碰撞更新）
+// 學習屋為長方形（hw × hh），採用精準旋轉長方形碰撞，徹底避免小公主穿入四個屋角；測驗塔與帳篷補上裙擺／石階／旗桿安全餘裕
 const SHAPE = {
-  tower: { r: 1.62, door: 0.92 },
-  house: { r: 1.72, door: 0.92 },
-  tent: { r: 1.88, door: 0.96 },
+  tower: { r: 1.76, door: 0.88 },
+  house: { type: 'rect', hw: 1.94, hh: 1.56, r: 1.80, door: 0.96 },
+  tent: { r: 2.02, door: 0.92 },
 };
 const TOP = 0.9; // 草地表面的高度
 const SAND_TOP = 0.6; // 沙灘表面的高度（小公主與寵物足跡的高度）
@@ -503,14 +504,21 @@ export function buildIsland(def, colors, opts) {
       b.traverse((o) => { o.userData.building = kind; o.userData.island = def.code; o.userData.target = target; });
       g.add(b);
       const shape = SHAPE[kind];
-      walk.obstacles.push({ x: spot.x, z: spot.z, r: shape.r * s, kind });
-      defaultObs.push({ x: home.x, z: home.z, r: shape.r * s });
-      // 佔的那一塊：調整過的照格子（2×2 格），沒調整過的是包住擋路圓的正方形
-      const half = moved ? lay.half || shape.r * s : shape.r * s;
-      walk.rects.push({ target, kind, movable: true, cx: spot.x, cz: spot.z, hw: half, hh: half, a: moved ? spot.ry || 0 : 0, obj: b });
-      // 門口：建築前面（轉過 ry 之後的 +z 方向）
-      const dz = (shape.r + shape.door) * s;
       const ry = spot.ry || 0;
+      if (shape.type === 'rect') {
+        const hw = shape.hw * s;
+        const hh = shape.hh * s;
+        walk.obstacles.push({ type: 'rect', x: spot.x, z: spot.z, hw, hh, a: ry, r: Math.hypot(hw, hh), kind });
+      } else {
+        walk.obstacles.push({ x: spot.x, z: spot.z, r: shape.r * s, kind });
+      }
+      defaultObs.push({ x: home.x, z: home.z, r: (shape.type === 'rect' ? Math.hypot(shape.hw, shape.hh) : shape.r) * s });
+      // 佔的那一塊：調整過的照格子（2×2 格），沒調整過的是包住建築本體的矩形
+      const half = moved ? lay.half || shape.r * s : shape.r * s;
+      walk.rects.push({ target, kind, movable: true, cx: spot.x, cz: spot.z, hw: moved ? half : (shape.hw || shape.r) * s, hh: moved ? half : (shape.hh || shape.r) * s, a: ry, obj: b });
+      // 門口：建築前面（轉過 ry 之後的 +z 方向）
+      const front = shape.type === 'rect' ? shape.hh : shape.r;
+      const dz = (front + shape.door) * s;
       walk.doors.push({ kind, x: spot.x + Math.sin(ry) * dz, z: spot.z + Math.cos(ry) * dz, face: ry + Math.PI });
     }
   } else {
@@ -543,7 +551,7 @@ export function buildIsland(def, colors, opts) {
     const bRect = { cx: spot.x, cz: spot.z, hw: bw / 2, hh: bd / 2, a: ry };
     const homeRect = { cx: home.x, cz: home.z, hw: bw / 2, hh: bd / 2, a: home.ry || 0 };
     walk.rects.push({ target, kind: 'board', movable: true, ...bRect, obj: mb });
-    for (const o of rectCircles(bRect)) walk.obstacles.push({ ...o, kind: 'board' });
+    walk.obstacles.push({ type: 'rect', x: bRect.cx, z: bRect.cz, hw: bRect.hw + 0.08, hh: bRect.hh + 0.08, a: bRect.a || 0, r: Math.hypot(bRect.hw, bRect.hh), kind: 'board' });
     for (const o of rectCircles(homeRect)) defaultObs.push({ x: o.x, z: o.z, r: o.r });
     const out = bd / 2 + 0.95;
     walk.doors.push({ kind: 'board', target, x: spot.x + Math.sin(ry) * out, z: spot.z + Math.cos(ry) * out, face: ry + Math.PI });
@@ -559,7 +567,7 @@ export function buildIsland(def, colors, opts) {
     m.traverse((o) => { o.userData.island = def.code; o.userData.craft = c.type; o.userData.target = c.target; o.userData.zip = zip; });
     g.add(m);
     walk.rects.push({ target: c.target, kind: c.type, movable: !zip, cx: c.rect.cx, cz: c.rect.cz, hw: c.rect.hw, hh: c.rect.hh, a: c.rect.a || 0, obj: m, end: c.end || '', bridge: c.bridge || '' });
-    for (const o of rectCircles(c.rect)) walk.obstacles.push({ ...o, craft: c.target });
+    walk.obstacles.push({ type: 'rect', x: c.rect.cx, z: c.rect.cz, hw: c.rect.hw + 0.08, hh: c.rect.hh + 0.08, a: c.rect.a || 0, r: Math.hypot(c.rect.hw, c.rect.hh), craft: c.target });
     const ry = c.ry || 0;
     const out = c.rect.hh + 0.9;
     const k = zip ? -1 : 1; // 溜索從後面的樓梯上去
@@ -735,7 +743,12 @@ export function walkAreaOf(group) {
     grassR: w.grassR,
     slopeR: w.slopeR,
     sandTop: w.sandTop,
-    obstacles: w.obstacles.map((o) => (o.id ? { x: o.x + ox, z: o.z + oz, r: o.r, id: o.id } : { x: o.x + ox, z: o.z + oz, r: o.r })),
+    obstacles: w.obstacles.map((o) => {
+      const base = o.type === 'rect'
+        ? { type: 'rect', x: o.x + ox, z: o.z + oz, hw: o.hw, hh: o.hh, a: o.a || 0, r: o.r }
+        : { x: o.x + ox, z: o.z + oz, r: o.r };
+      return o.id ? { ...base, id: o.id } : base;
+    }),
     trees: (w.trees || []).map((o) => ({ id: o.id, x: o.x + ox, z: o.z + oz, r: o.r })),
     stones: (w.stones || []).map((o) => ({ id: o.id, x: o.x + ox, z: o.z + oz, r: o.r })),
     doors: w.doors.map((d) => ({ ...d, island: group.userData.island, x: d.x + ox, z: d.z + oz, face: d.face })),

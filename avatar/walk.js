@@ -50,19 +50,59 @@ function stripLocal(p, g) {
   return { t: dx * ux + dz * uz, side: -dx * uz + dz * ux, len, ux, uz };
 }
 
+/** 把 (x, z) 推出旋轉長方形（Three.js rotation.y = a：+X 為 (cos a, -sin a)、+Z 為 (sin a, cos a)），留白 pad */
+function pushOutRect(x, z, o, pad) {
+  const a = o.a || 0;
+  const ca = Math.cos(a);
+  const sa = Math.sin(a);
+  const dx = x - o.x;
+  const dz = z - o.z;
+  // 世界座標轉為建築局部座標
+  const lx = dx * ca - dz * sa;
+  const lz = dx * sa + dz * ca;
+  const qx = Math.max(-o.hw, Math.min(o.hw, lx));
+  const qz = Math.max(-o.hh, Math.min(o.hh, lz));
+  const ex = lx - qx;
+  const ez = lz - qz;
+  const d = Math.hypot(ex, ez);
+  let nlx = lx;
+  let nlz = lz;
+  if (d > 1e-6) {
+    if (d >= pad) return null; // 已在安全距離外
+    nlx = qx + (ex / d) * pad;
+    nlz = qz + (ez / d) * pad;
+  } else {
+    // 點落在建築內部：從最近的一面推出去
+    const penX = o.hw - Math.abs(lx);
+    const penZ = o.hh - Math.abs(lz);
+    if (penX < penZ) nlx = (lx >= 0 ? 1 : -1) * (o.hw + pad);
+    else nlz = (lz >= 0 ? 1 : -1) * (o.hh + pad);
+  }
+  return {
+    x: o.x + nlx * ca + nlz * sa,
+    z: o.z - nlx * sa + nlz * ca,
+  };
+}
+
 /**
- * 把一個點推回可以走的地方：先推出擋路的圓，再拉回最近的地（做幾輪，處理夾在中間的情況）。
+ * 把一個點推回可以走的地方：先推出擋路的圓與旋轉長方形，再拉回最近的地（做幾輪，處理夾在建築中間的情況）。
  * reach：離建築、樹、石頭要留多遠（寵物的頭和尾巴比身體的圓長，2026-12-01）；擋路圓有 soft（小公主、別的寵物）的只留 body。
  */
 export function resolve(p, area, body = 0.35, reach = body) {
   let x = p.x;
   let z = p.z;
   const grounds = groundsOf(area);
-  for (let round = 0; round < 3; round++) {
+  for (let round = 0; round < 5; round++) {
     for (const o of area.obstacles || []) {
+      const pad = o.soft ? body : Math.max(body, reach);
+      if (o.type === 'rect') {
+        const pushed = pushOutRect(x, z, o, pad);
+        if (pushed) { x = pushed.x; z = pushed.z; }
+        continue;
+      }
       const dx = x - o.x;
       const dz = z - o.z;
-      const min = o.r + (o.soft ? body : Math.max(body, reach));
+      const min = o.r + pad;
       const d = Math.hypot(dx, dz);
       if (d < min) {
         if (d < 1e-6) { x = o.x + min; continue; } // 剛好在正中間：往右推

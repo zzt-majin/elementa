@@ -174,5 +174,39 @@ const body = 0.35;
   ok(via.length === 2 && via[1].z === 130, '點對方的島：沿著公路走過去');
 }
 
+// 旋轉長方形建築（如學習屋、留言板、魔杖建築）：四個轉角與四面牆完全不會穿透（2026-12-03）
+{
+  const house = { type: 'rect', x: 5.5, z: -1.5, hw: 2.23, hh: 1.79, a: -0.35, r: Math.hypot(2.23, 1.79) };
+  const areaR = { cx: 0, cz: 0, radius: 22, obstacles: [house] };
+  const distToRect = (p, rc) => {
+    const ca = Math.cos(rc.a);
+    const sa = Math.sin(rc.a);
+    const dx = p.x - rc.x;
+    const dz = p.z - rc.z;
+    const lx = dx * ca - dz * sa;
+    const lz = dx * sa + dz * ca;
+    const qx = Math.max(-rc.hw, Math.min(rc.hw, lx));
+    const qz = Math.max(-rc.hh, Math.min(rc.hh, lz));
+    return Math.hypot(lx - qx, lz - qz);
+  };
+  // 測試往四個轉角直走都不會穿進建築內
+  for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const ca = Math.cos(house.a);
+    const sa = Math.sin(house.a);
+    const cx = house.x + (sx * house.hw) * ca + (sz * house.hh) * sa;
+    const cz = house.z - (sx * house.hw) * sa + (sz * house.hh) * ca;
+    let p = { x: cx + (cx - house.x), z: cz + (cz - house.z) };
+    const dir = { x: house.x - p.x, z: house.z - p.z };
+    for (let i = 0; i < 40; i++) p = step(p, dir, 0.25, areaR, body);
+    ok(distToRect(p, house) >= body - 1e-6, `往轉角 (${sx},${sz}) 走不穿牆：距 ${distToRect(p, house).toFixed(3)}`);
+  }
+  // 掉在建築正中間會被推到安全距離外
+  const out = resolve({ x: house.x + 0.1, z: house.z - 0.1 }, areaR, body);
+  ok(distToRect(out, house) >= body - 1e-6, '建築內部座標會被推出到安全距離外');
+  // 寵物較大 reach 也會離長方形建築四面與四個角留足 reach 距離
+  const petOut = resolve({ x: house.x + 2.3, z: house.z }, areaR, body, 0.9);
+  ok(distToRect(petOut, house) >= 0.9 - 1e-6, '寵物與長方形建築保持 reach 距離');
+}
+
 console.log(`walk: ${pass} 通過` + (fail.length ? `，${fail.length} 失敗：\n- ` + fail.join('\n- ') : ''));
 if (fail.length) process.exit(1);
