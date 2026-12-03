@@ -80,6 +80,7 @@
     "princess": 0.5,
     "zipGap": 1,
     "originals": { "w": 2, "h": 2 },
+    "board": { "w": 3, "h": 1 },
     "types": {
       "swing": { "name": "盪鞦韆", "w": 1, "h": 3, "wood": 500, "stone": 500, "colors": { "frame": "#e2557a", "beam": "#c43d63", "rope": "#f4e4c1", "seat": "#4aa3df", "base": "#f8bbd0" } },
       "slide": { "name": "溜滑梯", "w": 2, "h": 4, "wood": 700, "stone": 700, "colors": { "frame": "#4aa3df", "deck": "#ffd166", "slide": "#ef5350", "ladder": "#b07744", "base": "#fbc2d6" } },

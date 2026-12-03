@@ -38,7 +38,7 @@ export function cloudSettings(raw = {}) {
  * onBuilds(kid, builds)：後台回傳建設（蓋好的橋）時呼叫，格式見 engine/build.js
  * onFamilyBuilds(family)：後台回傳家裡其他小孩的建設（{ 妹妹: [...] }）時呼叫：公路兩人共有、對方的橋畫在對方的群島上
  */
-export function createCloud({ settings, store, fetchFn, onStatus = () => {}, onProgress = () => {}, onHistory = () => {}, onBuilds = () => {}, onFamilyBuilds = () => {}, now = () => Date.now() }) {
+export function createCloud({ settings, store, fetchFn, onStatus = () => {}, onProgress = () => {}, onHistory = () => {}, onBuilds = () => {}, onFamilyBuilds = () => {}, onNotes = () => {}, now = () => Date.now() }) {
   const enabled = !!settings.api;
   const SES = 'session', QUE = 'queue', SET = 'settings';
   let flushing = null;
@@ -81,6 +81,7 @@ export function createCloud({ settings, store, fetchFn, onStatus = () => {}, onP
       for (const [k, v] of Object.entries(r.family)) if (k !== kid && Array.isArray(v)) fam[k] = v;
       if (Object.keys(fam).length) onFamilyBuilds(fam);
     }
+    if (Array.isArray(r.notes)) onNotes(r.notes);
   }
 
   const api = {
@@ -159,6 +160,26 @@ export function createCloud({ settings, store, fetchFn, onStatus = () => {}, onP
       return true;
     },
 
+    /** 故事島家庭留言板：存到試算表「留言板」工作表（2026-12-03） */
+    enqueueNote(kid, note) {
+      if (!enabled || !kid || !note || !/^[\w-]{1,40}$/.test(note.id || '') || !/^\d{4}-\d{2}-\d{2}$/.test(note.day || '')) return false;
+      if (!note.author || (!note.text && !note.ink)) return false;
+      const item = {
+        t: note.id,
+        kid,
+        type: 'note',
+        at: note.at,
+        day: note.day,
+        author: note.author,
+        role: note.role === 'parent' ? 'parent' : 'kid',
+        text: note.text || '',
+        ink: note.ink || null,
+      };
+      push(item);
+      api.flush();
+      return true;
+    },
+
     /** 一筆一筆送出已登入小孩的待存成績和建設。同時只會跑一個。 */
     flush() {
       if (!enabled) return Promise.resolve();
@@ -176,7 +197,8 @@ export function createCloud({ settings, store, fetchFn, onStatus = () => {}, onP
       if (!item) return;
       onStatus(item.kid, 'saving');
       const { t, kid, type, ...rest } = item;
-      const r = await call({ action: type === 'build' ? 'build' : 'save', name: kid, token: s[kid], id: t, ...rest });
+      const action = type === 'build' ? 'build' : type === 'note' ? 'note' : 'save';
+      const r = await call({ action, name: kid, token: s[kid], id: t, ...rest });
       if (r.ok) {
         drop(t);
         got(kid, r);
@@ -185,7 +207,7 @@ export function createCloud({ settings, store, fetchFn, onStatus = () => {}, onP
         setSession(kid, null);
         skip.add(kid);
         onStatus(kid, 'relogin');
-      } else if (r.error === 'bad' && type === 'build') {
+      } else if (r.error === 'bad' && (type === 'build' || type === 'note')) {
         later.add(t); // 不丟掉：家長換上新版 Apps Script 後就會補存
         onStatus(kid, 'oldBackend');
       } else if (r.error === 'bad') {
@@ -202,7 +224,7 @@ export function createCloud({ settings, store, fetchFn, onStatus = () => {}, onP
   function push(item) {
     const q = queue();
     const over = Math.max(0, q.length + 1 - settings.queueMax);
-    const gone = new Set(q.filter((x) => x.type !== 'build').slice(0, over));
+    const gone = new Set(q.filter((x) => x.type !== 'build' && x.type !== 'note').slice(0, over));
     store.set(QUE, [...q.filter((x) => !gone.has(x)), item]);
   }
 

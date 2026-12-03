@@ -155,3 +155,89 @@ export function firstPlayType(b) {
   const m = /^play-(swing|slide|zipline)$/.exec(b.key || '');
   return m ? m[1] : '';
 }
+
+// ---------- 遊戲世界旋轉木馬：隨機轉頭面對鏡頭並揮手（2026-12-03 家長定） ----------
+const GREET_MAX_YAW = 1.36; // 約 ±78°，自然轉頭不扭脖子
+const GREET_MAX_PITCH = 0.22;
+const GREET_FADE = 0.45;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const wrapAngle = (a) => {
+  let d = ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
+  return d;
+};
+
+/** 建立旋轉木馬隨機打招呼狀態 */
+export function carouselGreetStart(rand = Math.random) {
+  return {
+    wait: 2.0 + rand() * 2.4,
+    active: false,
+    t: 0,
+    dur: 0,
+    blend: 0,
+    yaw: 0,
+    pitch: 0,
+    side: 1, // +1 = 靠 +x 側（armR）、-1 = 靠 -x 側（armL）
+    defer: 0,
+  };
+}
+
+/**
+ * 推進旋轉木馬打招呼動畫。
+ * relYaw：鏡頭相對於小公主面向的水平角度（弧度，0 = 正前方、>0 = +x 側、<0 = -x 側）
+ * pitch：鏡頭相對於小公主頭部的俯仰角（弧度，正 = 向下看、負 = 向上看）
+ */
+export function carouselGreetStep(g, dt, { relYaw = 0, pitch = 0 } = {}, rand = Math.random) {
+  const stepDt = Math.max(0, Number(dt) || 0);
+  const rel = wrapAngle(Number(relYaw) || 0);
+  const targetYaw = clamp(rel, -GREET_MAX_YAW, GREET_MAX_YAW);
+  const targetPitch = clamp(Number(pitch) || 0, -GREET_MAX_PITCH, GREET_MAX_PITCH);
+
+  let startedNow = false;
+  if (!g.active) {
+    g.wait -= stepDt;
+    g.blend = Math.max(0, g.blend - stepDt / GREET_FADE);
+    if (g.wait <= 0) {
+      // 若鏡頭剛好在正背後且還沒延後太多次，稍微等木馬轉到側邊／正面再揮手更自然
+      if (Math.abs(rel) > 2.25 && g.defer < 3) {
+        g.defer += 1;
+        g.wait = 0.45;
+      } else {
+        g.active = true;
+        g.t = 0;
+        g.defer = 0;
+        g.dur = 2.6 + rand() * 1.1;
+        g.side = rel >= 0 ? 1 : -1;
+        g.yaw = targetYaw;
+        g.pitch = targetPitch;
+        startedNow = true;
+      }
+    }
+  }
+
+  if (g.active) {
+    if (!startedNow) g.t += stepDt;
+    const inK = clamp(g.t / GREET_FADE, 0, 1);
+    const outK = clamp((g.dur - g.t) / GREET_FADE, 0, 1);
+    const raw = Math.min(inK, outK);
+    g.blend = raw * raw * (3 - 2 * raw);
+    const track = 1 - Math.exp(-8 * stepDt);
+    g.yaw += (targetYaw - g.yaw) * track;
+    g.pitch += (targetPitch - g.pitch) * track;
+    if (g.t >= g.dur) {
+      g.active = false;
+      g.blend = 0;
+      g.wait = 4.0 + rand() * 4.2;
+    }
+  }
+
+  const k = g.blend;
+  return {
+    active: g.active,
+    blend: k,
+    headY: g.yaw * k,
+    headX: g.pitch * k,
+    headZ: (g.yaw >= 0 ? -0.09 : 0.09) * k,
+    side: g.side,
+    wavePhase: g.t * 8.2,
+  };
+}

@@ -800,3 +800,197 @@ export function textTexture(text, { fg, bg, w, h, size, sub = '', round = false,
   tex.anisotropy = 4;
   return tex;
 }
+
+/**
+ * 故事島家庭留言板（2026-12-03 家長決定，1×3 格＝寬 w=6m × 深 d=2m，正面朝 +z）：
+ *   歐式奶油木作雨棚留言亭、寬版軟木塞板面與可愛粉嫩便條紙貼圖、兩盞暖黃小壁燈、
+ *   上方招牌「💌 留言板」、底部溫馨小花圃與木圍欄，整體高度配合 2.15m 小公主比例。
+ */
+export function makeMessageBoard(c = {}, signText = '💌 留言板', { w = 6, d = 2 } = {}) {
+  const g = new THREE.Group();
+  const bw = Math.max(3.6, w - 0.4); // 5.6m 寬
+  const bd = Math.max(1.2, d - 0.5); // 1.5m 深
+
+  const woodMain = smoothMat('#9a6a42', { roughness: 0.72 });
+  const woodDark = smoothMat('#6f4a2d', { roughness: 0.78 });
+  const creamWood = smoothMat('#f7eedc', { roughness: 0.62 });
+  const stoneM = smoothMat('#d6cdc2', { roughness: 0.84 });
+  const roofM = smoothMat(c.roof || '#e06b7c', { roughness: 0.52 });
+  const roofTrimM = smoothMat('#fff6e5', { roughness: 0.58 });
+  const goldM = smoothMat('#f4c44e', { roughness: 0.28, metalness: 0.45 });
+  const lampGlow = smoothMat('#fff0a8', { roughness: 0.25, emissive: '#ffcf66', emissiveIntensity: 0.55 });
+  const soilM = smoothMat('#75533a', { roughness: 0.92 });
+  const leafM = smoothMat('#5da858', { roughness: 0.74 });
+  const flowerMats = ['#ff9db8', '#ffd966', '#9cd8ff', '#ffffff', '#d8b4fe'].map((col) => smoothMat(col, { roughness: 0.52 }));
+
+  // 1. 底部石板小踏階＋木作低矮花圃底座
+  g.add(mesh(new THREE.BoxGeometry(bw, 0.14, bd), stoneM, { y: 0.07 }));
+  g.add(mesh(new THREE.BoxGeometry(bw - 0.36, 0.34, 0.94), woodMain, { y: 0.31 }));
+  g.add(mesh(new THREE.BoxGeometry(bw - 0.28, 0.08, 1.02), creamWood, { y: 0.49 }));
+  g.add(mesh(new THREE.BoxGeometry(bw - 0.56, 0.08, 0.74), soilM, { y: 0.47, shadow: false }));
+
+  // 花圃小草叢與五彩小花（前後兩側都看得見）
+  const flowerCount = 10;
+  for (let i = 0; i < flowerCount; i++) {
+    const fx = -bw * 0.40 + (i / (flowerCount - 1)) * (bw * 0.80);
+    for (const sz of [-1, 1]) {
+      const fz = sz * (0.28 + (i % 2) * 0.06);
+      g.add(mesh(new THREE.SphereGeometry(0.11, 8, 6), leafM, { x: fx, y: 0.54, z: fz, sx: 1.2, sy: 0.65, sz: 1.0, shadow: false }));
+      g.add(mesh(new THREE.SphereGeometry(0.055, 8, 6), flowerMats[(i + (sz > 0 ? 0 : 2)) % flowerMats.length], { x: fx + (i % 2 ? 0.03 : -0.03), y: 0.61, z: fz, shadow: false }));
+    }
+  }
+
+  // 2. 兩根主圓木立柱＋石柱腳＋雕花柱頭
+  const postX = bw * 0.43;
+  const postH = 2.68;
+  const footGeo = latheGeo([
+    [0.24, 0.0],
+    [0.21, 0.22],
+    [0.16, 0.42],
+    [0.14, 0.48],
+  ], 10);
+  for (const sx of [-1, 1]) {
+    const x = sx * postX;
+    g.add(mesh(footGeo, stoneM, { x, y: 0.14 }));
+    g.add(mesh(new THREE.CylinderGeometry(0.11, 0.125, postH, 14), woodMain, { x, y: 0.14 + postH / 2 }));
+    g.add(mesh(new THREE.CylinderGeometry(0.14, 0.13, 0.12, 12), creamWood, { x, y: 0.14 + postH - 0.06 }));
+    g.add(mesh(new THREE.SphereGeometry(0.11, 12, 10), goldM, { x, y: 0.14 + postH + 0.08 }));
+  }
+
+  // 3. 中央寬版軟木塞留言框（正面彩色便利貼貼圖＋背面溫潤木板＋底部粉筆／文具小托盤）
+  const boardW = postX * 2 - 0.28;
+  const boardH = 1.66;
+  const boardY = 1.62;
+  // 奶油木外框（上下左右四條厚邊＋實心背板）
+  g.add(mesh(new THREE.BoxGeometry(boardW + 0.22, boardH + 0.22, 0.18), creamWood, { y: boardY }));
+  g.add(mesh(new THREE.BoxGeometry(boardW + 0.10, boardH + 0.10, 0.21), woodDark, { y: boardY }));
+  // 底部文具小托盤（正面＋可愛小粉筆／彩色筆）
+  g.add(mesh(new THREE.BoxGeometry(boardW + 0.18, 0.08, 0.26), creamWood, { y: boardY - boardH / 2 - 0.11, z: 0.12 }));
+  const penCols = ['#ff7fa8', '#5bb8ff', '#ffd166', '#66c97a'];
+  penCols.forEach((pc, idx) => {
+    const pen = mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.26, 8), smoothMat(pc, { roughness: 0.45 }), {
+      x: -0.75 + idx * 0.5, y: boardY - boardH / 2 - 0.05, z: 0.19, rz: Math.PI / 2, shadow: false,
+    });
+    g.add(pen);
+  });
+
+  // 軟木塞正面貼圖（程式繪製，相容 fake-three）
+  let corkMat = smoothMat('#d8a675', { roughness: 0.85 });
+  if (typeof document !== 'undefined' && typeof THREE.CanvasTexture === 'function') {
+    const cv = document.createElement('canvas');
+    cv.width = 1024;
+    cv.height = 420;
+    const ctx = cv.getContext?.('2d');
+    if (ctx) {
+      // 暖軟木塞底色與細緻顆粒
+      ctx.fillStyle = '#d9a874';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      for (let i = 0; i < 900; i++) {
+        const rx = ((i * 733 + 97) % 1024);
+        const ry = ((i * 419 + 53) % 420);
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(255,240,210,0.28)' : 'rgba(122,78,42,0.22)';
+        ctx.fillRect(rx, ry, 4 + (i % 4), 2 + (i % 3));
+      }
+      // 5 張彩色可愛便條紙＋塗鴉線＋小愛心＋圖釘
+      const notes = [
+        { x: 118, y: 128, w: 170, h: 158, rot: -0.06, bg: '#fff3a8', pin: '#e85d75', heart: true },
+        { x: 318, y: 162, w: 184, h: 168, rot: 0.04, bg: '#ffd6e5', pin: '#f4a236', heart: false },
+        { x: 522, y: 138, w: 196, h: 172, rot: -0.02, bg: '#fffdf5', pin: '#4aa3df', heart: true },
+        { x: 734, y: 158, w: 176, h: 160, rot: 0.05, bg: '#d6f2ff', pin: '#e85d75', heart: false },
+        { x: 905, y: 140, w: 156, h: 152, rot: -0.05, bg: '#dff7d8', pin: '#9b59b6', heart: true },
+      ];
+      for (const nt of notes) {
+        ctx.save();
+        ctx.translate(nt.x, nt.y);
+        ctx.rotate(nt.rot);
+        ctx.fillStyle = 'rgba(70, 42, 22, 0.16)';
+        ctx.fillRect(-nt.w / 2 + 5, -nt.h / 2 + 7, nt.w, nt.h);
+        ctx.fillStyle = nt.bg;
+        ctx.fillRect(-nt.w / 2, -nt.h / 2, nt.w, nt.h);
+        // 模擬可愛手寫筆畫線條
+        ctx.strokeStyle = 'rgba(92, 66, 54, 0.45)';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        for (let row = 0; row < 3; row++) {
+          const ly = -nt.h * 0.16 + row * 28;
+          ctx.beginPath();
+          ctx.moveTo(-nt.w * 0.34, ly);
+          ctx.quadraticCurveTo(-nt.w * 0.05, ly - 5, nt.w * (row === 2 ? 0.14 : 0.32), ly + 2);
+          ctx.stroke();
+        }
+        if (nt.heart) {
+          ctx.fillStyle = '#ef6a8a';
+          ctx.beginPath();
+          const hx = nt.w * 0.24, hy = nt.h * 0.26;
+          ctx.arc(hx - 6, hy - 4, 6, 0, Math.PI * 2);
+          ctx.arc(hx + 6, hy - 4, 6, 0, Math.PI * 2);
+          ctx.moveTo(hx - 12, hy - 2);
+          ctx.lineTo(hx, hy + 12);
+          ctx.lineTo(hx + 12, hy - 2);
+          ctx.fill();
+        }
+        // 亮亮圓形圖釘
+        ctx.fillStyle = nt.pin;
+        ctx.beginPath();
+        ctx.arc(0, -nt.h / 2 + 16, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.beginPath();
+        ctx.arc(-3, -nt.h / 2 + 13, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      const tex = new THREE.CanvasTexture(cv);
+      if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      corkMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.82, metalness: 0 });
+    }
+  }
+  g.add(mesh(new THREE.PlaneGeometry(boardW, boardH), corkMat, { y: boardY, z: 0.112, shadow: false }));
+
+  // 4. 人字暖色小斜瓦雨棚＋白花邊屋簷＋中央招牌「💌 留言板」
+  const roofW = bw + 0.18;
+  const roofD = bd * 0.62;
+  const ridgeY = 3.24;
+  const eaveY = 2.74;
+  const slopeLen = Math.hypot(roofD, ridgeY - eaveY);
+  const slopeAng = Math.atan2(ridgeY - eaveY, roofD);
+  for (const sz of [-1, 1]) {
+    const slab = mesh(new THREE.BoxGeometry(roofW, 0.10, slopeLen + 0.12), roofM, {
+      y: (ridgeY + eaveY) / 2,
+      z: sz * (roofD / 2),
+      rx: sz * slopeAng,
+    });
+    g.add(slab);
+    // 簷口白邊飾條
+    g.add(mesh(new THREE.BoxGeometry(roofW + 0.04, 0.08, 0.09), roofTrimM, { y: eaveY - 0.02, z: sz * (roofD + 0.02) }));
+  }
+  // 屋脊圓木樑與兩端金球
+  const ridge = mesh(new THREE.CylinderGeometry(0.075, 0.075, roofW + 0.08, 12), roofTrimM, { y: ridgeY + 0.02, rz: Math.PI / 2 });
+  g.add(ridge);
+  for (const sx of [-1, 1]) {
+    g.add(mesh(new THREE.SphereGeometry(0.10, 10, 8), goldM, { x: sx * (roofW / 2 + 0.04), y: ridgeY + 0.04 }));
+  }
+
+  // 中央招牌木牌（正面朝 +z）
+  const signW = 2.25;
+  const signH = 0.56;
+  const signY = 2.72;
+  g.add(mesh(new THREE.BoxGeometry(signW + 0.14, signH + 0.12, 0.12), woodDark, { y: signY, z: 0.44 }));
+  g.add(mesh(new THREE.BoxGeometry(signW + 0.06, signH + 0.04, 0.14), creamWood, { y: signY, z: 0.44 }));
+  if (typeof document !== 'undefined' && typeof THREE.CanvasTexture === 'function') {
+    const stex = textTexture(signText || '💌 留言板', { fg: '#7a3348', bg: '#fff8ec', w: 512, h: 136, size: 68, round: true, border: '#e895ad' });
+    const sMat = new THREE.MeshStandardMaterial({ map: stex, roughness: 0.52, metalness: 0 });
+    g.add(mesh(new THREE.PlaneGeometry(signW, signH), sMat, { y: signY, z: 0.515, shadow: false }));
+  }
+
+  // 5. 兩盞垂掛暖黃小壁燈（營造溫馨氣氛）
+  for (const sx of [-1, 1]) {
+    const lx = sx * (postX - 0.36);
+    g.add(mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.22, 8), woodDark, { x: lx, y: eaveY - 0.12, z: 0.56, shadow: false }));
+    g.add(mesh(new THREE.ConeGeometry(0.12, 0.10, 10), woodDark, { x: lx, y: eaveY - 0.22, z: 0.56, shadow: false }));
+    g.add(mesh(new THREE.SphereGeometry(0.09, 10, 8), lampGlow, { x: lx, y: eaveY - 0.30, z: 0.56, shadow: false }));
+  }
+
+  return g;
+}

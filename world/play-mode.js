@@ -7,7 +7,7 @@
 //   溜索：爬上高台、抓住把手溜到對面（比走路快 3 倍）、走下樓梯。兩頭都能溜。
 // 玩不花也不給歐巴幣。數字在 config/toys.json 的 play，規則在 engine/playground.js，模型尺寸在 world/crafts.js。
 // 小公主這時候不照走路的規則動，由這裡直接擺位置；玩完由 ctx.finish 放回地上。
-import { swingStart, swingStep, swingPump, swingAngle, heightOf, ringOn, zipSeconds, cycleOf } from '../engine/playground.js';
+import { swingStart, swingStep, swingPump, swingAngle, heightOf, ringOn, zipSeconds, cycleOf, carouselGreetStart, carouselGreetStep } from '../engine/playground.js';
 import { SWING_GEO, SLIDE_GEO, ZIP_GEO, makeRing, makeDust } from './crafts.js';
 
 const TOP = 0.9;
@@ -354,6 +354,8 @@ export function createPlayMode(ctx) {
       wide: false,
       closeView: kind === 'carousel',
       waveT: 0,
+      greet: kind === 'carousel' ? carouselGreetStart() : null,
+      greetPose: null,
       phase: 'ride',
       moving: 0,
       heading: 0,
@@ -379,6 +381,20 @@ export function createPlayMode(ctx) {
     g.rotation.y = seat.heading;
     st.heading = seat.heading;
     st.moving = 0;
+    if (st.kind === 'carousel' && st.greet) {
+      const cam = ctx.cameraPos?.();
+      let relYaw = 0;
+      let pitch = 0;
+      if (cam && Number.isFinite(cam.x)) {
+        const dx = cam.x - seat.x;
+        const dz = cam.z - seat.z;
+        const dy = cam.y - (seat.y + 1.66 * (g.scale?.x || 1));
+        relYaw = Math.atan2(dx, dz) - seat.heading;
+        const horiz = Math.max(0.2, Math.hypot(dx, dz));
+        pitch = -Math.atan2(dy, horiz); // head.rotation.x 負值抬頭、正值低頭
+      }
+      st.greetPose = carouselGreetStep(st.greet, dt, { relYaw, pitch });
+    }
   }
 
   // ---------- 開始、結束 ----------
@@ -406,10 +422,13 @@ export function createPlayMode(ctx) {
       ctx.parkCarouselClose?.(false);
       const p = P().parts;
       if (p) {
+        if (p.head) p.head.rotation.y = 0;
         if (p.legL) p.legL.rotation.z = 0;
         if (p.legR) p.legR.rotation.z = 0;
         if (p.armL) p.armL.rotation.z = 0;
         if (p.armR) p.armR.rotation.z = 0;
+        if (p.elbowL) p.elbowL.rotation.z = 0;
+        if (p.elbowR) p.elbowR.rotation.z = 0;
       }
     }
     const exit = st.exit;
@@ -509,7 +528,7 @@ export function createPlayMode(ctx) {
         p.armR.rotation.x = -0.5;
         if (p.elbowL && p.elbowR) { p.elbowL.rotation.x = -0.68; p.elbowR.rotation.x = -0.68; }
       } else if (state.kind === 'carousel') {
-        // 騎小木馬：雙腿微張跨坐馬鞍，雙手前伸扶著金色立柱
+        // 騎小木馬：雙腿微張跨坐馬鞍，平時雙手前伸扶著金色立柱；隨機轉頭面向鏡頭並舉起靠鏡頭那一側的手揮手（2026-12-03）
         p.legL.rotation.x = -0.95;
         p.legR.rotation.x = -0.95;
         p.legL.rotation.z = 0.28;
@@ -517,7 +536,35 @@ export function createPlayMode(ctx) {
         if (p.kneeL && p.kneeR) { p.kneeL.rotation.x = 0.78; p.kneeR.rotation.x = 0.78; }
         p.armL.rotation.x = -0.92;
         p.armR.rotation.x = -0.92;
-        if (p.elbowL && p.elbowR) { p.elbowL.rotation.x = -0.35; p.elbowR.rotation.x = -0.35; }
+        p.armL.rotation.z = 0;
+        p.armR.rotation.z = 0;
+        if (p.elbowL && p.elbowR) {
+          p.elbowL.rotation.x = -0.35;
+          p.elbowR.rotation.x = -0.35;
+          p.elbowL.rotation.z = 0;
+          p.elbowR.rotation.z = 0;
+        }
+        const gp = state.greetPose;
+        if (gp && gp.blend > 0.001) {
+          const k = gp.blend;
+          if (p.head) {
+            p.head.rotation.y = gp.headY;
+            p.head.rotation.x += gp.headX;
+            p.head.rotation.z += gp.headZ;
+          }
+          const useR = gp.side >= 0;
+          const arm = useR ? p.armR : p.armL;
+          const elbow = useR ? p.elbowR : p.elbowL;
+          const out = useR ? -1 : 1; // armR 在 +x、armL 在 -x；舉高後負 Z 偏向 +x 外側、正 Z 偏向 -x 外側
+          const swing = Math.sin(gp.wavePhase);
+          const swingElbow = Math.sin(gp.wavePhase - 0.55);
+          arm.rotation.x = lerp(-0.92, -2.42, k);
+          arm.rotation.z = lerp(0, out * (0.34 + swing * 0.26), k);
+          if (elbow) {
+            elbow.rotation.x = lerp(-0.35, -0.45, k);
+            elbow.rotation.z = lerp(0, out * (0.16 + swingElbow * 0.28), k);
+          }
+        }
       } else if (state.kind === 'ferris') {
         // 搭摩天輪：坐長椅上，右手開心輕輕朝天空與樂園揮手
         p.legL.rotation.x = -1.32;

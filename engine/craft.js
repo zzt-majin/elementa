@@ -53,6 +53,7 @@ export function craftRules(raw = {}) {
   return {
     cell: num(c.cell, 2, 0.5, 10),
     originals: { w: int(c.originals?.w, 2, 1, 6), h: int(c.originals?.h, 2, 1, 6) },
+    board: { w: int(c.board?.w, 3, 1, 6), h: int(c.board?.h, 1, 1, 6) },
     edge: num(c.edge, 0.4, 0, 5), // 建築的角離草地邊緣至少多遠
     pad: num(c.pad, 0.15, 0, 2), // 建築和建築之間至少留多少（公尺）
     pathKeep: num(c.pathKeep, 9, 0, 40), // 橋頭、公路口：離島邊這麼近的那一段路不能蓋
@@ -80,9 +81,9 @@ export function seqOf(now = Date.now(), rand = Math.random) {
 export function dims(w, h, r) {
   return (((r % 4) + 4) % 4) % 2 ? { w: h, h: w } : { w, h };
 }
-/** 某一種佔幾格：type 是 swing／slide／zipline，或原本的 tower／house／tent */
+/** 某一種佔幾格：type 是 swing／slide／zipline、原本的 tower／house／tent，或留言板 board（1×3 格） */
 export function sizeOf(type, r, rules) {
-  const t = rules.types[type] || (ORIGINALS.includes(type) ? rules.originals : null);
+  const t = rules.types[type] || (type === 'board' ? (rules.board || { w: 3, h: 1 }) : (ORIGINALS.includes(type) ? rules.originals : null));
   return t ? dims(t.w, t.h, r) : { w: 1, h: 1 };
 }
 
@@ -252,7 +253,7 @@ export function layoutOf(builds) {
   }
   const originals = {};
   for (const [t, p] of latest) {
-    const m = /^([a-z0-9]+)-(tower|house|tent)$/.exec(t);
+    const m = /^([a-z0-9]+)-(tower|house|tent|board)$/.exec(t);
     if (m) originals[t] = { ci: p.ci, cj: p.cj, r: p.r };
   }
   for (const c of crafts) {

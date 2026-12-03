@@ -64,6 +64,8 @@ import {
 import { makeMagicPortal, buildGameWorldPark } from './gameworld-3d.js';
 import { createSkyBirds } from './sky-birds.js';
 import { createBigTwoUI, buildRecordsNodes } from '../games/big-two/bigtwo-ui.js';
+import { createBoardBook } from '../engine/board.js';
+import { createBoardUI } from './board-ui.js';
 import { createSecretTrigger, createMemoryStorage, createMemoryBookStorage, buildTestModeBuilds, applyTestWallet, applyTestMaterials } from '../engine/test-mode.js';
 
 const store = {
@@ -104,6 +106,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   let testLedger = null;
   let testBuilds = null;
   let testPending = null;
+  let testBoard = null;
   let savedKidBeforeTest = null;
   let testBarEl = null;
   const secretTrigger = createSecretTrigger();
@@ -121,6 +124,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     ...rawHooks,
     onResult: (...a) => { if (!testMode) return rawHooks.onResult?.(...a); },
     onBuild: (...a) => { if (!testMode) return rawHooks.onBuild?.(...a); },
+    onNote: (...a) => { if (!testMode) return rawHooks.onNote?.(...a); },
     onKidChange: (...a) => { if (!testMode) return rawHooks.onKidChange?.(...a); },
   };
   const proxyTo = (getTarget) => new Proxy({}, {
@@ -155,6 +159,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const gwConf = gameWorldRules(gameWorldConfig);
   const GW = () => text.gameWorld || {};
   const TM = () => text.testMode || {};
+  const BD = () => text.board || {};
   // 綜合練習的題數和限時：先看 mix.json 的 byGrade（四上的英語放寬），再看 bySubject（英語 4 題 4 分…），沒有就用 presets
   const cleanPresets = (list) => (Array.isArray(list) ? list : [])
     .map((p) => ({ count: Math.round(Number(p.count)), minutes: Number(p.minutes) }))
@@ -530,6 +535,31 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const parentPin = createParentPin(liveLocalStorage);
   const realPending = createPendingStore(globalThis.localStorage);
   const pendingReviews = proxyTo(() => (testMode && testPending ? testPending : realPending));
+  const realBoard = createBoardBook(globalThis.localStorage);
+  const boardBook = proxyTo(() => (testMode && testBoard ? testBoard : realBoard));
+  const boardUI = createBoardUI(hudRoot, {
+    text: BD,
+    book: () => boardBook,
+    kid: () => kid,
+    kids: () => kids,
+    parentPin,
+    useCloudParent: () => !!hooks.cloudEnabled?.(),
+    verifyParent: (pw) => (hooks.verifyParent ? hooks.verifyParent(pw) : Promise.resolve({ ok: false, error: 'off' })),
+    onOpen: () => { if (!testMode) hooks.syncNow?.(); },
+    onOpenChange: (open) => { if (open) walker?.stop?.(); },
+    onSubmit(note) {
+      if (!boardBook.add(note)) return;
+      try { hooks.onNote?.(kid, note); } catch (err) { console.error(err); }
+      hud.flash(testMode ? (BD().savedTest || '💌 已貼上留言板（測試模式不會同步儲存）') : (BD().saved || '💌 留言已經貼上留言板囉！'), 3500);
+    },
+  });
+  function openBoard() {
+    if (inGameWorld || paused || craft?.active() || playMode?.active()) return false;
+    if (hud.isOpen()) backToAll();
+    if (calendar.isOpen()) calendar.close();
+    boardUI.open();
+    return true;
+  }
   const quiz = createQuizUI(quizRoot, {
     text,
     settings,
@@ -1940,6 +1970,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const rc = rectOf(p.ci, p.cj, d.w, d.h, cell);
       spots[kind] = { x: rc.cx, z: rc.cz, ry: turnOf(p.r) };
     }
+    const bp = lay.originals[code + '-board'];
+    if (bp) {
+      const bd = sizeOf('board', bp.r, craftConf);
+      const brc = rectOf(bp.ci, bp.cj, bd.w, bd.h, cell);
+      spots.board = { x: brc.cx, z: brc.cz, ry: turnOf(bp.r) };
+    }
     const crafts = lay.crafts.filter((c) => c.island === code && craftConf.types[c.type]).map((c) => {
       const t = craftConf.types[c.type];
       const d = dims(t.w, t.h, c.r);
@@ -1981,6 +2017,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         paths: pathsFor(def.code),
         stones: { count: harvestConf.stonesPerIsland, colors: harvestConf.colors },
         layout: islandLayout(def.code, lay, zipParts[def.code] || []),
+        board: def.code === (av.homeIsland || 'math') ? {
+          w: (craftConf.board?.w || 3) * craftConf.cell,
+          h: (craftConf.board?.h || 1) * craftConf.cell,
+          home: world.village?.board || { x: 7, z: 7, ry: 0 },
+          sign: BD().sign || '💌 留言板',
+        } : null,
       });
       g.userData.phase = def.position[0] * 0.3 + def.position[1] * 0.2;
       islandsGroup.add(g);
@@ -2483,6 +2525,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (bigTwoUI?.isOpen) bigTwoUI.close();
     if (craft?.active()) craft.cancel();
     playMode?.abort();
+    if (boardUI?.isOpen()) boardUI.close();
     if (calendar.isOpen()) calendar.close();
     hudRoot.querySelector('.intro-back')?.remove();
     hud.close();
@@ -2506,6 +2549,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     testLedger = createLedger(createMemoryBookStorage(ls?.getItem?.('elementa.ledger')));
     testBuilds = createBuildBook(createMemoryBookStorage(ls?.getItem?.('elementa.builds')));
     testPending = createPendingStore(createMemoryStorage());
+    testBoard = createBoardBook(createMemoryStorage({ 'elementa.board.v1': ls?.getItem?.('elementa.board.v1') || '[]' }));
     const now = Date.now();
     const day = todayKey() || new Date().toISOString().slice(0, 10);
     for (const k of kids) {
@@ -2531,6 +2575,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     testLedger = null;
     testBuilds = null;
     testPending = null;
+    testBoard = null;
     if (savedKidBeforeTest && kids.includes(savedKidBeforeTest)) kid = savedKidBeforeTest;
     savedKidBeforeTest = null;
     natureKid = '';
@@ -2605,11 +2650,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     else if (door.kind === 'chest') openChest(door.item);
     else if (door.kind === 'chop' || door.kind === 'dig') harvestOne(door.target);
     else if (door.kind === 'play') { if (playMode.start(door)) { door = null; hud.setEnter(null); } } // 盪鞦韆、溜滑梯、溜索（第 3 段）
+    else if (door.kind === 'board') openBoard();
     else openBuilding(door.island, door.kind, !!door.visit);
   }
 
   const controls = createControls({
-    enabled: () => mode === 'walk' && !paused && !hud.isOpen() && !calendar.isOpen() && !craft?.active() && !playMode?.active(),
+    enabled: () => mode === 'walk' && !paused && !hud.isOpen() && !calendar.isOpen() && !boardUI?.isOpen() && !craft?.active() && !playMode?.active(),
     onAction: enterDoor,
     // T：拿著飛盤時按住蓄力、放開丟出去
     onThrowDown: () => (canThrow() ? play.press() : false),
@@ -2675,6 +2721,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     } else if (!inGameWorld && w && w.island && !reach.has(w.island)) {
       openIsland(w.island); // 還沒蓋橋的島：直接打開清單（沒蓋橋也能學）
       return;
+    } else if (!inGameWorld && w && w.building === 'board') {
+      openBoard();
+      return;
     } else if (!inGameWorld && w && w.building) {
       const d = area.doors.find((x) => x.kind === w.building && x.island === w.island);
       if (d) { walker.goTo(d, area, d.face); return; }
@@ -2723,6 +2772,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     }
     if (inGameWorld) return;
     if (w.bridge) { if (bridgeViews.get(w.bridge)?.kind === 'site') openBridge(w.bridge); return; }
+    if (w.building === 'board') { openBoard(); return; }
     if (w.building) openBuilding(w.island, w.building);
     else openIsland(w.island);
   });
@@ -2825,7 +2875,11 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     list.forEach((it, i) => {
       const rec = placeRecord({ id: newEntryId(now + i), at: now + i, target: it.target, ci: it.ci, cj: it.cj, r: it.r, seq: seqOf(now + i) });
       if (!rec || !builds.add(kid, rec)) return;
-      const name = ORIGINALS.includes(it.kind) ? (subjects.buildings[it.kind]?.label || it.kind) + '（' + (islandNames[it.island] || '') + '）' : craftName(it.kind, it.island);
+      const name = it.kind === 'board'
+        ? (BD().name || '留言板') + '（' + (islandNames[it.island] || '') + '）'
+        : ORIGINALS.includes(it.kind)
+          ? (subjects.buildings[it.kind]?.label || it.kind) + '（' + (islandNames[it.island] || '') + '）'
+          : craftName(it.kind, it.island);
       try { hooks.onBuild?.(kid, { ...rec, name }); } catch (err) { console.error(err); }
     });
     refreshOwn();
@@ -2846,10 +2900,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     ghost: toysConfig?.craft?.ghost || {},
     touch,
     text: TY,
-    canBuild: (o = {}) => !inGameWorld && !!kid && heldItem() === 'wand' && toolsReady(ownedItems(builds.effective(kid))) && !onVisit && mode === 'walk' && !paused && (o.panel || !hud.isOpen()) && !growing && !harvesting && !calendar.isOpen() && !!area && !playMode?.active(),
+    canBuild: (o = {}) => !inGameWorld && !!kid && heldItem() === 'wand' && toolsReady(ownedItems(builds.effective(kid))) && !onVisit && mode === 'walk' && !paused && (o.panel || !hud.isOpen()) && !growing && !harvesting && !calendar.isOpen() && !boardUI?.isOpen() && !!area && !playMode?.active(),
     hasKid: () => !!kid,
-    showAdjust: () => !inGameWorld && !!kid && mode === 'walk' && !paused && !growing && !!area && !playMode?.active(),
-    canAdjust: () => (inGameWorld || !kid || !area ? 'adjustBusy' : onVisit ? 'adjustNoVisit' : mode !== 'walk' || paused || growing || harvesting || calendar.isOpen() || playMode?.active() ? 'adjustBusy' : ''),
+    showAdjust: () => !inGameWorld && !!kid && mode === 'walk' && !paused && !growing && !boardUI?.isOpen() && !!area && !playMode?.active(),
+    canAdjust: () => (inGameWorld || !kid || !area ? 'adjustBusy' : onVisit ? 'adjustNoVisit' : mode !== 'walk' || paused || growing || harvesting || calendar.isOpen() || boardUI?.isOpen() || playMode?.active() ? 'adjustBusy' : ''),
     mats: () => materialsNow(),
     princess: () => ({ x: walker.x, z: walker.z, heading: walker.heading }),
     princessIsland,
@@ -2862,7 +2916,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const built = kid ? builds.built(kid) : new Set();
       return plan.filter((b) => built.has(b.key)).map((b) => ({ key: b.key, from: b.from, to: b.to, line: lineOf(b), name: fill(TY().buildZipBridge, { from: islandNames[b.from] || '', to: islandNames[b.to] || '' }), hasZip: layoutNow.ziplines.some((z) => z.bridge === b.key) }));
     },
-    nameOf: (target, kind) => (ORIGINALS.includes(kind) ? subjects.buildings[kind]?.label || kind : craftConf.types[kind]?.name || kind),
+    nameOf: (target, kind) => (kind === 'board' ? (BD().name || '留言板') : ORIGINALS.includes(kind) ? subjects.buildings[kind]?.label || kind : craftConf.types[kind]?.name || kind),
     groundPoint: (e) => { setRay(e); const p = groundAt(); return p && Number.isFinite(p.x) ? { x: p.x, z: p.z } : null; },
     pickTarget: (e) => {
       setRay(e);
@@ -2925,9 +2979,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     text: TY,
     gwText: GW,
     princess: () => princessModel,
+    cameraPos: () => view.camera.position,
     speed: () => Number(av.speed) || 4.2,
-    canPlay: () => !!kid && mode === 'walk' && !paused && !hud.isOpen() && !growing && !harvesting && !calendar.isOpen() && !craft?.active() && !onVisit,
-    blocked: () => paused || hud.isOpen() || calendar.isOpen(),
+    canPlay: () => !!kid && mode === 'walk' && !paused && !hud.isOpen() && !growing && !harvesting && !calendar.isOpen() && !boardUI?.isOpen() && !craft?.active() && !onVisit,
+    blocked: () => paused || hud.isOpen() || calendar.isOpen() || boardUI?.isOpen(),
     craftOf,
     zipOf,
     parkRide(kind) {
@@ -3004,6 +3059,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     /** 雲端合併作答紀錄後呼叫，重算畫面上的歐巴幣和寶石 */
     refreshWallet: () => { if (!testMode) showWallet(); },
     builds: realBuilds,
+    board: realBoard,
+    refreshBoard: () => { if (!testMode) boardUI.refresh(); },
     /** 雲端合併建設後呼叫：重畫橋、重算走得到的島和歐巴幣 */
     refreshBuilds(k = kid) {
       if (testMode) return;
@@ -3076,7 +3133,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       if (door) { door = null; hud.setEnter(null); }
       return;
     }
-    const free = mode === 'walk' && !hud.isOpen() && !growing && !harvesting && !craft?.active(); // 蓋橋動畫、砍樹、蓋建築、調整位置時先不能走
+    const free = mode === 'walk' && !hud.isOpen() && !boardUI?.isOpen() && !growing && !harvesting && !craft?.active(); // 蓋橋動畫、砍樹、蓋建築、調整位置、看留言板時先不能走
     if (area) {
       const ax = controls.axis();
       const dir = free ? screenToGround(ax.x, ax.y, rig.yaw()) : { x: 0, z: 0 };
@@ -3138,6 +3195,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       } else if (want?.kind === 'bridge') {
         const b = bridgeViews.get(want.key)?.b;
         label = b ? fill(B().door, { to: isl(otherEnd(b))?.name || '' }) : null;
+      } else if (want?.kind === 'board') {
+        label = BD().door || '💌 看留言板';
       } else if (want) {
         const b = subjects.buildings[want.kind];
         label = b ? fill(W.enter || '{name}', { name: b.label }) : null;
@@ -3147,7 +3206,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
 
   return {
-    ...api, openIsland, openBuilding, backToAll, setMode, resetView, mode: () => mode, quiz, cards: cardsUI, race: raceUI, bigTwo: bigTwoUI, openGameWorldPortal, enterGameWorld, exitGameWorld, openGameWorldRecords, enterTestMode, exitTestMode, testMode: () => testMode, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
+    ...api, openIsland, openBuilding, backToAll, setMode, resetView, mode: () => mode, quiz, cards: cardsUI, race: raceUI, bigTwo: bigTwoUI, boardUI, openBoard, openGameWorldPortal, enterGameWorld, exitGameWorld, openGameWorldRecords, enterTestMode, exitTestMode, testMode: () => testMode, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
     /** 檢查用（自動測試讀小公主在哪、走得到哪些島）；網站本身不用 */
     debug: { news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory,
       footprints: () => footprints.count(), walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,

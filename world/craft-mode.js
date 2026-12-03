@@ -288,7 +288,7 @@ export function createCraftMode(ctx) {
       const g = ctx.groupOf(code);
       for (const rc of g?.userData.walk?.rects || []) {
         if (!rc.movable || !rc.obj) continue;
-        const orig = ORIGINALS.includes(rc.kind);
+        const orig = ORIGINALS.includes(rc.kind) || rc.kind === 'board';
         const r = orig && !rc.a ? 0 : ((Math.round((rc.a || 0) / (Math.PI / 2)) % 4) + 4) % 4;
         const d = sizeOf(rc.kind, r, rules);
         const c = cellNear(rc.cx, rc.cz, d.w, d.h, cell);
@@ -306,8 +306,7 @@ export function createCraftMode(ctx) {
     return true;
   }
   function itemRect(it) {
-    const orig = ORIGINALS.includes(it.kind);
-    const t = orig ? rules.originals : rules.types[it.kind];
+    const t = it.kind === 'board' ? (rules.board || { w: 3, h: 1 }) : (ORIGINALS.includes(it.kind) ? rules.originals : rules.types[it.kind]);
     const d = dims(t.w, t.h, it.r);
     const rc = rectOf(it.ci, it.cj, d.w, d.h, cell);
     return { cx: rc.cx, cz: rc.cz, hw: (t.w * cell) / 2, hh: (t.h * cell) / 2, a: turnOf(it.r) };

@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import {
   smoothMat, shadeHex, mixHex, latheGeo,
-  makeTower, makeHouse, makeTent, makeConstruction, makeTree, makeLabel, makePinkStone,
+  makeTower, makeHouse, makeTent, makeConstruction, makeTree, makeLabel, makePinkStone, makeMessageBoard,
 } from './buildings.js';
 import { stoneSpots } from '../engine/harvest.js';
 import { rectHitsCircle, rectCircles } from '../engine/craft.js';
@@ -523,6 +523,30 @@ export function buildIsland(def, colors, opts) {
     walk.obstacles.push({ x: at.x, z: at.z, r: 2.1 * s });
     defaultObs.push({ x: at.x, z: at.z, r: 2.1 * s });
     walk.rects.push({ target: def.code + '-sign', kind: 'sign', movable: false, cx: at.x, cz: at.z, hw: 2.1 * s, hh: 2.1 * s, a: 0, obj: sign });
+  }
+
+  // 故事島家庭留言板（2026-12-03 家長決定：1×3 格、可透過調整位置移動與旋轉，預設擺在數學島）
+  if (opts.board) {
+    const bw = opts.board.w || 6;
+    const bd = opts.board.h || 2;
+    const home = opts.board.home || { x: 7, z: 7, ry: 0 };
+    const moved = lay.spots?.board;
+    const spot = moved || home;
+    const ry = spot.ry || 0;
+    const mb = makeMessageBoard(colors, opts.board.sign, { w: bw, d: bd });
+    mb.position.set(spot.x, TOP, spot.z);
+    mb.rotation.y = ry;
+    const target = def.code + '-board';
+    mb.userData = { island: def.code, building: 'board', target };
+    mb.traverse((o) => { o.userData.island = def.code; o.userData.building = 'board'; o.userData.target = target; });
+    g.add(mb);
+    const bRect = { cx: spot.x, cz: spot.z, hw: bw / 2, hh: bd / 2, a: ry };
+    const homeRect = { cx: home.x, cz: home.z, hw: bw / 2, hh: bd / 2, a: home.ry || 0 };
+    walk.rects.push({ target, kind: 'board', movable: true, ...bRect, obj: mb });
+    for (const o of rectCircles(bRect)) walk.obstacles.push({ ...o, kind: 'board' });
+    for (const o of rectCircles(homeRect)) defaultObs.push({ x: o.x, z: o.z, r: o.r });
+    const out = bd / 2 + 0.95;
+    walk.doors.push({ kind: 'board', target, x: spot.x + Math.sin(ry) * out, z: spot.z + Math.cos(ry) * out, face: ry + Math.PI });
   }
 
   // 魔杖蓋的建築和溜索的高台（2026-11-29 第 2 段）：擋路用幾個圓，前面（溜索是樓梯那頭）是「玩」的門口

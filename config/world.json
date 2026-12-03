@@ -82,6 +82,7 @@
     "tower": { "x": -5.5, "z": -2.5, "ry": 0.3 },
     "house": { "x": 5.5, "z": -1.5, "ry": -0.35 },
     "tent": { "x": 0, "z": 4.5, "ry": 0 },
+    "board": { "x": 7, "z": 7, "ry": 0 },
     "construction": { "x": 0, "z": 0 },
     "spawn": { "x": 0, "z": 10 },
     "doorDistance": 1.6

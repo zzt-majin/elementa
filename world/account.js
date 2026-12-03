@@ -12,6 +12,7 @@ export function createAccount({ hudRoot, configPath = 'config/', fetchFn = globa
   let ui = null;
   const early = []; // 雲端還沒準備好之前交的卷，準備好再排進去
   const earlyBuilds = []; // 雲端還沒準備好之前蓋的橋
+  const earlyNotes = []; // 雲端還沒準備好之前貼的留言
   const later = new Set(); // 這次打開網站時按過「先不登入」的小孩
   const status = {}; // 每個小孩最後的同步狀態
   const lastSettings = {}; // 每個小孩上次拿到的試算表「設定」，有變才重畫
@@ -53,6 +54,10 @@ export function createAccount({ hudRoot, configPath = 'config/', fetchFn = globa
         for (const [k, list] of Object.entries(family)) if (world.kids?.includes(k) && world.builds?.merge(k, list)) grew = true;
         if (grew) world.refreshBuilds?.();
       },
+      onNotes(notes) {
+        // 故事島家庭留言板：別台裝置寫的留言同步回來
+        if (world.board?.merge(notes)) world.refreshBoard?.();
+      },
     });
     ui = createLoginUI(hudRoot, world.text.login || {}, {
       kid: () => world.kid(),
@@ -62,6 +67,7 @@ export function createAccount({ hudRoot, configPath = 'config/', fetchFn = globa
     });
     for (const s of early.splice(0)) cloud.enqueue(s);
     for (const [k, b] of earlyBuilds.splice(0)) cloud.enqueueBuild(k, b);
+    for (const [k, n] of earlyNotes.splice(0)) cloud.enqueueNote(k, n);
     ui.render();
     sync();
 
@@ -90,6 +96,13 @@ export function createAccount({ hudRoot, configPath = 'config/', fetchFn = globa
         if (cloud) { cloud.enqueueBuild(kid, build); ui?.render(); }
         else earlyBuilds.push([kid, build]);
       },
+      /** 故事島留言板：存到試算表「留言板」工作表 */
+      onNote(kid, note) {
+        if (cloud) { cloud.enqueueNote(kid, note); ui?.render(); }
+        else earlyNotes.push([kid, note]);
+      },
+      /** 主動拉一次最新雲端資料（打開留言板時同步別台裝置的新留言） */
+      syncNow: () => sync(),
       /** 試算表後台是否有啟用（決定國語造詞造句用方案 1 雲端驗證碼，或離線本機 PIN） */
       cloudEnabled: () => !!cloud?.enabled,
       /** 驗證試算表「帳號」工作表裡的「家長」驗證碼 */

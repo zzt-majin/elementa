@@ -12,6 +12,8 @@ const PROGRESS = '進度';
 const LOG = '作答紀錄';
 const BUILDS = '建設';
 const BUILD_HEADERS = ['時間', '小孩', '類型', '代號', '名稱', '歐巴幣', '寶石', '編號'];
+const BOARD = '留言板';
+const BOARD_HEADERS = ['時間', '日期', '作者', '身分', '文字', '手寫資料', '編號'];
 // 建設的「類型」對應網站的 kind
 // 「登入」是那一天有來玩（網站照這個算每日登入獎勵），一天一筆，歐巴幣欄是 0
 // 「裝備」是寶箱裡拿到的東西（代號 item-frisbee 是飛盤），歐巴幣欄是 0
@@ -49,6 +51,7 @@ function setup() {
   const log = sheet_(ss, LOG, LOG_HEADERS);
   if (!String(log.getRange(1, 10).getValue())) log.getRange(1, 10).setValue('編號'); // 舊的表補上第 10 欄
   sheet_(ss, BUILDS, BUILD_HEADERS);
+  sheet_(ss, BOARD, BOARD_HEADERS);
   secret_();
 }
 
@@ -115,12 +118,13 @@ function handle_(d) {
       Utilities.sleep(500);
       return { ok: false, error: 'auth' };
     }
-    return { ok: true, token: tok, progress: progress_(name), settings: settings_(name), history: history_(name), builds: builds_(name), family: familyBuilds_(name) };
+    return { ok: true, token: tok, progress: progress_(name), settings: settings_(name), history: history_(name), builds: builds_(name), family: familyBuilds_(name), notes: notes_() };
   }
   if (d.token !== tok) return { ok: false, error: 'auth' };
-  if (d.action === 'load') return { ok: true, progress: progress_(name), settings: settings_(name), history: history_(name), builds: builds_(name), family: familyBuilds_(name) };
+  if (d.action === 'load') return { ok: true, progress: progress_(name), settings: settings_(name), history: history_(name), builds: builds_(name), family: familyBuilds_(name), notes: notes_() };
   if (d.action === 'save') return save_(name, d);
   if (d.action === 'build') return build_(name, d);
+  if (d.action === 'note') return addNote_(name, d);
   return { ok: false, error: 'bad' };
 }
 
@@ -212,6 +216,68 @@ function build_(name, d) {
     lock.releaseLock();
   }
   return { ok: true, builds: builds_(name), family: familyBuilds_(name) };
+}
+
+// 故事島家庭留言板（2026-12-03 家長決定）：支援文字與手寫筆畫 JSON，跨裝置共用。同一個編號只存一次。
+function addNote_(name, d) {
+  const id = String(d.id || '').trim();
+  const day = String(d.day || '').trim();
+  const role = d.role === 'parent' ? 'parent' : 'kid';
+  const author = clean_(d.author || name).slice(0, 24);
+  const text = cleanNoteText_(d.text);
+  let inkStr = '';
+  if (d.ink && typeof d.ink === 'object') {
+    inkStr = JSON.stringify(d.ink);
+  } else if (typeof d.ink === 'string' && d.ink.trim()) {
+    inkStr = d.ink.trim();
+  }
+  if (inkStr && (inkStr.length > 46000 || inkStr.charAt(0) !== '{')) return { ok: false, error: 'bad' };
+  if (!/^[\w-]{1,40}$/.test(id) || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !author || (!text && !inkStr)) {
+    return { ok: false, error: 'bad' };
+  }
+  const at = Number(d.at);
+  const when = isFinite(at) && at > 0 ? new Date(at) : new Date();
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sh = sheet_(ss, BOARD, BOARD_HEADERS);
+    const dup = sh.getLastRow() > 1 && sh.getRange(2, 7, sh.getLastRow() - 1, 1).getDisplayValues().some(function (r) { return r[0] === id; });
+    if (!dup) sh.appendRow([when, day, author, role === 'parent' ? '家長' : '小孩', text, inkStr, id]);
+  } finally {
+    lock.releaseLock();
+  }
+  return { ok: true, notes: notes_() };
+}
+
+// 讀出全部家庭留言（最新 400 則），讓爸爸和小孩在不同裝置都能看到
+function notes_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(BOARD);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const total = sh.getLastRow() - 1;
+  const start = Math.max(2, sh.getLastRow() - 400 + 1);
+  const rows = sh.getRange(start, 1, sh.getLastRow() - start + 1, 7).getValues();
+  const out = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const at = r[0] instanceof Date ? r[0].getTime() : new Date(r[0]).getTime();
+    const day = r[1] instanceof Date ? Utilities.formatDate(r[1], Session.getScriptTimeZone() || 'Asia/Taipei', 'yyyy-MM-dd') : String(r[1] || '').trim();
+    const author = String(r[2] || '').trim();
+    const role = String(r[3] || '').trim() === '家長' ? 'parent' : 'kid';
+    const text = String(r[4] || '');
+    const inkRaw = String(r[5] || '').trim();
+    const id = String(r[6] || '').trim() || ('note-' + at + '-' + (start + i));
+    if (!isFinite(at) || !author || (!text && !inkRaw)) continue;
+    let ink = null;
+    if (inkRaw) { try { ink = JSON.parse(inkRaw); } catch (err) { ink = null; } }
+    if (!text && !ink) continue;
+    out.push({ id: id, at: at, day: day, author: author, role: role, text: text, ink: ink });
+  }
+  return out;
+}
+
+function cleanNoteText_(v) {
+  return String(v || '').replace(/\r\n?/g, '\n').trim().slice(0, 300).replace(/^[=+\-@]+/, '');
 }
 
 // 某個小孩蓋過的東西，給網站畫橋、扣歐巴幣
