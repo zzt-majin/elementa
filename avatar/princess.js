@@ -169,6 +169,7 @@ export function makePrincess(colors, look = {}) {
     body.add(hip);
 
     const legAnchor = makeAnchor('leg' + tag, hip, 0, 0, 0);
+    hip.add(mesh(new THREE.SphereGeometry(0.06, 12, 10), skinMat, 0, 0, 0));
     hip.add(mesh(capsuleGeo(0.06, 0.11, 8, 14), skinMat, 0, -0.10, 0));
 
     const knee = new THREE.Group();
@@ -183,6 +184,15 @@ export function makePrincess(colors, look = {}) {
   }
   const leftLeg = buildLeg(-1);
   const rightLeg = buildLeg(1);
+
+  // 基礎骨盆與大腿上段（銜接腰部 y=0.94 到髖關節 y=0.48，穿短裙、短褲、長褲都完全不露空隙）
+  body.add(mesh(new THREE.CylinderGeometry(0.165, 0.175, 0.20, 16), whiteMat, 0, 0.84, 0));
+  const pelvisRound = mesh(new THREE.SphereGeometry(0.172, 14, 10), whiteMat, 0, 0.74, 0);
+  pelvisRound.scale.set(1.0, 0.62, 0.92);
+  body.add(pelvisRound);
+  for (const s of [-1, 1]) {
+    body.add(mesh(new THREE.CylinderGeometry(0.064, 0.060, 0.26, 14), skinMat, s * 0.105, 0.61, 0));
+  }
 
   // ---------- 上身、腰、背後、脖子掛點 ----------
   makeAnchor('waist', body, 0, 0.94, 0);
@@ -293,10 +303,10 @@ export function makePrincess(colors, look = {}) {
     const hairDeep = mat(shadeHex(hairHex, 0.78), { roughness: 0.62, metalness: 0.03 });
     const hairSoft = mat(mixHex(hairHex, '#fff0e0', 0.14), { roughness: 0.54, metalness: 0.05 });
 
-    // 頭頂與後腦勺髮帽（略向後仰，正面由瀏海自然修飾額頭）
-    const cap = mesh(new THREE.SphereGeometry(0.322, 26, 20, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMain, 0, 0.025, -0.025);
+    // 頭頂與後腦勺髮帽（前緣抬高讓眉毛清楚露出）
+    const cap = mesh(new THREE.SphereGeometry(0.322, 26, 20, 0, Math.PI * 2, 0, Math.PI * 0.50), hairMain, 0, 0.035, -0.03);
     cap.scale.set(1.03, 0.98, 1.02);
-    cap.rotation.x = -0.22;
+    cap.rotation.x = -0.34;
     g.add(cap);
 
     // 後腦填補層，確保側看無空隙
@@ -304,17 +314,17 @@ export function makePrincess(colors, look = {}) {
     occiput.scale.set(1.0, 0.95, 0.92);
     g.add(occiput);
 
-    // 五片層次感前瀏海（貼合額頭球面弧度，頂端收進髮帽、髮尾自然框住眉毛上方）
+    // 五片層次感眉上空氣瀏海（收在眉毛上方，不遮雙眉）
     const bangs = [
-      { x: 0.0,    y: 0.165, z: 0.246, r: 0.050, len: 0.085, rx: -0.52, ry: 0,     rz: 0.04,  m: hairSoft },
-      { x: -0.095, y: 0.155, z: 0.236, r: 0.052, len: 0.100, rx: -0.48, ry: -0.32, rz: -0.18, m: hairMain },
-      { x: 0.095,  y: 0.155, z: 0.236, r: 0.052, len: 0.100, rx: -0.48, ry: 0.32,  rz: 0.18,  m: hairMain },
-      { x: -0.185, y: 0.120, z: 0.206, r: 0.052, len: 0.125, rx: -0.36, ry: -0.64, rz: -0.26, m: hairMain },
-      { x: 0.185,  y: 0.120, z: 0.206, r: 0.052, len: 0.125, rx: -0.36, ry: 0.64,  rz: 0.26,  m: hairMain },
+      { x: 0.0,    y: 0.186, z: 0.228, r: 0.043, len: 0.062, rx: -0.64, ry: 0,     rz: 0.04,  m: hairSoft },
+      { x: -0.088, y: 0.178, z: 0.218, r: 0.044, len: 0.068, rx: -0.60, ry: -0.32, rz: -0.18, m: hairMain },
+      { x: 0.088,  y: 0.178, z: 0.218, r: 0.044, len: 0.068, rx: -0.60, ry: 0.32,  rz: 0.18,  m: hairMain },
+      { x: -0.175, y: 0.146, z: 0.194, r: 0.046, len: 0.092, rx: -0.44, ry: -0.64, rz: -0.26, m: hairMain },
+      { x: 0.175,  y: 0.146, z: 0.194, r: 0.046, len: 0.092, rx: -0.44, ry: 0.64,  rz: 0.26,  m: hairMain },
     ];
     for (const b of bangs) {
       const lock = mesh(capsuleGeo(b.r, b.len, 6, 10), b.m, b.x, b.y, b.z);
-      lock.scale.set(1.12, 1, 0.56);
+      lock.scale.set(1.10, 1, 0.54);
       lock.rotation.set(b.rx, b.ry, b.rz);
       g.add(lock);
     }

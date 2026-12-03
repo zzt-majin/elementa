@@ -186,7 +186,7 @@ export function drawBrow(ctx, ex, eyeY, s, shape, hairHex) {
   ctx.fillStyle = color;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  const y = eyeY - 39;
+  const y = eyeY - 36;
 
   switch (shape) {
     case 'flat':

@@ -79,7 +79,15 @@ function drawItemSvg(category, item, { hairColor = '#7a4a32', theme = {} } = {})
       for (const bx of xs) {
         for (let i = 0; i < 4; i++) add('circle', { cx: bx, cy: 30 + i * 7, r: 5 - i * 0.5, fill: c1, stroke: ink, 'stroke-width': 2 });
       }
-    } else if (!['bob', 'pixie', 'curlyShort', 'lowBun'].includes(st)) {
+    } else if (st === 'bob') {
+      add('path', { d: 'M14 29c0-14 36-14 36 0v12c-3 4-7 5-10 4v-8H24v8c-3 1-7 0-10-4z', fill: c1, stroke: ink, 'stroke-width': 2.5, 'stroke-linejoin': 'round' });
+    } else if (st === 'lowBun') {
+      add('circle', { cx: 32, cy: 48, r: 8, fill: c1, stroke: ink, 'stroke-width': 2.4 });
+    } else if (st === 'curlyShort') {
+      for (const [cx, cy] of [[15, 27], [49, 27], [15, 37], [49, 37], [22, 16], [42, 16]]) {
+        add('circle', { cx, cy, r: 6.5, fill: c1, stroke: ink, 'stroke-width': 2.2 });
+      }
+    } else if (st !== 'pixie') {
       add('path', { d: 'M14 28c0-14 36-14 36 0v25c-8 4-28 4-36 0z', fill: c1, stroke: ink, 'stroke-width': 2.5 });
     }
     add('circle', { cx: 32, cy: 31, r: 15, fill: '#ffe4cf', stroke: ink, 'stroke-width': 2.2 });

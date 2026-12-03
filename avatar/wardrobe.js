@@ -130,75 +130,75 @@ export function buildHair3D(item, hairHex = '#7a4a32', theme = {}) {
   const g = new THREE.Group();
   g.name = 'hair-' + style;
 
-  // 基礎頭頂髮帽＋後腦填補（確保不露白頭皮）
-  const cap = mesh(new THREE.SphereGeometry(0.322, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMain, 0, 0.025, -0.025);
+  // 基礎頭頂髮帽＋後腦填補（前緣抬高至額頭上方，讓 20 種眉毛完整露出來，後腦仍完全覆蓋不露白）
+  const cap = mesh(new THREE.SphereGeometry(0.322, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.50), hairMain, 0, 0.035, -0.03);
   cap.scale.set(1.03, 0.98, 1.02);
-  cap.rotation.x = -0.22;
+  cap.rotation.x = -0.34;
   g.add(cap);
 
   const occiput = mesh(new THREE.SphereGeometry(0.305, 20, 14), hairDeep, 0, -0.02, -0.075);
   occiput.scale.set(1.0, 0.95, 0.92);
   g.add(occiput);
 
-  // 前瀏海（依髮型變化：齊瀏海、斜分、中分、蓬鬆捲瀏海）
+  // 前瀏海（統一改為可愛眉上瀏海，下緣收在眉毛上方，避免遮住 20 種眉毛造型）
   if (style === 'sidePony' || style === 'lowBun' || style === 'curlyLong') {
-    // 優雅斜瀏海
+    // 優雅斜分眉上瀏海
     const sweeps = [
-      { x: -0.05, y: 0.165, z: 0.244, r: 0.054, len: 0.14, rx: -0.45, ry: -0.2, rz: -0.48, m: hairSoft },
-      { x: 0.09, y: 0.155, z: 0.236, r: 0.052, len: 0.12, rx: -0.44, ry: 0.26, rz: -0.26, m: hairMain },
-      { x: -0.175, y: 0.125, z: 0.205, r: 0.05, len: 0.12, rx: -0.35, ry: -0.62, rz: -0.28, m: hairMain },
-      { x: 0.185, y: 0.125, z: 0.205, r: 0.05, len: 0.12, rx: -0.35, ry: 0.62, rz: 0.24, m: hairMain },
+      { x: -0.04, y: 0.188, z: 0.224, r: 0.044, len: 0.095, rx: -0.60, ry: -0.18, rz: -0.52, m: hairSoft },
+      { x: 0.085, y: 0.180, z: 0.218, r: 0.044, len: 0.085, rx: -0.58, ry: 0.26, rz: -0.28, m: hairMain },
+      { x: -0.175, y: 0.148, z: 0.194, r: 0.046, len: 0.095, rx: -0.44, ry: -0.62, rz: -0.28, m: hairMain },
+      { x: 0.180, y: 0.148, z: 0.194, r: 0.046, len: 0.095, rx: -0.44, ry: 0.62, rz: 0.24, m: hairMain },
     ];
     for (const b of sweeps) {
       const lock = mesh(capsuleGeo(b.r, b.len, 6, 10), b.m, b.x, b.y, b.z);
-      lock.scale.set(1.14, 1, 0.56);
+      lock.scale.set(1.12, 1, 0.54);
       lock.rotation.set(b.rx, b.ry, b.rz);
       g.add(lock);
     }
   } else if (style === 'straightLong' || style === 'braidCrown') {
-    // 中分女神瀏海
+    // 中分女神瀏海（中央微開露出額頭與完整雙眉）
     for (const s of [-1, 1]) {
-      const l1 = mesh(capsuleGeo(0.054, 0.13, 6, 10), hairSoft, s * 0.09, 0.16, 0.238);
-      l1.scale.set(1.1, 1, 0.56);
-      l1.rotation.set(-0.46, s * 0.34, s * 0.35);
+      const l1 = mesh(capsuleGeo(0.045, 0.082, 6, 10), hairSoft, s * 0.098, 0.185, 0.218);
+      l1.scale.set(1.08, 1, 0.54);
+      l1.rotation.set(-0.58, s * 0.36, s * 0.45);
       g.add(l1);
-      const l2 = mesh(capsuleGeo(0.052, 0.14, 6, 10), hairMain, s * 0.19, 0.12, 0.202);
-      l2.scale.set(1.05, 1, 0.56);
-      l2.rotation.set(-0.34, s * 0.65, s * 0.22);
+      const l2 = mesh(capsuleGeo(0.046, 0.105, 6, 10), hairMain, s * 0.188, 0.145, 0.190);
+      l2.scale.set(1.04, 1, 0.54);
+      l2.rotation.set(-0.42, s * 0.66, s * 0.24);
       g.add(l2);
     }
   } else if (style === 'curlyShort') {
-    // 蓬鬆羊毛捲瀏海
+    // 蓬鬆羊毛捲眉上瀏海
     for (let i = -2; i <= 2; i++) {
-      const puff = mesh(new THREE.SphereGeometry(0.072, 10, 8), i % 2 === 0 ? hairSoft : hairMain, i * 0.088, 0.185 - Math.abs(i) * 0.022, 0.24 - Math.abs(i) * 0.02);
+      const puff = mesh(new THREE.SphereGeometry(0.060, 10, 8), i % 2 === 0 ? hairSoft : hairMain, i * 0.084, 0.205 - Math.abs(i) * 0.018, 0.222 - Math.abs(i) * 0.02);
       g.add(puff);
     }
   } else {
-    // 空氣感五片前瀏海
+    // 空氣感五片眉上瀏海（完整露出眉毛與額頭弧線）
     const bangs = [
-      { x: 0.0,    y: 0.165, z: 0.246, r: 0.050, len: 0.085, rx: -0.52, ry: 0,     rz: 0.04,  m: hairSoft },
-      { x: -0.095, y: 0.155, z: 0.236, r: 0.052, len: 0.100, rx: -0.48, ry: -0.32, rz: -0.18, m: hairMain },
-      { x: 0.095,  y: 0.155, z: 0.236, r: 0.052, len: 0.100, rx: -0.48, ry: 0.32,  rz: 0.18,  m: hairMain },
-      { x: -0.185, y: 0.120, z: 0.206, r: 0.052, len: 0.125, rx: -0.36, ry: -0.64, rz: -0.26, m: hairMain },
-      { x: 0.185,  y: 0.120, z: 0.206, r: 0.052, len: 0.125, rx: -0.36, ry: 0.64,  rz: 0.26,  m: hairMain },
+      { x: 0.0,    y: 0.186, z: 0.228, r: 0.043, len: 0.062, rx: -0.64, ry: 0,     rz: 0.04,  m: hairSoft },
+      { x: -0.088, y: 0.178, z: 0.218, r: 0.044, len: 0.068, rx: -0.60, ry: -0.32, rz: -0.18, m: hairMain },
+      { x: 0.088,  y: 0.178, z: 0.218, r: 0.044, len: 0.068, rx: -0.60, ry: 0.32,  rz: 0.18,  m: hairMain },
+      { x: -0.175, y: 0.146, z: 0.194, r: 0.046, len: 0.092, rx: -0.44, ry: -0.64, rz: -0.26, m: hairMain },
+      { x: 0.175,  y: 0.146, z: 0.194, r: 0.046, len: 0.092, rx: -0.44, ry: 0.64,  rz: 0.26,  m: hairMain },
     ];
     for (const b of bangs) {
       const lock = mesh(capsuleGeo(b.r, b.len, 6, 10), b.m, b.x, b.y, b.z);
-      lock.scale.set(1.12, 1, 0.56);
+      lock.scale.set(1.10, 1, 0.54);
       lock.rotation.set(b.rx, b.ry, b.rz);
       g.add(lock);
     }
   }
 
-  // 兩側鬢髮（短髮以外都有柔和垂落鬢髮）
-  if (style !== 'pixie' && style !== 'curlyShort') {
-    const sideLen = (style === 'bob' || style === 'shoulderBob') ? 0.20 : 0.25;
+  // 兩側鬢髮（短髮與鮑伯自己處理，其餘都有柔和垂落鬢髮）
+  if (style !== 'pixie' && style !== 'curlyShort' && style !== 'bob') {
+    const sideLen = style === 'shoulderBob' ? 0.20 : 0.25;
     for (const s of [-1, 1]) {
       const sideLock = mesh(capsuleGeo(0.055, sideLen, 6, 10), hairMain, s * 0.285, -0.065, 0.085);
       sideLock.scale.set(0.82, 1.0, 0.92);
       sideLock.rotation.set(-0.08, 0, s * (style === 'shoulderBob' ? 0.12 : -0.08));
       g.add(sideLock);
-      if (style !== 'bob' && style !== 'shoulderBob') {
+      if (style !== 'shoulderBob') {
         const tip = mesh(new THREE.ConeGeometry(0.046, 0.11, 8), hairDeep, s * 0.275, -0.245, 0.095);
         tip.rotation.z = Math.PI - s * 0.14;
         g.add(tip);
@@ -299,9 +299,32 @@ export function buildHair3D(item, hairHex = '#7a4a32', theme = {}) {
       break;
     }
     case 'bob': {
-      const back = mesh(new THREE.SphereGeometry(0.32, 20, 14, 0, Math.PI * 2, Math.PI * 0.25, Math.PI * 0.55), hairMain, 0, -0.06, -0.05);
-      back.scale.set(1.05, 1.0, 0.95);
-      g.add(back);
+      // 乖巧學生鮑伯：左右兩側順著臉頰往耳下內收，後腦勺圓潤齊耳短髮（完全不遮下巴！）
+      for (const s of [-1, 1]) {
+        const cheek = mesh(capsuleGeo(0.072, 0.18, 8, 12), hairMain, s * 0.285, -0.04, 0.03);
+        cheek.scale.set(0.86, 1.0, 1.18);
+        cheek.rotation.set(-0.06, s * -0.18, s * 0.14);
+        g.add(cheek);
+        const sideBack = mesh(capsuleGeo(0.085, 0.17, 8, 12), hairMain, s * 0.235, -0.06, -0.12);
+        sideBack.scale.set(0.95, 1.0, 1.05);
+        sideBack.rotation.z = s * 0.10;
+        g.add(sideBack);
+        const inwardTip = mesh(new THREE.SphereGeometry(0.076, 12, 10), hairSoft, s * 0.248, -0.175, 0.02);
+        inwardTip.scale.set(0.92, 0.78, 1.12);
+        g.add(inwardTip);
+      }
+      // 後腦勺圓弧齊短髮層（嚴格留在後腦 z < -0.12，不會跑到臉前面）
+      const backStrands = [
+        { x: 0.0,   y: -0.09, z: -0.24, r: 0.125, len: 0.15, rz: 0,     m: hairMain },
+        { x: -0.14, y: -0.09, z: -0.21, r: 0.115, len: 0.15, rz: -0.08, m: hairMain },
+        { x: 0.14,  y: -0.09, z: -0.21, r: 0.115, len: 0.15, rz: 0.08,  m: hairMain },
+      ];
+      for (const st of backStrands) {
+        const b = mesh(capsuleGeo(st.r, st.len, 8, 12), st.m, st.x, st.y, st.z);
+        b.scale.set(1.05, 1.0, 0.78);
+        b.rotation.set(0.18, 0, st.rz);
+        g.add(b);
+      }
       break;
     }
     case 'shoulderBob': {
@@ -988,9 +1011,12 @@ export function buildBottom3D(item, theme = {}) {
     return { parts: { waist }, skirtPivot: waist };
   }
 
-  // 褲類：腰頭＋骨盆區
-  const hipBlock = mesh(new THREE.CylinderGeometry(0.195, 0.225, 0.24, 18), m1, 0, -0.10, 0);
+  // 褲類：腰頭＋骨盆區（waist 在 y=0.94，髖關節在 y=0.48，距離 0.46m，需完整銜接不留空隙）
+  const hipBlock = mesh(new THREE.CylinderGeometry(0.195, 0.218, 0.22, 18), m1, 0, -0.11, 0);
   waist.add(hipBlock);
+  const crotch = mesh(new THREE.SphereGeometry(0.205, 16, 12), m1, 0, -0.21, 0);
+  crotch.scale.set(1.02, 0.48, 0.92);
+  waist.add(crotch);
   const belt = mesh(new THREE.CylinderGeometry(0.20, 0.205, 0.06, 18), m2, 0, 0.0, 0);
   waist.add(belt);
   waist.add(mesh(new THREE.BoxGeometry(0.075, 0.055, 0.03), m3, 0, 0.0, 0.195));
@@ -1016,59 +1042,78 @@ export function buildBottom3D(item, theme = {}) {
   const isCapri = style === 'capri';
   const isWide = style === 'widePants' || style === 'culottes';
   const isBloomer = style === 'bloomers';
+  const isShort = ['shorts', 'sportShorts', 'overallsShort'].includes(style);
 
-  const makeUpperLeg = (side) => {
-    const g = new THREE.Group();
+  // 上段褲管（掛在 waist，從骨盆 y=-0.20 往下銜接到髖關節 y=-0.46，消除腰腿之間透明空隙！）
+  for (const s of [-1, 1]) {
     if (isBloomer) {
-      const puff = mesh(new THREE.SphereGeometry(0.125, 12, 10), m1, 0, -0.09, 0);
-      puff.scale.set(1.05, 0.92, 1.05);
-      g.add(puff);
-      const trim = mesh(new THREE.TorusGeometry(0.075, 0.018, 6, 14), m2, 0, -0.16, 0);
+      const puff = mesh(new THREE.SphereGeometry(0.13, 14, 10), m1, s * 0.105, -0.27, 0);
+      puff.scale.set(1.06, 1.0, 1.06);
+      waist.add(puff);
+      const trim = mesh(new THREE.TorusGeometry(0.078, 0.018, 6, 14), m2, s * 0.105, -0.37, 0);
       trim.rotation.x = Math.PI / 2;
-      g.add(trim);
+      waist.add(trim);
     } else if (style === 'culottes') {
-      g.add(mesh(new THREE.CylinderGeometry(0.095, 0.155, 0.26, 14), m1, 0, -0.12, 0));
-      const trim = mesh(new THREE.TorusGeometry(0.145, 0.014, 6, 14), m2, 0, -0.24, 0);
+      waist.add(mesh(new THREE.CylinderGeometry(0.095, 0.152, 0.30, 16), m1, s * 0.105, -0.33, 0));
+      const trim = mesh(new THREE.TorusGeometry(0.148, 0.015, 6, 16), m2, s * 0.105, -0.47, 0);
       trim.rotation.x = Math.PI / 2;
-      g.add(trim);
-    } else {
-      const rTop = isWide ? 0.095 : 0.078;
-      const rBot = isWide ? 0.105 : 0.072;
-      const h = (isLong || isCapri) ? 0.22 : 0.17;
-      g.add(mesh(new THREE.CylinderGeometry(rTop, rBot, h, 14), m1, 0, -h * 0.45, 0));
-      if (style === 'cargoPants') {
-        g.add(mesh(new THREE.BoxGeometry(0.04, 0.09, 0.08), m2, side * 0.08, -0.12, 0));
-      } else if (style === 'sportShorts') {
-        g.add(mesh(new THREE.BoxGeometry(0.022, 0.14, 0.03), m2, side * 0.076, -0.08, 0));
+      waist.add(trim);
+    } else if (isShort) {
+      waist.add(mesh(new THREE.CylinderGeometry(0.092, 0.086, 0.20, 14), m1, s * 0.105, -0.28, 0));
+      if (style === 'sportShorts') {
+        waist.add(mesh(new THREE.BoxGeometry(0.022, 0.18, 0.03), m2, s * 0.19, -0.27, 0));
       } else if (style === 'shorts') {
-        const cuff = mesh(new THREE.TorusGeometry(0.074, 0.014, 6, 14), m2, 0, -0.16, 0);
+        const cuff = mesh(new THREE.TorusGeometry(0.086, 0.014, 6, 14), m2, s * 0.105, -0.375, 0);
         cuff.rotation.x = Math.PI / 2;
-        g.add(cuff);
+        waist.add(cuff);
+      }
+    } else {
+      // 長褲與七分褲：從骨盆無縫延伸到髖關節（-0.20 → -0.47）
+      const rTop = isWide ? 0.102 : 0.088;
+      const rBot = isWide ? 0.106 : 0.080;
+      waist.add(mesh(new THREE.CylinderGeometry(rTop, rBot, 0.28, 14), m1, s * 0.105, -0.33, 0));
+      if (style === 'jogger') {
+        waist.add(mesh(new THREE.BoxGeometry(0.02, 0.27, 0.028), m2, s * (0.105 + rBot - 0.004), -0.33, 0));
+      } else if (style === 'cargoPants') {
+        waist.add(mesh(new THREE.BoxGeometry(0.042, 0.10, 0.08), m2, s * (0.105 + rBot), -0.34, 0));
       }
     }
-    return g;
-  };
+  }
 
-  const parts = {
-    waist,
-    legL: makeUpperLeg(-1),
-    legR: makeUpperLeg(1),
-  };
+  const parts = { waist };
 
+  // 中段褲管（掛在 legL / legR，隨大腿擺動）
   if (isLong || isCapri) {
+    const makeMidLeg = (side) => {
+      const g = new THREE.Group();
+      const rTop = isWide ? 0.106 : 0.080;
+      const rBot = isWide ? 0.110 : 0.074;
+      // 圓潤髖關節球，確保走路抬腿時褲管接縫不斷開
+      g.add(mesh(new THREE.SphereGeometry(rTop * 0.98, 12, 10), m1, 0, 0, 0));
+      g.add(mesh(new THREE.CylinderGeometry(rTop, rBot, 0.22, 14), m1, 0, -0.105, 0));
+      g.add(mesh(new THREE.SphereGeometry(rBot * 0.98, 12, 10), m1, 0, -0.21, 0));
+      if (style === 'jogger') {
+        g.add(mesh(new THREE.BoxGeometry(0.02, 0.21, 0.028), m2, side * (rBot - 0.002), -0.105, 0));
+      }
+      return g;
+    };
+    parts.legL = makeMidLeg(-1);
+    parts.legR = makeMidLeg(1);
+
+    // 下段褲管（掛在 kneeL / kneeR，隨膝蓋彎曲；一般長褲略為收腳，穿中筒靴／雪靴／豆豆鞋時穩穩收進靴筒內）
     const makeLowerLeg = (side) => {
       const g = new THREE.Group();
-      const h = isCapri ? 0.11 : 0.19;
-      const rTop = isWide ? 0.105 : 0.070;
-      const rBot = isWide ? 0.118 : (style === 'jogger' ? 0.058 : 0.068);
+      const h = isCapri ? 0.10 : 0.19;
+      const rTop = isWide ? 0.110 : 0.070;
+      const rBot = isWide ? 0.120 : (style === 'jogger' ? 0.058 : 0.064);
       g.add(mesh(new THREE.CylinderGeometry(rTop, rBot, h, 14), m1, 0, -h * 0.48, 0));
       if (style === 'jogger') {
-        g.add(mesh(new THREE.BoxGeometry(0.02, h * 0.9, 0.028), m2, side * 0.066, -h * 0.48, 0));
-        const cuff = mesh(new THREE.TorusGeometry(0.058, 0.014, 6, 12), m3, 0, -h * 0.92, 0);
+        g.add(mesh(new THREE.BoxGeometry(0.02, h * 0.9, 0.028), m2, side * (rBot + 0.002), -h * 0.48, 0));
+        const cuff = mesh(new THREE.TorusGeometry(0.058, 0.015, 6, 12), m3, 0, -h * 0.92, 0);
         cuff.rotation.x = Math.PI / 2;
         g.add(cuff);
       } else if (isCapri) {
-        const cuff = mesh(new THREE.TorusGeometry(0.068, 0.014, 6, 12), m2, 0, -h * 0.95, 0);
+        const cuff = mesh(new THREE.TorusGeometry(0.066, 0.014, 6, 12), m2, 0, -h * 0.95, 0);
         cuff.rotation.x = Math.PI / 2;
         g.add(cuff);
       }
@@ -1206,10 +1251,14 @@ export function buildShoes3D(item, theme = {}) {
     const sg = new THREE.Group();
     sg.name = 'shoe-' + style + '-' + tag;
 
-    if (style === 'boot' || style === 'snowBoot' || style === 'rainBoot' || style === 'hiTop') {
+    const isBoot = style === 'boot' || style === 'snowBoot' || style === 'rainBoot' || style === 'hiTop';
+    if (isBoot) {
+      // 靴筒半徑刻意大於長褲褲管（0.064～0.070），確保穿長褲搭中筒靴／雪靴／豆豆鞋／雨靴時靴筒扎實完整不穿模
       const bootH = style === 'rainBoot' || style === 'boot' ? 0.20 : 0.16;
-      sg.add(mesh(new THREE.CylinderGeometry(0.068, 0.062, bootH, 14), shoeMat, 0, bootH * 0.48, 0));
-      const rim = mesh(new THREE.TorusGeometry(0.068, style === 'snowBoot' ? 0.024 : 0.014, 8, 14), accentMat, 0, bootH * 0.92, 0);
+      const rTop = style === 'snowBoot' ? 0.088 : 0.082;
+      const rBot = style === 'snowBoot' ? 0.082 : 0.076;
+      sg.add(mesh(new THREE.CylinderGeometry(rTop, rBot, bootH, 16), shoeMat, 0, bootH * 0.46, 0));
+      const rim = mesh(new THREE.TorusGeometry(rTop, style === 'snowBoot' ? 0.024 : 0.015, 8, 16), accentMat, 0, bootH * 0.92, 0);
       rim.rotation.x = Math.PI / 2;
       sg.add(rim);
     } else if (style !== 'sandal' && style !== 'slipper') {
@@ -1221,7 +1270,7 @@ export function buildShoes3D(item, theme = {}) {
     }
 
     // 鞋面
-    const upper = mesh(new THREE.SphereGeometry(0.076, 14, 10), shoeMat, 0, -0.012, 0.036);
+    const upper = mesh(new THREE.SphereGeometry(isBoot ? 0.082 : 0.076, 14, 10), shoeMat, 0, -0.012, 0.036);
     upper.scale.set(0.96, style === 'sandal' ? 0.35 : 0.64, style === 'elfShoe' ? 1.65 : 1.44);
     sg.add(upper);
 
