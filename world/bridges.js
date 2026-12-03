@@ -7,7 +7,9 @@
 import * as THREE from 'three';
 import { smoothMat, shadeHex, mixHex, torusGeo, strutMesh, textTexture } from './buildings.js';
 
-const TOP = 0.9; // 草地表面的高度（和 islands.js 一樣），橋面也在這個高度
+const TOP = 0.9; // 草地表面的高度（和 islands.js 一樣）
+const DECK_LIFT = 0.05; // 2026-12-03：橋面略高於草地 5 公分，避免橋頭伸進草地時與草地重疊產生 Z-fighting 破圖閃爍
+export const BRIDGE_DECK_TOP = TOP + DECK_LIFT;
 
 export const BRIDGE_DEFAULTS = {
   width: 3, // 橋面寬（公尺）
@@ -121,7 +123,7 @@ function makeWoodPlankTexture(baseCol, variant = 0) {
 function makePostUnit(side, z, lineHalf, mats, withLantern) {
   const g = new THREE.Group();
   const x = side * (lineHalf - 0.10);
-  g.position.set(x, TOP, z);
+  g.position.set(x, BRIDGE_DECK_TOP, z);
 
   // 底部加固座＋圓柱柱身＋頂部領環＋溫潤圓頂帽
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.13, 0.10, 10), mats.railDark);
@@ -182,14 +184,14 @@ function makeSeaPiling(z, lineHalf, mats) {
 
   // 橋底橫向枕木
   const beam = new THREE.Mesh(new THREE.BoxGeometry(lineHalf * 2 + 0.16, 0.18, 0.24), mats.railDark);
-  beam.position.set(0, TOP - 0.24, 0);
+  beam.position.set(0, BRIDGE_DECK_TOP - 0.24, 0);
   beam.castShadow = true;
   beam.receiveShadow = true;
   g.add(beam);
 
   for (const side of [-1, 1]) {
     const pile = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.175, 3.1, 10), mats.piling);
-    pile.position.set(side * px, TOP - 1.72, 0);
+    pile.position.set(side * px, BRIDGE_DECK_TOP - 1.72, 0);
     pile.castShadow = true;
     pile.receiveShadow = true;
     g.add(pile);
@@ -212,7 +214,7 @@ function makeRopeSpan(z1, z2, lineHalf, ropeMat) {
 
   for (const side of [-1, 1]) {
     const x = side * (lineHalf - 0.10);
-    for (const [yBase, sag, rad] of [[TOP + 0.78, topSag, 0.028], [TOP + 0.42, lowSag, 0.020]]) {
+    for (const [yBase, sag, rad] of [[BRIDGE_DECK_TOP + 0.78, topSag, 0.028], [BRIDGE_DECK_TOP + 0.42, lowSag, 0.020]]) {
       const pt = (k) => ({ x, y: yBase - 4 * sag * k * (1 - k), z: z1 + (z2 - z1) * k });
       let prev = pt(0);
       for (let s = 1; s <= segs; s++) {
@@ -270,8 +272,9 @@ export function makeBridge(line, colors, cfg, key) {
   for (let i = 0; i < n; i++) {
     const z = i * step + cfg.plank / 2;
     const p = new THREE.Mesh(plankGeo, deckMats[(i * 5 + (i % 3)) % deckMats.length]);
-    p.position.set(0, TOP - 0.09, z);
-    p.rotation.z = ((i * 7) % 3 - 1) * 0.014; // 木板稍微歪一點，比較自然可愛
+    p.position.set(0, BRIDGE_DECK_TOP - 0.09, z);
+    // 頭尾兩片貼岸木板保持水平，中間木板微微歪斜更自然且不會下沉碰到草地
+    p.rotation.z = (i === 0 || i === n - 1) ? 0 : (((i * 7) % 3 - 1) * 0.012);
     p.castShadow = true;
     p.receiveShadow = true;
     g.add(p);
@@ -312,7 +315,7 @@ export function makeBridge(line, colors, cfg, key) {
     const geo = new THREE.BoxGeometry(0.18, 0.16, 1);
     geo.translate(0, 0, 0.5); // 原點在一頭，scale.z 就是長度
     const r = new THREE.Mesh(geo, mats.railDark);
-    r.position.set(side * (line.half - 0.24), TOP - 0.24, 0);
+    r.position.set(side * (line.half - 0.24), BRIDGE_DECK_TOP - 0.24, 0);
     r.castShadow = true;
     r.receiveShadow = true;
     g.add(r);
@@ -328,7 +331,7 @@ export function makeBridge(line, colors, cfg, key) {
       const f = Math.max(0, Math.min(1, shown - i)); // 這一片落下來的進度
       const vis = f > 0;
       pl.mesh.visible = vis;
-      pl.mesh.position.y = TOP - 0.09 + (1 - easeOut(f)) * 1.6;
+      pl.mesh.position.y = BRIDGE_DECK_TOP - 0.09 + (1 - easeOut(f)) * 1.6;
       for (const ex of pl.extras) { ex.visible = f >= 1; }
     });
     for (const sp of spans) {

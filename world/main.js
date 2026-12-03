@@ -29,8 +29,9 @@ import { makePet } from '../avatar/pet.js';
 import { createPetBrain } from '../avatar/pet-walk.js';
 import { createShop } from './shop.js';
 import { toyRules, itemRecord, ownedItems, chestStates, chestSpot, shopItems, itemShopState, gatherSpots } from '../engine/toys.js';
-import { harvestRules, harvestRecord, materialsOf, toolsReady, cleanBag, addToBag, bagDue, cleanNature, cutOne, tickNature, isActive, NOT_MONEY } from '../engine/harvest.js';
+import { harvestRules, harvestRecord, materialsOf, toolsReady, cleanBag, addToBag, bagDue, cleanNature, cutOne, tickNature, isActive, pickTapHarvest, NOT_MONEY } from '../engine/harvest.js';
 import { createHarvestView } from './harvest.js';
+import { createToolSfx } from './sfx.js';
 import { createHandTools } from './tools.js';
 import { craftRules, layoutOf, sizeOf, dims, rectOf, turnOf, ziplineRects, toLocal, craftRecord, ziplineRecord, placeRecord, lackOf, seqOf, ORIGINALS } from '../engine/craft.js';
 import { makeCable, ZIP_TOP } from './crafts.js';
@@ -696,6 +697,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   // ---------- 砍樹、撿粉紅石頭、木材石材、樹和石頭長回來（2026-11-29；engine/harvest.js、world/harvest.js）----------
   const harvestConf = { ...harvestRules(toysConfig?.harvest), colors: toysConfig?.harvest?.colors || {} };
   const harvestView = createHarvestView({ scene: view.scene, colors: harvestConf.colors, growSeconds: harvestConf.growSeconds });
+  const toolSfx = createToolSfx({ volume: toysConfig?.harvest?.sound?.volume, muted: () => music.muted });
   const bagKey = () => 'bag.' + kid;
   const natureKey = () => 'nature.' + kid;
   const readJSON = (k) => { try { return JSON.parse(store.get(k) || 'null'); } catch { return null; } };
@@ -733,7 +735,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   window.addEventListener('pagehide', () => { flushBag(true); saveNature(); });
 
   let harvesting = null; // 正在砍的樹（撿的石頭）：{ id, kind, hits, t, who, x, z }
-  /** 按「砍樹」「撿石頭」：面向它，斧頭砍三下（鏟子一下） */
+  let pendingHarvest = null; // 點樹／點石頭後正在走過去自動採集：{ id, kind, x, z, reach, who }
+  /** 按「砍樹」「撿石頭」（或點擊樹／石頭走到旁邊後自動觸發）：面向它，斧頭砍三下（鏟子一下） */
   function harvestOne(id) {
     if (!kid || harvesting || onVisit || growing) return false;
     const held = heldItem();
@@ -741,6 +744,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (!t || harvestView.isCut(id)) return false;
     const kind = t.kind;
     if ((kind === 'tree' && held !== 'axe') || (kind === 'stone' && held !== 'shovel')) return false;
+    pendingHarvest = null;
     walker.stop();
     walker.place({ x: walker.x, z: walker.z, heading: Math.atan2(t.x - walker.x, t.z - walker.z) });
     princessModel.group.rotation.y = walker.heading;
@@ -762,6 +766,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       h.hits += 1;
       handTools.swing(harvestConf.hitSeconds);
       harvestView.hit(h.id);
+      toolSfx.play(h.kind === 'tree' ? 'chop' : 'dig', { delay: harvestConf.hitSeconds * 0.32 });
       h.t = harvestConf.hitSeconds;
       return;
     }
@@ -771,6 +776,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     setBag(addToBag(bagOf(), mat, n, Date.now()));
     natureMem = cutOne(natureNow(), h.id, h.kind, Date.now());
     saveNature();
+    if (h.kind === 'tree') toolSfx.play('fell', { delay: 0.05 });
     harvestView.fell(h.id, () => {});
     harvestView.float(h.x, 3, h.z, fill(mat === 'wood' ? TY().gotWood : TY().gotStone, { n }));
     area = computeArea();
@@ -2116,6 +2122,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function setMode(m) {
     if (craft?.active()) craft.cancel();
     playMode?.abort();
+    pendingHarvest = null;
     mode = m;
     focused = null;
     lastBuilding = null;
@@ -2127,6 +2134,22 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (m === 'map') rig.overview(overviewAt()); else rig.follow(playerPoint);
     hud.setMap(m === 'map', () => setMode(mode === 'map' ? 'walk' : 'map'));
     hud.setHint(m === 'map' ? (W.hintMap || text.hint) : touch ? (W.hintTouch || text.hint) : text.hint);
+  }
+
+  /** 視角重置（2026-12-03 家長需求）：走路與地圖模式皆常駐，一鍵還原 3D 鏡頭縮放角度與畫面尺寸 */
+  function resetView() {
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo(0, 0);
+    view.resize?.();
+    if (mode === 'map') {
+      focused = null;
+      lastBuilding = null;
+      hud.close();
+      rig.resetView(overviewAt());
+    } else {
+      rig.resetView();
+    }
+    const zoomed = typeof window !== 'undefined' && (window.visualViewport?.scale || 1) > 1.05;
+    hud.flash(zoomed ? (W.resetViewZoomed || W.resetViewDone || '') : (W.resetViewDone || ''), zoomed ? 6000 : 2800);
   }
 
   /** 走到門口後按「進入」或空白鍵 */
@@ -2177,9 +2200,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const p = new THREE.Vector3();
     return raycaster.ray.intersectPlane(ground, p) ? p : null;
   }
-  /** 走路模式點畫面：點建築就走到它的門口，點地面就走過去（點海裡會走到岸邊） */
+  /** 走路模式點畫面：點建築就走到它的門口，拿斧頭／鏟子點樹／石頭自動走過去砍挖，點地面就走過去（點海裡會走到岸邊） */
   function tapWalk(e) {
     if (!area) return;
+    pendingHarvest = null;
     if (hud.isOpen()) backToAll();
     const w = hitAt(e);
     if (w && w.bridge === ROAD_KEY && !w.visit) {
@@ -2202,6 +2226,22 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       if (d) { walker.goTo(d, area, d.face); return; }
     }
     const p = (w && w.point) || groundAt();
+    // 2026-12-03：拿斧頭點樹自動砍樹、拿鏟子點石頭自動挖石頭（平板觸控與滑鼠點擊皆適用）
+    const held = heldItem();
+    if (!onVisit && !harvesting && !growing && (held === 'axe' || held === 'shovel')) {
+      const cands = harvestView.targets().filter((t) => reach.has(t.island) && !harvestView.isCut(t.id));
+      const target = pickTapHarvest({ held, hitId: w?.harvest || '', point: p, targets: cands });
+      if (target) {
+        const reachDist = target.r + harvestConf.reach + (Number(av.body) || 0.35);
+        if (Math.hypot(walker.x - target.x, walker.z - target.z) <= reachDist) {
+          harvestOne(target.id);
+        } else {
+          pendingHarvest = { id: target.id, kind: target.kind, x: target.x, z: target.z, reach: reachDist, who: kid };
+          walker.goTo({ x: target.x, z: target.z }, area);
+        }
+        return;
+      }
+    }
     if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) walker.goTo({ x: p.x, z: p.z }, area);
   }
   canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
@@ -2256,6 +2296,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   startGate.addEventListener('click', () => { startGate.hidden = true; music.start(); started = true; checkCelebrate(); }, { once: true });
 
   loading.hidden = true;
+  hud.setResetView(resetView);
   setMode('walk');
   rig.follow(playerPoint, { snap: true });
 
@@ -2543,6 +2584,19 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const ax = controls.axis();
       const dir = free ? screenToGround(ax.x, ax.y, rig.yaw()) : { x: 0, z: 0 };
       if (free || (walker.target && !growing)) walker.update(dt, dir, area);
+      // 點樹／點石頭自動走過去採集：走到範圍內立刻開砍／開挖；中途改動作或換工具則取消
+      if (pendingHarvest) {
+        const ph = pendingHarvest;
+        const toolOk = (ph.kind === 'tree' && heldItem() === 'axe') || (ph.kind === 'stone' && heldItem() === 'shovel');
+        if (!free || onVisit || ph.who !== kid || !toolOk || harvestView.isCut(ph.id) || dir.x || dir.z) {
+          pendingHarvest = null;
+        } else if (Math.hypot(walker.x - ph.x, walker.z - ph.z) <= ph.reach) {
+          pendingHarvest = null;
+          harvestOne(ph.id);
+        } else if (!walker.target) {
+          pendingHarvest = null;
+        }
+      }
       const ground = surfaceAt(walker, area, area.top);
       // 走下沙灘時慢慢降下去，不會一下子掉下去
       const y = princessModel.group.position.y;
@@ -2583,7 +2637,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
 
   return {
-    ...api, openIsland, openBuilding, backToAll, setMode, mode: () => mode, quiz, cards: cardsUI, race: raceUI, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
+    ...api, openIsland, openBuilding, backToAll, setMode, resetView, mode: () => mode, quiz, cards: cardsUI, race: raceUI, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
     /** 檢查用（自動測試讀小公主在哪、走得到哪些島）；網站本身不用 */
     debug: { news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory,
       footprints: () => footprints.count(), walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,
@@ -2595,7 +2649,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       petArea: () => area?.pets || null, hungry: () => hungry, petPrints: () => [...petPrints.values()].reduce((n, f) => n + f.count(), 0),
       frisbee: () => play.debug(), chest: () => ({ shown: chestView.shown, busy: chestView.busy, x: chestView.group.position.x, z: chestView.group.position.z, door: chestView.door() }),
       chests: () => [...chestViews].map(([code, v]) => ({ code, shown: v.shown, busy: v.busy, x: v.group.position.x, z: v.group.position.z, door: v.door() })),
-      harvest: () => ({ targets: harvestView.targets().map((t) => ({ ...t, cut: harvestView.isCut(t.id) })), bag: kid ? bagOf() : null, nature: natureMem ? JSON.parse(JSON.stringify(natureMem)) : null, mats: kid ? materialsNow() : null, busy: !!harvesting, held: handTools.held, floats: harvestView.floating() }),
+      harvest: () => ({ targets: harvestView.targets().map((t) => ({ ...t, cut: harvestView.isCut(t.id) })), bag: kid ? bagOf() : null, nature: natureMem ? JSON.parse(JSON.stringify(natureMem)) : null, mats: kid ? materialsNow() : null, busy: !!harvesting, pending: pendingHarvest?.id || '', held: handTools.held, floats: harvestView.floating(), sfxPlayed: toolSfx.played }),
       harvestOne: (id) => harvestOne(id),
       craft: () => craft.debug(), craftMode: craft, play: () => playMode.debug(), playMode, landBarks: () => landBarks, placePet: (key, x, z) => { const p = [...petViews.values()].find((q) => q.pet.key === key && !q.visit); if (p) { p.walker.place({ x, z, heading: 0 }); p.placed = true; } return !!p; }, plays: () => (kid ? playsOf(builds.effective(kid)) : null), zipHandle: (key) => zipInfo.get(key)?.cable.getObjectByName('handle')?.position.z ?? null, layout: () => JSON.parse(JSON.stringify(layoutNow)), buried: () => [...buriedIds],
       rects: (code) => (islandsGroup.children.find((g) => g.userData.island === code)?.userData.walk.rects || []).map(({ obj, ...r }) => r),

@@ -67,6 +67,7 @@
     "growSeconds": 10,
     "flushCount": 10,
     "flushSeconds": 120,
+    "sound": { "volume": 0.55 },
     "colors": { "stone": "#f48fb1", "stoneLight": "#fbc2d6", "stump": "#9a6a3c", "stumpTop": "#d8b27e" }
   },
   "craft": {

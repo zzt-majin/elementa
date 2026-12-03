@@ -19,6 +19,7 @@ export function createHud(root, text) {
   const errorBox = $('#errors');
   const walletBox = $('#wallet');
   const mapBtn = $('#map');
+  const resetViewBtn = $('#reset-view');
   const enterBtn = $('#enter');
   let enterAction = null;
   let walletAction = null;
@@ -668,6 +669,15 @@ export function createHud(root, text) {
       mapBtn.textContent = inMap ? (text.walk?.mapBack || '') : (text.walk?.map || '');
       mapBtn.setAttribute('aria-pressed', String(inMap));
       mapBtn.onclick = onToggle;
+    },
+
+    /** 常駐「視角重置」按鈕（走路與地圖模式皆可用，2026-12-03） */
+    setResetView(onReset) {
+      if (!resetViewBtn) return;
+      const label = text.walk?.resetView || '';
+      resetViewBtn.textContent = label;
+      resetViewBtn.setAttribute('aria-label', text.walk?.resetViewLabel || label);
+      resetViewBtn.onclick = onReset;
     },
 
     showErrors(list) {

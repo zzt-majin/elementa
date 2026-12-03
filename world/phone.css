@@ -23,19 +23,21 @@
 #hud.phone:not(.ph-kids-open) .top .account:not(:has(.sync.warn)):not(:has(.btn)) { display: none; }
 #hud.phone .account { font-size: 13px; padding: 2px 4px 2px 10px; }
 
-/* 右邊直排的小圓鈕：地圖、調整位置（✥）、裝備、商店、音樂（只有圖示，按鈕名稱仍給讀屏軟體） */
-#hud.phone .top > #map, #hud.phone .top > .adjust-btn, #hud.phone .top > #equip, #hud.phone .top > #shop, #hud.phone .top > .ph-music { position: absolute; right: 10px; width: 48px; height: 48px; min-height: 48px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+/* 右邊直排的小圓鈕：地圖、視角重置、調整位置（✥）、裝備、商店、音樂（只有圖示，按鈕名稱仍給讀屏軟體） */
+#hud.phone .top > #map, #hud.phone .top > #reset-view, #hud.phone .top > .adjust-btn, #hud.phone .top > #equip, #hud.phone .top > #shop, #hud.phone .top > .ph-music { position: absolute; right: 10px; width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
 #hud.phone .top > #map { top: calc(100% + 2px); font-size: 0; }
-#hud.phone .top > #map::before { content: "🗺️"; font-size: 22px; }
+#hud.phone .top > #map::before { content: "🗺️"; font-size: 20px; }
 #hud.phone .top > #map[aria-pressed="true"]::before { content: "👸"; }
-#hud.phone .top > .adjust-btn { top: calc(100% + 58px); font-size: 0; }
-#hud.phone .top > .adjust-btn::before { content: "✥"; font-size: 26px; color: #fff; }
+#hud.phone .top > #reset-view { top: calc(100% + 54px); font-size: 0; }
+#hud.phone .top > #reset-view::before { content: "↺"; font-size: 22px; line-height: 1; }
+#hud.phone .top > .adjust-btn { top: calc(100% + 106px); font-size: 0; }
+#hud.phone .top > .adjust-btn::before { content: "✥"; font-size: 24px; color: #fff; }
 #hud.phone .top > .adjust-btn span { display: none; }
-#hud.phone .top > #equip { top: calc(100% + 114px); }
+#hud.phone .top > #equip { top: calc(100% + 158px); }
 #hud.phone .top > #equip span { display: none; }
-#hud.phone .top > #shop { top: calc(100% + 170px); }
+#hud.phone .top > #shop { top: calc(100% + 210px); }
 #hud.phone .top > #shop span { display: none; }
-#hud.phone .top > .ph-music { top: calc(100% + 226px); font-size: 22px; background: #fff; box-shadow: 0 3px 0 var(--soft); }
+#hud.phone .top > .ph-music { top: calc(100% + 262px); font-size: 20px; background: #fff; box-shadow: 0 3px 0 var(--soft); }
 #hud.phone .top > .ph-music[aria-expanded="true"] { background: var(--soft); }
 
 /* 時鐘音樂：收在音樂鈕裡；打開時出現在小圓鈕的左邊 */

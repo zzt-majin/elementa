@@ -17,7 +17,11 @@ ok(PHONE_QUERY.includes('max-width: 640px') && PHONE_QUERY.includes('max-height:
 const text = JSON.parse(read('config/text.json'));
 ok(text.phone && text.phone.date.includes('{m}') && text.phone.date.includes('{d}') && text.phone.music && text.phone.calendar, 'text.json 有手機版文字');
 ok(read('index.html').includes('href="world/phone.css"'), 'index.html 有載入 phone.css');
+ok(read('index.html').includes('id="reset-view"'), 'index.html 有常駐視角重置按鈕');
+ok(text.walk && text.walk.resetView && text.walk.resetViewDone && text.walk.resetViewZoomed, 'text.json 有視角重置文字');
 ok(read('world/main.js').includes('createPhoneUi(hudRoot'), 'main.js 有啟動手機版');
+ok(read('world/main.js').includes('hud.setResetView(resetView)'), 'main.js 有接上視角重置');
+ok(read('world/bridges.js').includes('DECK_LIFT = 0.05'), '橋面略高於草地以消除橋頭木板閃爍破圖');
 
 // phone.css 每一條規則都只對手機（#hud.phone）或手機專用按鈕（.ph-only）生效
 const css = read('world/phone.css').replace(/\/\*[\s\S]*?\*\//g, '');

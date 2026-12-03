@@ -7,8 +7,9 @@ import * as THREE from 'three';
 export function createCameraRig(camera, dom, cfg) {
   const fc = { distance: 11, height: 8, lookHeight: 1.2, yaw: 0, maxTurnDegrees: 35, smooth: 5, minZoom: 0.7, maxZoom: 1.4, ...(cfg.follow || {}) };
   const maxTurn = (fc.maxTurnDegrees * Math.PI) / 180;
+  const defaultAngle = 0.6;
   const target = new THREE.Vector3();
-  const state = { angle: 0.6, distance: cfg.overviewDistance, height: cfg.overviewHeight, zoom: 1 };
+  const state = { angle: defaultAngle, distance: cfg.overviewDistance, height: cfg.overviewHeight, zoom: 1 };
   let mode = 'free';
   let followPoint = null; // 回傳 { x, y, z } 的函式
   let turn = 0; // 跟隨模式下拖曳轉了多少
@@ -121,6 +122,29 @@ export function createCameraRig(camera, dom, cfg) {
         state.height = fc.height;
         turn = 0;
         state.angle = fc.yaw;
+      }
+    },
+    /** 視角重置（2026-12-03）：依目前模式立刻把縮放、角度與距離還原回預設值 */
+    resetView(at = null) {
+      pointers.clear();
+      dragging = false;
+      pinchStart = 0;
+      idle = 0;
+      fly = null;
+      state.zoom = 1;
+      if (mode === 'follow' && followPoint) {
+        const p = followPoint();
+        target.set(p.x, p.y + fc.lookHeight, p.z);
+        state.distance = fc.distance;
+        state.height = fc.height;
+        turn = 0;
+        state.angle = fc.yaw;
+      } else {
+        const c = at || { x: center[0], z: center[1] };
+        target.set(c.x, 0, c.z);
+        state.distance = cfg.overviewDistance;
+        state.height = cfg.overviewHeight;
+        state.angle = defaultAngle;
       }
     },
     get mode() { return mode; },

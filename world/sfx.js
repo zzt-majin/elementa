@@ -1,0 +1,197 @@
+// world/sfx.js
+// 工具音效（2026-12-03 家長需求）：斧頭砍樹（chop／fell）、鏟子挖石頭（dig）。
+// 使用瀏覽器內建 Web Audio API 即時合成，不需要音檔、沒有版權問題；跟隨右上角靜音開關。
+
+export const SFX_TYPES = ['chop', 'fell', 'dig'];
+
+/**
+ * volume：0～1（config/toys.json 的 harvest.sound.volume）；muted：回傳現在是否靜音。
+ * 回傳 { play(kind, opts?) → 音效秒數（靜音或無法播放時回傳 0）, played（檢查用：播過幾次） }
+ */
+export function createToolSfx({ volume = 0.55, muted = () => false } = {}) {
+  const vol = Number(volume) > 0 && Number(volume) <= 1 ? Number(volume) : 0.55;
+  let ctx = null;
+  let master = null;
+  let noiseBuf = null;
+  let played = 0;
+
+  function audio() {
+    if (!ctx) {
+      const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+      if (!AC) return null;
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = vol;
+      master.connect(ctx.destination);
+      noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => { if (document.hidden && ctx) ctx.suspend(); });
+      }
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+
+  const jit = (v, r = 0.08) => v * (1 + (Math.random() * 2 - 1) * r);
+
+  // 斧頭砍樹每一刀：厚實木頭撞擊（叩）＋清脆木裂聲（喀）
+  function playChop(out0, t) {
+    const c = ctx;
+    // 1. 木幹低頻共鳴（triangle 快速降頻）
+    const thud = c.createOscillator();
+    const thudLp = c.createBiquadFilter();
+    const thudG = c.createGain();
+    thud.type = 'triangle';
+    thud.frequency.setValueAtTime(jit(220), t);
+    thud.frequency.exponentialRampToValueAtTime(jit(74), t + 0.09);
+    thudLp.type = 'lowpass';
+    thudLp.frequency.value = 780;
+    thudG.gain.setValueAtTime(0.0001, t);
+    thudG.gain.exponentialRampToValueAtTime(0.95, t + 0.006);
+    thudG.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+    thud.connect(thudLp).connect(thudG).connect(out0);
+    thud.start(t);
+    thud.stop(t + 0.13);
+
+    // 2. 硬木敲擊聲（短促 sine）
+    const knock = c.createOscillator();
+    const knockG = c.createGain();
+    knock.type = 'sine';
+    knock.frequency.setValueAtTime(jit(540), t);
+    knock.frequency.exponentialRampToValueAtTime(jit(310), t + 0.055);
+    knockG.gain.setValueAtTime(0.0001, t);
+    knockG.gain.exponentialRampToValueAtTime(0.42, t + 0.004);
+    knockG.gain.exponentialRampToValueAtTime(0.0001, t + 0.065);
+    knock.connect(knockG).connect(out0);
+    knock.start(t);
+    knock.stop(t + 0.08);
+
+    // 3. 木屑切開的清脆爆裂噪聲
+    const n = c.createBufferSource();
+    n.buffer = noiseBuf;
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(jit(1450), t);
+    bp.Q.value = 1.5;
+    const ng = c.createGain();
+    ng.gain.setValueAtTime(0.0001, t);
+    ng.gain.exponentialRampToValueAtTime(0.55, t + 0.004);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.075);
+    n.connect(bp).connect(ng).connect(out0);
+    n.start(t, Math.random() * 0.4);
+    n.stop(t + 0.09);
+
+    return 0.16;
+  }
+
+  // 樹倒下：柔和樹葉沙沙聲＋落地悶響「咚！」
+  function playFell(out0, t) {
+    const c = ctx;
+    // 1. 樹葉沙沙倒下
+    const rustle = c.createBufferSource();
+    rustle.buffer = noiseBuf;
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(980, t);
+    bp.frequency.exponentialRampToValueAtTime(360, t + 0.52);
+    bp.Q.value = 1.1;
+    const rg = c.createGain();
+    rg.gain.setValueAtTime(0.0001, t);
+    rg.gain.exponentialRampToValueAtTime(0.28, t + 0.12);
+    rg.gain.exponentialRampToValueAtTime(0.0001, t + 0.56);
+    rustle.connect(bp).connect(rg).connect(out0);
+    rustle.start(t, Math.random() * 0.3);
+    rustle.stop(t + 0.58);
+
+    // 2. 落地悶響
+    const landAt = t + 0.36;
+    const boom = c.createOscillator();
+    const bg = c.createGain();
+    boom.type = 'sine';
+    boom.frequency.setValueAtTime(118, landAt);
+    boom.frequency.exponentialRampToValueAtTime(42, landAt + 0.22);
+    bg.gain.setValueAtTime(0.0001, landAt);
+    bg.gain.exponentialRampToValueAtTime(0.75, landAt + 0.014);
+    bg.gain.exponentialRampToValueAtTime(0.0001, landAt + 0.25);
+    boom.connect(bg).connect(out0);
+    boom.start(landAt);
+    boom.stop(landAt + 0.28);
+
+    return 0.65;
+  }
+
+  // 鏟子挖粉紅水晶石頭：砂土摩擦（沙咔）＋鐵鏟碰石（鏘）＋水晶微亮叮聲
+  function playDig(out0, t) {
+    const c = ctx;
+    // 1. 鐵鏟插入砂石摩擦聲
+    const n = c.createBufferSource();
+    n.buffer = noiseBuf;
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(jit(2500), t);
+    bp.frequency.exponentialRampToValueAtTime(jit(1150), t + 0.16);
+    bp.Q.value = 1.1;
+    const ng = c.createGain();
+    ng.gain.setValueAtTime(0.0001, t);
+    ng.gain.exponentialRampToValueAtTime(0.58, t + 0.015);
+    ng.gain.exponentialRampToValueAtTime(0.18, t + 0.09);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    n.connect(bp).connect(ng).connect(out0);
+    n.start(t, Math.random() * 0.4);
+    n.stop(t + 0.2);
+
+    // 2. 鏟尖敲到石頭的短促硬響
+    const clink = c.createOscillator();
+    const cg = c.createGain();
+    clink.type = 'triangle';
+    clink.frequency.setValueAtTime(jit(960), t + 0.01);
+    clink.frequency.exponentialRampToValueAtTime(jit(540), t + 0.075);
+    cg.gain.setValueAtTime(0.0001, t + 0.01);
+    cg.gain.exponentialRampToValueAtTime(0.45, t + 0.016);
+    cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
+    clink.connect(cg).connect(out0);
+    clink.start(t + 0.01);
+    clink.stop(t + 0.1);
+
+    // 3. 粉紅水晶清亮「叮～」泛音
+    const chimeAt = t + 0.035;
+    for (const [freq, amp, dur] of [[1568, 0.26, 0.26], [2349, 0.14, 0.2]]) {
+      const osc = c.createOscillator();
+      const og = c.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(jit(freq, 0.03), chimeAt);
+      og.gain.setValueAtTime(0.0001, chimeAt);
+      og.gain.exponentialRampToValueAtTime(amp, chimeAt + 0.008);
+      og.gain.exponentialRampToValueAtTime(0.0001, chimeAt + dur);
+      osc.connect(og).connect(out0);
+      osc.start(chimeAt);
+      osc.stop(chimeAt + dur + 0.03);
+    }
+
+    return 0.32;
+  }
+
+  const SOUNDS = { chop: playChop, fell: playFell, dig: playDig };
+
+  return {
+    play(kind, { delay = 0, level = 1 } = {}) {
+      const fn = SOUNDS[kind];
+      if (!fn || muted() || !(level > 0)) return 0;
+      try {
+        const c = audio();
+        if (!c) return 0;
+        const out = c.createGain();
+        out.gain.value = Math.min(1, level);
+        out.connect(master);
+        played += 1;
+        const startAt = c.currentTime + Math.max(0.01, Number(delay) || 0);
+        return fn(out, startAt);
+      } catch {
+        return 0;
+      }
+    },
+    get played() { return played; },
+  };
+}

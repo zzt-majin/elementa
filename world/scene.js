@@ -42,7 +42,7 @@ export function createScene(canvas, sceneColors, cfg) {
   resize();
 
   return {
-    renderer, scene, camera,
+    renderer, scene, camera, resize,
     /** focus：鏡頭看的地方（太陽和陰影跟過去） */
     update(t, focus) {
       sea.update(t);

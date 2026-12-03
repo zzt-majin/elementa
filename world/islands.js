@@ -383,9 +383,9 @@ function buildVillagePaths(g, colors, walk, paths, grassR) {
   }
   // 連向小公主出生點
   if (walk.spawn) layLine(hub, walk.spawn, 1.15, 0.25);
-  // 連向各座橋口
+  // 連向各座橋口（停在橋頭伸入草地的重疊區外側，避免石板與橋板重疊閃爍）
   for (const p of paths || []) {
-    const edge = { x: p.x * (grassR - 1.1), z: p.z * (grassR - 1.1) };
+    const edge = { x: p.x * (grassR - 2.2), z: p.z * (grassR - 2.2) };
     layLine(hub, edge, 1.35, 0.35);
   }
 }
@@ -571,6 +571,7 @@ export function buildIsland(def, colors, opts) {
     g.add(t);
     const id = def.code + ':t' + i;
     t.userData.harvest = id;
+    t.userData.harvestKind = 'tree';
     treeObs.push({ x, z, r: 0.5 * k });
     // 被建築蓋住（別台裝置還沒砍的樹、樹樁上蓋了建築）：藏起來
     if (buried(x, z, 0.5 * k)) { t.visible = false; walk.buried.push(id); continue; }
@@ -589,6 +590,7 @@ export function buildIsland(def, colors, opts) {
       g.add(st);
       const id = def.code + ':s' + j;
       st.userData.harvest = id;
+      st.userData.harvestKind = 'stone';
       if (buried(p.x, p.z, 0.42 * p.k)) { st.visible = false; walk.buried.push(id); return; }
       walk.obstacles.push({ x: p.x, z: p.z, r: 0.42 * p.k, id });
       walk.stones.push({ id, x: p.x, z: p.z, r: 0.42 * p.k, k: p.k, obj: st });
@@ -676,14 +678,20 @@ function part(geo, material, y, tag, rx = 0) {
   return m;
 }
 
-/** 從被點到的物件往上找，得到 { island, building, bridge } */
+/** 從被點到的物件往上找，得到 { island, building, bridge, harvest?, harvestKind? } */
 export function whatWasHit(object) {
   let o = object;
+  let harvest = null;
+  let harvestKind = null;
   while (o) {
+    if (!harvest && o.userData && o.userData.harvest) {
+      harvest = o.userData.harvest;
+      harvestKind = o.userData.harvestKind || null;
+    }
     if (o.userData && o.userData.bridge) return { island: null, building: null, bridge: o.userData.bridge };
     if (o.userData && (o.userData.building || o.userData.island)) {
       if (o.userData.craft) return { island: o.userData.island, building: null, bridge: null, craft: o.userData.craft, target: o.userData.target || '' };
-      return { island: o.userData.island, building: o.userData.building || null, bridge: null };
+      return { island: o.userData.island, building: o.userData.building || null, bridge: null, ...(harvest ? { harvest, harvestKind } : {}) };
     }
     o = o.parent;
   }

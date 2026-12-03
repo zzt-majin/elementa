@@ -189,3 +189,29 @@ export function stoneSpots({ code, grassR, count, village = 6, avoid = [], paths
   }
   return out;
 }
+
+/**
+ * 平板／滑鼠點擊自動砍樹或挖石頭（2026-12-03 家長需求）：
+ * 依手上拿的工具（axe → 樹、shovel → 石頭）、直接點到的目標 id（hitId）或點擊地面座標（point），
+ * 從可採集目標清單（targets）挑出對應的樹或石頭；不符條件時回傳 null。
+ */
+export function pickTapHarvest({ held, hitId = '', point = null, targets = [], snapRadius = 1.0 } = {}) {
+  const want = held === 'axe' ? 'tree' : held === 'shovel' ? 'stone' : '';
+  if (!want || !Array.isArray(targets) || !targets.length) return null;
+  if (hitId) {
+    const exact = targets.find((t) => t && t.id === hitId && t.kind === want);
+    if (exact) return exact;
+  }
+  if (point && Number.isFinite(point.x) && Number.isFinite(point.z)) {
+    let best = null;
+    let bestD = Infinity;
+    for (const t of targets) {
+      if (!t || t.kind !== want) continue;
+      const d = Math.hypot(t.x - point.x, t.z - point.z);
+      const maxD = (Number(t.r) || 0.5) + snapRadius;
+      if (d <= maxD && d < bestD) { best = t; bestD = d; }
+    }
+    if (best) return best;
+  }
+  return null;
+}

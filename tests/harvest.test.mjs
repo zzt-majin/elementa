@@ -2,7 +2,8 @@
 // 第 2～4 座橋的寶箱（斧頭、鏟子、魔杖）、砍樹撿石頭、木材石材、樹和石頭長回來（engine/harvest.js、engine/toys.js）。
 import { readFileSync } from 'node:fs';
 import { toyRules, chestStates, itemRecord, ownedItems } from '../engine/toys.js';
-import { harvestRules, harvestRecord, materialsOf, toolsReady, wandReadyAt, cleanBag, addToBag, bagDue, cleanNature, cutOne, tickNature, isActive, stoneSpots, NOT_MONEY } from '../engine/harvest.js';
+import { harvestRules, harvestRecord, materialsOf, toolsReady, wandReadyAt, cleanBag, addToBag, bagDue, cleanNature, cutOne, tickNature, isActive, stoneSpots, pickTapHarvest, NOT_MONEY } from '../engine/harvest.js';
+import { createToolSfx, SFX_TYPES } from '../world/sfx.js';
 import { effectiveBuilds, cleanBuild } from '../engine/build.js';
 import { milestones } from '../engine/diary.js';
 import { computeWallet, economyRules } from '../engine/economy.js';
@@ -126,6 +127,25 @@ ok(sp.every((a, i) => sp.every((b, j) => i === j || Math.hypot(a.x - b.x, a.z - 
 
 // ---- 文字 ----
 ok(text.toys.chopDoor === '砍樹' && text.toys.digDoor === '撿石頭' && text.toys.gotWood.includes('{n}'), '砍樹、撿石頭的文字');
+
+// ---- 平板點擊自動砍樹／挖石頭（2026-12-03）----
+const mockTargets = [
+  { id: 'math:t1', kind: 'tree', island: 'math', x: 5, z: 5, r: 0.5 },
+  { id: 'math:s1', kind: 'stone', island: 'math', x: -4, z: 3, r: 0.42 },
+];
+ok(pickTapHarvest({ held: 'axe', hitId: 'math:t1', targets: mockTargets })?.id === 'math:t1', '拿斧頭直接點樹：選中該棵樹');
+ok(pickTapHarvest({ held: 'shovel', hitId: 'math:s1', targets: mockTargets })?.id === 'math:s1', '拿鏟子直接點石頭：選中該顆石頭');
+ok(pickTapHarvest({ held: 'axe', hitId: 'math:s1', targets: mockTargets }) === null, '拿斧頭點石頭：不觸發');
+ok(pickTapHarvest({ held: 'shovel', hitId: 'math:t1', targets: mockTargets }) === null, '拿鏟子點樹：不觸發');
+ok(pickTapHarvest({ held: 'shovel', point: { x: -3.5, z: 3.3 }, targets: mockTargets })?.id === 'math:s1', '平板手指點在石頭旁 1 公尺內草地：自動吸附到石頭');
+ok(pickTapHarvest({ held: 'axe', point: { x: 0, z: 0 }, targets: mockTargets }) === null, '點在離樹太遠的空地：不觸發自動砍樹');
+ok(pickTapHarvest({ held: 'frisbee', hitId: 'math:t1', targets: mockTargets }) === null, '沒拿斧頭或鏟子：不觸發');
+
+// ---- 砍樹與挖石頭音效模組（2026-12-03）----
+ok(SFX_TYPES.includes('chop') && SFX_TYPES.includes('fell') && SFX_TYPES.includes('dig'), '具備砍樹、倒樹與挖石頭音效種類');
+ok(raw.harvest.sound && raw.harvest.sound.volume > 0 && raw.harvest.sound.volume <= 1, 'config/toys.json 有設定工具音效音量');
+const sfx = createToolSfx({ volume: raw.harvest.sound.volume, muted: () => false });
+ok(sfx.play('chop') === 0 && sfx.play('dig') === 0 && sfx.played === 0, 'Node 無 AudioContext 環境安全不報錯');
 
 console.log(`harvest: ${pass} 項通過` + (fail.length ? `，${fail.length} 項失敗：\n  ` + fail.join('\n  ') : ''));
 if (fail.length) process.exit(1);
