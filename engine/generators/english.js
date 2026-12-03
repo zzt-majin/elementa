@@ -50,23 +50,36 @@ const isThird = (x) => x.opts.pron === 'he' || x.opts.pron === 'she';
 /** 中文名字後面空一格：「Kate 喜歡…」；中文稱呼（媽媽）不空 */
 const zhName = (zh) => zh + (/[A-Za-z]$/.test(zh) ? ' ' : '');
 
-/** 飲料課（教材檔有 drinks）：一組隨機的飲料、一個別人、一群人 */
-function drinkScene(rng, bank) {
-  const [d1, d2] = rng.shuffle(items(bank, 'drinks'));
+/** 飲料課／水果課／總複習（教材檔有 drinks 或 fruits）：組出隨機飲料、水果、數量、單數人物與群組 */
+function foodScene(rng, bank) {
   const third = rng.pick(items(bank, 'people', isThird));
   const group = rng.pick(items(bank, 'people', (x) => x.opts.pron === 'they'));
   const v = {
-    drink: d1.cols[0], drinkZh: d1.cols[1], drink2: d2.cols[0], drink2Zh: d2.cols[1],
     who: third.cols[0], whoZh: zhName(third.cols[1]), pron: third.opts.pron, Pron: cap(third.opts.pron),
     group: group.cols[0], groupZh: zhName(group.cols[1]), Group: cap(group.cols[0]),
   };
-  // 造句的 {Who} 一定是 he／she（He likes…），所以 who 也給同一個人
+  if (has(bank, 'drinks')) {
+    const [d1, d2] = rng.shuffle(items(bank, 'drinks'));
+    v.drink = d1.cols[0]; v.drinkZh = d1.cols[1];
+    v.drink2 = d2?.cols[0] || d1.cols[0]; v.drink2Zh = d2?.cols[1] || d1.cols[1];
+  }
+  if (has(bank, 'fruits')) {
+    const [f1, f2] = rng.shuffle(items(bank, 'fruits'));
+    const nums = sectionItems(bank, 'numbers').filter((x) => Number(x.opts.n) >= 2);
+    const num = nums.length ? rng.pick(nums) : { cols: ['two', '兩'], opts: { n: '2' } };
+    v.fruit = f1.cols[0]; v.fruitSg = f1.opts.sg || f1.cols[0].replace(/s$/, '');
+    v.fruitZh = f1.cols[1]; v.fruitUnit = f1.opts.unit || '個';
+    v.fruit2 = f2?.cols[0] || f1.cols[0]; v.fruit2Sg = f2?.opts?.sg || v.fruit2.replace(/s$/, '');
+    v.fruit2Zh = f2?.cols[1] || f1.cols[1];
+    v.num = num.cols[0]; v.numZh = num.cols[1];
+  }
+  // 造句的 {Who} 一定是 he／she（He likes… / He needs…），所以 who 也給同一個人
   return { v, who: third };
 }
 
 /** 一組隨機的人、地方、事情、時間，給句型和造句用 */
 function scene(rng, bank, { whoFilter } = {}) {
-  if (has(bank, 'drinks') && !has(bank, 'places')) return drinkScene(rng, bank);
+  if ((has(bank, 'drinks') || has(bank, 'fruits')) && !has(bank, 'places')) return foodScene(rng, bank);
   const places = items(bank, 'places');
   const acts = items(bank, 'activities');
   const people = items(bank, 'people', whoFilter);
@@ -118,14 +131,30 @@ function makeSentence(rng, bank) {
 const SENT_TIP = '整句要注意三件事：每個字拼對、第一個字大寫、句尾加句點（問句加問號）。';
 
 // 有圖的段：看圖拼字和看圖選字從這幾段抽
-const PIC_KEYS = ['places', 'activities', 'drinks'];
-const PIC_ASK = { places: '（這是什麼地方）', activities: '（做了什麼事，用過去式）', drinks: '（這是什麼飲料）' };
-const PIC_CHOOSE = { places: '看圖選出這是什麼地方：', activities: '看圖選出他們做了什麼事：', drinks: '看圖選出這是什麼飲料：' };
+const PIC_KEYS = ['places', 'activities', 'drinks', 'fruits'];
+const PIC_ASK = { places: '（這是什麼地方）', activities: '（做了什麼事，用過去式）', drinks: '（這是什麼飲料）', fruits: '（這是什麼水果，用複數）' };
+const PIC_CHOOSE = { places: '看圖選出這是什麼地方：', activities: '看圖選出他們做了什麼事：', drinks: '看圖選出這是什麼飲料：', fruits: '看圖選出這是什麼水果：' };
 
-/** he、she 和一個人的名字（一個別人）用 does、likes；I、you、we、they 用 do、like */
+/** he、she 和一個人的名字（一個別人）用 does、likes、needs；I、you、we、they 用 do、like、need */
 const DO_RULE = 'I、you、we、they 用 do；he、she 和一個人的名字用 does。';
 // 點字卡的「容易搞混」那一張
-const TILE_PAIRS = { Do: 'Does', Does: 'Do', do: 'does', does: 'do', like: 'likes', likes: 'like', "don't": "doesn't", "doesn't": "don't" };
+const TILE_PAIRS = {
+  Do: 'Does', Does: 'Do', do: 'does', does: 'do',
+  like: 'likes', likes: 'like', need: 'needs', needs: 'need',
+  "don't": "doesn't", "doesn't": "don't",
+};
+
+/** 長母音 i 的字挖空：b _ t _、p _ _、l _ _ _ t */
+function longIBlank(word, spell) {
+  if (spell === 'i_e') {
+    const m = word.match(/^(.*)i([^aeiou])e$/i);
+    return m ? (m[1] + ' _ ' + m[2] + ' _').trim() : '';
+  }
+  const i = word.toLowerCase().indexOf(spell);
+  if (i < 0) return '';
+  const blanks = spell.split('').map(() => '_').join(' ');
+  return (word.slice(0, i) + ' ' + blanks + ' ' + word.slice(i + spell.length)).replace(/\s+/g, ' ').trim();
+}
 
 /** 長 e 的字挖空：r _ _ d、th _ s _ */
 function longEBlank(word, spell) {
@@ -270,7 +299,7 @@ export const ENGLISH_TYPES = {
   /** D 聽寫：單字片語或整句，網站唸，小孩打出來 */
   'en-dictation'(rng, cfg) {
     const bank = need(cfg);
-    if (rng.chance(0.4)) {
+    if (has(bank, 'make') && rng.chance(0.4)) {
       const s = makeSentence(rng, bank);
       return {
         type: '填答', lang: 'en', speech: s.en, speechOnly: true, sentence: true,
@@ -280,7 +309,7 @@ export const ENGLISH_TYPES = {
       };
     }
     const pool = [...sectionItems(bank, 'places'), ...sectionItems(bank, 'activities'), ...sectionItems(bank, 'drinks'),
-      ...sectionItems(bank, 'times').filter((x) => !x.opts.now)];
+      ...sectionItems(bank, 'fruits'), ...sectionItems(bank, 'times').filter((x) => !x.opts.now)];
     if (!pool.length) throw new Error('教材檔沒有可以聽寫的單字');
     const it = rng.pick(pool);
     return {
@@ -432,11 +461,211 @@ export const ENGLISH_TYPES = {
     const all = [...tiles, ...extra, punct, punct === '?' ? '.' : '?'];
     let shuffled = rng.shuffle(all);
     for (let i = 0; i < 5 && shuffled.slice(0, tiles.length).join(' ') === tiles.join(' '); i++) shuffled = rng.shuffle(all);
+    const verbHint = /\bneeds?\b/.test(en) ? 'do／does、need／needs 和單複數' : 'do／does、like／likes';
     return {
       type: '填答', lang: 'en', speech: '', sentence: true, tiles: shuffled,
       text: '把字卡排成英文句子：\n' + zh + '\n（有一張字卡和一個標點用不到）',
       answers: [en],
-      tip: en + '　先找誰（主詞），再決定 do／does、like／likes；問句後面放問號，其他放句點。',
+      tip: en + '　先找誰（主詞），再決定 ' + verbHint + '；問句後面放問號，其他放句點。',
+    };
+  },
+
+  /** I How many ＋ need／needs ＋ 單複數（四上 Unit 2 核心文法，4 種變化） */
+  'en-how-many'(rng, cfg) {
+    const bank = need(cfg);
+    const fruits = items(bank, 'fruits');
+    const f = rng.pick(fruits);
+    const plural = f.cols[0];
+    const sg = f.opts.sg || plural.replace(/s$/, '');
+    const unit = f.opts.unit || '個';
+    const nums = sectionItems(bank, 'numbers').filter((x) => Number(x.opts.n) >= 2);
+    const num = nums.length ? rng.pick(nums) : { cols: ['three', '三'], opts: { n: '3' } };
+    const people = items(bank, 'people', (x) => x.opts.pron !== 'I');
+    const p = rng.pick(people);
+    const third = isThird(p);
+    const subj = p.cols[0];
+    const mode = rng.int(0, 3);
+    if (mode === 0) {
+      // How many ___ do/does <subj> need?（一定要用複數）
+      const aux = third ? 'does' : 'do';
+      return {
+        type: '選擇', lang: 'en', speech: '',
+        text: '選出正確的字：\nHow many ___ ' + aux + ' ' + subj + ' need?',
+        options: rng.shuffle([{ text: plural, correct: true }, { text: sg, correct: false }]),
+        tip: 'How many（多少）後面的名詞一定要用複數（加 s）：How many ' + plural + ' ' + aux + ' ' + subj + ' need?',
+      };
+    }
+    if (mode === 1) {
+      // How many apples ___ Kate need?（do / does）
+      return {
+        type: '選擇', lang: 'en', speech: '',
+        text: '選出正確的字：\nHow many ' + plural + ' ___ ' + subj + ' need?',
+        options: rng.shuffle([{ text: 'do', correct: !third }, { text: 'does', correct: third }]),
+        tip: subj + (third ? ' 是 ' + p.opts.pron + '，用 does：How many ' + plural + ' does ' : ' 用 do：How many ' + plural + ' do ')
+          + subj + ' need?　' + DO_RULE,
+      };
+    }
+    if (mode === 2) {
+      // Kate ___ three apples.（need / needs）
+      const pp = rng.pick(items(bank, 'people'));
+      const t3 = isThird(pp);
+      const s = pp.opts.name || pp.cols[0] === 'I' ? pp.cols[0] : cap(pp.cols[0]);
+      return {
+        type: '選擇', lang: 'en', speech: '',
+        text: '選出正確的字：\n' + s + ' ___ ' + num.cols[0] + ' ' + plural + '.\n（' + zhName(pp.cols[1]) + '需要' + num.cols[1] + unit + f.cols[1] + '。）',
+        options: rng.shuffle([{ text: 'need', correct: !t3 }, { text: 'needs', correct: t3 }]),
+        tip: t3
+          ? pp.cols[0] + ' 是 ' + pp.opts.pron + '，肯定句 need 要加 s：' + s + ' needs ' + num.cols[0] + ' ' + plural + '.'
+          : pp.cols[0] + ' 不是 he、she，need 不加 s：' + s + ' need ' + num.cols[0] + ' ' + plural + '.',
+      };
+    }
+    // She needs one ___. vs She needs four ___.（單複數切換）
+    const pp = rng.pick(items(bank, 'people'));
+    const t3 = isThird(pp);
+    const s = pp.opts.name || pp.cols[0] === 'I' ? pp.cols[0] : cap(pp.cols[0]);
+    const verb = t3 ? 'needs' : 'need';
+    const isOne = rng.chance(0.5);
+    const qtyEn = isOne ? 'one' : num.cols[0];
+    const qtyZh = isOne ? '一' : num.cols[1];
+    return {
+      type: '選擇', lang: 'en', speech: '',
+      text: '選出正確的字：\n' + s + ' ' + verb + ' ' + qtyEn + ' ___.\n（' + zhName(pp.cols[1]) + '需要' + qtyZh + unit + f.cols[1] + '。）',
+      options: rng.shuffle([{ text: sg, correct: isOne }, { text: plural, correct: !isOne }]),
+      tip: isOne
+        ? '只有 1 個（one）的時候水果用單數、不加 s：' + s + ' ' + verb + ' one ' + sg + '.'
+        : '數量 2 個以上（' + qtyEn + '）的時候水果要用複數、加 s：' + s + ' ' + verb + ' ' + qtyEn + ' ' + plural + '.',
+    };
+  },
+
+  /** J 長母音 i：i_e、ie、igh 都唸 /aɪ/；分辨非長母音 i */
+  'en-long-i'(rng, cfg) {
+    const bank = need(cfg);
+    const longs = items(bank, 'long-i');
+    const shorts = items(bank, 'short-i');
+    const mode = rng.int(0, 2);
+    if (mode === 0) {
+      const it = rng.pick(longs);
+      const wrongs = rng.shuffle(shorts).slice(0, 3).map((x) => x.cols[0]);
+      return {
+        type: '選擇', lang: 'en', speech: '',
+        text: '哪一個字裡有長母音 i（唸 /aɪ/，像 bite、pie、night）？',
+        options: choice(rng, it.cols[0], wrongs),
+        tip: it.cols[0] + '（' + it.cols[1] + '）的 ' + it.opts.spell + ' 唸長母音 /aɪ/。i_e、ie、igh 都是長母音 i。',
+      };
+    }
+    if (mode === 1) {
+      const it = rng.pick(longs);
+      const blank = longIBlank(it.cols[0], it.opts.spell);
+      if (!blank) retry();
+      return {
+        type: '選擇', lang: 'en', speech: it.cols[0],
+        text: '按「🔊 聽」，空格要填哪一組字母？\n' + blank + '（' + it.cols[1] + '）',
+        options: rng.shuffle(['i_e', 'ie', 'igh'].map((x) => ({ text: x, correct: x === it.opts.spell }))),
+        tip: it.cols[0] + '（' + it.cols[1] + '）寫成 ' + it.opts.spell + '。i_e、ie、igh 唸起來都是長母音 /aɪ/，要記住拼法。',
+      };
+    }
+    const pairs = shorts.filter((x) => x.opts.long);
+    const sh = rng.pick(pairs);
+    const lg = longs.find((x) => x.cols[0] === sh.opts.long);
+    if (!lg) retry();
+    const sayLong = rng.chance(0.5);
+    const said = sayLong ? lg : sh;
+    return {
+      type: '選擇', lang: 'en', speech: said.cols[0], speechOnly: true,
+      text: '按「🔊 聽」，選出你聽到的字：',
+      options: rng.shuffle([{ text: lg.cols[0], correct: sayLong }, { text: sh.cols[0], correct: !sayLong }]),
+      tip: said.cols[0] + '（' + said.cols[1] + '）。' + lg.cols[0] + ' 唸長母音 /aɪ/，' + sh.cols[0] + ' 唸的音不同喔。',
+    };
+  },
+
+  /** K Review 1 長母音 a／e／i 三音綜合辨別（同音好朋友、分類辨音、聽音三選一） */
+  'en-vowel-mix'(rng, cfg) {
+    const bank = need(cfg);
+    const groups = [
+      { key: 'vowel-a', label: '長母音 a（/eɪ/，像 cake、rain、play）', shortLabel: '長母音 a（/eɪ/）', items: items(bank, 'vowel-a') },
+      { key: 'vowel-e', label: '長母音 e（/i/，像 tree、tea、these）', shortLabel: '長母音 e（/i/）', items: items(bank, 'vowel-e') },
+      { key: 'vowel-i', label: '長母音 i（/aɪ/，像 bite、pie、night）', shortLabel: '長母音 i（/aɪ/）', items: items(bank, 'vowel-i') },
+    ];
+    const triples = sectionItems(bank, 'vowel-triples');
+    const mode = triples.length ? rng.int(0, 2) : rng.int(0, 1);
+    if (mode === 0) {
+      // 哪一個字和 <sample> 有相同的長母音？
+      const g = rng.pick(groups);
+      const [sample, right] = rng.shuffle(g.items);
+      if (!sample || !right) retry();
+      const others = groups.filter((x) => x !== g).map((x) => rng.pick(x.items).cols[0]);
+      return {
+        type: '選擇', lang: 'en', speech: sample.cols[0],
+        text: '哪一個字的長母音和 ' + sample.cols[0] + ' 一樣？',
+        options: choice(rng, right.cols[0], others, 3),
+        tip: sample.cols[0] + '（' + sample.opts.spell + '）和 ' + right.cols[0] + '（' + right.opts.spell + '）都是' + g.shortLabel + '。',
+      };
+    }
+    if (mode === 1) {
+      // 這個字唸哪一種長母音？
+      const g = rng.pick(groups);
+      const it = rng.pick(g.items);
+      return {
+        type: '選擇', lang: 'en', speech: it.cols[0],
+        text: '「' + it.cols[0] + '」（' + it.cols[1] + '）裡面的母音唸哪一種長母音？',
+        options: rng.shuffle(groups.map((x) => ({ text: x.label, correct: x === g }))),
+        tip: it.cols[0] + '（' + it.cols[1] + '）的 ' + it.opts.spell + ' 唸' + g.shortLabel + '。',
+      };
+    }
+    // 聽音三選一（例如 bait / beat / bite）
+    const tr = rng.pick(triples);
+    const words = [tr.cols[0], tr.cols[1], tr.cols[2]];
+    const idx = rng.int(0, 2);
+    const said = words[idx];
+    const vNames = ['長母音 a（/eɪ/）', '長母音 e（/i/）', '長母音 i（/aɪ/）'];
+    return {
+      type: '選擇', lang: 'en', speech: said, speechOnly: true,
+      text: '按「🔊 聽」，選出你聽到的字：',
+      options: rng.shuffle(words.map((w, i) => ({ text: w, correct: i === idx }))),
+      tip: '剛才唸的是 ' + said + '（' + vNames[idx] + '）。' + (tr.opts.zh || ''),
+    };
+  },
+
+  /** L 英語短文閱讀理解（原創短文／對話，支援 _batch 同篇連答；標記 noRace 不進 60 秒搶答賽） */
+  'en-reading'(rng, cfg) {
+    const bank = need(cfg);
+    const passages = items(bank, 'passages');
+    const qs = items(bank, 'reading');
+    const pMap = new Map(passages.map((p) => [p.cols[0], p]));
+    let item = null;
+    if (cfg?._batch) {
+      if (!cfg._batch.queue) {
+        // 把有題目的短文隨機洗牌，每篇依序排進佇列，確保一次讀完 1 篇再換下一篇
+        const byP = new Map();
+        for (const q of qs) {
+          const pid = q.cols[0];
+          if (!pMap.has(pid)) continue;
+          if (!byP.has(pid)) byP.set(pid, []);
+          byP.get(pid).push(q);
+        }
+        const queue = [];
+        for (const pid of rng.shuffle([...byP.keys()])) queue.push(...byP.get(pid));
+        cfg._batch.queue = queue;
+        cfg._batch.idx = 0;
+      }
+      if (cfg._batch.queue.length) {
+        item = cfg._batch.queue[cfg._batch.idx % cfg._batch.queue.length];
+        cfg._batch.idx++;
+      }
+    }
+    if (!item) item = rng.pick(qs);
+    const p = pMap.get(item.cols[0]);
+    if (!p) retry();
+    const title = p.cols[1] || '';
+    const body = String(p.cols[2] || '').replace(/\\n/g, '\n');
+    const qText = item.cols[1];
+    const right = item.cols[2];
+    const wrongs = String(item.opts.wrong || '').split(';;').map((s) => s.trim()).filter(Boolean);
+    return {
+      type: '選擇', lang: 'en', speech: body.replace(/\n+/g, ' '), noRace: true,
+      text: '【閱讀短文】' + title + '\n' + body + '\n\n問題：' + qText,
+      options: choice(rng, right, wrongs),
+      tip: item.opts.tip || ('正確答案：' + right),
     };
   },
 };

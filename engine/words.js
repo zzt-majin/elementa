@@ -74,6 +74,7 @@ const HARD_TIP = 'c 後面接 a、o、u、子音或在字尾時唸 /k/（硬 c�
 export function bankCards(bank, sections, { picPath = '' } = {}) {
   const keys = Array.isArray(sections) ? sections : String(sections || '').split(/[,，、\s]+/).filter(Boolean);
   if (bank?.meta?.subject === '國語') return chineseBankCards(bank, keys);
+  if (bank?.meta?.subject === '自然') return scienceBankCards(bank, keys);
   const pic = (name) => (name ? picPath + name + '.svg' : '');
   const out = [];
   for (const key of keys) {
@@ -84,8 +85,15 @@ export function bankCards(bank, sections, { picPath = '' } = {}) {
       else if (key === 'activities') card = { front: a, speech: a, answer: b, tip: '原形：' + (opts.base || a) + (opts.s ? '；he/she 現在式：' + opts.s : ''), image: pic(opts.pic) };
       else if (key === 'places') card = { front: a, speech: a, answer: b, tip: 'I went to the ' + a + ' last weekend.', image: pic(opts.pic) };
       else if (key === 'drinks') card = { front: a, speech: a, answer: b, tip: 'Do you like ' + a + '?', image: pic(opts.pic) };
+      else if (key === 'fruits') card = { front: a + (opts.sg ? '（單數 ' + opts.sg + '）' : ''), speech: a, answer: b, tip: 'How many ' + a + ' do you need?', image: pic(opts.pic) };
       else if (key === 'long-e') card = { front: a, speech: a, answer: b, tip: '長母音 e（唸 /i/），寫成 ' + (opts.spell || '') + '。' };
       else if (key === 'short') card = { front: a, speech: a, answer: b, tip: '短母音，不是長 e' + (opts.long ? '；' + opts.long + ' 的音比較長。' : '。') };
+      else if (key === 'long-i') card = { front: a, speech: a, answer: b, tip: '長母音 i（唸 /aɪ/），寫成 ' + (opts.spell || '') + '。' };
+      else if (key === 'short-i') card = { front: a, speech: a, answer: b, tip: '不是長母音 i' + (opts.long ? '；和 ' + opts.long + ' 聽起來不同。' : '。') };
+      else if (key === 'vowel-a') card = { front: a, speech: a, answer: b, tip: '長母音 a（唸 /eɪ/），寫成 ' + (opts.spell || '') + '。' };
+      else if (key === 'vowel-e') card = { front: a, speech: a, answer: b, tip: '長母音 e（唸 /i/），寫成 ' + (opts.spell || '') + '。' };
+      else if (key === 'vowel-i') card = { front: a, speech: a, answer: b, tip: '長母音 i（唸 /aɪ/），寫成 ' + (opts.spell || '') + '。' };
+      else if (key === 'vowel-triples') card = { front: a + ' ／ ' + b + ' ／ ' + c, speech: a + ', ' + b + ', ' + c, answer: opts.zh || (a + '、' + b + '、' + c), tip: '依序是長母音 a（/eɪ/）→ 長母音 e（/i/）→ 長母音 i（/aɪ/），按喇叭聽聽三個音的差別！' };
       else if (key === 'sentences') card = { front: a, speech: a, answer: b, tip: c };
       else if (key === 'soft-c') card = { front: a, speech: a, answer: b, tip: SOFT_TIP + (opts.hard ? '（' + a + ' 的第二個 c 唸 /k/）' : '') };
       else if (key === 'hard-c') card = { front: a, speech: a, answer: b, tip: HARD_TIP };
@@ -213,6 +221,29 @@ function chineseBankCards(bank, keys) {
           speech: '',
         });
       }
+    }
+  }
+  return out;
+}
+
+/** 自然教材檔 → 學習屋重點卡（標題＋重點結論＋記憶小秘訣，支援台灣國語朗讀） */
+function scienceBankCards(bank, keys) {
+  const out = [];
+  for (const key of keys) {
+    const secTitle = bank?.sections?.[key]?.title || '';
+    for (const { cols, opts } of sectionItems(bank, key)) {
+      const [title = '', answer = ''] = cols;
+      if (!title || !answer) continue;
+      const head = opts.tag || secTitle;
+      out.push({
+        options: [],
+        image: '',
+        lang: 'zh',
+        front: (head ? `【${head}】\n` : '') + title.replace(/\\n/g, '\n'),
+        answer: answer.replace(/\\n/g, '\n'),
+        tip: (opts.tip || '').replace(/\\n/g, '\n'),
+        speech: `${title}。${answer}`.replace(/\\n/g, '，'),
+      });
     }
   }
   return out;

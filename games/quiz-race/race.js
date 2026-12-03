@@ -87,7 +87,7 @@ export function choiceSources(level) {
     let parts = [];
     try { parts = parseMake(level.meta.make); } catch { parts = []; }
     for (const { type, count } of parts) {
-      if (!qs.some((q) => q.gen === type && q.type === '選擇' && !q.noRace)) continue;
+      if (!qs.some((q) => q.gen === type && q.type === '選擇' && !q.noRace && !q.speechOnly)) continue;
       const had = out.find((x) => x.type === type);
       if (had) had.weight += count; else out.push({ kind: 'gen', type, weight: count, subject, ...(level.meta.bank ? { bank: level.meta.bank } : {}) });
     }
@@ -141,7 +141,7 @@ export function createDrawer(sources, { seed = newSeed(), cfgOf = () => ({}) } =
         const q = s.kind === 'gen'
           ? generateQuestion(s.type, rng, cfgOf(s.subject, s))
           : { ...s.q, options: rng.shuffle(s.q.options) };
-        if (q.type !== '選擇') continue;
+        if (q.type !== '選擇' || q.noRace || q.speechOnly) continue;
         const key = questionKey(q);
         if (seen.has(key)) { fallback = fallback || q; continue; }
         seen.add(key);

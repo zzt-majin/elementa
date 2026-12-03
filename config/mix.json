@@ -16,6 +16,11 @@
         { "count": 4, "minutes": 5 },
         { "count": 10, "minutes": 10 },
         { "count": 15, "minutes": 15 }
+      ],
+      "自然": [
+        { "count": 4, "minutes": 5 },
+        { "count": 10, "minutes": 10 },
+        { "count": 15, "minutes": 14 }
       ]
     }
   },
@@ -26,6 +31,11 @@
       { "count": 15, "minutes": 13 }
     ],
     "國語": [
+      { "count": 4, "minutes": 5 },
+      { "count": 10, "minutes": 10 },
+      { "count": 15, "minutes": 14 }
+    ],
+    "自然": [
       { "count": 4, "minutes": 5 },
       { "count": 10, "minutes": 10 },
       { "count": 15, "minutes": 14 }

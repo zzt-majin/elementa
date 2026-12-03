@@ -6,3 +6,6 @@
 
 2026-11-28 晚上又畫了 11 張飲料（coffee、cola、lemonade、tea、bubble-tea、hot-chocolate、soy-milk、water、juice、milk、milk-tea），給妹妹四上英語 Unit 1 用，
 一樣是自己畫的 SVG，沒有用課本照片或別人的素材，著作權屬於網站作者。
+
+2026-12-03 又畫了 7 張水果（apples、bananas、grapes、guavas、oranges、papayas、pineapples），給妹妹四上英語 Unit 2 與 Review 1 用，
+一樣是自己畫的 SVG，沒有用課本照片或別人的素材，著作權屬於網站作者。

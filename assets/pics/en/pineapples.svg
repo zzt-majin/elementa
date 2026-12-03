@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180" role="img" aria-hidden="true">
+<rect width="240" height="180" fill="#fffbe9"/>
+<rect y="138" width="240" height="42" fill="#efe2be"/>
+<ellipse cx="120" cy="146" rx="64" ry="8" fill="#d8c694" opacity=".6"/>
+<g transform="translate(-32 2) scale(.92)">
+  <path d="M120 66 L102 22 L114 48 L120 14 L126 48 L138 22 L120 66z" fill="#43a047"/>
+  <path d="M114 66 L86 38 L108 58z M126 66 L154 38 L132 58z" fill="#2e7d32"/>
+  <ellipse cx="120" cy="108" rx="34" ry="44" fill="#ffb300" stroke="#c77c00" stroke-width="2"/>
+  <g stroke="#d88a00" stroke-width="2" opacity=".75">
+    <path d="M96 84 L144 132 M90 102 L134 146 M106 70 L150 114"/>
+    <path d="M144 84 L96 132 M150 102 L106 146 M134 70 L90 114"/>
+  </g>
+</g>
+<g transform="translate(36 8) scale(.86)">
+  <path d="M120 66 L102 22 L114 48 L120 14 L126 48 L138 22 L120 66z" fill="#43a047"/>
+  <path d="M114 66 L86 38 L108 58z M126 66 L154 38 L132 58z" fill="#2e7d32"/>
+  <ellipse cx="120" cy="108" rx="34" ry="44" fill="#ffa000" stroke="#c77c00" stroke-width="2"/>
+  <g stroke="#d88a00" stroke-width="2" opacity=".75">
+    <path d="M96 84 L144 132 M90 102 L134 146 M106 70 L150 114"/>
+    <path d="M144 84 L96 132 M150 102 L106 146 M134 70 L90 114"/>
+  </g>
+</g>
+</svg>
