@@ -56,6 +56,12 @@ import { localDate } from '../engine/lunar.js';
 import { masteryOf, masteryUps, recommend, sortTowerLevels } from '../engine/mastery.js';
 import { createParentPin, createPendingStore } from '../engine/chinese.js';
 import { ensureZhuyinFont } from './zhuyin.js';
+import {
+  gameWorldRules, entryStateOf, canAffordCost, unlockRecord, dailyEntryRecord,
+  bigTwoResultRecord, bigTwoTodayStatus, gameWorldRecords, gameWorldWalletAdjust, isGameWorldUnlocked,
+} from '../engine/gameworld.js';
+import { makeMagicPortal, buildGameWorldPark } from './gameworld-3d.js';
+import { createBigTwoUI, buildRecordsNodes } from '../games/big-two/bigtwo-ui.js';
 
 const store = {
   get(k) { try { return localStorage.getItem('elementa.' + k); } catch { return null; } },
@@ -88,7 +94,7 @@ async function getJSON(url) {
  *     在她的島上寫測驗、看學習卡、玩搶答賽都不記成績、不給歐巴幣和寶石，也不呼叫 onResult。
  */
 export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoot, configPath = 'config/', levelsPath = 'content/levels/', wordsPath = 'content/words/', hooks = {} }) {
-  const [subjects, theme, world, text, quizConfig, cardsConfig, mixConfig, gameConfig, economyConfig, familyConfig, musicLoaded, calendarConfig, petsConfig, speechConfig, toysConfig, updatesConfig] = await Promise.all([
+  const [subjects, theme, world, text, quizConfig, cardsConfig, mixConfig, gameConfig, economyConfig, familyConfig, musicLoaded, calendarConfig, petsConfig, speechConfig, toysConfig, updatesConfig, gameWorldConfig] = await Promise.all([
     ...['subjects', 'theme', 'world', 'text'].map((n) => getJSON(configPath + n + '.json')),
     getJSON(configPath + 'quiz.json').catch(() => ({})), // 沒有 quiz.json 就用引擎預設
     getJSON(configPath + 'cards.json').catch(() => ({})), // 沒有 cards.json 就用引擎預設
@@ -102,7 +108,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     getJSON(configPath + 'speech.json').catch(() => ({})), // 英語朗讀：語言、速度
     getJSON(configPath + 'toys.json').catch(() => ({})), // 寶箱、裝備、飛盤、海邊女神
     getJSON(configPath + 'updates.json').catch(() => ({})), // 版本更新公告：跳幾天、歷史清單先列幾版
+    getJSON(configPath + 'gameworld.json').catch(() => ({})), // 遊戲世界（任意門、3D 遊樂園、大老二）
   ]);
+  const gwConf = gameWorldRules(gameWorldConfig);
+  const GW = () => text.gameWorld || {};
   // 綜合練習的題數和限時：先看 mix.json 的 byGrade（四上的英語放寬），再看 bySubject（英語 4 題 4 分…），沒有就用 presets
   const cleanPresets = (list) => (Array.isArray(list) ? list : [])
     .map((p) => ({ count: Math.round(Number(p.count)), minutes: Number(p.minutes) }))
@@ -201,15 +210,22 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   view.scene.add(bridgesGroup);
   const mistGroup = new THREE.Group(); // 還沒連上的島周圍的淡霧
   view.scene.add(mistGroup);
-  // 姐妹的群島（世界設定第 5 步）：放在 world.json 的 road.offset，公路從自己的數學島接過去
+  // 2026-12-03：刪除連接姐妹島嶼的公路，改於數學島南岸放「魔法任意門」通往獨立 3D 遊樂園
   const visitRoot = new THREE.Group();
+  visitRoot.visible = false;
   view.scene.add(visitRoot);
-  const visitIslands = new THREE.Group(); // 她的島
-  const visitBridges = new THREE.Group(); // 她蓋好的橋
-  const visitMist = new THREE.Group(); // 她還沒連上的島周圍的淡霧
+  const visitIslands = new THREE.Group();
+  const visitBridges = new THREE.Group();
+  const visitMist = new THREE.Group();
   visitRoot.add(visitIslands, visitBridges, visitMist);
-  const roadGroup = new THREE.Group(); // 公路（還沒蓋：虛線和浮標）
+  const roadGroup = new THREE.Group();
+  roadGroup.visible = false;
   view.scene.add(roadGroup);
+  const portalGroup = new THREE.Group(); // 數學島南岸魔法任意門
+  view.scene.add(portalGroup);
+  const parkGroup = new THREE.Group(); // 獨立 3D 遊戲世界遊樂園（進入時顯示）
+  parkGroup.visible = false;
+  view.scene.add(parkGroup);
   const roadRaw = world.road || {};
   const [roadOx, roadOz] = Array.isArray(roadRaw.offset) && roadRaw.offset.length === 2 ? roadRaw.offset.map(Number) : [0, 150];
   const visitDefs = subjects.islands.map((d) => ({ ...d, position: [d.position[0] + roadOx, d.position[1] + roadOz] }));
@@ -218,10 +234,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const familyKids = (Array.isArray(familyConfig?.kids) ? familyConfig.kids : []).filter((k) => typeof k === 'string' && k.trim()).map((k) => k.trim());
   const kids = [...new Set([...familyKids, ...kidsIn(levels)])];
   let kid = kids.includes(store.get('kid')) ? store.get('kid') : kids[0] || null;
-  /** 公路通到誰的群島：家裡另一個小孩（只有一個小孩就沒有公路） */
   const otherKid = () => kids.find((k) => k !== kid) || null;
-  const hasVisit = kids.length > 1;
-  waves.build(hasVisit ? [...subjects.islands, ...visitDefs] : subjects.islands, world.island);
+  waves.build(subjects.islands, world.island);
   let focused = null;
   let lastBuilding = null;
 
@@ -252,8 +266,15 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const loginConf = loginRules(economyConfig?.login);
   const walletOf = (k) => {
     const list = builds.effective(k);
-    const bonuses = loginSummary({ builds: list, rules: loginConf, timeZone: calTz }).bonuses;
-    return computeWallet({ history: ledger.history(k), spends: [...list.filter((b) => !NOT_MONEY.has(b.kind)), ...feeSpends({ builds: list, rules: petConf, now: Date.now(), timeZone: calTz })], bonuses, rules: econ, islandOf });
+    const loginBonuses = loginSummary({ builds: list, rules: loginConf, timeZone: calTz }).bonuses;
+    const gwAdj = gameWorldWalletAdjust(list, gwConf);
+    return computeWallet({
+      history: ledger.history(k),
+      spends: [...list.filter((b) => !NOT_MONEY.has(b.kind)), ...gwAdj.spends, ...feeSpends({ builds: list, rules: petConf, now: Date.now(), timeZone: calTz })],
+      bonuses: [...loginBonuses, ...gwAdj.bonuses],
+      rules: econ,
+      islandOf,
+    });
   };
   /**
    * 今天有來玩（小公主走動、點島或建築）：今天還沒領每日登入獎勵，就跳領獎視窗（2026-11-30 起按「領取」才記、才給錢）。
@@ -365,11 +386,13 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const p = petByKey.get(f.key);
       return { ...f, name: p?.name || '', breed: p?.breed || '' };
     });
+    const gwAdj = gameWorldWalletAdjust(list, gwConf);
     return walletStatement({
       history: ledger.history(k),
-      spends: list.filter((b) => !NOT_MONEY.has(b.kind)),
+      spends: [...list.filter((b) => !NOT_MONEY.has(b.kind)), ...gwAdj.spends],
       fees,
       login,
+      extraBonuses: gwAdj.bonuses,
       rules: econ,
       islandOf,
       now,
@@ -846,7 +869,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     throwBtn.addEventListener('contextmenu', (e) => e.preventDefault());
   }
   /** 現在能不能丟：走路模式、沒有打開面板、不是在作答、不是在蓋橋 */
-  const canThrow = () => mode === 'walk' && !paused && !hud.isOpen() && !growing && !calendar.isOpen() && !craft?.active() && !playMode?.active();
+  const canThrow = () => !inGameWorld && mode === 'walk' && !paused && !hud.isOpen() && !growing && !calendar.isOpen() && !craft?.active() && !playMode?.active();
   let throwShown = false;
   function syncThrow() {
     if (!throwBtn) return;
@@ -1235,9 +1258,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   let visitReach = new Set(); // 她的群島上走得到的島（她的數學島＋她蓋好的橋連過去的）
   let onVisit = false; // 小公主現在站在她的群島上
   /** 這座島上要留給橋的路（不種樹）：島自己的座標裡的方向。visit = 姐妹群島上的島（公路從北邊接過來） */
-  function pathsFor(code, visit = false) {
+  function pathsFor(code) {
     const out = [];
-    if (roadLine && code === homeCode) out.push(visit ? { x: -roadLine.u.x, z: -roadLine.u.z, half: rcfg.width / 2 } : { x: roadLine.u.x, z: roadLine.u.z, half: rcfg.width / 2 });
+    // 數學島南岸保留通路給魔法任意門，不種樹與粉紅石頭
+    if (code === homeCode) out.push({ x: 0, z: 1, half: 2.2 });
     for (const b of plan) {
       if (b.from !== code && b.to !== code) continue;
       const u = lineOf(b).u;
@@ -1343,8 +1367,273 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     refreshDiary();
     setTimeout(checkCelebrate, 0); // 換小孩、雲端合併進來別台蓋的橋，也看看要不要祝賀
   }
-  /** 小公主能走的地方：走得到的島＋蓋好的橋；門口：那些島上的建築＋還沒蓋的橋頭 */
+  // ---------- 遊戲世界（魔法任意門、3D 夢幻遊樂園、大老二，2026-12-03 家長定）----------
+  let inGameWorld = false;
+  let gwPortal = null;
+  let parkView = null;
+  let gwBarEl = null;
+
+  function portalWorldPos() {
+    const homeDef = isl(homeCode) || subjects.islands[0];
+    const baseR = (world.island?.radius || 23.4) * (homeDef?.size || 1);
+    const grassR = baseR * 0.84;
+    return {
+      x: homeDef?.position?.[0] || 0,
+      z: (homeDef?.position?.[1] || 0) + grassR - gwConf.portal.offsetFromEdge,
+    };
+  }
+
+  function ensureGwBar() {
+    if (gwBarEl) return gwBarEl;
+    const bar = document.createElement('div');
+    bar.id = 'gw-bar';
+    bar.className = 'gw-bar';
+    bar.hidden = true;
+    const tag = document.createElement('span');
+    tag.className = 'gw-bar-tag';
+    tag.textContent = GW().parkTag || '🎡 遊戲世界遊樂園';
+    const recBtn = document.createElement('button');
+    recBtn.type = 'button';
+    recBtn.className = 'btn ghost small';
+    recBtn.textContent = GW().recordsBtn || '🏆 遊戲成績';
+    recBtn.addEventListener('click', openGameWorldRecords);
+    const backBtn = document.createElement('button');
+    backBtn.type = 'button';
+    backBtn.className = 'btn small';
+    backBtn.textContent = GW().backHomeBtn || '🏠 返回故事島';
+    backBtn.addEventListener('click', exitGameWorld);
+    bar.append(tag, recBtn, backBtn);
+    hudRoot.append(bar);
+    gwBarEl = bar;
+    return bar;
+  }
+
+  function syncGwBar() {
+    const bar = ensureGwBar();
+    bar.hidden = !inGameWorld;
+  }
+
+  function setWorldVisibility(showPark) {
+    islandsGroup.visible = !showPark;
+    bridgesGroup.visible = !showPark;
+    mistGroup.visible = !showPark;
+    zipGroup.visible = !showPark;
+    portalGroup.visible = !showPark;
+    parkGroup.visible = showPark;
+    for (const p of petViews.values()) if (p.model?.group) p.model.group.visible = !showPark;
+    for (const v of chestViews.values()) if (v.group) v.group.visible = !showPark;
+  }
+
+  function drawPortal() {
+    portalGroup.clear();
+    gwPortal = null;
+    const unlocked = !!(kid && isGameWorldUnlocked(builds.effective(kid)));
+    const p = portalWorldPos();
+    gwPortal = makeMagicPortal(colors, {
+      labelText: unlocked ? (GW().portalSignOpen || '遊戲世界') : (GW().portalSignLocked || '開啟遊戲世界'),
+      labelSub: unlocked ? (GW().portalSignSubOpen || '穿過任意門去遊樂園') : (GW().portalSignSubLocked || '100 歐巴幣＋各 5 寶石'),
+      tag: 'gw-portal',
+    });
+    gwPortal.group.position.set(p.x, 0.9, p.z);
+    portalGroup.add(gwPortal.group);
+  }
+
+  /** 若上次玩大老二中途關閉／重整網頁，自動結算為認輸（防逃跑洗牌） */
+  function settleAbandonedMatch(k) {
+    if (!k) return;
+    const raw = store.get('gw.active.' + k);
+    if (!raw) return;
+    store.set('gw.active.' + k, '');
+    try {
+      const m = JSON.parse(raw);
+      if (!m || !m.day || !m.bet) return;
+      const rec = bigTwoResultRecord({
+        id: newEntryId(m.at || Date.now()),
+        at: m.at || Date.now(),
+        day: m.day,
+        round: m.round || 1,
+        diff: m.diff || gwConf.bigTwo.defaultDifficulty,
+        won: false,
+        bet: m.bet,
+        remaining: 13,
+        rules: gwConf,
+      });
+      if (rec && builds.add(k, rec)) {
+        try { hooks.onBuild?.(k, { ...rec, name: '大老二中途離開' }); } catch (err) { console.error(err); }
+      }
+    } catch { /* 略過損壞資料 */ }
+  }
+
+  function openGameWorldRecords() {
+    if (!kid || !calendar.dialog) return;
+    const data = gameWorldRecords(builds.effective(kid), gwConf);
+    const node = buildRecordsNodes({ recordsData: data, text, timeZone: calTz });
+    calendar.dialog([node], GW().recordsTitle || '🏆 遊戲世界成績紀錄', { closeLabel: GW().close || '關閉' });
+  }
+
+  const bigTwoUI = createBigTwoUI(gameRoot, {
+    rules: gwConf,
+    text,
+    timeZone: calTz,
+    sfx: toolSfx,
+    getState() {
+      const list = kid ? builds.effective(kid) : [];
+      const w = kid ? walletOf(kid) : { coins: 0, gems: {} };
+      const day = todayKey() || new Date().toISOString().slice(0, 10);
+      return {
+        coins: w.coins,
+        today: bigTwoTodayStatus(list, { day, rules: gwConf }),
+        recordsData: gameWorldRecords(list, gwConf),
+      };
+    },
+    onMatchStart({ bet, diff, round }) {
+      if (!kid) return;
+      const day = todayKey() || new Date().toISOString().slice(0, 10);
+      store.set('gw.active.' + kid, JSON.stringify({ day, bet, diff, round, at: Date.now() }));
+    },
+    onMatchEnd({ bet, diff, round, won, remaining }) {
+      if (!kid) return { coins: 0, today: { played: 0, max: gwConf.bigTwo.dailyMax, left: gwConf.bigTwo.dailyMax, nextRound: 1 } };
+      store.set('gw.active.' + kid, '');
+      const day = todayKey() || new Date().toISOString().slice(0, 10);
+      const rec = bigTwoResultRecord({
+        id: newEntryId(),
+        at: Date.now(),
+        day,
+        round,
+        diff,
+        won,
+        bet,
+        remaining,
+        rules: gwConf,
+      });
+      if (rec && builds.add(kid, rec)) {
+        const dLabel = gwConf.bigTwo.difficulties[diff]?.label || diff;
+        try { hooks.onBuild?.(kid, { ...rec, name: `大老二（${dLabel}・${won ? '勝' : '負'}）` }); } catch (err) { console.error(err); }
+      }
+      showWallet();
+      const list = builds.effective(kid);
+      return {
+        coins: walletOf(kid).coins,
+        today: bigTwoTodayStatus(list, { day, rules: gwConf }),
+      };
+    },
+    onOpenChange(open) { paused = open; },
+    onClose() {},
+  });
+
+  function enterGameWorld() {
+    if (craft?.active()) craft.cancel();
+    playMode?.abort();
+    pendingHarvest = null;
+    hud.close();
+    walker.stop();
+    door = null;
+    hud.setEnter(null);
+    if (!parkView) {
+      parkView = buildGameWorldPark(colors, gwConf, {
+        bigTwoTitle: GW().bigTwoTitle || '大老二撲克牌館',
+        returnPortal: GW().returnPortal || '返回故事島',
+        returnPortalSub: GW().returnPortalSub || '穿過任意門回家',
+        recordsLabel: '遊戲成績',
+      });
+      parkGroup.add(parkView.group);
+    }
+    inGameWorld = true;
+    setWorldVisibility(true);
+    waves.build([{ position: [0, 0], size: gwConf.park.radius / (world.island?.radius || 23.4) }], world.island);
+    area = computeArea();
+    walker.place(parkView.spawn);
+    princessModel.group.position.set(walker.x, 0.9, walker.z);
+    princessModel.group.rotation.y = walker.heading;
+    mode = 'walk';
+    rig.follow(playerPoint, { snap: true });
+    hud.setMap(false, () => setMode(mode === 'map' ? 'walk' : 'map'));
+    syncGwBar();
+    toolSfx.play('portal');
+    setTimeout(checkCelebrate, 300);
+  }
+
+  function exitGameWorld() {
+    if (!inGameWorld) return;
+    if (bigTwoUI.isOpen) bigTwoUI.close();
+    inGameWorld = false;
+    pendingHarvest = null;
+    hud.close();
+    walker.stop();
+    door = null;
+    hud.setEnter(null);
+    setWorldVisibility(false);
+    waves.build(subjects.islands, world.island);
+    area = computeArea();
+    const p = portalWorldPos();
+    walker.place({ x: p.x, z: p.z - 2.6, heading: Math.PI });
+    princessModel.group.position.set(walker.x, 0.9, walker.z);
+    princessModel.group.rotation.y = walker.heading;
+    mode = 'walk';
+    rig.follow(playerPoint, { snap: true });
+    hud.setMap(false, () => setMode(mode === 'map' ? 'walk' : 'map'));
+    syncGwBar();
+    toolSfx.play('portal');
+  }
+
+  function openGameWorldPortal() {
+    focused = null;
+    lastBuilding = null;
+    walker.stop();
+    const T = GW();
+    if (!kid) {
+      hud.showNotice({ title: T.unlockTitle || '開啟遊戲世界', body: T.locked || '請先登入帳號喔！', ok: T.close || '我知道了' });
+      return;
+    }
+    const day = todayKey() || new Date().toISOString().slice(0, 10);
+    const st = entryStateOf({ builds: builds.effective(kid), now: Date.now(), day });
+    if (st.state === 'free') {
+      enterGameWorld();
+      return;
+    }
+    const isUnlock = st.state === 'locked';
+    const cost = isUnlock ? gwConf.unlock : gwConf.dailyEntry;
+    const w = walletOf(kid);
+    const pay = canAffordCost(w, cost);
+    const vals = {
+      price: roadPriceText(cost),
+      have: haveText(w, cost),
+      short: roadPriceText({ coins: pay.shortCoins, gems: pay.shortGems }, '、'),
+    };
+    hud.showBridge({
+      title: isUnlock ? (T.unlockTitle || '✨ 開啟遊戲世界') : (T.ticketTitle || '🎡 進入遊戲世界'),
+      body: isUnlock ? (T.unlockBody || '') : (T.ticketBody || ''),
+      note: isUnlock ? (T.unlockNote || '') : (T.ticketNote || ''),
+      price: fill(T.price || '需要：{price}', vals),
+      have: fill(T.have || '現在有：{have}', vals),
+      short: fill(T.short || '還差 {short}', vals),
+      state: pay.ok ? 'ready' : 'short',
+      builtText: '',
+      lockedText: T.locked || '',
+      buildLabel: fill(isUnlock ? (T.unlockBuild || '開啟遊戲世界') : (T.ticketBuild || '付門票進入遊樂園'), vals),
+      confirmLabel: fill(isUnlock ? (T.unlockConfirm || '確定花 {price}嗎？') : (T.ticketConfirm || '確定花 {price}嗎？'), vals),
+      nthText: '',
+      whyLabel: '',
+      onBuild() {
+        if (!kid) return;
+        const cur = walletOf(kid);
+        if (!canAffordCost(cur, cost).ok) { openGameWorldPortal(); return; }
+        const rec = isUnlock
+          ? unlockRecord({ id: newEntryId(), at: Date.now(), rules: gwConf })
+          : dailyEntryRecord({ id: newEntryId(), at: Date.now(), day, rules: gwConf });
+        if (!rec || !builds.add(kid, rec)) { openGameWorldPortal(); return; }
+        try { hooks.onBuild?.(kid, { ...rec, name: isUnlock ? '開啟遊戲世界' : '遊戲世界每日門票' }); } catch (err) { console.error(err); }
+        showWallet();
+        drawPortal();
+        refreshDiary();
+        enterGameWorld();
+      },
+    }, backToAll);
+  }
+
+  /** 小公主能走的地方：在遊戲世界裡用遊樂園地形；在故事島用走得到的島＋蓋好的橋＋南岸魔法任意門 */
   function computeArea() {
+    if (inGameWorld && parkView) return parkView.area;
     const groups = islandsGroup.children.filter((g) => reach.has(g.userData.island));
     if (!groups.length) return null;
     const parts = groups.map((g) => walkAreaOf(g));
@@ -1354,7 +1643,6 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     for (const [key, v] of bridgeViews) {
       if (v.kind === 'built' && growing?.key !== key) grounds.push({ ...bridgeStrip(v.line), bridge: key });
       if (v.kind === 'site') {
-        // 橋頭：站在走得到的那一頭的草地邊上
         const fromSide = reach.has(v.b.from);
         const end = fromSide ? v.line.a : v.line.b;
         const dir = fromSide ? v.line.u : { x: -v.line.u.x, z: -v.line.u.z };
@@ -1362,9 +1650,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       }
     }
     const obstacles = parts.flatMap((p) => p.obstacles);
-    // 寶箱：擋路，前面是「打開寶箱」的門口
     for (const v of chestViews.values()) if (v.shown && v.door()) { obstacles.push(v.obstacle()); doors.push(v.door()); }
-    // 砍掉的樹、撿走的石頭不擋路；拿著斧頭（鏟子）時，自己島上的樹（石頭）旁邊是「砍樹」（「撿石頭」）的門口
     for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].id && harvestView.isCut(obstacles[i].id)) obstacles.splice(i, 1);
     const held = heldItem();
     if (held === 'axe' || held === 'shovel') {
@@ -1375,35 +1661,16 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         doors.push({ kind: held === 'axe' ? 'chop' : 'dig', id: 'h:' + t.id, target: t.id, x: t.x, z: t.z, reach: t.r + harvestConf.reach + (Number(av.body) || 0.35) });
       }
     }
-    // 寵物能走的地方：自己走得到的島＋蓋好的橋（不放公路和姐妹的群島，走到公路口就過不去）
+    // 數學島南岸魔法任意門：擋路圓＋門口互動
+    const pp = portalWorldPos();
+    obstacles.push({ x: pp.x, z: pp.z, r: 1.4 });
+    doors.push({ kind: 'gw-portal', id: 'gw-portal', x: pp.x, z: pp.z - 2.0, face: 0, reach: gwConf.portal.reach });
+
     const pets = { grounds: grounds.slice(), obstacles: obstacles.slice(), spawn: home.spawn };
-    let visitPets = null; // 姐妹的狗狗能走的地方：她走得到的島＋她蓋好的橋（不走公路）
-    if (roadLine && roadInfo) {
-      // 公路蓋好了：公路（走起來比較快）＋她的群島上走得到的島和她蓋好的橋
-      if (growing?.key !== ROAD_KEY) grounds.push({ ...bridgeStrip(roadLine), road: true, fast: roadFast });
-      const vparts = visitIslands.children.filter((g) => visitReach.has(g.userData.island)).map((g) => walkAreaOf(g));
-      const vhome = vparts.find((p) => p.island === homeCode) || vparts[0];
-      visitPets = { grounds: [], obstacles: [], spawn: vhome ? vhome.spawn : home.spawn };
-      for (const p of vparts) {
-        visitPets.grounds.push({ type: 'circle', cx: p.cx, cz: p.cz, r: p.radius, grassR: p.grassR, slopeR: p.slopeR, sandTop: p.sandTop, island: p.island, visit: true });
-        visitPets.obstacles.push(...p.obstacles);
-        grounds.push({ type: 'circle', cx: p.cx, cz: p.cz, r: p.radius, grassR: p.grassR, slopeR: p.slopeR, sandTop: p.sandTop, island: p.island, visit: true });
-        obstacles.push(...p.obstacles);
-        doors.push(...p.doors.map((d) => ({ ...d, visit: true, id: 'visit:' + d.island + ':' + d.kind })));
-      }
-      const o = otherKid();
-      const vbuilt = o ? builds.built(o) : new Set();
-      for (const b of plan) if (vbuilt.has(b.key)) { grounds.push({ ...bridgeStrip(visitLineOf(b)), visit: true }); visitPets.grounds.push({ ...bridgeStrip(visitLineOf(b)), visit: true }); }
-      if (!visitPets.grounds.length) visitPets = null;
-    } else if (roadLine && roadView?.kind === 'site') {
-      // 公路的路口：數學島南邊的草地邊上
-      const u = roadLine.u;
-      doors.push({ kind: 'road', key: ROAD_KEY, id: 'road', x: roadLine.a.x - u.x * 0.8, z: roadLine.a.z - u.z * 0.8, face: Math.atan2(u.x, u.z), reach: Math.max(doorDistance, rcfg.width) });
-    }
-    return { grounds, obstacles, doors, spawn: home.spawn, top: home.top, pets, visitPets };
+    return { grounds, obstacles, doors, spawn: home.spawn, top: home.top, pets, visitPets: null };
   }
 
-  /** 公路和姐妹的群島：她蓋好的橋、淡霧、公路（還沒蓋就是虛線和浮標） */
+  /** 原公路位置改為繪製數學島南岸魔法任意門 */
   function drawVisit() {
     roadGroup.clear();
     visitBridges.clear();
@@ -1411,26 +1678,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     roadView = null;
     roadInfo = null;
     visitReach = new Set();
-    const o = otherKid();
-    if (!o || !roadLine) return;
-    roadInfo = builds.road(kids);
-    const vbuilt = builds.built(o);
-    visitReach = reachable(plan, vbuilt, homeCode);
-    for (const b of plan) {
-      if (!vbuilt.has(b.key)) continue;
-      const v = makeBridge(visitLineOf(b), colors, bcfg, b.key);
-      visitBridges.add(v.group);
-    }
-    for (const def of visitDefs) if (!visitReach.has(def.code)) visitMist.add(makeMist(def, world.island, bcfg));
-    if (roadInfo) {
-      const v = makeBridge(roadLine, colors, rcfg, ROAD_KEY);
-      roadGroup.add(v.group);
-      roadView = { kind: 'built', view: v };
-    } else {
-      const v = makeBridgeSite(roadLine, colors, rcfg, ROAD_KEY, R().signTitle || '', roadPriceText(roadPrice(econ.build.road), ' '));
-      roadGroup.add(v.group);
-      roadView = { kind: 'site', view: v };
-    }
+    drawPortal();
   }
   /** 「150 歐巴幣＋60 鑽石」 */
   function roadPriceText(p, sep) {
@@ -1439,78 +1687,16 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     for (const [code, n] of Object.entries(p.gems || {})) parts.push(n + ' ' + (econ.gems[code]?.name || code));
     return parts.join(sep ?? (R().joiner || '＋'));
   }
-  /** 「200 歐巴幣、70 鑽石」：現在有多少（只列公路要用到的） */
+  /** 「200 歐巴幣、70 鑽石」：現在有多少 */
   function haveText(w, p) {
     const parts = [(w.coins || 0) + ' ' + (econ.currencyName || '歐巴幣')];
     for (const code of Object.keys(p.gems || {})) parts.push((w.gems[code] || 0) + ' ' + (econ.gems[code]?.name || code));
     return parts.join('、');
   }
-
-  /** 點公路的浮標、虛線，或站在路口按「蓋公路」：打開建設面板 */
-  function openRoad() {
-    const o = otherKid();
-    if (!o || !roadLine) return;
-    focused = null;
-    lastBuilding = null;
-    walker.stop();
-    const T = R();
-    const price = roadPrice(econ.build.road);
-    const w = kid ? walletOf(kid) : { coins: 0, gems: {} };
-    const pay = canAfford(w, price);
-    const state = roadInfo || growing?.key === ROAD_KEY ? 'built' : !kid ? 'locked' : pay.ok ? 'ready' : 'short';
-    const vals = {
-      other: o,
-      coin: econ.currencyName || '歐巴幣',
-      price: roadPriceText(price),
-      have: haveText(w, price),
-      short: roadPriceText(pay.short, '、'),
-      who: roadInfo ? (roadInfo.kid === kid ? '你' : roadInfo.kid) : '',
-    };
-    if (mode === 'map') rig.focus(new THREE.Vector3(roadLine.mid.x, 0, roadLine.mid.z), 1.2);
-    hud.showBridge({
-      title: fill(T.title, vals),
-      body: fill(T.body, vals),
-      note: fill(T.note, vals),
-      price: fill(T.price, vals),
-      have: fill(T.have, vals),
-      short: fill(T.short, vals),
-      state,
-      builtText: fill(T.built, vals),
-      lockedText: '',
-      buildLabel: fill(T.build, vals),
-      confirmLabel: fill(T.confirm, vals),
-      nthText: '',
-      whyLabel: '',
-      onBuild: () => buildRoad(),
-    }, backToAll);
-  }
-
-  /** 真的蓋公路：錢從蓋的人扣，蓋好兩個人都能走 */
-  function buildRoad() {
-    if (!kid || !roadLine || !otherKid() || roadInfo || growing || roadView?.kind !== 'site') return false;
-    const price = roadPrice(econ.build.road);
-    if (!canAfford(walletOf(kid), price).ok) { openRoad(); return false; }
-    const rec = { id: newEntryId(), at: Date.now(), kind: 'road', key: ROAD_KEY, coins: price.coins, gems: price.gems };
-    if (!builds.add(kid, rec)) { openRoad(); return false; }
-    try { hooks.onBuild?.(kid, { ...rec, name: (isl(homeCode)?.name || '') + '—' + fill(R().archipelago, { other: otherKid() }) }); } catch (err) { console.error(err); }
-    showWallet();
-    hud.close();
-    door = null;
-    hud.setEnter(null);
-    roadInfo = { kid, build: rec };
-    roadGroup.remove(roadView.view.group);
-    const nb = makeBridge(roadLine, colors, rcfg, ROAD_KEY);
-    nb.grow(0);
-    roadGroup.add(nb.group);
-    roadView = { kind: 'built', view: nb };
-    growing = { key: ROAD_KEY, t: 0, view: nb, line: roadLine, road: true };
-    rig.flyTo(new THREE.Vector3(roadLine.mid.x, 1, roadLine.mid.z), roadLine.len * 0.75 + 12, roadLine.len * 0.5 + 10);
-    return true;
-  }
-  /** 現在在不在姐妹的群島那一邊（地圖要看哪一邊） */
-  const visitSide = () => !!(roadLine && onVisit);
-  const overviewAt = () => (visitSide() ? { x: (world.camera?.overviewCenter?.[0] || 0) + roadOx, z: (world.camera?.overviewCenter?.[1] || 0) + roadOz } : null);
-  const visitNote = () => fill(R().visitPanel, { other: otherKid() || '', coin: econ.currencyName || '歐巴幣' });
+  function openRoad() { openGameWorldPortal(); }
+  function buildRoad() { return false; }
+  const overviewAt = () => (inGameWorld ? { x: 0, z: 0 } : null);
+  const visitNote = () => '';
   const otherEnd = (b) => (reach.has(b.from) ? b.to : b.from);
 
   /** 點浮標、虛線，或站在橋頭按「蓋橋」：打開建設面板 */
@@ -1682,33 +1868,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
 
   function rebuild() {
+    if (inGameWorld) exitGameWorld();
+    if (kid) settleAbandonedMatch(kid);
     buildOwnIslands();
-    // 姐妹的群島：照她的關卡蓋村子；島名寫「妹妹的數學島」；上空一個大牌子「妹妹的群島」
     visitIslands.clear();
-    const o = otherKid();
-    if (o && roadLine) {
-      for (const def of visitDefs) {
-        const info = levelsFor(levels, { kid: o, subject: def.subject });
-        const g = buildIsland({ ...def, name: fill(R().islandName, { other: o, name: def.name }) }, colors, {
-          island: world.island,
-          village: world.village,
-          levelCount: info.count,
-          labels: { construction: text.construction, count: text.islandCount },
-          paths: pathsFor(def.code, true),
-        });
-        g.userData.phase = def.position[0] * 0.3 + def.position[1] * 0.2;
-        g.userData.visit = true;
-        visitIslands.add(g);
-      }
-      const home = visitIsl(homeCode);
-      const tex = textTexture(fill(R().archipelago, { other: o }), { fg: colors.label || '#4a3343', bg: 'rgba(255,255,255,0.95)', w: 640, h: 180, size: 96, round: true, border: colors.main });
-      const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false }));
-      sign.scale.set(18, 18 * (180 / 640), 1);
-      sign.position.set(home.position[0], 22, home.position[1]);
-      sign.raycast = () => {};
-      sign.renderOrder = 9;
-      visitIslands.add(sign);
-    }
     drawBridges();
     showWallet();
     placeAtHome();
@@ -2131,7 +2294,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     door = null;
     hud.setEnter(null);
     showLabels();
-    if (m === 'map') rig.overview(overviewAt()); else rig.follow(playerPoint);
+    if (m === 'map') {
+      if (inGameWorld) rig.flyTo(new THREE.Vector3(0, 0, 0), 58, 52);
+      else rig.overview(overviewAt());
+    } else {
+      rig.follow(playerPoint);
+    }
     hud.setMap(m === 'map', () => setMode(mode === 'map' ? 'walk' : 'map'));
     hud.setHint(m === 'map' ? (W.hintMap || text.hint) : touch ? (W.hintTouch || text.hint) : text.hint);
   }
@@ -2144,7 +2312,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       focused = null;
       lastBuilding = null;
       hud.close();
-      rig.resetView(overviewAt());
+      if (inGameWorld) rig.flyTo(new THREE.Vector3(0, 0, 0), 58, 52);
+      else rig.resetView(overviewAt());
     } else {
       rig.resetView();
     }
@@ -2157,7 +2326,11 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (mode !== 'walk' || !door || hud.isOpen() || paused) return;
     walker.stop();
     if (door.kind === 'bridge') openBridge(door.key);
-    else if (door.kind === 'road') openRoad();
+    else if (door.kind === 'gw-portal' || door.kind === 'road') openGameWorldPortal();
+    else if (door.kind === 'gw-bigtwo') bigTwoUI.open();
+    else if (door.kind === 'gw-records') openGameWorldRecords();
+    else if (door.kind === 'gw-soon') hud.flash(GW().soonFlash || '🎁 神秘新遊戲籌備中，敬請期待喔！', 3200);
+    else if (door.kind === 'gw-return') exitGameWorld();
     else if (door.kind === 'chest') openChest(door.item);
     else if (door.kind === 'chop' || door.kind === 'dig') harvestOne(door.target);
     else if (door.kind === 'play') { if (playMode.start(door)) { door = null; hud.setEnter(null); } } // 盪鞦韆、溜滑梯、溜索（第 3 段）
@@ -2185,12 +2358,24 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   let down = null;
+  function gwActionOf(obj) {
+    for (let o = obj; o; o = o.parent) if (o.userData?.gwAction) return o.userData.gwAction;
+    return '';
+  }
   function hitAt(e) {
     const rect = canvas.getBoundingClientRect();
     ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(ndc, view.camera);
-    const hits = raycaster.intersectObjects([...islandsGroup.children, ...bridgesGroup.children, ...visitIslands.children, ...visitBridges.children, ...roadGroup.children], true);
-    for (const h of hits) { const w = whatWasHit(h.object); if (w) return { ...w, visit: isUnder(h.object, visitRoot), point: h.point || null }; }
+    const roots = inGameWorld
+      ? [...parkGroup.children]
+      : [...islandsGroup.children, ...bridgesGroup.children, ...portalGroup.children];
+    const hits = raycaster.intersectObjects(roots, true);
+    for (const h of hits) {
+      const act = gwActionOf(h.object);
+      if (act) return { island: null, building: null, bridge: null, gwAction: act, point: h.point || null };
+      const w = whatWasHit(h.object);
+      if (w) return { ...w, visit: false, point: h.point || null };
+    }
     return null;
   }
   function isUnder(o, root) { for (let x = o; x; x = x.parent) if (x === root) return true; return false; }
@@ -2206,29 +2391,26 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     pendingHarvest = null;
     if (hud.isOpen()) backToAll();
     const w = hitAt(e);
-    if (w && w.bridge === ROAD_KEY && !w.visit) {
-      if (roadView?.kind === 'site') { openRoad(); return; }
-    } else if (w && w.visit) {
-      // 姐妹的群島：還沒蓋公路就打開公路的建設面板；走不到的島直接打開清單；建築就走到門口
-      if (!roadInfo) { openRoad(); return; }
-      if (w.island && !visitReach.has(w.island)) { openIsland(w.island, true); return; }
-      if (w.building) {
-        const d = area.doors.find((x) => x.visit && x.kind === w.building && x.island === w.island);
-        if (d) { walker.goTo(d, area, d.face); return; }
-      }
-    } else if (w && w.bridge) {
+    if (w && w.gwAction) {
+      if (w.gwAction === 'gw-portal') { openGameWorldPortal(); return; }
+      if (w.gwAction === 'gw-bigtwo') { bigTwoUI.open(); return; }
+      if (w.gwAction === 'gw-records') { openGameWorldRecords(); return; }
+      if (w.gwAction === 'gw-soon') { hud.flash(GW().soonFlash || '🎁 神秘新遊戲籌備中，敬請期待喔！', 3200); return; }
+      if (w.gwAction === 'gw-return') { exitGameWorld(); return; }
+    }
+    if (w && w.bridge) {
       if (bridgeViews.get(w.bridge)?.kind === 'site') { openBridge(w.bridge); return; }
-    } else if (w && w.island && !reach.has(w.island)) {
+    } else if (!inGameWorld && w && w.island && !reach.has(w.island)) {
       openIsland(w.island); // 還沒蓋橋的島：直接打開清單（沒蓋橋也能學）
       return;
-    } else if (w && w.building) {
+    } else if (!inGameWorld && w && w.building) {
       const d = area.doors.find((x) => x.kind === w.building && x.island === w.island);
       if (d) { walker.goTo(d, area, d.face); return; }
     }
     const p = (w && w.point) || groundAt();
     // 2026-12-03：拿斧頭點樹自動砍樹、拿鏟子點石頭自動挖石頭（平板觸控與滑鼠點擊皆適用）
     const held = heldItem();
-    if (!onVisit && !harvesting && !growing && (held === 'axe' || held === 'shovel')) {
+    if (!inGameWorld && !onVisit && !harvesting && !growing && (held === 'axe' || held === 'shovel')) {
       const cands = harvestView.targets().filter((t) => reach.has(t.island) && !harvestView.isCut(t.id));
       const target = pickTapHarvest({ held, hitId: w?.harvest || '', point: p, targets: cands });
       if (target) {
@@ -2249,17 +2431,18 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return;
     if (paused || craft?.active()) return; // 蓋建築、調整位置：world/craft-mode.js 自己處理
     // 點到寵物：叫一聲（走路模式和地圖模式都一樣），不走過去
-    if (!hud.isOpen() || mode === 'walk') { const p = petAt(e); if (p) { bark(p); return; } }
+    if (!inGameWorld && (!hud.isOpen() || mode === 'walk')) { const p = petAt(e); if (p) { bark(p); return; } }
     if (mode === 'walk') { tapWalk(e); return; }
     const w = hitAt(e);
     if (!w) return;
-    if (w.bridge === ROAD_KEY && !w.visit) { if (roadView?.kind === 'site') openRoad(); return; }
-    if (w.visit) {
-      if (!roadInfo) { openRoad(); return; }
-      if (w.bridge) return;
-      if (w.building) openBuilding(w.island, w.building, true); else openIsland(w.island, true);
-      return;
+    if (w.gwAction) {
+      if (w.gwAction === 'gw-portal') { openGameWorldPortal(); return; }
+      if (w.gwAction === 'gw-bigtwo') { bigTwoUI.open(); return; }
+      if (w.gwAction === 'gw-records') { openGameWorldRecords(); return; }
+      if (w.gwAction === 'gw-soon') { hud.flash(GW().soonFlash || '🎁 神秘新遊戲籌備中，敬請期待喔！', 3200); return; }
+      if (w.gwAction === 'gw-return') { exitGameWorld(); return; }
     }
+    if (inGameWorld) return;
     if (w.bridge) { if (bridgeViews.get(w.bridge)?.kind === 'site') openBridge(w.bridge); return; }
     if (w.building) openBuilding(w.island, w.building);
     else openIsland(w.island);
@@ -2384,10 +2567,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     ghost: toysConfig?.craft?.ghost || {},
     touch,
     text: TY,
-    canBuild: (o = {}) => !!kid && heldItem() === 'wand' && toolsReady(ownedItems(builds.effective(kid))) && !onVisit && mode === 'walk' && !paused && (o.panel || !hud.isOpen()) && !growing && !harvesting && !calendar.isOpen() && !!area && !playMode?.active(),
+    canBuild: (o = {}) => !inGameWorld && !!kid && heldItem() === 'wand' && toolsReady(ownedItems(builds.effective(kid))) && !onVisit && mode === 'walk' && !paused && (o.panel || !hud.isOpen()) && !growing && !harvesting && !calendar.isOpen() && !!area && !playMode?.active(),
     hasKid: () => !!kid,
-    showAdjust: () => !!kid && mode === 'walk' && !paused && !growing && !!area && !playMode?.active(),
-    canAdjust: () => (!kid || !area ? 'adjustBusy' : onVisit ? 'adjustNoVisit' : mode !== 'walk' || paused || growing || harvesting || calendar.isOpen() || playMode?.active() ? 'adjustBusy' : ''),
+    showAdjust: () => !inGameWorld && !!kid && mode === 'walk' && !paused && !growing && !!area && !playMode?.active(),
+    canAdjust: () => (inGameWorld || !kid || !area ? 'adjustBusy' : onVisit ? 'adjustNoVisit' : mode !== 'walk' || paused || growing || harvesting || calendar.isOpen() || playMode?.active() ? 'adjustBusy' : ''),
     mats: () => materialsNow(),
     princess: () => ({ x: walker.x, z: walker.z, heading: walker.heading }),
     princessIsland,
@@ -2520,7 +2703,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     },
     wallet: (k = kid) => walletOf(k),
     refresh() {
-      if (quizRoot.hidden === false || cardsUI?.isOpen || raceUI?.isOpen) return; // 作答、看卡中不動，關掉後會自己重畫
+      if (quizRoot.hidden === false || cardsUI?.isOpen || raceUI?.isOpen || bigTwoUI?.isOpen) return; // 作答、看卡、玩牌中不動
       if (lastBuilding) openBuilding(lastBuilding.code, lastBuilding.kind, lastBuilding.visit);
     },
   };
@@ -2541,25 +2724,25 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       });
     }
     for (const v of bridgeViews.values()) if (v.view.buoy) v.view.buoy.position.y = Math.sin(t * 1.6 + v.line.len) * 0.15;
-    if (roadView?.view.buoy) roadView.view.buoy.position.y = Math.sin(t * 1.4) * 0.15;
-    for (const g of visitIslands.children) {
-      g.traverse((o) => {
-        if (o.name === 'flag') o.rotation.y = Math.sin(t * 3 + (g.userData.phase || 0)) * 0.35;
-        else if (o.name === 'smoke') { o.position.y = 2.94 + Math.sin(t * 1.6 + (g.userData.phase || 0)) * 0.08; o.rotation.y = t * 0.35; }
-      });
+    if (inGameWorld) {
+      parkView?.update(t);
+    } else {
+      gwPortal?.update(t);
     }
     stepGrowing(dt);
     playMode?.update(dt, t);
     stepPrincess(dt);
-    stepPets(dt, t);
-    for (const v of chestViews.values()) v.update(dt, t);
-    stepHarvest(dt);
-    stepNature(dt);
-    harvestView.update(dt);
-    craft?.update(dt, t);
-    handTools.update(dt, t);
-    play.update(dt, t);
-    bell.update(dt);
+    if (!inGameWorld) {
+      stepPets(dt, t);
+      for (const v of chestViews.values()) v.update(dt, t);
+      stepHarvest(dt);
+      stepNature(dt);
+      harvestView.update(dt);
+      craft?.update(dt, t);
+      handTools.update(dt, t);
+      play.update(dt, t);
+      bell.update(dt);
+    }
     waves.update(t);
     footprints.update(t);
     rig.update(dt);
@@ -2617,8 +2800,17 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if ((want?.id || null) !== (door?.id || null)) {
       door = want;
       let label = null;
-      if (want?.kind === 'road') {
-        label = fill(R().door, { other: otherKid() || '' });
+      if (want?.kind === 'gw-portal') {
+        const unlocked = !!(kid && isGameWorldUnlocked(builds.effective(kid)));
+        label = unlocked ? (GW().doorEnter || '🎡 進入遊戲世界') : (GW().doorUnlock || '✨ 開啟遊戲世界');
+      } else if (want?.kind === 'gw-bigtwo') {
+        label = GW().doorBigTwo || '🃏 進入大老二撲克牌館';
+      } else if (want?.kind === 'gw-records') {
+        label = GW().doorRecords || '🏆 查看遊戲成績';
+      } else if (want?.kind === 'gw-soon') {
+        label = GW().doorSoon || '❓ 查看神秘攤位';
+      } else if (want?.kind === 'gw-return') {
+        label = GW().doorReturn || '🏠 穿過任意門返回故事島';
       } else if (want?.kind === 'chest') {
         label = chestOpen || chestViewOf(want.item).busy ? null : TY().door || null;
       } else if (want?.kind === 'play') {
@@ -2637,7 +2829,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
 
   return {
-    ...api, openIsland, openBuilding, backToAll, setMode, resetView, mode: () => mode, quiz, cards: cardsUI, race: raceUI, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
+    ...api, openIsland, openBuilding, backToAll, setMode, resetView, mode: () => mode, quiz, cards: cardsUI, race: raceUI, bigTwo: bigTwoUI, openGameWorldPortal, enterGameWorld, exitGameWorld, openGameWorldRecords, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
     /** 檢查用（自動測試讀小公主在哪、走得到哪些島）；網站本身不用 */
     debug: { news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory,
       footprints: () => footprints.count(), walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,

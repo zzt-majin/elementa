@@ -89,6 +89,26 @@ button:focus-visible { outline: 3px solid var(--deep); outline-offset: 2px; }
 .reset-view-btn { white-space: nowrap; }
 .reset-view-btn:active { transform: translateY(2px); }
 
+/* 遊戲世界遊樂園頂部狀態條（進入 3D 遊樂園時顯示，2026-12-03） */
+.gw-bar {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--hud-top, 68px) + 6px);
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 250, 253, 0.94);
+  box-shadow: 0 4px 0 var(--soft), 0 10px 24px rgba(80, 40, 65, 0.2);
+  z-index: 6;
+}
+.gw-bar-tag { font-weight: 700; font-size: 15px; color: var(--deep); padding: 0 6px; white-space: nowrap; }
+.gw-bar .btn.small { min-height: 38px; padding: 0 12px; }
+
 /* 獎賞說明（測驗塔、遊戲帳篷） */
 .reward-box { margin: 10px 0 12px; padding: 12px 14px; border-radius: 14px; background: #fff8e1; border: 2px solid #f5c842; }
 .reward-box h4 { margin: 0 0 6px; font: 700 18px "LXGW WenKai TC", serif; color: #a8790a; }

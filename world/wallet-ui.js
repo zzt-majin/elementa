@@ -86,6 +86,13 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
     }
     if (row.type === 'login') return fill(t.login || '每日登入第 {n} 天', { n: row.n });
     if (row.type === 'milestone') return fill(t.milestone || '累計登入 {days} 天成就', { days: row.days });
+    if (row.type === 'gwWin') {
+      return fill(t.gwWin || '大老二獲勝（{diff}・下注 {bet} → 獎金 {payout}）', {
+        diff: row.diffLabel || '',
+        bet: row.bet || 0,
+        payout: row.payout || 0,
+      });
+    }
     if (row.type === 'gift') return t.gift || '見面禮';
     if (row.type === 'fee') {
       const nm = row.name || row.breed || '';
@@ -97,7 +104,15 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
       if (row.kind === 'bridge') return t.bridge || '蓋橋';
       if (row.kind === 'road') return t.road || '蓋公路';
       if (row.kind === 'pet') return row.name ? fill(t.pet || '買寵物・{name}', { name: row.name }) : (t.petNoName || '買寵物');
+      if (row.kind === 'gwLose') {
+        return fill(t.gwLose || '大老二挑戰失敗（{diff}・下注 {bet}）', {
+          diff: row.name || '',
+          bet: row.coins || 0,
+        });
+      }
       if (row.kind === 'item') {
+        if (row.key === 'gw-unlock') return t.gwUnlock || '開啟遊戲世界';
+        if (String(row.key || '').startsWith('gw-day-')) return t.gwDaily || '遊戲世界每日門票';
         const nm = row.name || itemName(row.key);
         return nm ? fill(t.item || '買道具・{name}', { name: nm }) : (t.itemNoName || '買道具');
       }

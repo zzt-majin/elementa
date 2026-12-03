@@ -49,7 +49,16 @@ export function milestones({ builds = [], plan = [], names = {}, text = {}, time
       out.push({ id: b.key, day: dayOf(d), at: b.at, title: fill(text.petTitle, vals), body: fill(text.petBody, vals), line: fill(line, vals) });
       continue;
     }
-    // 增加寵物額度、改顏色、商店買的裝備（寵物鈴鐺）不寫日記（2026-11-29）
+    // 解鎖遊戲世界（2026-12-03）：記進日記與祝賀；每日門票（gw-day-*）不寫日記
+    if (b.kind === 'item' && b.key === 'gw-unlock') {
+      if (text.gameWorldTitle) {
+        const d = localDate(b.at, timeZone);
+        const vals = { m: d.month, d: d.day };
+        out.push({ id: b.key, day: dayOf(d), at: b.at, art: 'gameworld', title: fill(text.gameWorldTitle, vals), body: fill(text.gameWorldBody, vals), line: fill(text.gameWorldDiary, vals) });
+      }
+      continue;
+    }
+    // 增加寵物額度、改顏色、商店買的裝備（寵物鈴鐺）、遊戲世界每日門票不寫日記
     if (b.kind === 'slot' || b.kind === 'look' || (b.kind === 'item' && b.coins > 0)) continue;
     if (b.kind === 'item') {
       // 打開寶箱拿到裝備：「11/28 打開寶箱，拿到飛盤！」（items：裝備代號 → 名字）

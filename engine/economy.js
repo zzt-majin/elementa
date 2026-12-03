@@ -280,6 +280,7 @@ export function walletStatement({
   spends = [],
   fees = [],
   login = null,
+  extraBonuses = [],
   rules,
   islandOf = () => '',
   dayOf = localDay,
@@ -294,7 +295,9 @@ export function walletStatement({
     .filter((f) => f && Math.floor(Number(f.coins)) > 0)
     .map((f) => ({ ...f, coins: Math.floor(Number(f.coins)) }));
   const spendList = Array.isArray(spends) ? spends : [];
-  const bonuses = Array.isArray(login?.bonuses) ? login.bonuses : [];
+  const extraBonusList = (Array.isArray(extraBonuses) ? extraBonuses : [])
+    .filter((b) => b && Math.floor(Number(b.coins)) > 0);
+  const bonuses = [...(Array.isArray(login?.bonuses) ? login.bonuses : []), ...extraBonusList];
 
   const wallet = computeWallet({
     history,
@@ -359,6 +362,22 @@ export function walletStatement({
       day: m.day,
       days: m.days,
       coins: Math.floor(m.coins),
+      gems: {},
+    });
+  }
+  // 3b. 遊戲世界獎勵收入（例如大老二獲勝淨賺，2026-12-03）
+  for (const b of extraBonusList) {
+    rows.push({
+      id: String(b.id || ''),
+      dir: 'in',
+      type: String(b.type || 'gwWin'),
+      game: String(b.game || ''),
+      diff: String(b.diff || ''),
+      diffLabel: String(b.diffLabel || ''),
+      bet: Math.floor(Number(b.bet)) || 0,
+      payout: Math.floor(Number(b.payout)) || 0,
+      at: Number(b.at) || 0,
+      coins: Math.floor(Number(b.coins)) || 0,
       gems: {},
     });
   }

@@ -1,0 +1,42 @@
+{
+  "_說明": "遊戲世界（任意門、3D 遊樂園）與大老二撲克牌規則（2026-12-03 家長定）。數字改這裡就好，不用動程式。",
+  "unlock": {
+    "_說明": "第一次開啟遊戲世界要花的費用（永久解鎖，當天免費進場，寫進日記）。gems 鍵對應 subjects.json：math=鑽石、english=黃金、chinese=紅寶石。",
+    "coins": 100,
+    "gems": { "math": 5, "english": 5, "chinese": 5 }
+  },
+  "dailyEntry": {
+    "_說明": "解鎖後隔天起，每天第一次進入遊戲世界的門票（每天只扣一次，台灣時間半夜 12 點重算）。",
+    "coins": 50,
+    "gems": { "math": 5, "english": 5 }
+  },
+  "portal": {
+    "_說明": "任意門在數學島南岸的位置與互動距離。",
+    "reach": 2.8,
+    "offsetFromEdge": 2.2
+  },
+  "park": {
+    "_說明": "3D 遊樂園島的大小與走路範圍。",
+    "radius": 25.5,
+    "grassR": 21.8,
+    "beachWalk": 0.94
+  },
+  "bigTwo": {
+    "_說明": "大老二撲克牌規則：每天最多玩 dailyMax 局；下注範圍 minBet～maxBet，每 betStep 為一單位；difficulties 是三種電腦程度的賠率（贏了領回 bet × mult，例如下注 100：初級得 150、中級得 200、高級得 300）。",
+    "dailyMax": 3,
+    "minBet": 100,
+    "maxBet": 500,
+    "betStep": 100,
+    "defaultDifficulty": "medium",
+    "difficulties": {
+      "easy":   { "label": "初級", "icon": "🌱", "mult": 1.5, "desc": "輕鬆出牌，適合剛學會大老二的新手" },
+      "medium": { "label": "中級", "icon": "⭐", "mult": 2.0, "desc": "會組順子、葫蘆並保留大牌，標準對戰" },
+      "hard":   { "label": "高級", "icon": "🔥", "mult": 3.0, "desc": "會記牌與殘局卡位防禦，真正的牌桌高手" }
+    },
+    "opponents": [
+      { "id": "bunny", "name": "魔術兔", "avatar": "🐰" },
+      { "id": "bear",  "name": "熊熊船長", "avatar": "🐻" },
+      { "id": "fox",   "name": "狐狸博士", "avatar": "🦊" }
+    ]
+  }
+}
