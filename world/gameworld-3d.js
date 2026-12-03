@@ -710,36 +710,43 @@ function makeBigTwoPavilion(colors, titleText) {
   return g;
 }
 
-/** 會緩緩旋轉、可實際入座觀景的 3D 粉彩摩天輪（2026-12-03 升級開放式觀景車廂＋即時座位座標 API） */
+/** 會緩緩旋轉、可實際入座觀景的 3D 粉彩摩天輪（2026-12-03 重設計挑高開放式皇家觀景車廂：內高 2.55m 完整容納小公主與皇冠，輪框不穿車廂） */
 function makeFerrisWheel() {
   const g = new THREE.Group();
   const legMat = smoothMat('#c3a6e8', { roughness: 0.55 });
-  const rimMat = smoothMat('#f5c443', { roughness: 0.38, metalness: 0.24 });
+  const rimMat = smoothMat('#f5c443', { roughness: 0.36, metalness: 0.26 });
   const spokeMat = smoothMat('#fff0d6', { roughness: 0.5 });
-  const seatWood = smoothMat('#fff4df', { roughness: 0.65 });
+  const ivoryMat = smoothMat('#fff8ec', { roughness: 0.65 });
+  const cushionMat = smoothMat('#ffe3ec', { roughness: 0.6 });
   const cabCols = ['#ff85ad', '#7fd4f5', '#ffd166', '#8be0a4', '#cfa8ff', '#ffad85', '#7fd4f5', '#ffd166'];
 
-  const WHEEL_Y = 7.25;
-  const WHEEL_R = 4.8;
-  const FLOOR_OFF = -1.24; // 車廂地板相對掛點的 y 偏移
+  const WHEEL_Y = 9.75;
+  const WHEEL_R = 6.2;
+  const RIM_Z = 0.98;       // 雙輪框前後距離 1.96m，寬於車廂深度 1.48m，輪框完全不穿過車廂
+  const FLOOR_OFF = -2.62;  // 車廂地板相對掛點 y 偏移（內高 2.55m，小公主含皇冠高 2.15m，頭頂保留 0.5m 寬裕空間）
 
-  // 底座與登車小台階＋A 字支架
-  const base = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.45, 3.4), smoothMat('#f4ede2', { roughness: 0.76 }));
-  base.position.y = 0.22;
+  // 底座與登車小台階＋加高加寬 A 字支架
+  const base = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.46, 4.0), smoothMat('#f4ede2', { roughness: 0.76 }));
+  base.position.y = 0.23;
   base.receiveShadow = true;
   g.add(base);
-  const deckRim = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.16, 1.0), smoothMat('#ffe3ec', { roughness: 0.7 }));
-  deckRim.position.set(0, 0.08, 2.0);
+  const deckRim = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.18, 1.15), cushionMat);
+  deckRim.position.set(0, 0.09, 2.35);
   g.add(deckRim);
 
-  for (const zSide of [-0.82, 0.82]) {
+  for (const zSide of [-1.28, 1.28]) {
     for (const xSide of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 7.8, 8), legMat);
-      leg.position.set(xSide * 1.38, 3.92, zSide);
-      leg.rotation.z = xSide * 0.34;
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 10.6, 10), legMat);
+      leg.position.set(xSide * 1.95, 5.15, zSide);
+      leg.rotation.z = xSide * 0.36;
       leg.castShadow = true;
       g.add(leg);
     }
+    // 支架中間橫撐（更穩固像真實遊樂園摩天輪）
+    const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.8, 8), rimMat);
+    brace.rotation.z = Math.PI / 2;
+    brace.position.set(0, 4.4, zSide);
+    g.add(brace);
   }
 
   // 轉輪群組
@@ -747,64 +754,105 @@ function makeFerrisWheel() {
   wheel.position.set(0, WHEEL_Y, 0);
   g.add(wheel);
 
-  for (const zOff of [-0.52, 0.52]) {
-    const rim = new THREE.Mesh(torusGeo(WHEEL_R, 0.12, 8, 36), rimMat);
+  for (const zOff of [-RIM_Z, RIM_Z]) {
+    const rim = new THREE.Mesh(torusGeo(WHEEL_R, 0.14, 10, 40), rimMat);
     rim.position.z = zOff;
     wheel.add(rim);
+    const innerRim = new THREE.Mesh(torusGeo(WHEEL_R * 0.62, 0.08, 8, 32), spokeMat);
+    innerRim.position.z = zOff;
+    wheel.add(innerRim);
   }
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 1.45, 16), smoothMat('#ff8fb1', { roughness: 0.4 }));
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, RIM_Z * 2 + 0.9, 18), smoothMat('#ff8fb1', { roughness: 0.4 }));
   hub.rotation.x = Math.PI / 2;
   wheel.add(hub);
+  for (const zSide of [-(RIM_Z + 0.46), RIM_Z + 0.46]) {
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 10), rimMat);
+    cap.position.z = zSide;
+    wheel.add(cap);
+  }
 
   const gondolas = [];
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
-    const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, WHEEL_R * 2, 6), spokeMat);
-    spoke.rotation.z = a;
-    wheel.add(spoke);
+    for (const zOff of [-RIM_Z, RIM_Z]) {
+      const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, WHEEL_R * 2, 6), spokeMat);
+      spoke.position.z = zOff;
+      spoke.rotation.z = a;
+      wheel.add(spoke);
+    }
+    // 連接前後兩輪框的車廂金色吊軸
+    const axX = Math.cos(a) * WHEEL_R;
+    const axY = Math.sin(a) * WHEEL_R;
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, RIM_Z * 2 + 0.12, 8), rimMat);
+    axle.rotation.x = Math.PI / 2;
+    axle.position.set(axX, axY, 0);
+    wheel.add(axle);
 
-    // 開放式觀景車廂（底板＋半高彩繪護欄＋車內長椅＋四角細金柱＋小涼亭頂篷，坐進去從外面清楚可見）
+    // 挑高開放式皇家觀景車廂（寬 1.66 × 深 1.48 × 內高 2.55，圓潤可愛、四周通透看得到小公主）
     const cab = new THREE.Group();
-    cab.position.set(Math.cos(a) * WHEEL_R, Math.sin(a) * WHEEL_R, 0);
-    const colMat = smoothMat(cabCols[i], { roughness: 0.45 });
+    cab.position.set(axX, axY, 0);
+    const colMat = smoothMat(cabCols[i], { roughness: 0.44 });
 
-    // 車廂底板與內部小長椅
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.14, 1.18), colMat);
+    // 車廂底盤＋底部圓弧托座
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.16, 1.48), colMat);
     floor.position.y = FLOOR_OFF;
     floor.castShadow = true;
     cab.add(floor);
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.22, 0.42), seatWood);
-    bench.position.set(0, FLOOR_OFF + 0.18, -0.2);
-    cab.add(bench);
+    const underPan = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.48, 0.18, 12), rimMat);
+    underPan.position.y = FLOOR_OFF - 0.16;
+    cab.add(underPan);
 
-    // 四面半高彩繪護欄（正面較低，從正面看小公主最清楚）
-    const railBack = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.48, 0.08), colMat);
-    railBack.position.set(0, FLOOR_OFF + 0.3, -0.55);
-    cab.add(railBack);
-    const railFront = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.32, 0.08), colMat);
-    railFront.position.set(0, FLOOR_OFF + 0.22, 0.55);
-    cab.add(railFront);
-    for (const sx of [-0.59, 0.59]) {
-      const railSide = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 1.14), colMat);
-      railSide.position.set(sx, FLOOR_OFF + 0.28, 0);
-      cab.add(railSide);
+    // 車內加高靠背軟墊長椅（長椅頂面在 FLOOR_OFF + 0.36，讓小公主自然坐著不沉底）
+    const benchBase = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.24, 0.48), ivoryMat);
+    benchBase.position.set(0, FLOOR_OFF + 0.2, -0.26);
+    cab.add(benchBase);
+    const cushion = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.09, 0.46), cushionMat);
+    cushion.position.set(0, FLOOR_OFF + 0.35, -0.26);
+    cab.add(cushion);
+
+    // 四面半高彩繪包邊車身（正面矮護欄方便看小公主，附象牙白扶手頂條）
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.72, 0.1), colMat);
+    backWall.position.set(0, FLOOR_OFF + 0.44, -0.69);
+    cab.add(backWall);
+    const frontWall = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.46, 0.1), colMat);
+    frontWall.position.set(0, FLOOR_OFF + 0.31, 0.69);
+    cab.add(frontWall);
+    const frontTrim = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.08, 0.14), ivoryMat);
+    frontTrim.position.set(0, FLOOR_OFF + 0.56, 0.69);
+    cab.add(frontTrim);
+    const backTrim = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.08, 0.14), ivoryMat);
+    backTrim.position.set(0, FLOOR_OFF + 0.82, -0.69);
+    cab.add(backTrim);
+    for (const sx of [-0.78, 0.78]) {
+      const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.58, 1.42), colMat);
+      sideWall.position.set(sx, FLOOR_OFF + 0.37, 0);
+      cab.add(sideWall);
+      const sideTrim = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 1.46), ivoryMat);
+      sideTrim.position.set(sx, FLOOR_OFF + 0.68, 0);
+      cab.add(sideTrim);
     }
 
-    // 四角纖細金色頂棚柱＋涼亭尖頂
-    for (const sx of [-0.55, 0.55]) {
-      for (const sz of [-0.5, 0.5]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.32, 6), rimMat);
-        post.position.set(sx, FLOOR_OFF + 0.72, sz);
+    // 四角挑高纖細金色支撐柱（高度 2.55m，視野全開放）
+    for (const sx of [-0.74, 0.74]) {
+      for (const sz of [-0.64, 0.64]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.55, 8), rimMat);
+        post.position.set(sx, FLOOR_OFF + 1.32, sz);
         cab.add(post);
       }
     }
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.96, 0.42, 4), colMat);
-    roof.position.y = 0.26;
-    roof.rotation.y = Math.PI / 4;
-    cab.add(roof);
-    const roofRim = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.08, 1.24), rimMat);
-    roofRim.position.y = 0.05;
+
+    // 頂部吊架連桿＋優美拱形涼亭遮陽頂篷（頂底在 y = -0.02，離小公主皇冠還有 0.5m 空間！）
+    const roofRim = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.1, 1.6), rimMat);
+    roofRim.position.y = -0.02;
     cab.add(roofRim);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(1.26, 0.56, 4), colMat);
+    roof.position.y = 0.28;
+    roof.rotation.y = Math.PI / 4;
+    roof.castShadow = true;
+    cab.add(roof);
+    const roofOrb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), rimMat);
+    roofOrb.position.y = 0.58;
+    cab.add(roofOrb);
 
     wheel.add(cab);
     gondolas.push({ mesh: cab, baseAngle: a });
@@ -814,14 +862,15 @@ function makeFerrisWheel() {
 
   let angle = 0;
   let speedMult = 1;
-  const BASE_SPEED = 0.22;
+  const BASE_SPEED = 0.2;
 
   function cabSeatWorld(index) {
     const idx = ((index % gondolas.length) + gondolas.length) % gondolas.length;
     const totalA = gondolas[idx].baseAngle + angle;
     const lx = Math.cos(totalA) * WHEEL_R;
-    const ly = WHEEL_Y + Math.sin(totalA) * WHEEL_R + FLOOR_OFF + 0.08;
-    const lz = -0.06;
+    // 坐姿：小公主髖部在 group.y + 0.48，對齊長椅面 FLOOR_OFF + 0.39 → group.y = FLOOR_OFF - 0.09（皇冠頂端在 -0.56，完全低於車頂 -0.02！）
+    const ly = WHEEL_Y + Math.sin(totalA) * WHEEL_R + FLOOR_OFF - 0.09;
+    const lz = -0.18;
     const ry = g.rotation.y || 0;
     const c = Math.cos(ry);
     const s = Math.sin(ry);
@@ -875,11 +924,11 @@ function makeCarousel() {
   spin.position.y = 0.48;
   g.add(spin);
 
-  const centerPole = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 3.45, 14), gold);
-  centerPole.position.y = 1.72;
+  const centerPole = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 3.8, 14), gold);
+  centerPole.position.y = 1.9;
   spin.add(centerPole);
 
-  // 粉白條紋旋轉圓頂＋金邊與頂飾
+  // 粉白條紋旋轉圓頂＋金邊與頂飾（挑高保留寬裕頭頂空間，不撞小公主皇冠）
   const panels = 12;
   const roofMats = [smoothMat('#ff8ca8', { roughness: 0.48 }), smoothMat('#fff7ee', { roughness: 0.55 })];
   for (let i = 0; i < panels; i++) {
@@ -888,16 +937,16 @@ function makeCarousel() {
       new THREE.ConeGeometry(3.65, 1.9, 12, 1, false, a0, (Math.PI * 2) / panels + 0.02),
       roofMats[i % 2],
     );
-    wedge.position.y = 4.22;
+    wedge.position.y = 4.6;
     wedge.castShadow = true;
     spin.add(wedge);
   }
   const rim = new THREE.Mesh(torusGeo(3.55, 0.13, 8, 28), gold);
-  rim.position.y = 3.28;
+  rim.position.y = 3.66;
   rim.rotation.x = Math.PI / 2;
   spin.add(rim);
   const topOrb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), gold);
-  topOrb.position.y = 5.26;
+  topOrb.position.y = 5.64;
   spin.add(topOrb);
 
   const PONY_R = 2.28;
@@ -910,8 +959,8 @@ function makeCarousel() {
     const a = (i / 6) * Math.PI * 2;
     const px = Math.cos(a) * PONY_R;
     const pz = Math.sin(a) * PONY_R;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 3.25, 8), gold);
-    pole.position.set(px, 1.62, pz);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 3.62, 8), gold);
+    pole.position.set(px, 1.81, pz);
     spin.add(pole);
 
     // 圓潤可愛小木馬（沿切線面向前方旋轉方向：heading = Math.PI - a）
@@ -994,7 +1043,7 @@ function makeCarousel() {
     const s = Math.sin(totalRot);
     return {
       x: g.position.x + px * c + pz * s,
-      y: g.position.y + 0.48 + p.curY - 0.14,
+      y: g.position.y + 0.48 + p.curY - 0.24,
       z: g.position.z - px * s + pz * c,
       heading: Math.PI - p.baseAngle + totalRot,
     };
@@ -1482,7 +1531,7 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
   ];
   const obstacles = [
     { x: 0, z: -2.5, r: 4.5 },        // 巴洛克大老二撲克牌館
-    { x: 11.8, z: -10.2, r: 3.3 },    // 摩天輪
+    { x: 11.8, z: -10.2, r: 3.7 },    // 摩天輪
     { x: -12.2, z: -9.0, r: 3.6 },    // 旋轉木馬
     { x: -9.4, z: 3.2, r: 1.55 },     // 神秘攤位左
     { x: 9.4, z: 3.2, r: 1.55 },      // 神秘攤位右
