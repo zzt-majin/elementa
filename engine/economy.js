@@ -281,6 +281,8 @@ export function walletStatement({
   fees = [],
   login = null,
   extraBonuses = [],
+  materialBuilds = [],
+  bag = null,
   rules,
   islandOf = () => '',
   dayOf = localDay,
@@ -421,22 +423,102 @@ export function walletStatement({
     });
   }
 
+  // 6. 資源（木材、石材）獲得與消費明細（2026-12-03：harvest 砍樹撿石頭、craft 魔杖蓋建築、bag 尚未同步袋子）
+  const matTotals = {
+    wood: 0,
+    stone: 0,
+    earned: { wood: 0, stone: 0 },
+    spent: { wood: 0, stone: 0 },
+  };
+  for (const r of rows) r.group = 'money';
+  for (const b of Array.isArray(materialBuilds) ? materialBuilds : []) {
+    if (!b || typeof b !== 'object') continue;
+    if (b.kind !== 'harvest' && b.kind !== 'craft') continue;
+    const wood = Math.max(0, Math.floor(Number(b.gems?.wood)) || 0);
+    const stone = Math.max(0, Math.floor(Number(b.gems?.stone)) || 0);
+    if (!wood && !stone) continue;
+    const isIn = b.kind === 'harvest';
+    if (isIn) {
+      matTotals.earned.wood += wood;
+      matTotals.earned.stone += stone;
+    } else {
+      matTotals.spent.wood += wood;
+      matTotals.spent.stone += stone;
+    }
+    const materials = {};
+    if (wood) materials.wood = wood;
+    if (stone) materials.stone = stone;
+    rows.push({
+      id: String(b.id || b.key || ''),
+      dir: isIn ? 'in' : 'out',
+      type: isIn ? 'harvest' : 'craft',
+      group: 'material',
+      kind: b.kind,
+      key: String(b.key || ''),
+      name: String(b.name || ''),
+      at: Number(b.at) || 0,
+      coins: 0,
+      gems: {},
+      materials,
+    });
+  }
+  const bagWood = Math.max(0, Math.floor(Number(bag?.wood)) || 0);
+  const bagStone = Math.max(0, Math.floor(Number(bag?.stone)) || 0);
+  if (bagWood || bagStone) {
+    matTotals.earned.wood += bagWood;
+    matTotals.earned.stone += bagStone;
+    const materials = {};
+    if (bagWood) materials.wood = bagWood;
+    if (bagStone) materials.stone = bagStone;
+    rows.push({
+      id: 'harvest-bag',
+      dir: 'in',
+      type: 'harvestBag',
+      group: 'material',
+      at: Number(now) || Number(bag?.since) || 0,
+      coins: 0,
+      gems: {},
+      materials,
+    });
+  }
+  matTotals.wood = matTotals.earned.wood - matTotals.spent.wood;
+  matTotals.stone = matTotals.earned.stone - matTotals.spent.stone;
+
   // 最新的排最上面；同時間用 id 穩定排序
   rows.sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
 
-  const allEarned = rows.filter((x) => x.dir === 'in');
-  const allSpent = rows.filter((x) => x.dir === 'out');
+  const sliceGroup = (list) => {
+    const ins = list.filter((x) => x.dir === 'in');
+    const outs = list.filter((x) => x.dir === 'out');
+    return {
+      totalRows: list.length,
+      totalEarned: ins.length,
+      totalSpent: outs.length,
+      rows: list.slice(0, max),
+      earned: ins.slice(0, max),
+      spent: outs.slice(0, max),
+    };
+  };
+  const allGrp = sliceGroup(rows);
+  const moneyGrp = sliceGroup(rows.filter((x) => x.group === 'money'));
+  const matGrp = sliceGroup(rows.filter((x) => x.group === 'material'));
 
   return {
     wallet,
+    materials: matTotals,
     limit: max,
-    totalRows: rows.length,
-    totalEarned: allEarned.length,
-    totalSpent: allSpent.length,
+    totalRows: allGrp.totalRows,
+    totalEarned: allGrp.totalEarned,
+    totalSpent: allGrp.totalSpent,
     truncated: rows.length > max,
-    rows: rows.slice(0, max),
-    earned: allEarned.slice(0, max),
-    spent: allSpent.slice(0, max),
+    rows: allGrp.rows,
+    earned: allGrp.earned,
+    spent: allGrp.spent,
+    byGroup: {
+      all: allGrp,
+      money: moneyGrp,
+      material: matGrp,
+    },
     pendingLogin: Math.max(0, Math.floor(Number(login?.pending)) || 0),
   };
 }

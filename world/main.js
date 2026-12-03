@@ -422,8 +422,21 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (!news) return;
     news.history(newsList, (all) => historyPage(newsList, newsConf, all), onDone);
   }
-  // 點選上方歐巴幣數字打開收支明細視窗（2026-12-01）
-  const walletUI = calendar.dialog ? createWalletUI({ dialog: calendar.dialog, text, econ, levels: () => levels, subjects, items: toysConfig?.items || [], timeZone: calTz }) : null;
+  // 點選上方歐巴幣數字打開收支明細視窗（2026-12-01；2026-12-03 補上木材與石材明細）
+  const walletUI = calendar.dialog ? createWalletUI({
+    dialog: calendar.dialog,
+    text,
+    econ,
+    levels: () => levels,
+    subjects,
+    items: toysConfig?.items || [],
+    materialMeta: {
+      wood: { name: text.toys?.woodName || '木材', color: toysConfig?.harvest?.colors?.stump || '#9a6a3c' },
+      stone: { name: text.toys?.stoneName || '石材', color: toysConfig?.harvest?.colors?.stone || '#f48fb1' },
+    },
+    craftNames: Object.fromEntries(Object.entries(toysConfig?.craft?.types || {}).map(([k, v]) => [k, v?.name || k])),
+    timeZone: calTz,
+  }) : null;
   function statementOf(k) {
     const list = builds.effective(k);
     const now = Date.now();
@@ -434,16 +447,20 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       return { ...f, name: p?.name || '', breed: p?.breed || '' };
     });
     const gwAdj = gameWorldWalletAdjust(list, gwConf);
-    return walletStatement({
+    const st = walletStatement({
       history: ledger.history(k),
       spends: [...list.filter((b) => !NOT_MONEY.has(b.kind)), ...gwAdj.spends],
       fees,
       login,
       extraBonuses: gwAdj.bonuses,
+      materialBuilds: list.filter((b) => b.kind === 'harvest' || b.kind === 'craft'),
+      bag: k === kid ? bagOf() : null,
       rules: econ,
       islandOf,
       now,
     });
+    if (testMode) st.wallet = applyTestWallet(st.wallet, Object.keys(econ.gems || {}));
+    return st;
   }
   function openWalletLog() {
     if (!kid || !walletUI) return;
@@ -451,6 +468,15 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const gems = subjects.islands
       .filter((i) => econ.gems[i.code] && (levelsFor(levels, { kid, subject: i.subject }).count || st.wallet.gems[i.code]))
       .map((i) => ({ code: i.code, name: econ.gems[i.code].name, color: econ.gems[i.code].color, n: st.wallet.gems[i.code] || 0 }));
+    const own = ownedItems(builds.effective(kid));
+    const mats = materialsNow();
+    const HC = harvestConf.colors || {};
+    if (own.includes('axe') || mats.wood || st.materials?.earned?.wood || st.materials?.spent?.wood) {
+      gems.push({ code: 'wood', name: TY().woodName || '木材', color: HC.stump || '#9a6a3c', n: mats.wood });
+    }
+    if (own.includes('shovel') || mats.stone || st.materials?.earned?.stone || st.materials?.spent?.stone) {
+      gems.push({ code: 'stone', name: TY().stoneName || '石材', color: HC.stone || '#f48fb1', n: mats.stone });
+    }
     walletUI.open(st, gems);
   }
   hud.onWallet(openWalletLog);
@@ -2612,7 +2638,13 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     }
     if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) walker.goTo({ x: p.x, z: p.z }, area);
   }
-  canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
+  canvas.addEventListener('pointerdown', (e) => {
+    down = { x: e.clientX, y: e.clientY };
+    // 2026-12-03：點回 3D 畫面時移開停留在 HUD／日曆按鈕上的焦點，避免空白鍵被按鈕搶走
+    if (document.activeElement && document.activeElement.tagName === 'BUTTON' && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
+  });
   canvas.addEventListener('pointerup', (e) => {
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return;
     if (paused || craft?.active()) return; // 蓋建築、調整位置：world/craft-mode.js 自己處理

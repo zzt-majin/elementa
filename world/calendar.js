@@ -182,7 +182,7 @@ export function createCalendar(root, host, { text = {}, config = {}, fetchText, 
   function go(step) {
     offset = step === 0 ? 0 : Math.max(-366, Math.min(366, offset + step));
     render();
-    root.querySelector(step < 0 ? '.cal-prev' : step > 0 ? '.cal-next' : '.cal-prev')?.focus();
+    // 2026-12-03：滑鼠翻日曆後不強制停留焦點，避免接著在 3D 島按空白鍵誤觸日曆按鈕
   }
   function navButton(cls, label, glyph, step) {
     const b = el('button', 'cal-nav-btn ' + cls, glyph);
@@ -364,7 +364,10 @@ export function createCalendar(root, host, { text = {}, config = {}, fetchText, 
     if (!dialog) return;
     dialog.remove();
     dialog = null;
-    if (restore && lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+    // 2026-12-03：關閉日曆故事／彈窗後移開按鈕焦點，避免接著按空白鍵砍樹／挖石頭時又誤開日曆故事
+    if (restore && lastFocus && lastFocus.tagName !== 'BUTTON' && typeof lastFocus.focus === 'function') lastFocus.focus();
+    else if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+    lastFocus = null;
     const done = onDialogClose;
     onDialogClose = null;
     if (!silent) done?.();

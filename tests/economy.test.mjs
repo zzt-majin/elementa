@@ -433,4 +433,36 @@ test('walletStatement 畫面預設只保留最近 100 筆，但餘額仍照完�
   assert.equal(st.wallet.coins, 1100);
 });
 
+test('walletStatement 納入木材與石材的採集獲得、袋子暫存與魔杖蓋建築消費', () => {
+  const t1 = T0 + 1000;
+  const t2 = T0 + 2000;
+  const t3 = T0 + 3000;
+  const materialBuilds = [
+    { id: 'h1', at: t1, kind: 'harvest', key: 'harvest-1', coins: 0, gems: { wood: 15, stone: 10 }, name: '木材 15、石材 10' },
+    { id: 'c1', at: t2, kind: 'craft', key: 'craft-swing-1', coins: 0, gems: { wood: 6, stone: 4 }, name: '盪鞦韆' },
+    { id: 'p1', at: t2 + 10, kind: 'place', key: 'play-swing', coins: 0, gems: {} }, // 非建材應略過
+  ];
+  const bag = { wood: 5, stone: 0, n: 1, since: t3 };
+  const st = walletStatement({
+    spends: [{ id: 's1', at: t1 + 500, kind: 'bridge', key: 'b1', coins: 120, gems: {} }],
+    materialBuilds,
+    bag,
+    rules: live,
+    now: t3,
+  });
+  assert.equal(st.materials.earned.wood, 20);
+  assert.equal(st.materials.earned.stone, 10);
+  assert.equal(st.materials.spent.wood, 6);
+  assert.equal(st.materials.spent.stone, 4);
+  assert.equal(st.materials.wood, 14);
+  assert.equal(st.materials.stone, 6);
+  assert.equal(st.byGroup.material.totalRows, 3);
+  assert.equal(st.byGroup.material.totalEarned, 2);
+  assert.equal(st.byGroup.material.totalSpent, 1);
+  assert.equal(st.byGroup.money.totalRows, 1);
+  assert.ok(st.byGroup.material.earned.some((r) => r.type === 'harvest' && r.materials.wood === 15 && r.materials.stone === 10));
+  assert.ok(st.byGroup.material.earned.some((r) => r.type === 'harvestBag' && r.materials.wood === 5));
+  assert.ok(st.byGroup.material.spent.some((r) => r.type === 'craft' && r.name === '盪鞦韆' && r.materials.wood === 6 && r.materials.stone === 4));
+});
+
 console.log(passed + ' 項通過' + (process.exitCode ? '，有失敗' : ''));

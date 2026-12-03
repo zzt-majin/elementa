@@ -29,6 +29,10 @@ export function createControls({ enabled = () => true, onAction = () => {}, onEs
       return;
     }
     if (KEYS[e.code]) {
+      // 2026-12-03：開始走路就移開停留在 HUD／日曆按鈕上的焦點，避免走到樹或石頭前按空白鍵變成誤按該按鈕
+      if (document.activeElement && document.activeElement.tagName === 'BUTTON' && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
       e.preventDefault();
       down.add(e.code);
       return;

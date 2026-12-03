@@ -39,12 +39,25 @@ function formatTime(ms, dayStr, timeZone) {
 
 /**
  * dialog：calendar.dialog；text：完整 text.json；econ：economyRules()；
- * levels：關卡陣列；subjects：subjects.json；items：toys.json 的 items；timeZone：時區。
+ * levels：關卡陣列；subjects：subjects.json；items：toys.json 的 items；
+ * materialMeta：{ wood: { name, color }, stone: { name, color } }；craftNames：{ swing: '盪鞦韆', ... }；timeZone：時區。
  */
-export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects = {}, items = [], timeZone = 'Asia/Taipei' }) {
+export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects = {}, items = [], materialMeta = {}, craftNames = {}, timeZone = 'Asia/Taipei' }) {
   const T = () => text.walletLog || {};
   const E = () => text.economy || {};
+  const TY = () => text.toys || {};
   const coinName = () => E().coinName || '歐巴幣';
+  const matInfo = (code) => {
+    const m = materialMeta?.[code] || {};
+    if (code === 'wood') return { name: m.name || TY().woodName || '木材', color: m.color || '#9a6a3c' };
+    if (code === 'stone') return { name: m.name || TY().stoneName || '石材', color: m.color || '#f48fb1' };
+    return { name: m.name || code, color: m.color || '' };
+  };
+  const craftNameOf = (row) => {
+    if (row.name) return row.name;
+    const m = /^craft-([a-z0-9]+)-/.exec(String(row.key || ''));
+    return (m && craftNames?.[m[1]]) || '';
+  };
 
   const islandName = (code) => {
     const isl = (subjects.islands || []).find((x) => x.code === code);
@@ -94,6 +107,19 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
       });
     }
     if (row.type === 'gift') return t.gift || '見面禮';
+    if (row.type === 'harvest') {
+      const hasW = !!(row.materials?.wood);
+      const hasS = !!(row.materials?.stone);
+      const vals = { woodName: matInfo('wood').name, stoneName: matInfo('stone').name };
+      if (hasW && hasS) return fill(t.harvestBoth || '砍樹與撿石頭', vals);
+      if (hasW) return fill(t.harvestWood || '砍樹得{woodName}', vals);
+      return fill(t.harvestStone || '撿粉紅石頭得{stoneName}', vals);
+    }
+    if (row.type === 'harvestBag') return t.harvestBag || '剛剛採集（尚未結算）';
+    if (row.type === 'craft') {
+      const nm = craftNameOf(row);
+      return nm ? fill(t.craft || '魔杖蓋建築・{name}', { name: nm }) : (t.craftNoName || '魔杖蓋建築');
+    }
     if (row.type === 'fee') {
       const nm = row.name || row.breed || '';
       return nm
@@ -148,22 +174,34 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
       chip.append(ic, el('b', '', sign + n));
       vals.append(chip);
     }
+    for (const [code, n] of Object.entries(row.materials || {})) {
+      if (!n) continue;
+      const info = matInfo(code);
+      const chip = el('span', 'wl-val ' + (row.dir === 'out' ? 'neg' : 'pos'));
+      const ic = el('i', 'w-icon gem-icon');
+      if (info.color) ic.style.setProperty('--gem', info.color);
+      chip.title = info.name;
+      chip.append(ic, el('b', '', sign + n));
+      vals.append(chip);
+    }
     li.append(left, vals);
     return li;
   }
 
   /**
-   * 打開歐巴幣與寶石明細視窗：
-   * data：walletStatement() 的回傳值；visibleGems：上方列顯示的寶石清單 [{ code, name, color, n }]
+   * 打開歐巴幣、寶石與建材明細視窗：
+   * data：walletStatement() 的回傳值；visibleGems：上方列顯示的寶石與建材清單 [{ code, name, color, n }]
    */
   function open(data, visibleGems = []) {
     if (!dialog || !data) return;
     const t = T();
     const cn = coinName();
-    const titleText = fill(t.title || '{coin}和寶石明細', { coin: cn });
+    const woodName = matInfo('wood').name;
+    const stoneName = matInfo('stone').name;
+    const titleText = fill(t.title || '{coin}、寶石與建材明細', { coin: cn });
     const nodes = [el('h2', 'wl-title', titleText)];
 
-    // 目前餘額卡片（歐巴幣＋各科寶石＋累計收支）
+    // 目前餘額卡片（歐巴幣＋各科寶石＋木材石材＋累計收支）
     const sumBox = el('div', 'wl-summary');
     const balRow = el('div', 'wl-bal');
     const cChip = el('span', 'w-item coin');
@@ -178,39 +216,78 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
       balRow.append(s);
     }
     sumBox.append(balRow);
-    sumBox.append(el('p', 'wl-totals', fill(t.summary || '累計獲得 {earned}・花費 {spent} {coin}', {
+    sumBox.append(el('p', 'wl-totals', fill(t.summary || '累計獲得 {earned}・消費 {spent} {coin}', {
       earned: data.wallet.earned.coins,
       spent: data.wallet.spent.coins,
       coin: cn,
     })));
+    const mat = data.materials;
+    const hasMat = mat && (mat.earned.wood || mat.spent.wood || mat.earned.stone || mat.spent.stone || visibleGems.some((g) => g.code === 'wood' || g.code === 'stone'));
+    if (hasMat) {
+      sumBox.append(el('p', 'wl-mat-totals', fill(t.materialSummary || '{woodName}：獲得 {woodIn}・消費 {woodOut}｜{stoneName}：獲得 {stoneIn}・消費 {stoneOut}', {
+        woodName,
+        stoneName,
+        woodIn: mat.earned.wood || 0,
+        woodOut: mat.spent.wood || 0,
+        stoneIn: mat.earned.stone || 0,
+        stoneOut: mat.spent.stone || 0,
+      })));
+    }
     if (data.pendingLogin > 0) {
       sumBox.append(el('p', 'wl-pending', fill(t.pending || '還有 {n} {coin}的登入獎勵還沒領！', { n: data.pendingLogin, coin: cn })));
     }
     nodes.push(sumBox);
 
-    // 三個篩選分頁：全部（預設，同時看獲得與消費）／獲得／消費（畫面預設只保留最近 100 筆，後台保存完整紀錄）
+    // 篩選類別（全部資源／歐巴幣・寶石／木材・石材）＋ 方向分頁（全部／獲得／消費）
+    let group = 'all';
     let tab = 'all';
     const max = data.limit || 100;
+    const groups = data.byGroup || {
+      all: { rows: data.rows, earned: data.earned, spent: data.spent, totalRows: data.totalRows ?? data.rows.length, totalEarned: data.totalEarned ?? data.earned.length, totalSpent: data.totalSpent ?? data.spent.length },
+      money: { rows: data.rows, earned: data.earned, spent: data.spent, totalRows: data.totalRows ?? data.rows.length, totalEarned: data.totalEarned ?? data.earned.length, totalSpent: data.totalSpent ?? data.spent.length },
+      material: { rows: [], earned: [], spent: [], totalRows: 0, totalEarned: 0, totalSpent: 0 },
+    };
+
+    const filterRow = el('div', 'wl-filters');
+    const filterDefs = [
+      { id: 'all', label: t.filterAll || '全部資源' },
+      { id: 'money', label: fill(t.filterMoney || '{coin}・寶石', { coin: cn }) },
+      { id: 'material', label: fill(t.filterMaterial || '{woodName}・{stoneName}', { woodName, stoneName }) },
+    ];
+    const filterBtns = new Map();
     const tabs = el('div', 'wl-tabs');
     tabs.setAttribute('role', 'tablist');
     const listWrap = el('div', 'wl-list-wrap');
-
-    const tabDefs = [
-      { id: 'all', label: t.tabAll || '全部', list: data.rows,   total: data.totalRows ?? data.rows.length,     empty: t.emptyAll || '目前還沒有紀錄。' },
-      { id: 'in',  label: t.tabIn || '獲得',  list: data.earned, total: data.totalEarned ?? data.earned.length, empty: t.emptyIn || '還沒有獲得紀錄。' },
-      { id: 'out', label: t.tabOut || '消費', list: data.spent,  total: data.totalSpent ?? data.spent.length,   empty: t.emptyOut || '還沒有消費紀錄。' },
-    ];
     const btns = new Map();
+    const tabMeta = [
+      { id: 'all', label: t.tabAll || '全部', empty: t.emptyAll || '目前還沒有紀錄。' },
+      { id: 'in',  label: t.tabIn || '獲得',  empty: t.emptyIn || '還沒有獲得紀錄。' },
+      { id: 'out', label: t.tabOut || '消費', empty: t.emptyOut || '還沒有消費紀錄。' },
+    ];
 
     function renderList() {
-      const cur = tabDefs.find((x) => x.id === tab) || tabDefs[0];
-      for (const [id, b] of btns) {
-        b.classList.toggle('on', id === cur.id);
-        b.setAttribute('aria-selected', String(id === cur.id));
+      const g = groups[group] || groups.all;
+      for (const [id, fb] of filterBtns) {
+        fb.classList.toggle('on', id === group);
+        fb.setAttribute('aria-pressed', String(id === group));
       }
+      const tabData = {
+        all: { list: g.rows,   total: g.totalRows },
+        in:  { list: g.earned, total: g.totalEarned },
+        out: { list: g.spent,  total: g.totalSpent },
+      };
+      for (const tm of tabMeta) {
+        const b = btns.get(tm.id);
+        if (!b) continue;
+        b.textContent = `${tm.label} (${tabData[tm.id].total})`;
+        b.classList.toggle('on', tm.id === tab);
+        b.setAttribute('aria-selected', String(tm.id === tab));
+      }
+      const curMeta = tabMeta.find((x) => x.id === tab) || tabMeta[0];
+      const cur = tabData[curMeta.id] || tabData.all;
       listWrap.replaceChildren();
       if (!cur.list.length) {
-        listWrap.append(el('p', 'wl-empty', cur.empty));
+        listWrap.append(el('p', 'wl-empty', curMeta.empty));
         return;
       }
       const ul = el('ul', 'wl-list');
@@ -222,15 +299,23 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
       listWrap.append(el('p', 'wl-foot', foot));
     }
 
-    for (const td of tabDefs) {
-      const b = el('button', 'wl-tab', `${td.label} (${td.total})`);
+    for (const fd of filterDefs) {
+      const fb = el('button', 'wl-filter', fd.label);
+      fb.type = 'button';
+      fb.addEventListener('click', () => { group = fd.id; renderList(); });
+      filterBtns.set(fd.id, fb);
+      filterRow.append(fb);
+    }
+    for (const tm of tabMeta) {
+      const b = el('button', 'wl-tab', tm.label);
       b.type = 'button';
       b.setAttribute('role', 'tab');
-      b.addEventListener('click', () => { tab = td.id; renderList(); });
-      btns.set(td.id, b);
+      b.addEventListener('click', () => { tab = tm.id; renderList(); });
+      btns.set(tm.id, b);
       tabs.append(b);
     }
     renderList();
+    if (hasMat) nodes.push(filterRow);
     nodes.push(tabs, listWrap);
 
     dialog(nodes, titleText, {
