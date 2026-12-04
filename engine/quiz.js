@@ -12,12 +12,20 @@ export const QUIZ_DEFAULTS = {
   lowTimeSeconds: 60,           // 剩下幾秒時時鐘變紅
   tickMs: 250,                  // 時鐘多久更新一次
   warnBlankOnSubmit: true,      // 有空白題時，交卷要按兩次
+  reviewWrongSeconds: 2,        // 交卷後有錯題時，每張錯題卡先閱讀幾秒才能點「我看懂了」（0 = 不倒數）
+  requireWrongReview: true,     // 交卷後有錯題時，是否要求點完全部錯題才解鎖下方按鈕
 };
 
 export function quizSettings(config = {}) {
   const s = { ...QUIZ_DEFAULTS };
   for (const k of Object.keys(QUIZ_DEFAULTS)) {
     const v = config[k];
+    if (k === 'reviewWrongSeconds') {
+      if (v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 60) {
+        s[k] = Number(v);
+      }
+      continue;
+    }
     if (typeof QUIZ_DEFAULTS[k] === 'number' && Number.isFinite(Number(v)) && Number(v) > 0) s[k] = Number(v);
     if (typeof QUIZ_DEFAULTS[k] === 'boolean' && typeof v === 'boolean') s[k] = v;
   }
@@ -244,6 +252,68 @@ function gradeOne(q, given) {
 
 /** 錯題重練要練哪幾題（題目位置；半對的也要練） */
 export const wrongIndices = (result) => result.items.filter((x) => !x.ok).map((x) => x.index);
+
+/** 把成績清單拆成「錯題（含半對）」和「答對題」，保留原本第幾題（orderNo，從 1 起算）與 items 索引（itemIdx） */
+export function partitionResultItems(result) {
+  const wrong = [];
+  const correct = [];
+  (result?.items || []).forEach((item, itemIdx) => {
+    const entry = { item, itemIdx, orderNo: itemIdx + 1 };
+    if (item.ok) correct.push(entry);
+    else wrong.push(entry);
+  });
+  return { wrong, correct };
+}
+
+/**
+ * 交卷後錯題檢視狀態（2026-12-04 家長定）：
+ * 有錯題（含英語半對）且 requireWrongReview 為 true 時，每張錯題卡需先等 reviewWrongSeconds 秒、
+ * 點選「我看懂哪裡錯了」打勾，全部錯題都打勾後才解鎖下方按鈕。全對時直接解鎖（active = false）。
+ */
+export function createWrongReview(result, { settings = QUIZ_DEFAULTS, now = Date.now() } = {}) {
+  const s = quizSettings(settings);
+  const { wrong } = partitionResultItems(result);
+  const itemIndices = wrong.map((w) => w.itemIdx);
+  const active = s.requireWrongReview && itemIndices.length > 0;
+  return {
+    active,
+    itemIndices,
+    waitMs: Math.round(s.reviewWrongSeconds * 1000),
+    startedAt: now,
+    checked: {},
+  };
+}
+
+/** 還剩幾秒才可點「我看懂了」（無條件進位，0 表示可以點了） */
+export function wrongReviewSecondsLeft(review, now = Date.now()) {
+  if (!review?.active || !(review.waitMs > 0)) return 0;
+  const leftMs = review.startedAt + review.waitMs - now;
+  return leftMs > 0 ? Math.ceil(leftMs / 1000) : 0;
+}
+
+/** 這一張錯題卡現在能不能點「我看懂了」 */
+export function canConfirmWrongItem(review, itemIdx, now = Date.now()) {
+  if (!review?.active) return false;
+  if (!review.itemIndices.includes(itemIdx)) return false;
+  if (review.checked[itemIdx]) return false;
+  return wrongReviewSecondsLeft(review, now) === 0;
+}
+
+/** 勾選某一張錯題卡為「已看懂」；成功回傳 true，尚未到秒數或已勾過回傳 false */
+export function confirmWrongItem(review, itemIdx, now = Date.now()) {
+  if (!canConfirmWrongItem(review, itemIdx, now)) return false;
+  review.checked[itemIdx] = true;
+  return true;
+}
+
+/** 回傳錯題檢視進度：{ total, done, remaining, unlocked } */
+export function wrongReviewProgress(review) {
+  if (!review?.active) return { total: 0, done: 0, remaining: 0, unlocked: true };
+  const total = review.itemIndices.length;
+  const done = review.itemIndices.filter((i) => !!review.checked[i]).length;
+  const remaining = Math.max(0, total - done);
+  return { total, done, remaining, unlocked: remaining === 0 };
+}
 
 /** 存檔或送到後台用的精簡版（不含題目全文） */
 export function resultSummary(result, level) {

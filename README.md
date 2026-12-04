@@ -1,38 +1,37 @@
-# 故事島
+# 故事島（elementa）
 
-給孩子用的群島學習網站：限時測驗、錯題重練、學習卡、搶答賽、公主更衣室。
+給國小孩子用的 3D 群島學習網站：涵蓋數學、國語、英語、自然、社會五座學習島（限時測驗塔、學習屋重點卡、60 秒搶答賽）、商店「✨ 造型室」、故事島家庭留言板，以及魔法任意門 3D 空中遊樂園（大老二、摩天輪、巴洛克旋轉木馬）。
 
-## 資料夾
+純前端靜態網站（無建置步驟，瀏覽器原生 ES modules ＋ `three.js`），託管於 GitHub Pages，進度與帳號存於家庭自管的 Google 試算表＋Apps Script。
+
+## 資料夾結構
 
 | 資料夾 | 放什麼 |
 |---|---|
-| `engine/` | 題目解析、計時、判分（不含題目和個人資料） |
-| `world/` | three.js 群島場景 |
-| `avatar/` | 公主紙娃娃、更衣室、商店 |
-| `games/` | 小遊戲（搶答賽） |
-| `content/levels/` | 關卡檔 .md（每個家庭自己的題目） |
-| `assets/` | 圖片、音樂、字型，每個素材旁邊放授權說明 |
-| `config/` | 設定檔：後台網址、歐巴幣數字、主題 |
-| `backend/` | Google Apps Script 進度後台 |
-| `docs/` | 使用說明、資料格式 |
+| `engine/` | 純計算規則與 6 科出題模組（不含 DOM、不含題目與個資） |
+| `world/` | `three.js` 3D 場景、HUD、測驗／學習屋／造型室／留言板介面 |
+| `avatar/` | 平滑立體小公主、臉部與服裝（12 類×20 款）、寵物、海邊女神、OBB 走路碰撞 |
+| `games/` | `quiz-race`（60 秒搶答賽）、`big-two`（台灣四人標準大老二） |
+| `content/` | `levels/`（98 關 `.md`）、`words/`（15 份教材檔）、`calendar/`、`updates.md` |
+| `assets/` | 原創自繪 SVG 圖卡與模擬地圖（皆附 `LICENSE.md`） |
+| `config/` | 所有數值、文案、主題、科目、造型與後台設定 JSON |
+| `backend/` | Google Apps Script 雲端進度與留言板後台（`Code.gs`） |
+| `docs/` | 29 份中文設計說明與交接文件（AI／工程師接手請先讀 `AGENTS.md` 與 `docs/交接_給接手開發者.md`） |
+| `tests/` | 34 支 Node 單元測試（Node 22 免安裝任何套件即可直接執行） |
 
-## 重要
+## 資安與授權
 
-這個 repo 是公開的，只能放程式和題目。考卷掃描檔、作答紀錄、密碼都不要放進來。
+- **本 repo 為公開專案**：嚴禁放入考卷掃描檔、真實姓名、學校、作答紀錄或密碼。
+- 第三方元件與原創素材授權清單見 [LICENSES.md](LICENSES.md)。
 
-第三方元件的授權見 `LICENSES.md`。
+## 執行全套測試（34 支）
 
-## 測試
-
-裝了 Node 的電腦可以在這個資料夾執行：
-
-```
-node tests/levels.test.mjs
-node tests/quiz.test.mjs
-node tests/cloud.test.mjs
-node tests/cards.test.mjs
-node tests/generate.test.mjs
-node tests/phone.test.mjs
+Bash / macOS / Linux：
+```bash
+for f in tests/*.test.mjs; do echo -n "$f: "; node "$f" | tail -1; done
 ```
 
-測驗引擎的說明見 `docs/測驗引擎.md`；登入與雲端進度見 `docs/雲端進度.md`（後台網址填在 `config/backend.json`）；學習屋見 `docs/學習屋.md`（參數在 `config/cards.json`）；出題模組和綜合練習見 `docs/出題模組.md`（數字範圍在 `config/generators/`，綜合練習在 `config/mix.json`）。歐巴幣和寶石見 `docs/資源帳本.md`（數字在 `config/economy.json`，家裡的小孩在 `config/family.json`）。每日登入獎勵和累計登入成就見 `docs/每日登入.md`。
+Windows PowerShell 5.1：
+```powershell
+Get-ChildItem tests\*.test.mjs | Sort-Object Name | ForEach-Object { $out = node $_.FullName 2>&1; Write-Output "$($_.Name) [exit=$LASTEXITCODE]: $($out | Select-Object -Last 1)" }
+```

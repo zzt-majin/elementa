@@ -9,6 +9,8 @@ import { materialize } from '../engine/generate.js';
 import {
   quizSettings, normalizeAnswer, isCorrect, createSession, setAnswer, goTo, blankCount,
   secondsLeft, grade, wrongIndices, resultSummary, createCountdown, mmss, levelLimitSeconds,
+  partitionResultItems, createWrongReview, wrongReviewSecondsLeft, canConfirmWrongItem,
+  confirmWrongItem, wrongReviewProgress,
 } from '../engine/quiz.js';
 import { createProgress, memoryStorage } from '../engine/progress.js';
 
@@ -55,12 +57,70 @@ name: 測試關
 
 const T0 = 1_700_000_000_000;
 
-test('設定：沒填用預設，亂填不採用', () => {
-  const s = quizSettings({ retrySecondsPerQuestion: 45, lowTimeSeconds: -3, tickMs: 'x', warnBlankOnSubmit: false });
+test('設定：沒填用預設，亂填不採用（含錯題檢視秒數允許 0）', () => {
+  const s = quizSettings({ retrySecondsPerQuestion: 45, lowTimeSeconds: -3, tickMs: 'x', warnBlankOnSubmit: false, reviewWrongSeconds: 0, requireWrongReview: false });
   assert.equal(s.retrySecondsPerQuestion, 45);
   assert.equal(s.lowTimeSeconds, 60);
   assert.equal(s.tickMs, 250);
   assert.equal(s.warnBlankOnSubmit, false);
+  assert.equal(s.reviewWrongSeconds, 0);
+  assert.equal(s.requireWrongReview, false);
+  const bad = quizSettings({ reviewWrongSeconds: -1 });
+  assert.equal(bad.reviewWrongSeconds, 2);
+  const tooLong = quizSettings({ reviewWrongSeconds: 999 });
+  assert.equal(tooLong.reviewWrongSeconds, 2);
+});
+
+const liveQuizCfg = JSON.parse(await readFile(new URL('../config/quiz.json', import.meta.url), 'utf8'));
+test('交卷後錯題分組與「我看懂了」2 秒倒數解鎖規則', () => {
+  const liveSettings = quizSettings(liveQuizCfg);
+  assert.equal(liveSettings.reviewWrongSeconds, 2);
+  assert.equal(liveSettings.requireWrongReview, true);
+
+  // 模擬 4 題：第 1、3 題答對，第 2 題半對（credit 0.5）、第 4 題答錯
+  const fakeResult = {
+    perfect: false,
+    items: [
+      { index: 0, no: '1', ok: true, credit: 1 },
+      { index: 1, no: '2', ok: false, credit: 0.5 },
+      { index: 2, no: '3', ok: true, credit: 1 },
+      { index: 3, no: '4', ok: false, credit: 0 },
+    ],
+  };
+  const { wrong, correct } = partitionResultItems(fakeResult);
+  assert.deepEqual(wrong.map((x) => x.orderNo), [2, 4]);
+  assert.deepEqual(correct.map((x) => x.orderNo), [1, 3]);
+
+  const rev = createWrongReview(fakeResult, { settings: liveSettings, now: T0 });
+  assert.equal(rev.active, true);
+  assert.deepEqual(rev.itemIndices, [1, 3]);
+  assert.equal(wrongReviewSecondsLeft(rev, T0), 2);
+  assert.equal(wrongReviewSecondsLeft(rev, T0 + 1100), 1);
+  assert.equal(canConfirmWrongItem(rev, 1, T0 + 1900), false, '未滿 2 秒不能點');
+  assert.equal(confirmWrongItem(rev, 1, T0 + 1900), false);
+  assert.deepEqual(wrongReviewProgress(rev), { total: 2, done: 0, remaining: 2, unlocked: false });
+
+  // 滿 2 秒後可點，全部點完才解鎖
+  assert.equal(wrongReviewSecondsLeft(rev, T0 + 2000), 0);
+  assert.equal(confirmWrongItem(rev, 0, T0 + 2000), false, '答對的題目不能確認');
+  assert.equal(confirmWrongItem(rev, 1, T0 + 2000), true);
+  assert.equal(confirmWrongItem(rev, 1, T0 + 2100), false, '同一題不重複確認');
+  assert.deepEqual(wrongReviewProgress(rev), { total: 2, done: 1, remaining: 1, unlocked: false });
+  assert.equal(confirmWrongItem(rev, 3, T0 + 2200), true);
+  assert.deepEqual(wrongReviewProgress(rev), { total: 2, done: 2, remaining: 0, unlocked: true });
+
+  // 全對時不鎖定；關閉開關時也不鎖定；0 秒時立刻可點
+  const perfRev = createWrongReview({ perfect: true, items: [{ index: 0, ok: true, credit: 1 }] }, { settings: liveSettings, now: T0 });
+  assert.equal(perfRev.active, false);
+  assert.equal(wrongReviewProgress(perfRev).unlocked, true);
+
+  const offRev = createWrongReview(fakeResult, { settings: { requireWrongReview: false }, now: T0 });
+  assert.equal(offRev.active, false);
+  assert.equal(wrongReviewProgress(offRev).unlocked, true);
+
+  const zeroRev = createWrongReview(fakeResult, { settings: { reviewWrongSeconds: 0, requireWrongReview: true }, now: T0 });
+  assert.equal(wrongReviewSecondsLeft(zeroRev, T0), 0);
+  assert.equal(confirmWrongItem(zeroRev, 1, T0), true);
 });
 
 test('答案整理：全形、空白、千分位', () => {

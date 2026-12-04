@@ -142,3 +142,35 @@
 .pending-box { margin: 10px 0; padding: 12px 14px; border-radius: 16px; background: #fff8df; border: 2px solid #f2cf78; display: flex; flex-direction: column; gap: 8px; }
 .pending-box h4 { margin: 0; font-size: 15px; color: #7c4d00; }
 .pending-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
+
+/* ---------- 交卷後錯題置頂、對照答案與「我看懂了」確認機制（2026-12-04） ---------- */
+.wrong-guide { margin: 12px 0 0; padding: 10px 14px; border-radius: 14px; background: #fff3f5; border: 2px solid #f7b7c2; color: #a3182e; font-size: 15px; font-weight: 700; line-height: 1.55; }
+.wrong-guide.done { background: #e8f9ef; border-color: #9be0b9; color: #156d45; }
+.review-heading { margin: 4px 0 -4px; font-size: 19px; font-family: "LXGW WenKai TC", serif; color: #b81d34; }
+.review-wrong li { box-shadow: 0 4px 0 #ffdce2, 0 8px 18px rgba(160, 30, 55, .08); transition: opacity .2s ease, border-color .2s ease; }
+.review-wrong li.half { box-shadow: 0 4px 0 #ffe6b3, 0 8px 18px rgba(170, 110, 0, .08); }
+.review-wrong li.checked { border-left-color: #1c8757; box-shadow: 0 3px 0 #cdeedb; background: #fbfffd; }
+.ans-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-top: 10px; }
+.ans-box { padding: 8px 12px; border-radius: 12px; font-size: 16px; line-height: 1.45; font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
+.ans-box .ans-lbl { font-size: 14px; opacity: .82; }
+.ans-box.yours.bad { background: #fff0f2; border: 1.5px solid #f6bcc6; }
+.ans-box.yours.bad b { text-decoration: line-through; text-decoration-thickness: 2px; }
+.ans-box.yours.half { background: #fff7e2; border: 1.5px solid #f3d285; }
+.ans-box.right { background: #e8f9ef; border: 1.5px solid #9be0b9; }
+.ans-box.right b { font-size: 18px; }
+.review .tip.tip-wrong { background: #fff8df; border: 1.5px solid #f3d98a; color: #543900; }
+.review-ack-row { display: flex; justify-content: flex-end; margin-top: 12px; }
+.review-ack { min-height: 44px; padding: 0 18px; font-size: 16px; }
+.review-ack:disabled:not(.done) { opacity: .65; cursor: wait; background: #e6dce3; color: #6c5966; box-shadow: none; }
+.review-ack.done { background: #1c8757; color: #fff; box-shadow: 0 3px 0 #13603d; opacity: 1; cursor: default; }
+.correct-toggle { align-self: flex-start; min-height: 42px; }
+.result-footer { display: flex; flex-direction: column; gap: 12px; }
+.result-footer.locked { background: #faf6f9; }
+.result-footer .actions .btn:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.35); }
+.review-lock-hint { margin: 0; padding: 10px 14px; border-radius: 12px; background: #fff3f5; color: #a3182e; font-size: 15px; font-weight: 700; line-height: 1.5; }
+.review-lock-hint.unlocked { background: #e8f9ef; color: #156d45; }
+.retry-main { font-weight: 700; }
+@media (max-width: 480px) {
+  .review-ack-row { justify-content: stretch; }
+  .review-ack { width: 100%; }
+}

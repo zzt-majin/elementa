@@ -6,6 +6,8 @@
 import {
   createSession, setAnswer, goTo, answered, blankCount, secondsLeft,
   grade, wrongIndices, createCountdown, mmss, joinTiles,
+  partitionResultItems, createWrongReview, wrongReviewSecondsLeft,
+  confirmWrongItem, wrongReviewProgress,
 } from '../engine/quiz.js';
 import {
   levelNeedsParentCheck, evaluateForReview, finalizeParentReview,
@@ -28,7 +30,7 @@ import { ensureZhuyinFont, appendRubyText, buildZhuyinKeypad, buildPunctBar } fr
  */
 export function createQuizUI(root, {
   text, settings, onResult, onClose, onOpenChange, onQuiet, refresh, ruleNote, speaker, prepare,
-  parentPin, pendingStore, kidOf, onPendingChange, useCloudParent, verifyParent,
+  retryBonus, parentPin, pendingStore, kidOf, onPendingChange, useCloudParent, verifyParent,
 }) {
   const T = text.quiz;
   const ZH = text.chinese || {};
@@ -38,6 +40,7 @@ export function createQuizUI(root, {
   let level = null;
   let session = null;
   let countdown = null;
+  let reviewTimer = null; // 成績畫面錯題閱讀倒數
   let confirm = null; // 'submit' | 'restart' | 'leave'：再按一次才會執行
   let lastResult = null;
   let backLabel = ''; // 成績畫面「回到…」按鈕的字；從學習屋來的測驗會換成「回到學習屋」
@@ -64,6 +67,7 @@ export function createQuizUI(root, {
   }
   function hide() {
     stopClock();
+    stopReviewTimer();
     speaker?.stop();
     onQuiet?.(false);
     root.hidden = true;
@@ -71,11 +75,14 @@ export function createQuizUI(root, {
     onOpenChange?.(false);
   }
   function stopClock() { if (countdown) { countdown.stop(); countdown = null; } }
+  function stopReviewTimer() { if (reviewTimer !== null) { clearInterval(reviewTimer); reviewTimer = null; } }
 
   // ---------- 作答 ----------
 
   function start(lv, { only = null, backLabel: back, skipNotice = false } = {}) {
     stopClock();
+    stopReviewTimer();
+    speaker?.stop();
     if (back !== undefined) backLabel = back || '';
     level = lv;
     if (lv?.meta?.subject === '國語') ensureZhuyinFont();
@@ -411,6 +418,8 @@ export function createQuizUI(root, {
   function openPendingReview(entry) {
     if (!entry?.level || !entry?.review) return;
     stopClock();
+    stopReviewTimer();
+    speaker?.stop();
     level = entry.level;
     session = null;
     ensureZhuyinFont();
@@ -624,7 +633,13 @@ export function createQuizUI(root, {
   // ---------- 成績 ----------
 
   function drawResult(r, extra) {
+    stopReviewTimer();
     const wrong = wrongIndices(r);
+    const { wrong: wrongList, correct: correctList } = partitionResultItems(r);
+    const review = createWrongReview(r, { settings });
+    const bonusCoins = wrong.length ? (Number(retryBonus?.(level)) || 0) : 0;
+    const coinName = text.economy?.coinName || '歐巴幣';
+
     const bar = el('div', 'quiz-bar');
     const title = el('h2', '', fill(T.resultTitle, { name: level.meta.name }));
     if (r.retry) title.append(el('span', 'tag', T.retryTag));
@@ -640,59 +655,216 @@ export function createQuizUI(root, {
     else stamp = el('div', 'stamp miss', fill(T.stampMiss, { n: wrong.length }));
     score.append(big, stamp);
     card.append(score);
-    card.append(el('p', '', (r.timeUp ? T.timeUp : fill(T.used, { t: mmss(r.used), limit: mmss(r.limit) })) + (r.perfect ? '' : T.readTips)));
+
+    const timeLine = r.timeUp ? T.timeUp : fill(T.used, { t: mmss(r.used), limit: mmss(r.limit) });
+    card.append(el('p', '', timeLine + (r.perfect || review.active ? '' : T.readTips)));
     if (!r.retry && extra.record) {
       card.append(el('p', 'muted', extra.improved && !extra.firstTry ? fill(T.newBest, { n: extra.record.best, total: r.total }) : fill(T.best, { n: extra.record.best, total: r.total, t: mmss(extra.record.used) })));
     }
-    if (r.retry) card.append(el('p', 'muted', T.retryNotCounted));
+    if (r.retry) {
+      if (!r.perfect) card.append(el('p', 'muted', T.retryNeedFix || T.retryNotCounted));
+      else if (extra.retryAlreadyGot) card.append(el('p', 'muted', T.retryBonusAlreadyGot || T.retryNotCounted));
+      else card.append(el('p', 'muted', T.retryNotCounted));
+    } else if (bonusCoins > 0) {
+      card.append(el('p', 'muted', fill(T.retryNotCountedWithBonus || '', { coins: bonusCoins, coin: coinName })));
+    }
     if (extra.rewardText) card.append(el('p', 'reward', extra.rewardText));
 
-    const actions = el('div', 'actions');
-    if (wrong.length) actions.append(button(fill(T.retry, { n: wrong.length }), 'btn', () => start(level, { only: wrong, skipNotice: true })));
-    actions.append(
-      button(T.again, 'btn ghost', (ev) => {
-        let lv = level;
-        try { lv = refresh ? refresh(level) || level : level; } catch (err) { console.error(err); }
-        const p = prepare ? prepare(lv) : { level: lv };
-        if (p?.block) {
-          // 今天這一關寫滿了：按鈕變灰，寫「今天這個題型練習夠了…」
-          ev.currentTarget.disabled = true;
-          if (!card.querySelector('.again-full')) card.append(el('p', 'lock again-full', text.repeat?.full || ''));
-          return;
-        }
-        start(p?.level || lv);
-      }),
-      button(backLabel || T.back, 'btn ghost', () => { hide(); onClose?.(); }),
-    );
+    const guideEl = review.active ? el('p', 'wrong-guide', '') : null;
+    if (guideEl) card.append(guideEl);
 
-    const list = el('ol', 'review');
-    r.items.forEach((x, i) => {
+    // 單題檢視卡片（有錯題時強化對照與解題技巧，並加上「我看懂哪裡錯了」按鈕）
+    const ackBtns = [];
+    const buildItem = ({ item: x, itemIdx, orderNo }, { isWrong }) => {
       const half = x.credit > 0 && x.credit < 1;
       const isZh = x.question.lang === 'zh' || level.meta.subject === '國語';
       const li = el('li', x.ok ? 'ok' : half ? 'half' : 'bad');
       const h = el('h3', '');
-      if (isZh) appendRubyText(h, (i + 1) + '. ' + x.question.text);
-      else h.textContent = (i + 1) + '. ' + x.question.text;
+      if (isZh) appendRubyText(h, orderNo + '. ' + x.question.text);
+      else h.textContent = orderNo + '. ' + x.question.text;
       if (half) h.append(el('span', 'half-tag', T.halfTag));
       li.append(h);
       if (x.question.image) li.append(picture(x.question.image, 'review-pic' + (x.question.widePic ? ' review-pic-wide' : '')));
-      const ans = el('p', 'ans');
-      ans.append(T.yourAnswer, el('b', x.ok ? 'g' : half ? 'o' : 'r', x.givenText || T.blank));
-      if (x.ok) ans.append('　' + T.correct);
-      else ans.append('　' + T.rightAnswer, el('b', 'g', x.rightText));
-      li.append(ans);
+      if (x.question.speech && speaker) {
+        li.append(speakButtons(speaker, x.question.speech, text.speech || {}, {
+          lang: isZh ? 'zh-TW' : undefined,
+        }));
+      }
+      if (isWrong) {
+        const cmp = el('div', 'ans-compare');
+        const yours = el('div', 'ans-box yours ' + (half ? 'half' : 'bad'));
+        yours.append(el('span', 'ans-lbl', T.yourAnswer), el('b', half ? 'o' : 'r', x.givenText || T.blank));
+        const right = el('div', 'ans-box right');
+        right.append(el('span', 'ans-lbl', T.rightAnswer), el('b', 'g', x.rightText));
+        cmp.append(yours, right);
+        li.append(cmp);
+      } else {
+        const ans = el('p', 'ans');
+        ans.append(T.yourAnswer, el('b', 'g', x.givenText || T.blank), '　' + T.correct);
+        li.append(ans);
+      }
       // 英語句子：說清楚哪裡不對（只錯大寫或標點得一半）
       const notes = (x.notes || []).map((k) => T.notes?.[k]).filter(Boolean);
       if (notes.length) li.append(el('p', 'note', notes.join(' ')));
-      const tip = el('p', 'tip');
+      const tip = el('p', 'tip' + (isWrong ? ' tip-wrong' : ''));
       tip.append(el('strong', '', T.tip), '　' + x.question.tip);
       li.append(tip);
-      list.append(li);
-    });
 
-    show([bar, card, actions, list]);
+      if (isWrong && review.active) {
+        const row = el('div', 'review-ack-row');
+        const ack = button('', 'btn review-ack', () => {
+          if (confirmWrongItem(review, itemIdx)) syncReviewUI({ fromClickIdx: itemIdx });
+        }, { disabled: true });
+        row.append(ack);
+        li.append(row);
+        ackBtns.push({ itemIdx, li, btn: ack });
+      }
+      return li;
+    };
+
+    let againBlocked = false;
+    const actions = el('div', 'actions');
+    const actionBtns = [];
+    let retryBtn = null;
+    if (wrong.length) {
+      const retryLabel = bonusCoins > 0
+        ? fill(T.retryWithBonus || T.retry, { n: wrong.length, coins: bonusCoins, coin: coinName })
+        : fill(T.retry, { n: wrong.length });
+      retryBtn = button(retryLabel, 'btn retry-main', () => start(level, { only: wrong, skipNotice: true }));
+      actions.append(retryBtn);
+      actionBtns.push(retryBtn);
+    }
+    const againBtn = button(T.again, 'btn ghost', (ev) => {
+      let lv = level;
+      try { lv = refresh ? refresh(level) || level : level; } catch (err) { console.error(err); }
+      const p = prepare ? prepare(lv) : { level: lv };
+      if (p?.block) {
+        // 今天這一關寫滿了：按鈕變灰，寫「今天這個題型練習夠了…」
+        againBlocked = true;
+        ev.currentTarget.disabled = true;
+        const targetBox = footerEl || card;
+        if (!targetBox.querySelector('.again-full')) targetBox.append(el('p', 'lock again-full', text.repeat?.full || ''));
+        return;
+      }
+      start(p?.level || lv);
+    });
+    const backBtn = button(backLabel || T.back, 'btn ghost', () => { hide(); onClose?.(); });
+    actions.append(againBtn, backBtn);
+    actionBtns.push(againBtn, backBtn);
+
+    let footerEl = null;
+    let lockHintEl = null;
+    const nodes = [bar, card];
+
+    if (wrongList.length > 0) {
+      // 有錯題：錯題置頂 → 答對題預設折疊 → 行動按鈕放在最下方
+      nodes.push(el('h3', 'review-heading', fill(T.wrongSectionTitle || '先看看錯的這 {n} 題', { n: wrongList.length })));
+      const wrongUl = el('ol', 'review review-wrong');
+      wrongList.forEach((entry) => wrongUl.append(buildItem(entry, { isWrong: true })));
+      nodes.push(wrongUl);
+
+      if (correctList.length > 0) {
+        const correctUl = el('ol', 'review review-correct');
+        correctList.forEach((entry) => correctUl.append(buildItem(entry, { isWrong: false })));
+        correctUl.hidden = true;
+        const toggleBtn = button(
+          fill(T.correctToggleShow || '▾ 展開答對的 {n} 題', { n: correctList.length }),
+          'btn ghost small correct-toggle',
+          () => {
+            const open = correctUl.hidden;
+            correctUl.hidden = !open;
+            toggleBtn.textContent = fill(
+              open ? (T.correctToggleHide || '▴ 收起答對的 {n} 題') : (T.correctToggleShow || '▾ 展開答對的 {n} 題'),
+              { n: correctList.length },
+            );
+            toggleBtn.setAttribute('aria-expanded', String(open));
+          },
+        );
+        toggleBtn.setAttribute('aria-expanded', 'false');
+        nodes.push(toggleBtn, correctUl);
+      }
+
+      footerEl = el('section', 'quiz-card result-footer');
+      if (review.active) {
+        lockHintEl = el('p', 'review-lock-hint', '');
+        footerEl.append(lockHintEl);
+      }
+      footerEl.append(actions);
+      nodes.push(footerEl);
+    } else {
+      // 全對：沒有門檻，行動按鈕直接放在分數卡下方
+      nodes.push(actions);
+      const list = el('ol', 'review');
+      correctList.forEach((entry) => list.append(buildItem(entry, { isWrong: false })));
+      nodes.push(list);
+    }
+
+    let wasUnlocked = !review.active;
+    function syncReviewUI({ fromClickIdx } = {}) {
+      if (!review.active) return;
+      const leftSec = wrongReviewSecondsLeft(review);
+      const prog = wrongReviewProgress(review);
+
+      if (guideEl) {
+        guideEl.textContent = prog.unlocked
+          ? fill(T.wrongAllChecked || '', { total: prog.total })
+          : fill(T.wrongProgress || '', { total: prog.total, done: prog.done });
+        guideEl.classList.toggle('done', prog.unlocked);
+      }
+
+      for (const a of ackBtns) {
+        const checked = !!review.checked[a.itemIdx];
+        a.li.classList.toggle('checked', checked);
+        a.btn.classList.toggle('done', checked);
+        if (checked) {
+          a.btn.textContent = T.reviewConfirmed || '✔ 已看懂';
+          a.btn.disabled = true;
+        } else if (leftSec > 0) {
+          a.btn.textContent = fill(T.reviewWait || '⏳ 先看 {s} 秒…', { s: leftSec });
+          a.btn.disabled = true;
+        } else {
+          a.btn.textContent = T.reviewConfirm || '✔ 我看懂哪裡錯了';
+          a.btn.disabled = false;
+        }
+      }
+
+      if (lockHintEl) {
+        lockHintEl.textContent = prog.unlocked
+          ? (T.reviewUnlocked || '')
+          : fill(T.reviewLocked || '', { n: prog.remaining });
+        lockHintEl.classList.toggle('unlocked', prog.unlocked);
+      }
+      footerEl?.classList.toggle('locked', !prog.unlocked);
+      for (const b of actionBtns) {
+        if (b === againBtn && againBlocked) b.disabled = true;
+        else b.disabled = !prog.unlocked;
+      }
+
+      if (leftSec === 0) stopReviewTimer();
+
+      if (fromClickIdx !== undefined) {
+        if (prog.unlocked && !wasUnlocked) {
+          wasUnlocked = true;
+          footerEl?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+          (retryBtn || actions.firstChild)?.focus?.();
+        } else {
+          const next = ackBtns.find((a) => !review.checked[a.itemIdx]);
+          next?.li?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+        }
+      }
+    }
+
+    show(nodes);
     root.scrollTop = 0;
-    actions.firstChild.focus();
+
+    if (review.active) {
+      syncReviewUI();
+      if (wrongReviewSecondsLeft(review) > 0) {
+        reviewTimer = setInterval(() => syncReviewUI(), 250);
+      }
+    } else {
+      actions.firstChild?.focus();
+    }
   }
 
   // 平板切回前景時馬上檢查一次時間，不用等下一次更新

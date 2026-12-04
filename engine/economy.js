@@ -30,6 +30,7 @@ export const DEFAULTS = {
   levelFirstSubmit: 10,
   levelFirstPerfectPerQuestion: 5,
   levelRepeatPerfectDaily: 5,
+  retryPerfectDaily: 5,
   quizGamePerCorrect: 1,
   quizGameNewRecord: 15,
   quizGameDailyCap: 50,
@@ -57,6 +58,7 @@ export function economyRules(raw = {}) {
     levelFirstSubmit: n(earn.levelFirstSubmit, 0, 1000, D.levelFirstSubmit),
     levelFirstPerfectPerQuestion: n(earn.levelFirstPerfectPerQuestion, 0, 1000, D.levelFirstPerfectPerQuestion),
     levelRepeatPerfectDaily: n(earn.levelRepeatPerfectDaily, 0, 1000, D.levelRepeatPerfectDaily),
+    retryPerfectDaily: n(earn.retryPerfectDaily, 0, 1000, D.retryPerfectDaily),
     quizGamePerCorrect: n(earn.quizGamePerCorrect, 0, 100, D.quizGamePerCorrect),
     quizGameNewRecord: n(earn.quizGameNewRecord, 0, 1000, D.quizGameNewRecord),
     quizGameDailyCap: n(earn.quizGameDailyCap, 0, 10000, D.quizGameDailyCap),
@@ -83,6 +85,9 @@ export function economyRules(raw = {}) {
   // 重做同一關的新規則從什麼時候開始（2026-12-01）；沒寫就一直照舊規則
   const repFrom = typeof raw.repeatRulesFrom === 'string' && raw.repeatRulesFrom ? Date.parse(raw.repeatRulesFrom) : NaN;
   rules.repeatFrom = Number.isFinite(repFrom) ? repFrom : Infinity;
+  // 錯題重練訂正全對獎勵從什麼時候開始（2026-12-04）；沒寫就不給（向下相容舊紀錄）
+  const retryFrom = typeof raw.retryBonusFrom === 'string' && raw.retryBonusFrom ? Date.parse(raw.retryBonusFrom) : NaN;
+  rules.retryBonusFrom = Number.isFinite(retryFrom) ? retryFrom : Infinity;
   const rp = obj(raw.repeat);
   const rate = (v, d) => (Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) <= 1 && v !== '' && v !== null ? Number(v) : d);
   rules.repeat = {
@@ -176,14 +181,25 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
   const events = [];
   const M = r.mastery || masteryRules({});
   const byLevel = new Map(); // 關卡代號 → 之前的作答（熟練度用）
+  const retryLv = new Map(); // 關卡代號 → { hasWrong: 曾寫錯過, paidDay: 最後一次領訂正獎勵的日期 }
 
   for (const e of list) {
-    if (e.kind === 'retry') continue; // 錯題重練是訂正用的，不給資源（之後打錯題小怪另外算）
     const island = e.island || islandOf(e) || '';
     const day = dayOf(e.at);
     let coins = 0;
     let gems = 0;
     const coinsCount = e.at >= reset; // 歸零以前的作答不算歐巴幣
+    if (e.kind === 'retry') {
+      // 錯題重練（2026-12-04 家長定）：retryBonusFrom 之後，同一關先寫錯過再訂正全部答對，每關每天領一次 retryPerfectDaily（不給寶石、不算進熟練度與每日次數）
+      const rs = retryLv.get(e.level);
+      if (coinsCount && e.at >= r.retryBonusFrom && r.retryPerfectDaily > 0 && e.score >= e.total && rs?.hasWrong && rs.paidDay !== day) {
+        coins = r.retryPerfectDaily;
+        rs.paidDay = day;
+      }
+      earned.coins += coins;
+      events.push({ id: e.id, coins, gems: {} });
+      continue;
+    }
     if (e.kind === 'game') {
       const prev = gameBest.get(island);
       if (coinsCount) {
@@ -199,6 +215,11 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
       let s = levels.get(e.level);
       if (!s) { s = { perfect: false, gemDay: '', gemBest: 0 }; levels.set(e.level, s); }
       const perfect = e.score >= e.total;
+      if (!perfect) {
+        let rs = retryLv.get(e.level);
+        if (!rs) { rs = { hasWrong: false, paidDay: '' }; retryLv.set(e.level, rs); }
+        rs.hasWrong = true;
+      }
       if (perfect && !s.perfect) { s.perfect = true; gems += r.gemFirstPerfectBonus; }
       if (coinsCount) {
         let c = coinLv.get(e.level);
@@ -318,10 +339,10 @@ export function walletStatement({
     rows.push({ id: 'first-login-gift', dir: 'in', type: 'gift', at: 0, coins: r.firstLoginGift, gems: {} });
   }
 
-  // 2. 作答與搶答賽獲得的歐巴幣／寶石
+  // 2. 作答、錯題訂正全對與搶答賽獲得的歐巴幣／寶石
   for (const raw of Array.isArray(history) ? history : []) {
     const e = cleanEntry(raw);
-    if (!e || e.kind === 'retry') continue;
+    if (!e) continue;
     const ev = evById.get(e.id);
     if (!ev) continue;
     const gems = ev.gems && Object.keys(ev.gems).length ? { ...ev.gems } : {};

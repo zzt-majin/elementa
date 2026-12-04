@@ -91,6 +91,20 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
         t: row.total,
       });
     }
+    if (row.type === 'retry') {
+      if (isMixId(row.level)) {
+        return fill(t.mixRetry || '綜合練習・{island}錯題訂正全對（{s}/{t} 題）', {
+          island: islandName(row.island),
+          s: row.score,
+          t: row.total,
+        });
+      }
+      return fill(t.retry || '{name}・錯題訂正全對（{s}/{t} 題）', {
+        name: levelName(row.level),
+        s: row.score,
+        t: row.total,
+      });
+    }
     if (row.type === 'game') {
       return fill(t.game || '{island}搶答賽（答對 {s} 題）', {
         island: islandName(row.island),

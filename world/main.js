@@ -519,8 +519,13 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     ledger.add(k, entry);
     const ev = walletOf(k).events.find((x) => x.id === summary.id);
     showWallet();
-    if (!ev || kind === 'retry') return '';
+    if (!ev) return '';
     const T = text.economy || {};
+    if (kind === 'retry') {
+      if (!ev.coins) return '';
+      const coinItem = fill(T.coins, { n: ev.coins, name: econ.currencyName || '歐巴幣' });
+      return fill(text.quiz?.retryBonusReward || '訂正全對獎勵：獲得 {items}！', { items: coinItem });
+    }
     const parts = [];
     if (ev.coins) parts.push(fill(T.coins, { n: ev.coins, name: econ.currencyName || '歐巴幣' }));
     for (const [code, n] of Object.entries(ev.gems)) parts.push(fill(T.gems, { n, name: econ.gems[code]?.name || '' }));
@@ -579,6 +584,17 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     refresh: (l) => freshen(l), // 「整關再挑戰」出新題目
     // 「整關再挑戰」：一樣算第幾次、限時打折、一天 5 次（在姐妹的島上不算）
     prepare: (l) => (visitActivity ? { level: l } : prepareRun(l)),
+    // 預估此刻把這關錯題全部訂正答對能拿幾枚歐巴幣（每關每天一次；姐妹島拜訪時為 0）
+    retryBonus(lv) {
+      if (visitActivity || !kid || !lv?.meta?.id) return 0;
+      const island = islandOfSubject(lv.meta.subject);
+      return previewEarn({
+        history: ledger.history(kid),
+        rules: econ,
+        islandOf: () => island,
+        entry: { level: lv.meta.id, island, score: 1, total: 1, kind: 'retry' },
+      }).coins;
+    },
     onOpenChange: overlayChange,
     // 有喇叭的題目（聽寫等）背景音樂先停，才聽得清楚
     onQuiet: (on) => { try { music.setQuiet(on); } catch { /* 音樂還沒準備好 */ } },
@@ -589,9 +605,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const info = progress.record(level.meta.kid, level.meta.id, result);
       const summary = { ...resultSummary(result, level), id: newEntryId() };
       const baseReward = earn(summary.kid, summary, result.retry ? 'retry' : 'level');
+      const retryAlreadyGot = !!(result.retry && result.perfect && !baseReward && econ.retryPerfectDaily > 0 && Date.now() >= econ.retryBonusFrom);
       const rewardText = testMode ? [baseReward, TM().noRecord || '（測試模式：不記錄成績與收支）'].filter(Boolean).join(' ') : baseReward;
       try { hooks.onResult?.(summary, info); } catch (err) { console.error(err); }
-      return { ...info, rewardText };
+      return { ...info, rewardText, retryAlreadyGot };
     },
     onClose() {
       if (lastBuilding) openBuilding(lastBuilding.code, lastBuilding.kind, lastBuilding.visit);

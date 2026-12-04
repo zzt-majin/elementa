@@ -2,7 +2,7 @@
 // 檢查歐巴幣和寶石的帳本：每條規則、每天上限、錯題重練不給、合併本機和雲端紀錄不重複、扣掉花費。
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { economyRules, computeWallet, walletStatement, canAfford, createLedger, cleanEntry, localDay, DEFAULTS, previewEarn, manyWrongCoins } from '../engine/economy.js';
+import { economyRules, computeWallet, walletStatement, canAfford, createLedger, cleanEntry, localDay, DEFAULTS, previewEarn, manyWrongCoins, repeatInfo } from '../engine/economy.js';
 import { memoryStorage } from '../engine/progress.js';
 
 let passed = 0;
@@ -463,6 +463,82 @@ test('walletStatement 納入木材與石材的採集獲得、袋子暫存與魔�
   assert.ok(st.byGroup.material.earned.some((r) => r.type === 'harvest' && r.materials.wood === 15 && r.materials.stone === 10));
   assert.ok(st.byGroup.material.earned.some((r) => r.type === 'harvestBag' && r.materials.wood === 5));
   assert.ok(st.byGroup.material.spent.some((r) => r.type === 'craft' && r.name === '盪鞦韆' && r.materials.wood === 6 && r.materials.stone === 4));
+});
+
+// ---------- 錯題重練訂正全對獎勵（2026-12-04 家長定）----------
+test('錯題重練訂正全對獎勵：設定、時間切點、每關每天 1 次、防刷幣與明細一致', () => {
+  assert.equal(live.retryPerfectDaily, 5);
+  assert.equal(live.retryBonusFrom, Date.parse('2026-12-04T17:00:00+08:00'));
+
+  const AFTER = live.retryBonusFrom + 60_000;
+  const BEFORE = live.retryBonusFrom - 60_000;
+
+  // 1. 切點以前的錯題重練仍為 0 枚（向下相容）
+  const oldW = computeWallet({
+    history: [
+      lvB(5, 7, 0, false, BEFORE - 5000, 'jie-6a-math-unit-01'),
+      lv(2, 2, BEFORE, 'jie-6a-math-unit-01', 'retry'),
+    ],
+    rules: live,
+  });
+  assert.equal(oldW.events[1].coins, 0);
+
+  // 2. 切點以後：寫錯 → 訂正全對 +5 歐巴幣（不給寶石），同天再錯再訂正不重複領，隔天可再領
+  const e1 = lvB(5, 7, 0, false, AFTER, 'jie-6a-math-unit-01');
+  const rBad = lv(1, 2, AFTER + 1000, 'jie-6a-math-unit-01', 'retry'); // 沒全對：0
+  const rOk1 = lv(2, 2, AFTER + 2000, 'jie-6a-math-unit-01', 'retry'); // 第一次全對：+5
+  const e2 = lvB(6, 7, 0, false, AFTER + 3000, 'jie-6a-math-unit-01');
+  const rOk2 = lv(1, 1, AFTER + 4000, 'jie-6a-math-unit-01', 'retry'); // 同天第二次：0
+  const eOther = lvB(5, 7, 0, false, AFTER + 5000, 'jie-6a-math-unit-02');
+  const rOther = lv(2, 2, AFTER + 6000, 'jie-6a-math-unit-02', 'retry'); // 不同關同天：+5
+  const eNextDay = lvB(6, 7, 0, false, AFTER + DAY, 'jie-6a-math-unit-01');
+  const rNextDay = lv(1, 1, AFTER + DAY + 1000, 'jie-6a-math-unit-01', 'retry'); // 隔天同關：+5
+  // 沒先寫錯過、憑空出現的 retry：0（防刷幣）
+  const rFake = lv(1, 1, AFTER + 7000, 'jie-6a-math-unit-03', 'retry');
+
+  const hist = [e1, rBad, rOk1, e2, rOk2, eOther, rOther, rFake, eNextDay, rNextDay];
+  const w = computeWallet({ history: hist, rules: live });
+  const got = (x) => w.events.find((v) => v.id === x.id);
+  assert.equal(got(rBad).coins, 0);
+  assert.equal(got(rOk1).coins, 5);
+  assert.deepEqual(got(rOk1).gems, {});
+  assert.equal(got(rOk2).coins, 0);
+  assert.equal(got(rOther).coins, 5);
+  assert.equal(got(rFake).coins, 0);
+  assert.equal(got(rNextDay).coins, 5);
+
+  // 3. previewEarn 預估（尚未領 → 5；同天已領 → 0；無錯題紀錄 → 0）
+  const pBefore = previewEarn({
+    history: [e1],
+    rules: live,
+    entry: { level: 'jie-6a-math-unit-01', island: 'math', score: 1, total: 1, kind: 'retry' },
+    now: AFTER + 1500,
+  });
+  assert.equal(pBefore.coins, 5);
+  const pAfter = previewEarn({
+    history: [e1, rOk1],
+    rules: live,
+    entry: { level: 'jie-6a-math-unit-01', island: 'math', score: 1, total: 1, kind: 'retry' },
+    now: AFTER + 2500,
+  });
+  assert.equal(pAfter.coins, 0);
+  const pNoWrong = previewEarn({
+    history: [],
+    rules: live,
+    entry: { level: 'jie-6a-math-unit-03', island: 'math', score: 1, total: 1, kind: 'retry' },
+    now: AFTER + 1500,
+  });
+  assert.equal(pNoWrong.coins, 0);
+
+  // 4. repeatInfo 每日次數不把 retry 算進去
+  const rep = repeatInfo({ history: [e1, rBad, rOk1], levelId: 'jie-6a-math-unit-01', rules: live, now: AFTER + 2500 });
+  assert.equal(rep.today, 1);
+
+  // 5. walletStatement 會列出拿到獎勵的 retry，0 獎勵的不灌水，且加總與錢包一致
+  const st = walletStatement({ history: hist, rules: live, now: AFTER + DAY + 2000 });
+  const retryRows = st.earned.filter((r) => r.type === 'retry');
+  assert.equal(retryRows.length, 3, '只有 3 筆真的拿到 +5 的訂正進入明細');
+  assert.equal(st.earned.reduce((s, r) => s + r.coins, 0), st.wallet.earned.coins);
 });
 
 console.log(passed + ' 項通過' + (process.exitCode ? '，有失敗' : ''));
