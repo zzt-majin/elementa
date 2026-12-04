@@ -906,6 +906,443 @@ const twoMore = {
     return fill(c.intro + ' ' + T + ' ' + c.tail + ' ' + p + '%，' + hiName + '比' + loName + c.verb + '？', [dec(diff)], c.u,
       c.p1 + '占 ' + p + '%，' + c.p2 + '占 1 － ' + p + '% ＝ ' + qPct + '%。注意：只算 ' + T + ' × ' + qPct + '% ＝ ' + dec(part2) + ' 只是「' + c.p2 + '」的數量，還沒做完！還要算兩部分相差：' + hiName + ' ' + dec(hiPart) + ' ' + c.u + ' － ' + loName + ' ' + dec(loPart) + ' ' + c.u + ' ＝ ' + dec(diff) + ' ' + c.u + '。也可以直接用百分率差：' + T + ' × (' + hiPct + '% － ' + loPct + '%) ＝ ' + T + ' × ' + pctDiff + '% ＝ ' + dec(diff) + ' ' + c.u + '。');
   },
+
+  // =====================================================================
+  // 2026-12-04 新增：針對姐姐「兩量關係後測卷」6 大錯誤強化（含選擇題進 60 秒搶答賽）
+  // =====================================================================
+
+  /** 找哪一個是基準量（選擇題，特別強化「A 打折後和 B 一樣」「A 的 k 倍和 B 一樣」「出席占報名 p%」） */
+  'two-which-base'(rng) {
+    const mode = rng.int(0, 3);
+    if (mode === 0) {
+      const [a, b] = rng.pick([
+        ['吐司價錢', '布丁價錢'],
+        ['餅乾價錢', '果凍價錢'],
+        ['運動衫原價', '背心價錢'],
+        ['紅茶價錢', '冬瓜茶價錢'],
+        ['筆記本價錢', '鉛筆盒價錢'],
+        ['蘋果價錢', '橘子價錢'],
+      ]);
+      const o = rng.pick(['九', '八五', '八', '七五', '七', '六']);
+      return pick(
+        '敘述：「' + a + '打' + o + '折後，和' + b + '一樣。」這句話中，哪一個是基準量？',
+        choice(rng, a, [b, a + '和' + b + '的和', a + '和' + b + '的差']),
+        '「打' + o + '折」是乘在「' + a + '」上（' + a + ' × 折數 ＝ ' + b + '），被乘上折數／倍數的量才是基準量，所以「' + a + '」是基準量！',
+      );
+    }
+    if (mode === 1) {
+      const [a, b] = rng.pick([
+        ['餐點原價', '結帳總金額'],
+        ['去年電費', '今年電費'],
+        ['商品定價', '含稅售價'],
+        ['上月租金', '本月租金'],
+      ]);
+      const fee = rng.pick(['一成（10%）', '一成五（15%）', '二成（20%）', '5%']);
+      return pick(
+        '敘述：「' + a + '加收' + fee + '後，等於' + b + '。」這句話中，哪一個是基準量？',
+        choice(rng, a, [b, '加收的金額', a + '和' + b + '的和']),
+        '加收' + fee + '是以「' + a + '」當作 1 倍去往上加，所以「' + a + '」是基準量！',
+      );
+    }
+    if (mode === 2) {
+      const [a, b, rel] = rng.pick([
+        ['紅緞帶長', '藍緞帶長', rng.pick(['3/4', '5/4', '7/6', '4/5', '1.4']) + ' 倍'],
+        ['出席人數', '報名人數', rng.pick([85, 88, 90, 92, 95]) + '%'],
+        ['故事書本數', '漫畫書本數', rng.pick(['2/3', '5/3', '1.25', '0.8']) + ' 倍'],
+        ['水彩筆枝數', '彩色筆枝數', rng.pick(['6/5', '7/5', '0.75', '1.5']) + ' 倍'],
+      ]);
+      return pick(
+        '敘述：「' + a + '是' + b + '的 ' + rel + '。」這句話中，哪一個是基準量？',
+        choice(rng, b, [a, a + '和' + b + '的總和', a + '和' + b + '的差']),
+        '記住口訣：「的」前面的量就是基準量！「' + b + '的 ' + rel + '」，所以基準量是「' + b + '」。',
+      );
+    }
+    const [a, b] = rng.pick([
+      ['柴犬重量', '橘貓重量'],
+      ['大桶容量', '小桶容量'],
+      ['哥哥零用錢', '妹妹零用錢'],
+      ['長竿長度', '短竿長度'],
+    ]);
+    const k = rng.pick(['0.6', '0.75', '0.8', '3/4', '4/5']);
+    return pick(
+      '敘述：「' + a + '的 ' + k + ' 倍，剛好和' + b + '一樣。」這句話中，哪一個是基準量？',
+      choice(rng, a, [b, a + '和' + b + '的和', a + '和' + b + '的差']),
+      '「' + a + '的 ' + k + ' 倍」代表 ' + a + ' × ' + k + ' ＝ ' + b + '，「的」前面且被乘上倍數的「' + a + '」是基準量！',
+    );
+  },
+
+  /** 選正確列式（選擇題，專治 4 大高頻列式錯題：未知基準量誤乘、兩量和漏加1、加收一成誤乘0.9、便宜金額誤除折數） */
+  'two-choose-expr'(rng) {
+    const mode = rng.int(0, 3);
+    if (mode === 0) {
+      // 未知基準量防誤乘
+      const k = rng.pick(['0.8', '0.75', '0.6', '1.2', '1.25']);
+      const a = rng.pick([240, 360, 480, 600, 720, 800, 900, 1200]);
+      const [s1, s2, item, u] = rng.pick([
+        ['上個月', '這個月', '紅豆餅', '個'],
+        ['昨天', '今天', '礦泉水', '瓶'],
+        ['甲箱', '乙箱', '橘子', '顆'],
+        ['小美', '小華', '儲蓄', '元'],
+      ]);
+      const right = a + ' ÷ ' + k;
+      return pick(
+        s1 + '賣出的' + item + '數量是' + s2 + '的 ' + k + ' 倍，已知' + s1 + '賣出 ' + a + ' ' + u + '。請問哪一個算式可以算出' + s2 + '賣出多少' + u + '？',
+        choice(rng, right, [a + ' × ' + k, a + ' ÷ (1 ＋ ' + k + ')', a + ' × (1 ＋ ' + k + ')']),
+        '「的」前面的' + s2 + '是基準量（未知）：(　) × ' + k + ' ＝ ' + a + '，求未知基準量要用除法 ' + right + '，不能直接乘！',
+      );
+    }
+    if (mode === 1) {
+      // 兩量和漏加 1
+      const [kText, kDiff] = rng.pick([['3/2', '3/2 － 1'], ['5/4', '5/4 － 1'], ['4/3', '4/3 － 1'], ['1.5', '1.5 － 1'], ['0.6', '1 － 0.6']]);
+      const sum = rng.pick([50, 60, 75, 90, 100, 120, 140, 150]);
+      const [p1, p2, what, u] = rng.pick([
+        ['小宇', '小晴', '得分', '分'],
+        ['紅球', '白球', '數量', '顆'],
+        ['哥哥', '弟弟', '貼紙', '張'],
+        ['紅茶', '綠茶', '杯數', '杯'],
+      ]);
+      const right = sum + ' ÷ (1 ＋ ' + kText + ')';
+      return pick(
+        '比賽中，' + p1 + '的' + what + '是' + p2 + '的 ' + kText + ' 倍，兩人合起來共有 ' + sum + ' ' + u + '。請問哪一個算式可以算出' + p2 + '有多少' + u + '？',
+        choice(rng, right, [sum + ' ÷ ' + kText, sum + ' × (1 ＋ ' + kText + ')', sum + ' ÷ (' + kDiff + ')']),
+        p2 + '是基準量（1 倍），' + p1 + '是 ' + kText + ' 倍，合起來是 (1 ＋ ' + kText + ') 倍！千萬別忘了把基準量的「1」加進去！',
+      );
+    }
+    if (mode === 2) {
+      // 加收服務費／加成反求原價，防誤乘 (1 - 10%)
+      const [pct, zh] = rng.pick([[10, '一成'], [20, '二成'], [15, '一成五']]);
+      const total = rng.pick([1100, 1320, 1650, 2200, 2400, 2750, 3300, 3600]);
+      const right = total + ' ÷ (1 ＋ ' + pct + '%)';
+      return pick(
+        '全家去餐廳聚餐，結帳時加收' + zh + '（' + pct + '%）服務費，結果共付了 ' + total + ' 元。哪一個算式可以算出「未加服務費前」的餐點原價？',
+        choice(rng, right, [total + ' × (1 － ' + pct + '%)', total + ' × (1 ＋ ' + pct + '%)', total + ' ÷ (1 － ' + pct + '%)']),
+        '餐點原價是基準量 (　)，加收 ' + pct + '% 後變成 (　) × (1 ＋ ' + pct + '%) ＝ ' + total + '，反推原價要算 ' + right + '，千萬不要寫成 × (1 － ' + pct + '%)！',
+      );
+    }
+    // 打折已知便宜多少元，防直接 ÷ 折數
+    const [o, pct, zh] = rng.pick([['8', 80, '八'], ['75', 75, '七五'], ['7', 70, '七'], ['6', 60, '六'], ['85', 85, '八五']]);
+    const save = rng.pick([120, 150, 180, 240, 300, 360, 450]);
+    const thing = rng.pick(['後背包', '皮夾', '球鞋', '耳機', '手錶']);
+    const right = save + ' ÷ (1 － ' + pct + '%)';
+    return pick(
+      '賣場週年慶全部商品打' + zh + '折，小安買的' + thing + '售價比原價便宜 ' + save + ' 元。哪一個算式可以算出' + thing + '的原價？',
+      choice(rng, right, [save + ' ÷ ' + pct + '%', save + ' × ' + pct + '%', save + ' × (1 － ' + pct + '%)']),
+      '打' + zh + '折是付原價的 ' + pct + '%，所以「便宜的錢」占原價的 (1 － ' + pct + '%) ＝ ' + (100 - pct) + '%！金額與百分率要對齊，算式是 ' + right + '！',
+    );
+  },
+
+  /** 加收服務費／營業稅／加成後已知總付款，反求未加收前原價（專治誤算 ×0.9！） */
+  'two-service-fee'(rng) {
+    const [pct, zh, mult] = rng.pick([
+      [10, '一成', F(11, 10)],
+      [20, '二成', F(12, 10)],
+      [15, '一成五', F(115, 100)],
+      [5, '5%', F(105, 100)],
+      [25, '25%', F(125, 100)],
+    ]);
+    const base = F(rng.int(4, 36) * 100);
+    const total = mul(base, mult);
+    if (!isInt(total) || total.n / total.d > 4800) retry();
+    const wrong = mul(total, sub(F(1), F(pct, 100)));
+    const scene = rng.pick([
+      { pre: '全家到餐廳聚餐，結帳時餐廳加收', what: '服務費', tail: '，結果共付了', ask: '未加服務費前，餐點原價是多少元？' },
+      { pre: '飯店住宿結帳時需加收', what: '服務費', tail: '，最後總共付了', ask: '原本未加服務費前的房價是多少元？' },
+      { pre: '這家商店將商品原價加成', what: '後出售', tail: '，最後售價為', ask: '這件商品原本的進貨原價是多少元？' },
+      { pre: '購買這台家電時外加', what: '運費與安裝費', tail: '，結帳共付了', ask: '未加額外費用前，家電原價是多少元？' },
+    ]);
+    const pctText = zh.includes('%') ? zh : zh + '（' + pct + '%）';
+    return fill(
+      scene.pre + pctText + scene.what + scene.tail + ' ' + dec(total) + ' 元。' + scene.ask,
+      [dec(base)],
+      '元',
+      '原價是基準量 (　)，加收 ' + pct + '% 是 (　) × (1 ＋ ' + pct + '%) ＝ ' + dec(total) + '，所以要算 ' + dec(total) + ' ÷ ' + dec(mult) + ' ＝ ' + dec(base) + ' 元。注意：反推不能用 ' + dec(total) + ' × ' + dec(sub(F(1), F(pct, 100))) + '（會錯算成 ' + dec(wrong) + ' 元）！驗算：' + dec(base) + ' × ' + dec(mult) + ' ＝ ' + dec(total) + '。',
+    );
+  },
+
+  /** 打折已知「便宜多少元」反求原價（專治直接拿便宜金額 ÷ 折數！） */
+  'two-save-orig'(rng, cfg) {
+    const offs = list(cfg, 'discounts', ['9', '85', '8', '75', '7', '6', '5']).map(String);
+    const o = rng.pick(offs);
+    const r = fromDecimal('0.' + o);
+    const rest = sub(F(1), r);
+    const P = F(rng.int(4, 40) * 100);
+    const save = mul(P, rest);
+    if (!isInt(save) || P.n / P.d > 4500) retry();
+    const zh = DISCOUNT_ZH[o] || o;
+    const [thing, kind] = rng.pick([['皮夾', '個'], ['運動鞋', '雙'], ['外套', '件'], ['書包', '個'], ['藍牙耳機', '副'], ['保溫瓶', '個']]);
+    const payPct = Math.round((r.n / r.d) * 100);
+    const savePct = 100 - payPct;
+    return fill(
+      '百貨公司換季特賣，全館商品依原價打' + zh + '折出售。小晴買的一' + kind + thing + '售價比原價便宜 ' + dec(save) + ' 元，這' + kind + thing + '的原價是多少元？',
+      [dec(P)],
+      '元',
+      '打' + zh + '折是付原價的 ' + payPct + '%，所以「便宜的錢」是原價的 1 － ' + payPct + '% ＝ ' + savePct + '%（' + dec(rest) + ' 倍）。列式：(　) × ' + dec(rest) + ' ＝ ' + dec(save) + '，原價 ＝ ' + dec(save) + ' ÷ ' + dec(rest) + ' ＝ ' + dec(P) + ' 元（千萬不要除以 ' + dec(r) + '！）。驗算：' + dec(P) + ' × ' + dec(rest) + ' ＝ ' + dec(save) + '。',
+    );
+  },
+
+  /** 已知全長／總量與其中一部分倍率，隨機問「這部分」或「剩下部分」（訓練審題看清所問對象） */
+  'two-part-remain'(rng) {
+    const k = rng.pick([F(2, 10), F(25, 100), F(3, 10), F(35, 100), F(4, 10), F(45, 100), F(6, 10), F(65, 100), F(7, 10), F(75, 100)]);
+    const remK = sub(F(1), k);
+    const c = rng.pick([
+      { subj: '一根木竿長', unit: '公尺', p1: '有塗色的部分', p2: '沒塗色的部分', verb: '長多少公尺', ls: [2, 3, 4, 5, 6, 8, 10, 12] },
+      { subj: '一條彩帶長', unit: '公尺', p1: '包裝用掉的部分', p2: '剩下的部分', verb: '長多少公尺', ls: [2, 3, 4, 5, 6, 8, 10] },
+      { subj: '一桶果汁原有', unit: '公升', p1: '喝掉的部分', p2: '剩下的部分', verb: '有多少公升', ls: [2, 3, 4, 5, 6, 8, 10] },
+      { subj: '這本故事書共有', unit: '頁', p1: '已經讀完的頁數', p2: '還沒讀的頁數', verb: '有幾頁', ls: [40, 60, 80, 100, 120, 160, 200] },
+      { subj: '公園環湖步道全長', unit: '公尺', p1: '已鋪設木棧道的部分', p2: '還沒鋪設的部分', verb: '長多少公尺', ls: [100, 200, 300, 400, 500, 600, 800] },
+    ]);
+    const L = F(rng.pick(c.ls));
+    const askRemain = rng.chance(0.55);
+    const part1 = mul(L, k);
+    const part2 = mul(L, remK);
+    if (places(part1) > 2 || places(part2) > 2) retry();
+    const usePct = rng.chance(0.45);
+    const kShow = usePct ? Math.round((k.n / k.d) * 100) + '%' : dec(k) + ' 倍';
+    const ans = askRemain ? part2 : part1;
+    const askName = askRemain ? c.p2 : c.p1;
+    const tip = askRemain
+      ? '先看清楚題目問的是「' + c.p2 + '」！全長是基準量 ' + dec(L) + ' ' + c.unit + '，' + c.p1 + '占 ' + dec(k) + '，所以' + c.p2 + '占 1 － ' + dec(k) + ' ＝ ' + dec(remK) + '。算式：' + dec(L) + ' × ' + dec(remK) + ' ＝ ' + dec(part2) + ' ' + c.unit + '（若只算 ' + dec(L) + ' × ' + dec(k) + ' ＝ ' + dec(part1) + ' 是' + c.p1 + '，還差一步喔！）。'
+      : '先看清楚題目問的是「' + c.p1 + '」！全長 ' + dec(L) + ' ' + c.unit + ' 是基準量（已知），直接用乘法：' + dec(L) + ' × ' + dec(k) + ' ＝ ' + dec(part1) + ' ' + c.unit + '（不用再拿全長去減，' + dec(part2) + ' 是' + c.p2 + '）。';
+    return fill(
+      c.subj + ' ' + dec(L) + ' ' + c.unit + '，' + c.p1 + '是全部的 ' + kShow + '。請問' + askName + c.verb + '？',
+      [dec(ans)],
+      c.unit,
+      tip,
+    );
+  },
 };
 
-export const MATH_TYPES = { ...factorUnit, ...factorMore, ...fracUnit, ...fracMore, ...decUnit, ...decMore, ...ratioUnit, ...ratioMore, ...twoUnit, ...twoMore };
+// =====================================================================
+// 2026-12-04 新增：單元六「圓周率與圓周長」（6 種題型，含觀念選擇進 60 秒搶答賽）
+// =====================================================================
+
+const PI = F(314, 100);
+
+const circleUnit = {
+  /** 圓周率固定不變、直徑比圓周長、圓周長是直徑幾倍、圓規張開距離＝半徑（選擇題，可進搶答賽） */
+  'circle-concept'(rng) {
+    const mode = rng.int(0, 3);
+    if (mode === 0) {
+      // 圓周率都一樣大
+      const ds = rng.shuffle([6, 8, 10, 12, 14, 15, 18, 20, 22, 24, 25]).slice(0, 3).sort((a, b) => a - b);
+      const useCirc = rng.chance(0.5);
+      const desc = useCirc
+        ? 'A 圓周長大約是 ' + dec(mul(F(ds[0]), PI)) + ' 公分，B 圓周長大約是 ' + dec(mul(F(ds[1]), PI)) + ' 公分，C 圓周長大約是 ' + dec(mul(F(ds[2]), PI)) + ' 公分'
+        : 'A 圓直徑是 ' + ds[0] + ' 公分，B 圓直徑是 ' + ds[1] + ' 公分，C 圓直徑是 ' + ds[2] + ' 公分';
+      return pick(
+        '老師在黑板上畫了 A、B、C 三個不同大小的圓，' + desc + '。請問哪一個圓的「圓周率」最大？',
+        choice(rng, '一樣大', ['A 圓', 'B 圓', 'C 圓']),
+        '任何一個圓的「圓周長 ÷ 直徑」都是同一個固定常數「圓周率」（約 3.14），不管圓大還是小，圓周率都一樣大！',
+      );
+    }
+    if (mode === 1) {
+      // 比較三個圓誰的圓周長最長／最短（偶爾混入半徑考細心！）
+      const mixRadius = rng.chance(0.5);
+      const d1 = rng.pick([10, 12, 14, 16, 18]);
+      const d2 = rng.pick([10, 12, 14, 16, 18, 20, 22].filter((x) => x !== d1));
+      const d3 = rng.pick([10, 12, 14, 16, 18, 20, 22, 24].filter((x) => x !== d1 && x !== d2));
+      const items = [
+        { name: '甲圓', d: d1, label: '甲圓的直徑是 ' + d1 + ' 公分' },
+        { name: '乙圓', d: d2, label: mixRadius ? '乙圓的半徑是 ' + (d2 / 2) + ' 公分' : '乙圓的直徑是 ' + d2 + ' 公分' },
+        { name: '丙圓', d: d3, label: '丙圓的直徑是 ' + d3 + ' 公分' },
+      ];
+      const askMax = rng.chance(0.6);
+      const sorted = [...items].sort((a, b) => a.d - b.d);
+      const target = askMax ? sorted[2] : sorted[0];
+      return pick(
+        '用圓規畫出甲、乙、丙三個圓：' + items.map((x) => x.label).join('、') + '。哪一個圓的圓周長最' + (askMax ? '長' : '短') + '？',
+        choice(rng, target.name, [...items.filter((x) => x !== target).map((x) => x.name), '三個一樣長']),
+        '先統一換成直徑比大小：甲圓直徑 ' + d1 + ' 公分、乙圓直徑 ' + d2 + ' 公分、丙圓直徑 ' + d3 + ' 公分。直徑越' + (askMax ? '長' : '短') + '，圓周長越' + (askMax ? '長' : '短') + '，所以是' + target.name + '！',
+      );
+    }
+    if (mode === 2) {
+      // 圓周長大約是直徑的 3 倍（3.14 倍）
+      const d = rng.pick([15, 24.5, 32, 42.6, 50, 64.2]);
+      const item = rng.pick(['腳踏車輪胎', '圓形餐桌', '圓形壁鐘', '呼拉圈', '圓形水池']);
+      return pick(
+        '一個直徑 ' + d + ' 公分的' + item + '，它的圓周長大約是直徑的幾倍？',
+        choice(rng, '大約 3 倍（約 3.14 倍）', ['大約 2 倍', '大約 4 倍', '大約 6 倍']),
+        '不管直徑是多少，任何圓的圓周長都是直徑的圓周率倍（約 3.14 倍，大約 3 倍）！',
+      );
+    }
+    // 圓規兩腳張開距離＝半徑
+    const r = rng.pick([4, 5, 6, 7, 8, 9, 10, 12, 15]);
+    const cRight = dec(mul(F(r * 2), PI));
+    const cWrong1 = dec(mul(F(r), PI));
+    const cWrong2 = dec(mul(F(r + 2), PI));
+    const cWrong3 = dec(mul(F(r * 2 - 2), PI));
+    return pick(
+      '把圓規的兩腳張開 ' + r + ' 公分在紙上畫一個圓，這個圓的圓周長大約是多少公分？（圓周率用 3.14）',
+      choice(rng, '大約 ' + cRight + ' 公分', ['大約 ' + cWrong1 + ' 公分', '大約 ' + cWrong2 + ' 公分', '大約 ' + cWrong3 + ' 公分']),
+      '圓規兩腳張開的距離是「半徑」（' + r + ' 公分），不是直徑！要先算直徑 ' + r + ' × 2 ＝ ' + (r * 2) + ' 公分，再乘以 3.14：' + (r * 2) + ' × 3.14 ＝ ' + cRight + ' 公分。',
+    );
+  },
+
+  /** 圓周長／直徑正確列式快選（選擇題，可進 60 秒搶答賽） */
+  'circle-formula'(rng) {
+    const mode = rng.int(0, 2);
+    if (mode === 0) {
+      const r = rng.pick([12, 15, 18, 22, 24, 28, 35, 45, 55]);
+      const obj = rng.pick(['呼拉圈', '圓桌桌面', '圓形花圃', '摩天輪', '圓形地毯']);
+      return pick(
+        '有一個「半徑」是 ' + r + ' 公分的' + obj + '，下列哪一個算式可以算出它的圓周長？（圓周率用 3.14）',
+        choice(rng, r + ' × 2 × 3.14', [r + ' × 3.14', r + ' ÷ 3.14', r + ' ÷ 2 × 3.14']),
+        '題目給的是「半徑」，公式是「半徑 × 2 × 3.14」（先把半徑變直徑再乘 3.14），千萬別忘了乘以 2！',
+      );
+    }
+    if (mode === 1) {
+      const d = rng.pick([14, 15, 20, 26, 30, 36, 42, 50]);
+      const obj = rng.pick(['披薩', '圓形噴泉', '掛鐘', '圓盤', '圓形紙卡']);
+      return pick(
+        '有一個「直徑」是 ' + d + ' 公分的' + obj + '，下列哪一個算式可以算出它的圓周長？（圓周率用 3.14）',
+        choice(rng, d + ' × 3.14', [d + ' × 2 × 3.14', d + ' ÷ 3.14', d + ' ÷ 2 × 3.14']),
+        '題目已經直接給「直徑」，只要「直徑 × 3.14」就好，不需要再多乘以 2 喔！',
+      );
+    }
+    const d = rng.pick([10, 12, 16, 20, 24, 30, 40]);
+    const c = dec(mul(F(d), PI));
+    const askRadius = rng.chance(0.45);
+    if (askRadius) {
+      return pick(
+        '一個圓形池塘的圓周長大約是 ' + c + ' 公尺，下列哪一個算式可以算出池塘的「半徑」？',
+        choice(rng, c + ' ÷ 3.14 ÷ 2', [c + ' ÷ 3.14', c + ' × 3.14 ÷ 2', c + ' ÷ 3.14 × 2']),
+        '圓周長 ÷ 3.14 得到的是「直徑」，題目問的是「半徑」，還要再 ÷ 2！',
+      );
+    }
+    return pick(
+      '一張圓形紙卡的圓周長大約是 ' + c + ' 公分，下列哪一個算式可以算出紙卡的「直徑」？',
+      choice(rng, c + ' ÷ 3.14', [c + ' × 3.14', c + ' ÷ 3.14 ÷ 2', c + ' × 2 × 3.14']),
+      '因為「直徑 × 3.14 ＝ 圓周長」，所以反推直徑要用除法：「圓周長 ÷ 3.14」！',
+    );
+  },
+
+  /** 圓周長計算（直徑／半徑，強化易進位錯數字如 15、25、35、45、55 與估算檢核） */
+  'circle-circum'(rng) {
+    const giveRadius = rng.chance(0.5);
+    const tricky = [15, 25, 35, 45, 55, 12, 16, 18, 24, 30, 36, 40, 48, 60];
+    const v = rng.chance(0.65) ? rng.pick(tricky) : rng.int(6, 65);
+    const d = giveRadius ? v * 2 : v;
+    const c = mul(F(d), PI);
+    const scene = rng.pick([
+      { item: '圓形披薩', u: '公分', ask: '圓周長大約是多少公分？' },
+      { item: '圓桌桌面', u: '公分', ask: '這張圓桌的圓周長大約是多少公分？' },
+      { item: '圓形噴水池', u: '公尺', ask: '繞著水池邊緣走一圈，大約走了多少公尺？' },
+      { item: '圓形花圃', u: '公尺', ask: '要在花圃外圍繞一圈護欄，護欄大約長多少公尺？' },
+      { item: '圓形掛鐘', u: '公分', ask: '掛鐘外框一圈大約是多少公分？' },
+    ]);
+    const est = d * 3;
+    return fill(
+      '一個' + (giveRadius ? '半徑' : '直徑') + ' ' + v + ' ' + scene.u + '的' + scene.item + '，' + scene.ask + '（圓周率用 3.14）',
+      [dec(c)],
+      scene.u,
+      (giveRadius ? '先算直徑：' + v + ' × 2 ＝ ' + d + ' ' + scene.u + '，再乘 3.14：' : '直接用直徑 × 3.14：') + d + ' × 3.14 ＝ ' + dec(c) + ' ' + scene.u + '。估算防呆：' + d + ' × 3 ＝ ' + est + '，答案要比 ' + est + ' 多一點（若算得比 ' + est + ' 還小一定是進位算錯囉！）。',
+    );
+  },
+
+  /** 已知圓周長，反求直徑或半徑 */
+  'circle-diameter'(rng) {
+    const askRadius = rng.chance(0.4);
+    const d = askRadius ? rng.int(4, 35) * 2 : rng.int(6, 60);
+    const c = mul(F(d), PI);
+    const ans = askRadius ? d / 2 : d;
+    const scene = rng.pick([
+      { desc: '兒童樂園的摩天輪繞一圈大約是', u: '公尺', name: '摩天輪' },
+      { desc: '一張圓形杯墊的圓周長大約是', u: '公分', name: '杯墊' },
+      { desc: '公園老榕樹樹幹圍一圈大約是', u: '公分', name: '樹幹' },
+      { desc: '廣場圓形花壇的周長大約是', u: '公尺', name: '花壇' },
+      { desc: '體育館圓形舞台的外圍一圈大約是', u: '公尺', name: '舞台' },
+    ]);
+    return fill(
+      scene.desc + ' ' + dec(c) + ' ' + scene.u + '，這個' + scene.name + '的「' + (askRadius ? '半徑' : '直徑') + '」大約是幾' + scene.u + '？（圓周率用 3.14）',
+      [String(ans)],
+      scene.u,
+      '直徑 ＝ 圓周長 ÷ 3.14 ＝ ' + dec(c) + ' ÷ 3.14 ＝ ' + d + ' ' + scene.u + (askRadius ? '；題目問的是「半徑」，再除以 2：' + d + ' ÷ 2 ＝ ' + ans + ' ' + scene.u : '') + '。驗算：' + d + ' × 3.14 ＝ ' + dec(c) + '。',
+    );
+  },
+
+  /** 滾輪應用：半徑（公分）滾多圈求前進幾公尺（含公分↔公尺換算），或兩車同路長求圈數 */
+  'circle-wheel'(rng) {
+    const mode = rng.int(0, 1);
+    if (mode === 0) {
+      const r = rng.pick([15, 20, 25, 30, 35, 40, 45, 50]);
+      const d = r * 2;
+      const turns = rng.pick([50, 100, 150, 200, 250, 300, 400]);
+      const totalM = div(mul(mul(F(d), PI), F(turns)), F(100));
+      if (places(totalM) > 2 || totalM.n / totalM.d > 4500) retry();
+      const veh = rng.pick(['腳踏車', '滑板車', '手推車', '獨輪車']);
+      const who = rng.pick(['小宇', '大立', '小晴', '阿宏']);
+      return fill(
+        who + '的' + veh + '輪胎「半徑」是 ' + r + ' 公分，他沿直線前進，輪胎滾了 ' + turns + ' 圈，大約前進了幾「公尺」？（圓周率用 3.14）',
+        [dec(totalM)],
+        '公尺',
+        '先算 1 圈周長：' + r + ' × 2 × 3.14 ＝ ' + dec(mul(F(d), PI)) + ' 公分。滾 ' + turns + ' 圈共 ' + dec(mul(mul(F(d), PI), F(turns))) + ' 公分；題目問「公尺」，記得 ÷ 100 換成公尺：' + dec(totalM) + ' 公尺！小技巧：先算 ' + d + ' × ' + turns + ' ÷ 100 ＝ ' + (d * turns / 100) + '，再乘 3.14 更不容易算錯！',
+      );
+    }
+    // 兩台不同半徑輪胎走相同路長求圈數
+    const pairs = [
+      [25, 20, 200], [25, 20, 120], [30, 20, 100], [30, 20, 150], [30, 25, 100],
+      [35, 25, 100], [40, 25, 100], [40, 32, 120], [36, 24, 100], [24, 18, 120],
+      [20, 25, 200], [20, 30, 180], [25, 30, 180], [18, 24, 160],
+    ];
+    const [r1, r2, t1] = rng.pick(pairs);
+    const t2 = (r1 * t1) / r2;
+    if (!Number.isInteger(t2) || t2 > 1000) retry();
+    const c1 = dec(mul(F(r1 * 2), PI));
+    const c2 = dec(mul(F(r2 * 2), PI));
+    const [n1, n2] = rng.pick([['哥哥', '妹妹'], ['小安', '小樂'], ['甲車', '乙車'], ['小傑', '阿凱']]);
+    return fill(
+      n1 + '的腳踏車輪胎半徑是 ' + r1 + ' 公分，沿直線騎了 ' + t1 + ' 圈。如果' + n2 + '的腳踏車輪胎半徑是 ' + r2 + ' 公分，沿著「相同路長」騎完，輪胎大約要滾多少圈？（圓周率用 3.14）',
+      [String(t2)],
+      '圈',
+      n1 + '一圈 ' + c1 + ' 公分，總路長 ' + c1 + ' × ' + t1 + '；' + n2 + '一圈 ' + c2 + ' 公分，相除得 ' + t2 + ' 圈。超快技巧：相同路長時，(半徑1 × 圈數1) ÷ 半徑2 ＝ (' + r1 + ' × ' + t1 + ') ÷ ' + r2 + ' ＝ ' + t2 + ' 圈（因為 2 和 3.14 兩邊會剛好消掉）！',
+    );
+  },
+
+  /** 步長×步數繞圓形廣場反求直徑，或等長繩子圍正多邊形改圍圓形求直徑 */
+  'circle-shape-step'(rng) {
+    const mode = rng.int(0, 1);
+    if (mode === 0) {
+      // 步長（公分）× 步數繞廣場一圈，反求廣場直徑（公尺）
+      const k = rng.pick([15, 20, 25]); // 步長 = k × 3.14 = 47.1 / 62.8 / 78.5 公分
+      const stepCm = mul(F(k), PI);
+      const validDs = k === 15
+        ? [12, 15, 18, 21, 24, 27, 30, 36, 42]
+        : k === 20
+          ? [12, 14, 16, 18, 20, 24, 28, 30, 32, 36, 40, 44, 50]
+          : [15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
+      const d = rng.pick(validDs);
+      const steps = (d * 100) / k;
+      if (!Number.isInteger(steps)) retry();
+      const totalM = mul(F(d), PI);
+      const who = rng.pick(['爸爸', '媽媽', '叔叔', '老師', '哥哥']);
+      const place = rng.pick(['圓形廣場', '圓形噴泉廣場', '公園圓形草坪', '圓形大花圃']);
+      return fill(
+        who + '走一步的長度大約是 ' + dec(stepCm) + ' 公分，繞著一個' + place + '走一圈剛好走了 ' + steps + ' 步。這個' + place + '的「直徑」大約是幾公尺？（圓周率用 3.14）',
+        [String(d)],
+        '公尺',
+        '先算圓周長：' + dec(stepCm) + ' × ' + steps + ' ＝ ' + dec(mul(stepCm, F(steps))) + ' 公分，換成公尺 ÷ 100 ＝ ' + dec(totalM) + ' 公尺。再反求直徑：' + dec(totalM) + ' ÷ 3.14 ＝ ' + d + ' 公尺！',
+      );
+    }
+    // 等長繩子分別圍正多邊形與圓形，反求圓直徑（或半徑）
+    const [sides, shapeName, ds] = rng.pick([
+      [3, '正三角形', [6, 9, 12, 15, 18, 21, 24, 27, 30, 36]],
+      [4, '正方形', [8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40]],
+      [5, '正五邊形', [10, 15, 20, 25, 30, 35, 40]],
+    ]);
+    const d = rng.pick(ds);
+    const sideLen = div(mul(F(d), PI), F(sides));
+    if (places(sideLen) > 2) retry();
+    const perimeter = mul(F(d), PI);
+    const askRadius = d % 2 === 0 && rng.chance(0.35);
+    const ans = askRadius ? d / 2 : d;
+    const who = rng.pick(['小美', '小晴', '小宇', '小樂']);
+    return fill(
+      who + '用兩條「一樣長」的繩子，剛好各圍出一個每邊長 ' + dec(sideLen) + ' 公分的' + shapeName + '和一個圓形。請問這個圓形的「' + (askRadius ? '半徑' : '直徑') + '」大約是幾公分？（圓周率用 3.14）',
+      [String(ans)],
+      '公分',
+      '兩條繩子一樣長，代表圓周長 ＝ ' + shapeName + '周長 ＝ ' + dec(sideLen) + ' × ' + sides + ' ＝ ' + dec(perimeter) + ' 公分。圓直徑 ＝ ' + dec(perimeter) + ' ÷ 3.14 ＝ ' + d + ' 公分' + (askRadius ? '，半徑再 ÷ 2 ＝ ' + ans + ' 公分' : '') + '！',
+    );
+  },
+};
+
+export const MATH_TYPES = { ...factorUnit, ...factorMore, ...fracUnit, ...fracMore, ...decUnit, ...decMore, ...ratioUnit, ...ratioMore, ...twoUnit, ...twoMore, ...circleUnit };

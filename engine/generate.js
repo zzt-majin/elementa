@@ -32,6 +32,8 @@ export const questionKey = (q) => q.text + '|' + (q.speech || '') + '|' + (q.ima
 export function levelCfg(level, cfg = {}) {
   const id = bankOf(level);
   if (!id) return cfg;
+  // 數學關卡只借教材檔做重點學習卡（出題全由程式動態產生），純數學測試未載入 banks 時安全略過
+  if (level?.meta?.subject === '數學' && !cfg?.banks) return cfg;
   const bank = cfg?.banks?.[id];
   if (!bank) throw new Error('讀不到教材檔 ' + id + '.md');
   return { ...cfg, bank };

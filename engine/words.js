@@ -76,6 +76,7 @@ export function bankCards(bank, sections, { picPath = '' } = {}) {
   if (bank?.meta?.subject === '國語') return chineseBankCards(bank, keys);
   if (bank?.meta?.subject === '自然') return scienceBankCards(bank, keys);
   if (bank?.meta?.subject === '社會') return socialBankCards(bank, keys, { picPath });
+  if (bank?.meta?.subject === '數學') return mathBankCards(bank, keys);
   const pic = (name) => (name ? picPath + name + '.svg' : '');
   const out = [];
   for (const key of keys) {
@@ -270,6 +271,29 @@ function socialBankCards(bank, keys, { picPath = '' } = {}) {
         options: [],
         image,
         ...(image ? { widePic: true } : {}),
+        lang: 'zh',
+        front: (head ? `【${head}】\n` : '') + title.replace(/\\n/g, '\n'),
+        answer: answer.replace(/\\n/g, '\n'),
+        tip: (opts.tip || '').replace(/\\n/g, '\n'),
+        speech: `${title}。${answer}`.replace(/\\n/g, '，'),
+      });
+    }
+  }
+  return out;
+}
+
+/** 數學重點避雷教材檔 → 學習屋重點卡（支援台灣國語朗讀） */
+function mathBankCards(bank, keys) {
+  const out = [];
+  for (const key of keys) {
+    const secTitle = bank?.sections?.[key]?.title || '';
+    for (const { cols, opts } of sectionItems(bank, key)) {
+      const [title = '', answer = ''] = cols;
+      if (!title || !answer) continue;
+      const head = opts.tag || secTitle;
+      out.push({
+        options: [],
+        image: '',
         lang: 'zh',
         front: (head ? `【${head}】\n` : '') + title.replace(/\\n/g, '\n'),
         answer: answer.replace(/\\n/g, '\n'),
