@@ -11,7 +11,7 @@ function test(name, fn) {
 }
 
 const raw = JSON.parse(readFileSync(new URL('../config/economy.json', import.meta.url), 'utf8'));
-const rules = economyRules({ ...raw, coinsResetAt: '' });
+const rules = economyRules({ ...raw, coinsResetAt: '', exploreRulesFrom: '' }); // 探險新關卡另外在 explore.test.mjs 測
 const DAY = 86400000;
 const NEW = Date.parse('2026-12-01T10:00:00+08:00'); // 新規則以後
 const OLD = Date.parse('2026-11-29T10:00:00+08:00'); // 新規則以前

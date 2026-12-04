@@ -89,17 +89,28 @@ export const needsBonus = (m) => !!m && (m.rank === 'weak' || m.stale);
 /**
  * 每天推薦幾關最弱的。items：[{ id, m: masteryOf() 的結果（用「今天一早」算，整天不變） }]，照關卡清單的順序。
  * 順序：不熟／該複習了（平均低的先）→ 練習中（平均低的先）→ 還沒練。熟練、精通不推薦。
+ * keepNew（2026-12-04 探險新關卡）：至少留幾個名額給還沒寫過的關（排最前面，回傳多 isNew: true）。
  * 回傳 [{ id, bonus: 會不會多給錢 }]
  */
-export function recommend(items, rules) {
+export function recommend(items, rules, { keepNew = 0 } = {}) {
   const R = rules || MASTERY_DEFAULTS;
   const order = (x) => (needsBonus(x.m) ? 0 : x.m.rank === 'learning' ? 1 : x.m.rank === 'none' ? 2 : 9);
-  return (Array.isArray(items) ? items : [])
+  const sorted = (Array.isArray(items) ? items : [])
     .map((x, i) => ({ ...x, i }))
     .filter((x) => order(x) < 9)
-    .sort((a, b) => order(a) - order(b) || (order(a) < 2 ? a.m.avg - b.m.avg : 0) || a.i - b.i)
-    .slice(0, R.recommend)
-    .map((x) => ({ id: x.id, bonus: needsBonus(x.m) }));
+    .sort((a, b) => order(a) - order(b) || (order(a) < 2 ? a.m.avg - b.m.avg : 0) || a.i - b.i);
+  const n = R.recommend;
+  let pick = sorted.slice(0, n);
+  // 探險新關卡（2026-12-04）：至少留 keepNew 個名額給還沒寫過的關，而且放在最前面
+  const want = Math.min(Math.max(0, keepNew), n);
+  if (want > 0) {
+    const isNew = (x) => x.m.rank === 'none';
+    const newsIn = pick.filter(isNew);
+    const extra = want > newsIn.length ? sorted.filter((x) => isNew(x) && !pick.includes(x)).slice(0, want - newsIn.length) : [];
+    const olds = pick.filter((x) => !isNew(x)).slice(0, n - newsIn.length - extra.length);
+    pick = [...newsIn, ...extra, ...olds];
+  }
+  return pick.map((x) => (want > 0 && x.m.rank === 'none' ? { id: x.id, bonus: needsBonus(x.m), isNew: true } : { id: x.id, bonus: needsBonus(x.m) }));
 }
 
 /** 測驗塔關卡排序權重（2026-12-01 家長決定）：今天推薦 → 練習中 → 還沒做 → 不熟 → 熟練 → 精通 */
@@ -157,4 +168,29 @@ export function masteryUps(levels, { rules, from = 0 } = {}) {
     }
   }
   return out.sort((a, b) => a.at - b.at);
+}
+
+/**
+ * 測驗塔「關卡」分頁分三塊（2026-12-04 家長決定，探險新關卡）：
+ *   rec：今天推薦（照 recommend 的順序）
+ *   others：其他關卡，順序是 還沒寫過的新關卡 → 練習中 → 不熟 → 該複習了 → 還沒出題
+ *   folded：已熟練、精通（不是「該複習了」）的關，預設收起來放最下面
+ * items：[{ id, m, ready }]，同一塊裡保留原本的單元和關卡順序。
+ */
+export function towerSections(items, recList = []) {
+  const recIds = (Array.isArray(recList) ? recList : []).map((x) => (typeof x === 'string' ? x : x?.id)).filter(Boolean);
+  const list = Array.isArray(items) ? items : [];
+  const byId = new Map(list.map((x) => [x.id, x]));
+  const rec = recIds.map((id) => byId.get(id)).filter((x) => x && x.ready !== false);
+  const inRec = new Set(rec.map((x) => x.id));
+  const order = (x) => {
+    if (x.ready === false) return 9;
+    const m = x.m || { rank: 'none' };
+    if (m.stale) return 4;
+    return { none: 1, learning: 2, weak: 3 }[m.rank] ?? 8;
+  };
+  const rest = list.filter((x) => !inRec.has(x.id)).map((item, idx) => ({ item, idx, b: order(item) }));
+  const others = rest.filter((x) => x.b !== 8).sort((a, b) => a.b - b.b || a.idx - b.idx).map((x) => x.item);
+  const folded = rest.filter((x) => x.b === 8).map((x) => x.item);
+  return { rec, others, folded };
 }

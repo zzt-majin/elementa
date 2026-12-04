@@ -9,6 +9,18 @@
   "_repeatRulesFrom說明": "重做同一關的新規則從這個時間開始（2026-12-01 家長定）。這個時間以前寫的照舊規則算（全對過以後每天只給 levelRepeatPerfectDaily），以後寫的每次都照「每題 levelFirstPerfectPerQuestion 枚」給、錯題一樣打折，第一次交卷的 levelFirstSubmit 只給一次。",
   "retryBonusFrom": "2026-12-04T17:00:00+08:00",
   "_retryBonusFrom說明": "錯題重練全對獎勵從這個時間開始（2026-12-04 家長定）。這個時間以前的錯題重練維持 0 枚（不影響歷史餘額）；以後寫錯後按錯題重練並全部訂正答對，每關每天領一次 earn.retryPerfectDaily 枚歐巴幣（不給寶石）。",
+  "exploreRulesFrom": "2026-12-05T00:00:00+08:00",
+  "_exploreRulesFrom說明": "探險新關卡的規則從這個時間開始（2026-12-04 家長定）。這個時間以前寫的照舊規則算（不影響以前的歐巴幣）；以後寫的照下面 explore 的數字。",
+  "explore": {
+    "_說明": "探險新關卡（2026-12-04 家長定；綜合練習不算）。familiarFirstRate、familiarFloor：已熟練、精通（不是「該複習了」）的關，當天第 1 次溫習打幾折（0.5 = 5 折），第 2 次起每次給幾枚。brave：新關卡第一次寫完而且沒有空白題（探險勇敢獎）；firstClear：新關卡第一次全對（首通開荒獎）。taskDaily、taskPerLevel：每日探險任務，每天最先完成的幾關「新關卡」或「不熟／該複習了的關」，每關再給幾枚。raceFreeGames：搶答賽每天前幾場照常給，之後要先寫完 1 關新關卡或推薦的關，才會再給歐巴幣（一天上限照 earn.quizGameDailyCap）。",
+    "familiarFirstRate": 0.5,
+    "familiarFloor": 2,
+    "brave": 10,
+    "firstClear": 20,
+    "taskDaily": 2,
+    "taskPerLevel": 20,
+    "raceFreeGames": 2
+  },
   "repeat": {
     "_說明": "測驗塔和綜合練習重做同一關（2026-12-01 家長定）。dailyMax：同一關一天最多寫幾次（台灣時間半夜 12 點重算，0 = 不限）；rate：全對過以後再寫，限時打幾折（0.9 = 9 折，7 分變 6 分 18 秒）；lateFrom、lateRate：同一關第幾次起改打幾折（第 50 次起 8 折）。綜合練習照它的代號算（同一科同一題數算同一關）。",
     "dailyMax": 5,

@@ -1197,3 +1197,25 @@ body.test-mode .salon-back { padding-bottom: 62px; }
   .salon-picker-col { overflow: visible; }
   .salon-grid { max-height: 38vh; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
 }
+
+/* 探險新關卡（2026-12-04）：測驗塔的探險進度、今日探險任務、新關卡標籤、收起來的熟練精通 */
+.ex-progress { margin: 4px 0 12px; }
+.ex-progress-row { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 700; color: #5b6b5f; }
+.ex-bar { height: 12px; border-radius: 999px; background: #e6efe8; overflow: hidden; margin-top: 4px; }
+.ex-bar.small { height: 9px; flex: 1; margin-top: 0; background: #ffe2a8; }
+.ex-bar-fill { height: 100%; background: #3fbf7a; border-radius: 999px; transition: width .4s; }
+.ex-bar.small .ex-bar-fill { background: #e0951a; }
+.ex-task { border: 2px solid #f2b829; background: #fff6df; border-radius: 14px; padding: 10px 12px; margin: 0 0 14px; color: #6b4b00; }
+.ex-task.done { border-color: #3fbf7a; background: #eefaf2; color: #23663f; }
+.ex-task-title { margin: 0; font-weight: 800; }
+.ex-task-body { margin: 2px 0 8px; font-size: 13px; }
+.ex-task-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ex-task-count { font-weight: 700; font-size: 13px; }
+.ex-go { min-height: 40px; }
+.ex-h { margin: 14px 0 6px; }
+.new-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #ff6b8b; color: #fff; font-size: 12px; font-weight: 800; white-space: nowrap; animation: exPulse 2.2s ease-in-out infinite; }
+@keyframes exPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .new-badge { animation: none; } }
+.ex-fold { margin-top: 14px; border: 1px dashed #c9c2dc; border-radius: 14px; padding: 8px 12px; background: #faf8ff; }
+.ex-fold > summary { cursor: pointer; font-weight: 700; color: #6b5aa6; min-height: 32px; line-height: 32px; }
+.ex-fold-note { margin: 4px 0 8px; font-size: 13px; }

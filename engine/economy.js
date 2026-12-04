@@ -23,6 +23,12 @@
 //   同一關一天最多 repeat.dailyMax 次（畫面擋住；萬一兩台裝置都寫，第 6 次以後也不給歐巴幣）。綜合練習照它的代號一樣算。
 //   全對過以後再寫，限時打 repeat.rate 折；第 repeat.lateFrom 次起打 repeat.lateRate 折（repeatInfo）。
 //   熟練度（engine/mastery.js）是「不熟」或「該複習了」的關：正常的以外 +mastery.bonus，全對再 +mastery.perfectBonus，每關每天一次。
+//
+// 探險新關卡（2026-12-04 家長決定，exploreRulesFrom 以後寫的才照這個算；綜合練習不算）：
+//   熟練、精通（而且不是「該複習了」）的關：同一關當天第 1 次溫習照 explore.familiarFirstRate（5 折），第 2 次起每次 explore.familiarFloor（2 枚）。
+//   新關卡（第一次寫是在 exploreRulesFrom 以後）：第一次寫完沒有空白題 +explore.brave（探險勇敢獎）；第一次全對 +explore.firstClear（首通開荒獎）。
+//   每日探險任務：每天最先完成的 explore.taskDaily 關「新關卡」或「不熟／該複習了的關」（寫完沒有空白題），每關再 +explore.taskPerLevel。
+//   搶答賽：每天前 explore.raceFreeGames 場照常給；之後要先寫完 1 關「不是已熟練」的關（新關卡、不熟、練習中、該複習了），才會再給歐巴幣（一天上限不變）。
 import { masteryRules, masteryOf, needsBonus } from './mastery.js';
 
 export const DEFAULTS = {
@@ -41,6 +47,7 @@ export const DEFAULTS = {
   wrongRates: [1, 0.9, 0.5],
   manyWrong: { done: 2, timeUp: 1, submitEarly: 0 },
   repeat: { dailyMax: 5, rate: 0.9, lateRate: 0.8, lateFrom: 50 },
+  explore: { familiarFirstRate: 0.5, familiarFloor: 2, brave: 10, firstClear: 20, taskPerLevel: 20, taskDaily: 2, raceFreeGames: 2 },
   statementMax: 100,
 };
 
@@ -97,6 +104,20 @@ export function economyRules(raw = {}) {
     lateFrom: n(rp.lateFrom, 1, 100000, D.repeat.lateFrom),
   };
   rules.mastery = masteryRules(raw.mastery);
+  // 探險新關卡（2026-12-04）；沒寫時間就一直不開
+  const exFrom = typeof raw.exploreRulesFrom === 'string' && raw.exploreRulesFrom ? Date.parse(raw.exploreRulesFrom) : NaN;
+  rules.exploreFrom = Number.isFinite(exFrom) ? exFrom : Infinity;
+  const ex = obj(raw.explore);
+  const DX = D.explore;
+  rules.explore = {
+    familiarFirstRate: Number.isFinite(Number(ex.familiarFirstRate)) && ex.familiarFirstRate !== '' && ex.familiarFirstRate !== null && Number(ex.familiarFirstRate) >= 0 && Number(ex.familiarFirstRate) <= 1 ? Number(ex.familiarFirstRate) : DX.familiarFirstRate,
+    familiarFloor: n(ex.familiarFloor, 0, 1000, DX.familiarFloor),
+    brave: n(ex.brave, 0, 1000, DX.brave),
+    firstClear: n(ex.firstClear, 0, 1000, DX.firstClear),
+    taskPerLevel: n(ex.taskPerLevel, 0, 1000, DX.taskPerLevel),
+    taskDaily: n(ex.taskDaily, 0, 50, DX.taskDaily),
+    raceFreeGames: n(ex.raceFreeGames, 0, 100, DX.raceFreeGames),
+  };
   // 寶石名稱：每座島一種（照 subjects.json 的島代號）
   rules.gems = {};
   for (const [code, g] of Object.entries(obj(raw.gems))) {
@@ -182,6 +203,11 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
   const M = r.mastery || masteryRules({});
   const byLevel = new Map(); // 關卡代號 → 之前的作答（熟練度用）
   const retryLv = new Map(); // 關卡代號 → { hasWrong: 曾寫錯過, paidDay: 最後一次領訂正獎勵的日期 }
+  const X = r.explore || DEFAULTS.explore;
+  const exFrom = Number.isFinite(r.exploreFrom) ? r.exploreFrom : Infinity;
+  const exLv = new Map(); // 關卡代號 → { firstAt, brave, clear, famDay, famN, taskDay }（探險新關卡）
+  const exploreDays = {}; // 日期 → { task: 今天完成幾關任務, games: 今天玩幾場搶答賽, unlocked: 搶答賽解鎖了沒 }
+  const exDay = (day) => (exploreDays[day] ||= { task: 0, games: 0, unlocked: false });
 
   for (const e of list) {
     const island = e.island || islandOf(e) || '';
@@ -200,9 +226,18 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
       events.push({ id: e.id, coins, gems: {} });
       continue;
     }
+    let parts = null;
     if (e.kind === 'game') {
       const prev = gameBest.get(island);
-      if (coinsCount) {
+      // 搶答賽（探險規則）：每天前幾場照給，之後要先寫完 1 關不是已熟練的關才給
+      let locked = false;
+      if (e.at >= exFrom) {
+        const xd = exDay(day);
+        xd.games += 1;
+        locked = xd.games > X.raceFreeGames && !xd.unlocked;
+        if (locked) parts = { locked: true };
+      }
+      if (coinsCount && !locked) {
         let c = e.score * r.quizGamePerCorrect + (prev !== undefined && e.score > prev ? r.quizGameNewRecord : 0);
         const usedToday = gameCoinsByDay.get(day) || 0;
         c = Math.max(0, Math.min(c, r.quizGameDailyCap - usedToday));
@@ -221,6 +256,15 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
         rs.hasWrong = true;
       }
       if (perfect && !s.perfect) { s.perfect = true; gems += r.gemFirstPerfectBonus; }
+      // 探險新關卡：這一關第一次寫的時間、寫之前的熟練度
+      const mix = isMixId(e.level);
+      let xs = exLv.get(e.level);
+      if (!xs) { xs = { firstAt: e.at, brave: false, clear: false, famDay: '', famN: 0, taskDay: '' }; exLv.set(e.level, xs); }
+      const exOn = e.at >= exFrom && !mix;
+      const mBefore = mix ? null : masteryOf(byLevel.get(e.level) || [], { now: e.at, rules: M });
+      const familiar = !!mBefore && (mBefore.rank === 'good' || mBefore.rank === 'master') && !mBefore.stale;
+      const completed = perfect || e.blanks === 0;
+      if (exOn && completed && !familiar) exDay(day).unlocked = true;
       if (coinsCount) {
         let c = coinLv.get(e.level);
         if (!c) { c = { paid: 0, perfect: false, perfectDay: '', day: '', dayPaid: 0, submitPaid: false, nDay: '', n: 0, bDay: '', bPaid: 0 }; coinLv.set(e.level, c); }
@@ -230,7 +274,15 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
           c.n += 1;
           if (!r.repeat.dailyMax || c.n <= r.repeat.dailyMax) {
             const full = r.levelFirstPerfectPerQuestion * e.total + (c.submitPaid ? 0 : r.levelFirstSubmit);
-            coins += dueOf(e, full);
+            let base = dueOf(e, full);
+            // 已熟練、精通的關（探險規則）：當天第 1 次溫習打折，第 2 次起保底幾枚
+            if (exOn && familiar) {
+              if (xs.famDay !== day) { xs.famDay = day; xs.famN = 0; }
+              xs.famN += 1;
+              base = xs.famN === 1 ? Math.floor(base * X.familiarFirstRate) : Math.min(base, X.familiarFloor);
+              parts = { ...parts, familiar: xs.famN === 1 ? 'first' : 'floor' };
+            }
+            coins += base;
             if (perfect || rateOf(e.score, e.total) > 0) c.submitPaid = true; // 錯太多題只拿 manyWrong 的話，第一次交卷的錢留到下次
             // 不熟、該複習了：多給（每關每天一次，同一天寫更好補差額）
             if (!isMixId(e.level)) {
@@ -240,6 +292,18 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
                 const due = M.bonus + (perfect ? M.perfectBonus : 0);
                 if (due > c.bPaid) { coins += due - c.bPaid; c.bPaid = due; }
               }
+            }
+          }
+          // 探險新關卡：勇敢獎、首通開荒獎、每日探險任務（每關各一次）
+          if (exOn && (!r.repeat.dailyMax || c.n <= r.repeat.dailyMax)) {
+            const isNew = xs.firstAt >= exFrom;
+            let taskOk = false;
+            if (isNew && !xs.brave && completed) { xs.brave = true; coins += X.brave; parts = { ...parts, brave: X.brave }; taskOk = true; }
+            if (isNew && !xs.clear && perfect) { xs.clear = true; coins += X.firstClear; parts = { ...parts, clear: X.firstClear }; }
+            if (!taskOk && completed && needsBonus(mBefore) && xs.taskDay !== day) taskOk = true;
+            const xd = exDay(day);
+            if (taskOk && X.taskPerLevel > 0 && xd.task < X.taskDaily && xs.taskDay !== day) {
+              xd.task += 1; xs.taskDay = day; coins += X.taskPerLevel; parts = { ...parts, task: X.taskPerLevel };
             }
           }
           if (perfect && !c.perfect) { c.perfect = true; c.perfectDay = day; }
@@ -274,7 +338,7 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
     if (!island) gems = 0; // 不知道是哪一科，不給寶石
     earned.coins += coins;
     if (gems) earned.gems[island] = (earned.gems[island] || 0) + gems;
-    events.push({ id: e.id, coins, gems: gems ? { [island]: gems } : {} });
+    events.push(parts ? { id: e.id, coins, gems: gems ? { [island]: gems } : {}, parts } : { id: e.id, coins, gems: gems ? { [island]: gems } : {} });
   }
 
   // 不是作答賺的歐巴幣（每日登入獎勵、累計登入成就，engine/login.js 算好的 [{ id, coins }]）
@@ -288,7 +352,31 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
   }
   const gems = {};
   for (const k of new Set([...Object.keys(earned.gems), ...Object.keys(spent.gems)])) gems[k] = (earned.gems[k] || 0) - (spent.gems[k] || 0);
-  return { coins: earned.coins - spent.coins, gems, earned, spent, events };
+  return { coins: earned.coins - spent.coins, gems, earned, spent, events, exploreDays };
+}
+
+/**
+ * 探險新關卡的今天狀態（畫面用）：levels 是這個小孩可以寫的關卡代號（照清單順序，不含綜合練習），
+ * 回傳 { on, newIds: 還沒寫過的關, written, total, task, taskMax, games, freeGames, unlocked }
+ */
+export function exploreStatus({ history = [], levelIds = [], wallet, rules, now = Date.now(), dayOf = localDay }) {
+  const r = rules || economyRules({});
+  const X = r.explore || DEFAULTS.explore;
+  const done = new Set(history.map(cleanEntry).filter((e) => e && e.kind === 'level' && e.at <= now).map((e) => e.level));
+  const ids = levelIds.filter((id) => !isMixId(id));
+  const newIds = ids.filter((id) => !done.has(id));
+  const d = (wallet?.exploreDays || {})[dayOf(now)] || { task: 0, games: 0, unlocked: false };
+  return {
+    on: now >= r.exploreFrom,
+    newIds,
+    written: ids.length - newIds.length,
+    total: ids.length,
+    task: d.task,
+    taskMax: X.taskDaily,
+    games: d.games,
+    freeGames: X.raceFreeGames,
+    unlocked: d.unlocked,
+  };
 }
 
 /**

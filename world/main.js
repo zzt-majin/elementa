@@ -52,9 +52,9 @@ import { loadBanks } from '../engine/words.js';
 import { createSpeaker } from './speech.js';
 import { raceSettings, rulesFor, raceId, poolState, buildPool, createDrawer, raceSummary, shouldRecord } from '../games/quiz-race/race.js';
 import { createRaceUI } from '../games/quiz-race/race-ui.js';
-import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry } from '../engine/economy.js';
+import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry, exploreStatus } from '../engine/economy.js';
 import { localDate } from '../engine/lunar.js';
-import { masteryOf, masteryUps, recommend, sortTowerLevels } from '../engine/mastery.js';
+import { masteryOf, masteryUps, recommend, sortTowerLevels, towerSections, needsBonus } from '../engine/mastery.js';
 import { createParentPin, createPendingStore } from '../engine/chinese.js';
 import { ensureZhuyinFont } from './zhuyin.js';
 import {
@@ -532,8 +532,19 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     // 錯太多題又沒寫完就交卷：告訴小孩下次寫完再交也有歐巴幣
     const early = kind === 'level' && !ev.coins && summary.blanks > 0 && !summary.timeUp && summary.total - summary.score >= econ.wrongRates.length;
     const hint = early ? fill(RW().earlyHint, { n: econ.manyWrong.done, coin: coinName() }) : '';
-    const line = parts.length ? fill(T.reward, { items: parts.join('、') }) : (early ? '' : (T.noReward || ''));
-    return [line, hint].filter(Boolean).join(' ');
+    let line = parts.length ? fill(T.reward, { items: parts.join('、') }) : (early ? '' : (T.noReward || ''));
+    // 探險新關卡（2026-12-04）：勇敢獎、首通開荒獎、探險任務、熟練的關打折、搶答賽還沒解鎖
+    const ET = XT();
+    const P = ev.parts || {};
+    const bits = [];
+    if (P.brave) bits.push(fill(ET.rewardBrave, { n: P.brave }));
+    if (P.clear) bits.push(fill(ET.rewardClear, { n: P.clear }));
+    if (P.task) bits.push(fill(ET.rewardTask, { n: P.task }));
+    if (bits.length && line) line += fill(ET.rewardJoin, { items: bits.join('、') });
+    const xhint = P.locked ? fill(ET.raceResultLocked, { coin: coinName() })
+      : P.familiar === 'first' ? fill(ET.familiarFirst, { rate: discountName(econ.explore.familiarFirstRate), coin: coinName() })
+        : P.familiar === 'floor' ? fill(ET.familiarFloor, { floor: econ.explore.familiarFloor, coin: coinName() }) : '';
+    return [line, hint, xhint].filter(Boolean).join(' ');
   }
 
   let paused = false;
@@ -2242,7 +2253,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     return {
       title: T.towerTitle,
       rule: fill(T.towerRule, { coin: coinName(), first, per, ex: first + per * 7, ex7: per * 7, list, none: rates.length, daily: econ.levelRepeatPerfectDaily, ...econ.manyWrong,
-        rate: discountName(econ.repeat.rate), late: discountName(econ.repeat.lateRate), lateFrom: econ.repeat.lateFrom, max: econ.repeat.dailyMax, bonus: econ.mastery.bonus, pbonus: econ.mastery.perfectBonus }),
+        rate: discountName(econ.repeat.rate), late: discountName(econ.repeat.lateRate), lateFrom: econ.repeat.lateFrom, max: econ.repeat.dailyMax, bonus: econ.mastery.bonus, pbonus: econ.mastery.perfectBonus })
+        + (exploreOn() ? ' ' + fill(XT().towerRule, exploreVals()) : ''),
       /** 這一關（或綜合練習）現在交卷：全對、錯 1 題、錯 2 題…各會拿多少 */
       coinLine(levelId, total) {
         const vals = rates.map((_, w) => (total - w >= 0 ? preview({ level: levelId, island: def.code, score: total - w, total, kind: 'level', blanks: 0 }).coins : 0));
@@ -2268,6 +2280,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (econ.quizGameDailyCap) caps.push(fill(T.capCoins, { cap: econ.quizGameDailyCap, coin }));
     if (gem && econ.gemDailyCapPerIsland) caps.push(fill(T.capGems, { gcap: econ.gemDailyCapPerIsland, gem }));
     if (caps.length) lines.push(caps.join('；'));
+    // 探險新關卡（2026-12-04）：每天前幾場照給，之後要先寫完 1 關新關卡或還沒熟練的關
+    const xs = exploreOn() && kid ? exploreNow() : null;
+    if (xs) lines.push(fill(XT().raceRule, exploreVals()) + (xs.unlocked ? ' ' + XT().raceUnlocked : ''));
     const k = Number(T.exampleCorrect) || 12;
     const a = k * econ.quizGamePerCorrect;
     const g = gem && econ.gemGameEvery ? Math.floor(k / econ.gemGameEvery) : 0;
@@ -2278,6 +2293,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (econ.quizGameDailyCap) {
       const left = preview({ level: id, island: def.code, score: 1000, total: 1, kind: 'game' }).coins;
       today = left > 0 ? fill(T.todayLeft, { n: left, coin }) : fill(gem ? T.todayFull : T.todayFullNoGem, { coin, gem });
+      if (xs && !xs.unlocked && xs.games >= xs.freeGames) today = fill(XT().raceLocked, { coin });
+      else if (xs && !xs.unlocked && left > 0) today += ' ' + fill(XT().raceLockedSoon, { n: xs.games, m: xs.freeGames + 1, coin });
     }
     const bestText = best && econ.quizGameNewRecord ? fill(T.bestTarget, { n: best.best, m: best.best + 1, bonus: econ.quizGameNewRecord, coin }) : '';
     return { title: T.tentTitle, lines, example, today, bestText };
@@ -2423,7 +2440,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const now = Date.now();
     const start = dayStart();
     const states = new Map(all.map((l) => [l.meta.id, mOf(l, byLevel, now)]));
-    const rec = recommend(all.map((l) => ({ id: l.meta.id, m: mOf(l, byLevel, start - 1) })), econ.mastery);
+    const rec = recommend(all.map((l) => ({ id: l.meta.id, m: mOf(l, byLevel, start - 1) })), econ.mastery, { keepNew: 1 });
     const doneToday = (id) => (byLevel.get(id) || []).some((e) => e.at >= start);
     const R = econ.mastery;
     return {
@@ -2445,10 +2462,66 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         rec,
       ),
       groups: info.groups.map((g) => ({ title: g.title, items: g.items.filter((l) => l.questions.length) })).filter((g) => g.items.length),
+      // 探險新關卡（2026-12-04）：推薦／其他／收起來的熟練精通、這座島的探險進度、今日探險任務
+      sections: towerSections(
+        info.groups.flatMap((g) => g.items.map((level) => ({
+          id: level.meta.id, level, unit: g.title, ready: level.questions.length > 0,
+          m: states.get(level.meta.id) || { rank: 'none', stale: false },
+        }))),
+        rec,
+      ),
+      explore: exploreExtra(def, all, byLevel),
       tab: () => store.get('towerTab.' + kid) || 'levels',
       setTab: (t) => store.set('towerTab.' + kid, t),
     };
   }
+  // ---------- 探險新關卡（2026-12-04，規則在 engine/economy.js 的 computeWallet、exploreStatus） ----------
+  function XT() { return text.explore || {}; }
+  function exploreOn() { return Date.now() >= econ.exploreFrom; }
+  /** 這個小孩全部可以寫的關（五座島，照島的順序） */
+  function kidLevels(who = kid) {
+    const out = [];
+    for (const isl of subjects.islands) {
+      const info = levelsFor(levels, { kid: who, subject: isl.subject });
+      for (const g of info.groups || []) for (const l of g.items) if (l.questions.length) out.push(l);
+    }
+    return out;
+  }
+  function exploreNow() {
+    return exploreStatus({ history: ledger.history(kid), levelIds: kidLevels().map((l) => l.meta.id), wallet: walletOf(kid), rules: econ });
+  }
+  /** 畫面文字用的數字 */
+  function exploreVals() {
+    const X = econ.explore;
+    return { brave: X.brave, clear: X.firstClear, task: X.taskDaily, per: X.taskPerLevel, rate: discountName(X.familiarFirstRate), floor: X.familiarFloor,
+      free: X.raceFreeGames, cap: econ.quizGameDailyCap, coin: coinName() };
+  }
+  /** 測驗塔上方：這座島的探險進度、今日探險任務（新關卡；都寫過了就換成不熟／該複習了的關） */
+  function exploreExtra(def, islandLevels, byLevel) {
+    if (!kid) return null;
+    const st = exploreNow();
+    const now = Date.now();
+    const pool = kidLevels();
+    const here = new Set(islandLevels.map((l) => l.meta.id));
+    const isNew = (l) => !byLevel.has(l.meta.id);
+    const weak = (l) => !isNew(l) && needsBonus(mOf(l, byLevel, now));
+    const doneToday = (l) => (byLevel.get(l.meta.id) || []).some((e) => e.at >= dayStart());
+    const mode = st.task >= st.taskMax ? 'done' : st.newIds.length ? 'new' : pool.some((l) => weak(l) && !doneToday(l)) ? 'review' : 'none';
+    const pickFrom = (ok) => islandLevels.find(ok) || pool.find((l) => !here.has(l.meta.id) && ok(l)) || null;
+    const target = mode === 'new' ? pickFrom(isNew) : mode === 'review' ? pickFrom((l) => weak(l) && !doneToday(l)) : null;
+    return {
+      on: st.on,
+      text: XT(),
+      vals: exploreVals(),
+      mode,
+      task: Math.min(st.task, st.taskMax),
+      taskMax: st.taskMax,
+      written: islandLevels.filter((l) => !isNew(l)).length,
+      total: islandLevels.length,
+      target,
+    };
+  }
+
   /** 升級的日記和祝賀：「質數和質因數升到熟練了！」（新規則開始以後的升級才算） */
   function masteryMilestones() {
     if (!kid || !Number.isFinite(econ.repeatFrom)) return [];

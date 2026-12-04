@@ -159,6 +159,53 @@ export function createHud(root, text) {
     b.append(el('i', 'm-icon', T.icons?.[m.rank] || ''), el('span', '', m.stale ? T.stale : T.names?.[m.rank] || ''));
     return b;
   }
+  /** 還沒寫過的關：🆕 新關卡（2026-12-04 探險新關卡） */
+  function newBadge() { return el('span', 'new-badge', text.explore?.newBadge || '新關卡'); }
+  /** 今天推薦那一關的小標籤：新關卡寫探險獎勵，不熟寫 +10 */
+  function recTagText(M, r, l) {
+    const X = M.explore;
+    // 今天推薦整天不變：一早是新關卡、今天已經寫過了，就寫「今天寫過了」
+    if (r.isNew && l && M.of(l).rank !== 'none') return M.text.doneToday;
+    if (r.isNew && X?.on) return fill(X.text.newRecTag, X.vals);
+    return r.bonus ? fill(M.text.recBonus, { n: M.rules.bonus }) : M.text.rec;
+  }
+  /** 測驗塔上方：這座島的探險進度條＋今日探險任務 */
+  function exploreHead(island, X, extra) {
+    const T = X.text;
+    const out = [];
+    const pg = el('div', 'ex-progress');
+    const row = el('div', 'ex-progress-row');
+    row.append(el('span', '', fill(T.progress, { island: island.name || '' })), el('span', '', fill(T.progressCount, { n: X.written, total: X.total })));
+    const bar = el('div', 'ex-bar');
+    const fillEl = el('div', 'ex-bar-fill');
+    fillEl.style.width = (X.total ? Math.round((X.written / X.total) * 100) : 0) + '%';
+    bar.append(fillEl);
+    pg.append(row, bar);
+    out.push(pg);
+    if (!X.on) return out;
+    const card = el('section', 'ex-task' + (X.mode === 'done' ? ' done' : ''));
+    if (X.mode === 'done') card.append(el('p', 'ex-task-title', T.taskDone));
+    else if (X.mode === 'none') card.append(el('p', 'ex-task-title', T.taskNone));
+    else {
+      card.append(el('p', 'ex-task-title', fill(X.mode === 'new' ? T.taskTitleNew : T.taskTitleReview, { n: X.taskMax })), el('p', 'ex-task-body', fill(T.taskBody, { coins: X.vals.per, coin: X.vals.coin })));
+      const r = el('div', 'ex-task-row');
+      const b = el('div', 'ex-bar small');
+      const f = el('div', 'ex-bar-fill');
+      f.style.width = Math.round((X.task / Math.max(1, X.taskMax)) * 100) + '%';
+      b.append(f);
+      r.append(b, el('span', 'ex-task-count', fill(T.taskCount, { n: X.task, max: X.taskMax })));
+      if (X.target) {
+        const go = el('button', 'btn small ex-go', T.taskGo);
+        go.type = 'button';
+        go.addEventListener('click', () => extra.onStart(X.target));
+        r.append(go);
+      }
+      card.append(r);
+    }
+    out.push(card);
+    return out;
+  }
+
   /** 「我的熟練度」分頁：圖例、今天推薦、怎麼算、一個單元一行小方塊（點了就開始寫） */
   function masteryPage(M, extra) {
     const T = M.text;
@@ -186,8 +233,8 @@ export function createHud(root, text) {
         const go = el('button', 'btn small', T.go);
         go.type = 'button';
         go.addEventListener('click', () => extra.onStart(r.level));
-        li.append(masteryBadge(M, r.level), el('strong', '', r.level.meta.name), el('span', 'rec-tag', r.bonus ? fill(T.recBonus, { n: M.rules.bonus }) : T.rec));
-        if (r.done) li.append(el('span', 'muted', T.doneToday));
+        li.append(r.isNew && M.of(r.level).rank === 'none' ? newBadge() : masteryBadge(M, r.level), el('strong', '', r.level.meta.name), el('span', 'rec-tag', recTagText(M, r, r.level)));
+        if (r.done && !(r.isNew && M.of(r.level).rank !== 'none')) li.append(el('span', 'muted', T.doneToday));
         li.append(go);
         ul.append(li);
       }
@@ -398,6 +445,8 @@ export function createHud(root, text) {
       nodes.push(el('p', '', text[kind + 'Body'] || ''));
       if (kind === 'tent' && extra.tent) nodes.push(tentBlock(extra.tent));
       if (kind === 'house' && extra.house) nodes.push(el('p', 'rule-line muted', extra.house.ruleText));
+      // 探險進度和今日探險任務放在最上面（2026-12-04），小孩一打開測驗塔就看得到
+      if (kind === 'tower' && extra.mastery?.explore) nodes.push(...exploreHead(island, extra.mastery.explore, extra));
       if (kind === 'tower' && extra.towerReward) nodes.push(rewardBox(extra.towerReward.title, [], extra.towerReward.rule, ''));
       // 國語造詞／造句暫存待爸媽檢核通知條（2026-12-02）
       if (kind === 'tower' && extra.pending?.list?.length) {
@@ -434,8 +483,8 @@ export function createHud(root, text) {
           head.append(el('span', 'pcheck-pill', text.chinese?.badge || '👨‍👩‍👧 需爸媽檢核'));
         }
         if (M && l.questions.length) {
-          head.append(masteryBadge(M, l));
-          if (r) head.append(el('span', 'rec-tag', r.bonus ? fill(M.text.recBonus, { n: M.rules.bonus }) : M.text.rec));
+          head.append(M.of(l).rank === 'none' && M.explore ? newBadge() : masteryBadge(M, l));
+          if (r) head.append(el('span', 'rec-tag', recTagText(M, r, l)));
         }
         li.append(head);
         if (l.meta.why) li.append(el('p', 'why', l.meta.why));
@@ -464,7 +513,21 @@ export function createHud(root, text) {
         return li;
       };
 
-      if (M && Array.isArray(M.sorted)) {
+      if (M && M.sections) {
+        // 測驗塔（自己的島，2026-12-04 探險新關卡）：探險進度、今日探險任務、今天推薦、其他關卡、收起來的熟練精通
+        const XT = text.explore || {};
+        const S = M.sections;
+        const list = (rows) => { const ul = el('ul', 'levels'); for (const row of rows) ul.append(buildLevelItem(row.level, row.unit)); return ul; };
+        if (S.rec.length) nodes.push(el('h3', 'ex-h', fill(XT.recTitle, { n: S.rec.length })), list(S.rec));
+        if (S.others.length) nodes.push(el('h3', 'ex-h', XT.othersTitle), list(S.others));
+        if (S.folded.length) {
+          const fold = el('details', 'ex-fold');
+          fold.append(el('summary', '', fill(XT.foldTitle, { n: S.folded.length })));
+          if (M.explore?.on) fold.append(el('p', 'muted ex-fold-note', fill(XT.foldNote, M.explore.vals)));
+          fold.append(list(S.folded));
+          nodes.push(fold);
+        }
+      } else if (M && Array.isArray(M.sorted)) {
         // 測驗塔（自己的島）：跨單元依「今天推薦 → 練習中 → 還沒做 → 不熟 → 熟練 → 精通」排列
         const ul = el('ul', 'levels');
         for (const row of M.sorted) ul.append(buildLevelItem(row.level, row.unit));
