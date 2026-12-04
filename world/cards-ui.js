@@ -94,7 +94,7 @@ export function createCardsUI(root, { text, settings, onClose, onOpenChange, spe
     if (!deck.flipped) {
       card.append(el('span', 'face-label', (c.lang === 'en' ? T.word || T.front : c.lang === 'zh' ? T.zhFront || T.front : T.front) + '　' + c.no));
       if (c.image) {
-        const img = el('img', 'card-pic');
+        const img = el('img', 'card-pic' + (c.widePic ? ' card-pic-wide' : ''));
         img.src = c.image;
         img.alt = '';
         card.append(img);

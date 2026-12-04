@@ -1,0 +1,157 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="溪灣生態園區導覽圖">
+  <defs>
+    <style>
+      .t-title { font: 700 22px "Noto Sans TC", sans-serif; fill: #1d4232; }
+      .t-place { font: 700 14px "Noto Sans TC", sans-serif; fill: #1f2e28; }
+      .t-sub { font: 500 12px "Noto Sans TC", sans-serif; fill: #3f574c; }
+      .t-dist { font: 700 12px "Noto Sans TC", sans-serif; fill: #8c4d19; }
+      .t-comp { font: 700 13px "Noto Sans TC", sans-serif; fill: #1d4232; }
+      .t-comp-n { font: 700 15px "Noto Sans TC", sans-serif; fill: #d62f45; }
+    </style>
+  </defs>
+
+  <!-- 底圖與綠地 -->
+  <rect x="0" y="0" width="800" height="500" rx="18" fill="#eef7ec"/>
+  <rect x="6" y="6" width="788" height="488" rx="14" fill="none" stroke="#b6d6b0" stroke-width="2"/>
+
+  <!-- 頂部圖名 -->
+  <rect x="20" y="16" width="356" height="40" rx="12" fill="#d9f2dd" stroke="#6db87c" stroke-width="2"/>
+  <text x="198" y="43" text-anchor="middle" class="t-title">🌿 溪灣生態園區導覽圖</text>
+
+  <!-- 溪灣河（下側水岸） -->
+  <path d="M 18 424 Q 210 400 390 426 T 618 420 L 618 462 Q 440 468 280 462 T 18 464 Z" fill="#a8dff5" stroke="#4ea1c9" stroke-width="2"/>
+  <text x="315" y="449" text-anchor="middle" font-family="Noto Sans TC, sans-serif" font-size="13" font-weight="700" fill="#1b5c7d">〰 溪灣河 〰</text>
+
+  <!-- 生態濕地池水域 -->
+  <ellipse cx="360" cy="368" rx="74" ry="30" fill="#bde9f7" stroke="#53a7c9" stroke-width="2"/>
+
+  <!-- 步道連線（橘色虛線木棧道） -->
+  <g stroke="#e08b3c" stroke-width="6" stroke-linecap="round" stroke-dasharray="10 8" fill="none">
+    <!-- 園區大門(140,248) ↔ 遊客中心(360,248) ↔ 老樹廣場(565,248) -->
+    <line x1="140" y1="248" x2="565" y2="248"/>
+    <!-- 蝴蝶花園(360,122) ↔ 遊客中心(360,248) ↔ 生態濕地池(360,368) -->
+    <line x1="360" y1="122" x2="360" y2="368"/>
+    <!-- 蝴蝶花園(360,122) ↔ 賞鳥觀景台(565,122) ↔ 老樹廣場(565,248) -->
+    <line x1="360" y1="122" x2="565" y2="122"/>
+    <line x1="565" y1="122" x2="565" y2="248"/>
+    <!-- 園區大門(140,248) ↔ 河岸古渡口(140,368) ↔ 生態濕地池(360,368) -->
+    <line x1="140" y1="248" x2="140" y2="368"/>
+    <line x1="140" y1="368" x2="360" y2="368"/>
+  </g>
+
+  <!-- 步道距離標籤 -->
+  <rect x="220" y="222" width="58" height="20" rx="8" fill="#fff7e6" stroke="#e0b072" stroke-width="1.2"/>
+  <text x="249" y="236" text-anchor="middle" class="t-dist">100 公尺</text>
+
+  <rect x="434" y="222" width="58" height="20" rx="8" fill="#fff7e6" stroke="#e0b072" stroke-width="1.2"/>
+  <text x="463" y="236" text-anchor="middle" class="t-dist">100 公尺</text>
+
+  <rect x="434" y="96" width="58" height="20" rx="8" fill="#fff7e6" stroke="#e0b072" stroke-width="1.2"/>
+  <text x="463" y="110" text-anchor="middle" class="t-dist">100 公尺</text>
+
+  <rect x="220" y="342" width="58" height="20" rx="8" fill="#fff7e6" stroke="#e0b072" stroke-width="1.2"/>
+  <text x="249" y="356" text-anchor="middle" class="t-dist">100 公尺</text>
+
+  <rect x="370" y="176" width="52" height="20" rx="8" fill="#fff7e6" stroke="#e0b072" stroke-width="1.2"/>
+  <text x="396" y="190" text-anchor="middle" class="t-dist">50 公尺</text>
+
+  <rect x="370" y="298" width="52" height="20" rx="8" fill="#fff7e6" stroke="#e0b072" stroke-width="1.2"/>
+  <text x="396" y="312" text-anchor="middle" class="t-dist">50 公尺</text>
+
+  <rect x="572" y="176" width="48" height="20" rx="8" fill="#fff7e6" stroke="#e0b072" stroke-width="1.2"/>
+  <text x="596" y="190" text-anchor="middle" class="t-dist">50m</text>
+
+  <rect x="148" y="298" width="48" height="20" rx="8" fill="#fff7e6" stroke="#e0b072" stroke-width="1.2"/>
+  <text x="172" y="312" text-anchor="middle" class="t-dist">50m</text>
+
+  <!-- 7 個園區景點節點（注意：方位標北朝右！右=北、左=南、上=西、下=東） -->
+  <!-- 1. 園區大門／公車站 (140, 248) -->
+  <g transform="translate(140, 248)">
+    <rect x="-32" y="-20" width="64" height="40" rx="10" fill="#ffe6d1" stroke="#d46a22" stroke-width="2.5"/>
+    <text x="0" y="6" text-anchor="middle" font-size="18">🚌</text>
+    <text x="0" y="-26" text-anchor="middle" class="t-place">園區大門</text>
+    <text x="0" y="36" text-anchor="middle" class="t-sub">（小黃公車站）</text>
+  </g>
+
+  <!-- 2. 遊客中心 (360, 248) -->
+  <g transform="translate(360, 248)">
+    <rect x="-34" y="-21" width="68" height="42" rx="10" fill="#fff3c4" stroke="#c9881c" stroke-width="2.5"/>
+    <text x="0" y="6" text-anchor="middle" font-size="18">🏠</text>
+    <text x="0" y="37" text-anchor="middle" class="t-place">遊客中心</text>
+  </g>
+
+  <!-- 3. 老樹廣場 (565, 248) -->
+  <g transform="translate(565, 248)">
+    <circle cx="0" cy="0" r="22" fill="#cdeec2" stroke="#378a3d" stroke-width="2.5"/>
+    <text x="0" y="6" text-anchor="middle" font-size="18">🌳</text>
+    <text x="0" y="38" text-anchor="middle" class="t-place">老樹廣場</text>
+  </g>
+
+  <!-- 4. 蝴蝶花園 (360, 122) -->
+  <g transform="translate(360, 122)">
+    <circle cx="0" cy="0" r="22" fill="#ffe0f0" stroke="#c94f8a" stroke-width="2.5"/>
+    <text x="0" y="6" text-anchor="middle" font-size="18">🦋</text>
+    <text x="0" y="-28" text-anchor="middle" class="t-place">蝴蝶花園</text>
+  </g>
+
+  <!-- 5. 賞鳥觀景台 (565, 122) -->
+  <g transform="translate(565, 122)">
+    <circle cx="0" cy="0" r="22" fill="#e2ebff" stroke="#3f6cc9" stroke-width="2.5"/>
+    <text x="0" y="6" text-anchor="middle" font-size="18">🔭</text>
+    <text x="0" y="-28" text-anchor="middle" class="t-place">賞鳥觀景台</text>
+  </g>
+
+  <!-- 6. 生態濕地池 (360, 368) -->
+  <g transform="translate(360, 368)">
+    <circle cx="0" cy="0" r="20" fill="#d9f4ff" stroke="#2c8ab8" stroke-width="2.5"/>
+    <text x="0" y="6" text-anchor="middle" font-size="18">🦆</text>
+    <text x="0" y="35" text-anchor="middle" class="t-place">生態濕地池</text>
+  </g>
+
+  <!-- 7. 河岸古渡口 (140, 368) -->
+  <g transform="translate(140, 368)">
+    <circle cx="0" cy="0" r="21" fill="#ebe3ff" stroke="#6f53c9" stroke-width="2.5"/>
+    <text x="0" y="6" text-anchor="middle" font-size="18">⛵</text>
+    <text x="0" y="35" text-anchor="middle" class="t-place">河岸古渡口</text>
+  </g>
+
+  <!-- 右上角：特別注意！方位標「北朝右」 -->
+  <g transform="translate(708, 102)">
+    <rect x="-72" y="-82" width="144" height="162" rx="14" fill="#fff" stroke="#e0a972" stroke-width="2.5"/>
+    <text x="0" y="-62" text-anchor="middle" class="t-dist">⚠️ 注意方位標</text>
+    <circle cx="0" cy="10" r="34" fill="#fffaf0" stroke="#e0a972" stroke-width="2"/>
+    <!-- 紅色箭頭指向右方（北 N） -->
+    <polygon points="28,10 -2,2 4,10 -2,18" fill="#d62f45"/>
+    <polygon points="-28,10 -2,2 -8,10 -2,18" fill="#9ea6c2"/>
+    <text x="52" y="15" text-anchor="middle" class="t-comp-n">北N</text>
+    <text x="-50" y="15" text-anchor="middle" class="t-comp">南</text>
+    <text x="0" y="-31" text-anchor="middle" class="t-comp">西</text>
+    <text x="0" y="61" text-anchor="middle" class="t-comp">東</text>
+  </g>
+
+  <!-- 右側圖例 -->
+  <g transform="translate(636, 198)">
+    <rect x="0" y="0" width="144" height="214" rx="14" fill="#fff" stroke="#b6d6b0" stroke-width="2"/>
+    <text x="72" y="24" text-anchor="middle" class="t-place">圖 例</text>
+    <line x1="14" y1="34" x2="130" y2="34" stroke="#dcecd8" stroke-width="1.5"/>
+
+    <text x="20" y="58" class="t-sub">🚌 公車站／入口</text>
+    <text x="20" y="84" class="t-sub">🏠 遊客中心</text>
+    <text x="20" y="110" class="t-sub">🔭 賞鳥觀景台</text>
+    <text x="20" y="136" class="t-sub">⛵ 古渡口遺址</text>
+    <text x="20" y="162" class="t-sub">🦋 花園／🌳 廣場</text>
+    <line x1="18" y1="188" x2="54" y2="188" stroke="#e08b3c" stroke-width="4" stroke-dasharray="6 5"/>
+    <text x="62" y="193" class="t-sub">步行棧道</text>
+  </g>
+
+  <!-- 右下方：比例尺 -->
+  <g transform="translate(636, 424)">
+    <rect x="0" y="0" width="144" height="58" rx="12" fill="#fff" stroke="#b6d6b0" stroke-width="2"/>
+    <text x="72" y="18" text-anchor="middle" class="t-sub">比例尺（每格 50 公尺）</text>
+    <rect x="22" y="26" width="50" height="8" fill="#1d4232" stroke="#1d4232" stroke-width="1"/>
+    <rect x="72" y="26" width="50" height="8" fill="#fff" stroke="#1d4232" stroke-width="1"/>
+    <text x="22" y="49" text-anchor="middle" font-family="Noto Sans TC, sans-serif" font-size="11" fill="#1d4232">0</text>
+    <text x="72" y="49" text-anchor="middle" font-family="Noto Sans TC, sans-serif" font-size="11" fill="#1d4232">50</text>
+    <text x="122" y="49" text-anchor="middle" font-family="Noto Sans TC, sans-serif" font-size="11" fill="#1d4232">100m</text>
+  </g>
+</svg>

@@ -163,7 +163,7 @@ export function createQuizUI(root, {
     if (isZh) appendRubyText(promptEl, q.text);
     else promptEl.textContent = q.text;
     card.append(el('p', 'muted', fill(T.counter, { n: session.current + 1, total: n })), promptEl);
-    if (q.image) card.append(picture(q.image, 'quiz-pic'));
+    if (q.image) card.append(picture(q.image, 'quiz-pic' + (q.widePic ? ' quiz-pic-wide' : '')));
     if (q.speech) {
       card.append(speakButtons(speaker, q.speech, text.speech || {}, {
         again: !!q.speechOnly,
@@ -675,7 +675,7 @@ export function createQuizUI(root, {
       else h.textContent = (i + 1) + '. ' + x.question.text;
       if (half) h.append(el('span', 'half-tag', T.halfTag));
       li.append(h);
-      if (x.question.image) li.append(picture(x.question.image, 'review-pic'));
+      if (x.question.image) li.append(picture(x.question.image, 'review-pic' + (x.question.widePic ? ' review-pic-wide' : '')));
       const ans = el('p', 'ans');
       ans.append(T.yourAnswer, el('b', x.ok ? 'g' : half ? 'o' : 'r', x.givenText || T.blank));
       if (x.ok) ans.append('　' + T.correct);

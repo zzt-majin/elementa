@@ -7,6 +7,7 @@
 | Noto Sans TC | 內文字型 | SIL OFL 1.1 | https://fonts.google.com/noto/specimen/Noto+Sans+TC |
 | Bpmf Huninn（注音粉圓） | 國語島注音字型（只在國語島載入） | SIL OFL 1.1 | https://fonts.google.com/specimen/Bpmf+Huninn |
 | 英語圖片（assets/pics/en/） | 英語看圖題和學習卡 | 本專案自畫的 SVG，無第三方素材 | assets/pics/en/LICENSE.md |
+| 社會模擬地圖（assets/pics/soc/） | 社會看圖判讀題和學習卡 | 本專案自畫的 SVG，無第三方素材 | assets/pics/soc/LICENSE.md |
 | 英語與國語朗讀 | 英語與國語題目、學習卡的喇叭 | 瀏覽器內建 Web Speech API，不下載聲音檔 | world/speech.js |
 | 背景音樂旋律 | 群島八音盒音樂 | 本專案自創，無第三方素材 | world/music.js、config/world.json（瀏覽器 Web Audio 即時合成） |
 

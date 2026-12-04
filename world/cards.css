@@ -42,4 +42,5 @@
 
 /* 英語學習卡：正面的圖、卡片下面的喇叭 */
 .study-card .card-pic { display: block; width: 220px; max-width: 100%; aspect-ratio: 4 / 3; align-self: center; border-radius: 16px; }
+.study-card .card-pic.card-pic-wide { width: 100%; max-width: 520px; aspect-ratio: 16 / 10; border: 2px solid var(--soft); }
 .cards-wrap .speak-row { justify-content: center; margin: 4px 0 0; }

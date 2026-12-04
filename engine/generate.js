@@ -9,9 +9,10 @@ import { MATH_G4_TYPES } from './generators/math-g4.js'; // 四上數學（代�
 import { ENGLISH_TYPES } from './generators/english.js'; // 英語（代號 en- 開頭，題目從教材檔來）
 import { CHINESE_TYPES } from './generators/chinese.js'; // 國語（代號 zh- 開頭，題目從教材檔來）
 import { SCIENCE_TYPES } from './generators/science.js'; // 自然（代號 sci- 開頭，題目從教材檔來）
+import { SOCIAL_TYPES } from './generators/social.js'; // 社會（代號 soc- 開頭，題目從教材檔來）
 import { bankCards, bankOf } from './words.js';
 
-const REGISTRY = { ...MATH_TYPES, ...MATH_G4_TYPES, ...ENGLISH_TYPES, ...CHINESE_TYPES, ...SCIENCE_TYPES };
+const REGISTRY = { ...MATH_TYPES, ...MATH_G4_TYPES, ...ENGLISH_TYPES, ...CHINESE_TYPES, ...SCIENCE_TYPES, ...SOCIAL_TYPES };
 
 /** 之後國語、英語的產生器用這個加進來 */
 export function registerTypes(types) { Object.assign(REGISTRY, types); }

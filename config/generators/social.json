@@ -1,0 +1,4 @@
+{
+  "_說明": "社會科出題參數。題目內容在教材檔（content/words/*.md，關卡檔的 bank 欄位指定）；picPath 是原創模擬地圖 SVG 放哪個資料夾。",
+  "picPath": "assets/pics/soc/"
+}

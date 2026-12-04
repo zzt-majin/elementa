@@ -1,0 +1,182 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="青楓鎮生活地圖">
+  <defs>
+    <style>
+      .t-title { font: 700 22px "Noto Sans TC", sans-serif; fill: #2d2540; }
+      .t-road { font: 700 13px "Noto Sans TC", sans-serif; fill: #6e5a44; }
+      .t-place { font: 700 14px "Noto Sans TC", sans-serif; fill: #231f2e; }
+      .t-sub { font: 500 12px "Noto Sans TC", sans-serif; fill: #4a4559; }
+      .t-comp { font: 700 14px "Noto Sans TC", sans-serif; fill: #2d2540; }
+      .t-comp-n { font: 700 16px "Noto Sans TC", sans-serif; fill: #d62f45; }
+    </style>
+  </defs>
+
+  <!-- 背景底色與外框 -->
+  <rect x="0" y="0" width="800" height="500" rx="18" fill="#f7f5ec"/>
+  <rect x="6" y="6" width="788" height="488" rx="14" fill="none" stroke="#d9d1bc" stroke-width="2"/>
+
+  <!-- 頂部圖名列 -->
+  <rect x="20" y="16" width="320" height="40" rx="12" fill="#ede4ff" stroke="#b99ef0" stroke-width="2"/>
+  <text x="180" y="43" text-anchor="middle" class="t-title">🗺️ 青楓鎮生活地圖</text>
+
+  <!-- 綠地區塊（陽光公園一帶） -->
+  <rect x="468" y="192" width="144" height="106" rx="16" fill="#d7f0c9" stroke="#99cf7e" stroke-width="1.5"/>
+
+  <!-- 南側河流：青楓溪 -->
+  <path d="M 16 426 Q 190 404 360 424 T 618 420 L 618 456 Q 480 462 360 458 T 16 460 Z" fill="#a8dfff" stroke="#5aa9df" stroke-width="2"/>
+  <text x="275" y="446" text-anchor="middle" font-family="Noto Sans TC, sans-serif" font-size="13" font-weight="700" fill="#1e5e8a">〰 青楓溪 〰</text>
+
+  <!-- 道路網格 -->
+  <!-- 橫向：松林街(120)、陽光大道(245)、河濱路(365) -->
+  <rect x="52" y="112" width="560" height="16" rx="6" fill="#fffdf7" stroke="#d5c6a8" stroke-width="2"/>
+  <rect x="42" y="235" width="576" height="22" rx="6" fill="#fff6db" stroke="#d4b36a" stroke-width="2.5"/>
+  <rect x="52" y="357" width="560" height="16" rx="6" fill="#fffdf7" stroke="#d5c6a8" stroke-width="2"/>
+
+  <!-- 縱向：西門街(165)、青楓路(345)、東安路(525) -->
+  <rect x="157" y="76" width="16" height="325" rx="6" fill="#fffdf7" stroke="#d5c6a8" stroke-width="2"/>
+  <rect x="334" y="70" width="22" height="388" rx="6" fill="#fff6db" stroke="#d4b36a" stroke-width="2.5"/>
+  <rect x="517" y="76" width="16" height="325" rx="6" fill="#fffdf7" stroke="#d5c6a8" stroke-width="2"/>
+
+  <!-- 青楓橋（跨青楓溪） -->
+  <rect x="330" y="415" width="30" height="44" rx="4" fill="#d9a16c" stroke="#8a5a2b" stroke-width="2"/>
+
+  <!-- 路名標籤 -->
+  <text x="255" y="106" text-anchor="middle" class="t-road">松林街</text>
+  <text x="255" y="251" text-anchor="middle" class="t-road">陽光大道（東西向）</text>
+  <text x="255" y="352" text-anchor="middle" class="t-road">河濱路</text>
+  <text x="345" y="200" text-anchor="middle" class="t-road" transform="rotate(-90 345 200)">青楓路</text>
+
+  <!-- 9 個精準八方位地標（以正中央 青楓國小 (345, 246) 為基準） -->
+  <!-- 1. 正中央：青楓國小 -->
+  <g transform="translate(345,246)">
+    <rect x="-34" y="-22" width="68" height="44" rx="10" fill="#ffe0e8" stroke="#d95c7c" stroke-width="2.5"/>
+    <path d="M -18 -2 L 0 -14 L 18 -2 L 18 12 L -18 12 Z" fill="#f07291"/>
+    <rect x="-5" y="2" width="10" height="10" fill="#fff"/>
+    <text x="0" y="37" text-anchor="middle" class="t-place">青楓國小</text>
+  </g>
+
+  <!-- 2. 正北方：市立圖書館 (345, 120) -->
+  <g transform="translate(345,120)">
+    <circle cx="0" cy="0" r="21" fill="#e0eeff" stroke="#4a80d6" stroke-width="2.5"/>
+    <rect x="-10" y="-9" width="20" height="18" rx="2" fill="#4a80d6"/>
+    <line x1="0" y1="-9" x2="0" y2="9" stroke="#fff" stroke-width="2"/>
+    <text x="0" y="-27" text-anchor="middle" class="t-place">市立圖書館</text>
+  </g>
+
+  <!-- 3. 正南方：青楓火車站 (345, 365) -->
+  <g transform="translate(345,365)">
+    <rect x="-28" y="-18" width="56" height="36" rx="9" fill="#e8e2ff" stroke="#6f53c9" stroke-width="2.5"/>
+    <rect x="-12" y="-10" width="24" height="14" rx="3" fill="#6f53c9"/>
+    <circle cx="-7" cy="9" r="3" fill="#6f53c9"/>
+    <circle cx="7" cy="9" r="3" fill="#6f53c9"/>
+    <text x="0" y="34" text-anchor="middle" class="t-place">青楓火車站</text>
+  </g>
+
+  <!-- 4. 正西方：郵局 (165, 246) -->
+  <g transform="translate(165,246)">
+    <circle cx="0" cy="0" r="21" fill="#dff5e5" stroke="#2c9655" stroke-width="2.5"/>
+    <rect x="-11" y="-8" width="22" height="16" rx="2" fill="#fff" stroke="#2c9655" stroke-width="2"/>
+    <path d="M -11 -7 L 0 2 L 11 -7" fill="none" stroke="#2c9655" stroke-width="2"/>
+    <text x="0" y="37" text-anchor="middle" class="t-place">郵局</text>
+  </g>
+
+  <!-- 5. 正東方：陽光公園 (525, 246) -->
+  <g transform="translate(525,246)">
+    <circle cx="0" cy="0" r="21" fill="#c7ebb5" stroke="#3c913b" stroke-width="2.5"/>
+    <circle cx="0" cy="-4" r="10" fill="#3c913b"/>
+    <rect x="-2.5" y="4" width="5" height="9" fill="#7d532b"/>
+    <text x="0" y="37" text-anchor="middle" class="t-place">陽光公園</text>
+  </g>
+
+  <!-- 6. 西北方：仁愛醫院 (165, 120) -->
+  <g transform="translate(165,120)">
+    <circle cx="0" cy="0" r="21" fill="#ffe5e5" stroke="#d93b3b" stroke-width="2.5"/>
+    <rect x="-4" y="-11" width="8" height="22" rx="1.5" fill="#d93b3b"/>
+    <rect x="-11" y="-4" width="22" height="8" rx="1.5" fill="#d93b3b"/>
+    <text x="0" y="-27" text-anchor="middle" class="t-place">仁愛醫院</text>
+  </g>
+
+  <!-- 7. 東北方：消防隊 (525, 120) -->
+  <g transform="translate(525,120)">
+    <circle cx="0" cy="0" r="21" fill="#ffebd6" stroke="#d96b1f" stroke-width="2.5"/>
+    <polygon points="0,-12 10,-6 10,4 0,12 -10,4 -10,-6" fill="#d96b1f"/>
+    <text x="0" y="-27" text-anchor="middle" class="t-place">消防隊</text>
+  </g>
+
+  <!-- 8. 西南方：傳統市場 (165, 365) -->
+  <g transform="translate(165,365)">
+    <circle cx="0" cy="0" r="21" fill="#fff2cc" stroke="#c9881c" stroke-width="2.5"/>
+    <path d="M -12 -4 L -8 -11 L 8 -11 L 12 -4 Z" fill="#c9881c"/>
+    <rect x="-10" y="-3" width="20" height="12" rx="1.5" fill="#fff" stroke="#c9881c" stroke-width="2"/>
+    <text x="0" y="34" text-anchor="middle" class="t-place">傳統市場</text>
+  </g>
+
+  <!-- 9. 東南方：古碼頭老街 (525, 365) -->
+  <g transform="translate(525,365)">
+    <circle cx="0" cy="0" r="21" fill="#dff2ff" stroke="#2c7db8" stroke-width="2.5"/>
+    <polygon points="0,-12 10,3 0,3" fill="#2c7db8"/>
+    <path d="M -11 5 L 11 5 L 7 11 L -7 11 Z" fill="#7d532b"/>
+    <text x="0" y="34" text-anchor="middle" class="t-place">古碼頭老街</text>
+  </g>
+
+  <!-- 右上角：方位標（標準上北下南） -->
+  <g transform="translate(708, 94)">
+    <rect x="-72" y="-76" width="144" height="148" rx="14" fill="#fff" stroke="#cfc6e6" stroke-width="2"/>
+    <text x="0" y="-56" text-anchor="middle" class="t-sub">方位標</text>
+    <circle cx="0" cy="6" r="34" fill="#faf8ff" stroke="#b99ef0" stroke-width="2"/>
+    <!-- 指北針 -->
+    <polygon points="0,-24 8,6 0,-1 -8,6" fill="#d62f45"/>
+    <polygon points="0,36 8,6 0,13 -8,6" fill="#9ea6c2"/>
+    <text x="0" y="-31" text-anchor="middle" class="t-comp-n">北 N</text>
+    <text x="0" y="55" text-anchor="middle" class="t-comp">南</text>
+    <text x="-47" y="11" text-anchor="middle" class="t-comp">西</text>
+    <text x="47" y="11" text-anchor="middle" class="t-comp">東</text>
+  </g>
+
+  <!-- 右下角：圖例框 -->
+  <g transform="translate(636, 184)">
+    <rect x="0" y="0" width="144" height="236" rx="14" fill="#fff" stroke="#cfc6e6" stroke-width="2"/>
+    <text x="72" y="24" text-anchor="middle" class="t-place">圖 例</text>
+    <line x1="14" y1="34" x2="130" y2="34" stroke="#e6e0f5" stroke-width="1.5"/>
+
+    <g transform="translate(26, 56)">
+      <rect x="-10" y="-8" width="20" height="16" rx="4" fill="#ffe0e8" stroke="#d95c7c" stroke-width="1.5"/>
+      <text x="18" y="5" class="t-sub">學校</text>
+    </g>
+    <g transform="translate(26, 86)">
+      <circle cx="0" cy="0" r="9" fill="#ffe5e5" stroke="#d93b3b" stroke-width="1.5"/>
+      <line x1="0" y1="-5" x2="0" y2="5" stroke="#d93b3b" stroke-width="2.5"/>
+      <line x1="-5" y1="0" x2="5" y2="0" stroke="#d93b3b" stroke-width="2.5"/>
+      <text x="18" y="5" class="t-sub">醫院</text>
+    </g>
+    <g transform="translate(26, 116)">
+      <circle cx="0" cy="0" r="9" fill="#dff5e5" stroke="#2c9655" stroke-width="1.5"/>
+      <text x="18" y="5" class="t-sub">郵局</text>
+    </g>
+    <g transform="translate(26, 146)">
+      <rect x="-10" y="-7" width="20" height="14" rx="4" fill="#e8e2ff" stroke="#6f53c9" stroke-width="1.5"/>
+      <text x="18" y="5" class="t-sub">火車站</text>
+    </g>
+    <g transform="translate(26, 176)">
+      <circle cx="0" cy="0" r="9" fill="#c7ebb5" stroke="#3c913b" stroke-width="1.5"/>
+      <text x="18" y="5" class="t-sub">公園綠地</text>
+    </g>
+    <g transform="translate(26, 206)">
+      <rect x="-10" y="-5" width="20" height="10" rx="3" fill="#a8dfff" stroke="#5aa9df" stroke-width="1.5"/>
+      <text x="18" y="5" class="t-sub">河川水域</text>
+    </g>
+  </g>
+
+  <!-- 右下方：比例尺 -->
+  <g transform="translate(636, 430)">
+    <rect x="0" y="0" width="144" height="54" rx="12" fill="#fff" stroke="#cfc6e6" stroke-width="2"/>
+    <text x="72" y="18" text-anchor="middle" class="t-sub">比例尺（每格 100 公尺）</text>
+    <rect x="22" y="25" width="50" height="8" fill="#2d2540" stroke="#2d2540" stroke-width="1"/>
+    <rect x="72" y="25" width="50" height="8" fill="#fff" stroke="#2d2540" stroke-width="1"/>
+    <text x="22" y="47" text-anchor="middle" font-family="Noto Sans TC, sans-serif" font-size="11" fill="#2d2540">0</text>
+    <text x="72" y="47" text-anchor="middle" font-family="Noto Sans TC, sans-serif" font-size="11" fill="#2d2540">100</text>
+    <text x="122" y="47" text-anchor="middle" font-family="Noto Sans TC, sans-serif" font-size="11" fill="#2d2540">200m</text>
+  </g>
+
+  <!-- 街區距離註記 -->
+  <text x="435" y="229" text-anchor="middle" font-family="Noto Sans TC, sans-serif" font-size="11" fill="#7d6a52">← 1 街區 = 200 公尺 →</text>
+</svg>

@@ -65,6 +65,7 @@
 
 /* ---------- 英語：圖、喇叭、英文輸入框、半分 ---------- */
 .quiz-pic { display: block; width: 240px; max-width: 100%; aspect-ratio: 4 / 3; margin: 0 0 14px; border-radius: 16px; background: #fff; box-shadow: 0 2px 0 var(--soft); }
+.quiz-pic.quiz-pic-wide { width: 100%; max-width: 560px; aspect-ratio: 16 / 10; border: 2px solid var(--soft); }
 .speak-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
 .speak-row .speak { font-size: 16px; }
 .speak-none { font-size: 14px; color: #8a5a00; }
@@ -74,6 +75,7 @@
 .review .half-tag { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 999px; background: #ffe3a6; color: #8a5a00; font-size: 14px; }
 .review .note { margin: 6px 0 0; font-size: 15px; color: #8a5a00; }
 .review-pic { display: block; width: 120px; aspect-ratio: 4 / 3; margin: 8px 0 0; border-radius: 10px; }
+.review-pic.review-pic-wide { width: 100%; max-width: 380px; aspect-ratio: 16 / 10; border: 1.5px solid var(--soft); }
 
 /* ---------- 英語：點字卡重組句子 ---------- */
 .tiles { display: flex; flex-direction: column; gap: 12px; }

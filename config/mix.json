@@ -21,6 +21,18 @@
         { "count": 4, "minutes": 5 },
         { "count": 10, "minutes": 10 },
         { "count": 15, "minutes": 14 }
+      ],
+      "社會": [
+        { "count": 4, "minutes": 5 },
+        { "count": 10, "minutes": 11 },
+        { "count": 15, "minutes": 15 }
+      ]
+    },
+    "六上": {
+      "社會": [
+        { "count": 4, "minutes": 5 },
+        { "count": 10, "minutes": 12 },
+        { "count": 15, "minutes": 16 }
       ]
     }
   },
@@ -39,6 +51,11 @@
       { "count": 4, "minutes": 5 },
       { "count": 10, "minutes": 10 },
       { "count": 15, "minutes": 14 }
+    ],
+    "社會": [
+      { "count": 4, "minutes": 5 },
+      { "count": 10, "minutes": 11 },
+      { "count": 15, "minutes": 15 }
     ]
   }
 }

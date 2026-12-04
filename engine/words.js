@@ -75,6 +75,7 @@ export function bankCards(bank, sections, { picPath = '' } = {}) {
   const keys = Array.isArray(sections) ? sections : String(sections || '').split(/[,，、\s]+/).filter(Boolean);
   if (bank?.meta?.subject === '國語') return chineseBankCards(bank, keys);
   if (bank?.meta?.subject === '自然') return scienceBankCards(bank, keys);
+  if (bank?.meta?.subject === '社會') return socialBankCards(bank, keys, { picPath });
   const pic = (name) => (name ? picPath + name + '.svg' : '');
   const out = [];
   for (const key of keys) {
@@ -243,6 +244,32 @@ function scienceBankCards(bank, keys) {
       out.push({
         options: [],
         image: '',
+        lang: 'zh',
+        front: (head ? `【${head}】\n` : '') + title.replace(/\\n/g, '\n'),
+        answer: answer.replace(/\\n/g, '\n'),
+        tip: (opts.tip || '').replace(/\\n/g, '\n'),
+        speech: `${title}。${answer}`.replace(/\\n/g, '，'),
+      });
+    }
+  }
+  return out;
+}
+
+/** 社會教材檔 → 學習屋重點卡（支援台灣國語朗讀與原創模擬地圖大圖展示） */
+function socialBankCards(bank, keys, { picPath = '' } = {}) {
+  const base = picPath || 'assets/pics/soc/';
+  const out = [];
+  for (const key of keys) {
+    const secTitle = bank?.sections?.[key]?.title || '';
+    for (const { cols, opts } of sectionItems(bank, key)) {
+      const [title = '', answer = ''] = cols;
+      if (!title || !answer) continue;
+      const head = opts.tag || secTitle;
+      const image = opts.pic ? base + opts.pic + '.svg' : '';
+      out.push({
+        options: [],
+        image,
+        ...(image ? { widePic: true } : {}),
         lang: 'zh',
         front: (head ? `【${head}】\n` : '') + title.replace(/\\n/g, '\n'),
         answer: answer.replace(/\\n/g, '\n'),
