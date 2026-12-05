@@ -26,6 +26,22 @@ const BAD = /NaN|undefined|null|Infinity|\[object/;
 export const questionKey = (q) => q.text + '|' + (q.speech || '') + '|' + (q.image || '') + '|' + (q.options || []).map((o) => o.text).sort().join('|');
 
 /**
+ * 同一份考卷裡「看起來是同一題」（2026-12-05 修：同一句錯別字題出現兩次，只是錯的選項不一樣）：
+ * 題目、語音、圖一樣，而且正確答案也一樣，就算干擾選項不同也當成重複。
+ * 題目文字固定的題型（「哪一個字的部首和其他三個不同？」）正確答案不一樣，就不算重複。
+ */
+export const sameQuestionKey = (q) => q.text + '|' + (q.speech || '') + '|' + (q.image || '') + '|'
+  + (q.options || []).filter((o) => o.correct).map((o) => o.text).sort().join('|') + '|' + (q.answers || []).map(String).sort().join('|');
+/** 出一份考卷時記住出過哪些題：questionKey 或 sameQuestionKey 任一個一樣就算重複 */
+function seenSet() {
+  const keys = new Set();
+  return {
+    has: (q) => keys.has('a:' + questionKey(q)) || keys.has('b:' + sameQuestionKey(q)),
+    add: (q) => { keys.add('a:' + questionKey(q)); keys.add('b:' + sameQuestionKey(q)); },
+  };
+}
+
+/**
  * 這一關出題用的參數：科目的數字範圍 cfg，再加上這一關的教材檔（關卡檔 bank 欄位，cfg.banks 裡找）。
  * 英語關卡寫了 bank 卻找不到教材檔時，丟出錯誤（畫面會列出來）。
  */
@@ -87,15 +103,15 @@ export const makeCount = (make) => parseMake(make).reduce((s, x) => s + x.count,
 /** 依 make 出一整關的題目。同一題型不會出一模一樣的題目 */
 export function buildQuestions(make, rng, cfg = {}) {
   const out = [];
-  const seen = new Set();
+  const seen = seenSet();
   for (const { type, count } of parseMake(make)) {
     // 同一組連續題型共用暫存狀態（例如國語閱讀理解：一次抽定 1 篇短文，依序連答 5 題）
     const batch = {};
     const c = { ...cfg, _batch: batch, _batchCount: count };
     for (let i = 0; i < count; i++) {
       let q = generateQuestion(type, rng, c);
-      for (let t = 0; t < 20 && seen.has(questionKey(q)); t++) q = generateQuestion(type, rng, c);
-      seen.add(questionKey(q));
+      for (let t = 0; t < 20 && seen.has(q); t++) q = generateQuestion(type, rng, c);
+      seen.add(q);
       out.push(q);
     }
   }
@@ -131,7 +147,7 @@ export function mixLevel(units, { count, seed = newSeed(), cfg = {}, meta = {} }
   const per = new Array(chosen.length).fill(0);
   order.forEach((idx, i) => { per[idx] = share[i]; });
   const questions = [];
-  const seen = new Set();
+  const seen = seenSet();
   chosen.forEach((u, i) => {
     // 這個單元所有題型，照關卡裡的題數當權重，輪著抽，避免同一種題型擠在一起
     // 每個題型記住它那一關的參數（英語每一關可以有自己的教材檔）
@@ -148,8 +164,8 @@ export function mixLevel(units, { count, seed = newSeed(), cfg = {}, meta = {} }
       if (!bag.length) bag = rng.shuffle(pool);
       const { type, lc } = bag.pop();
       let q = generateQuestion(type, rng, lc);
-      for (let t = 0; t < 20 && seen.has(questionKey(q)); t++) q = generateQuestion(type, rng, lc);
-      seen.add(questionKey(q));
+      for (let t = 0; t < 20 && seen.has(q); t++) q = generateQuestion(type, rng, lc);
+      seen.add(q);
       questions.push({ ...q, unitName: u.unit });
     }
   });

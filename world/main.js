@@ -52,6 +52,7 @@ import { loadBanks } from '../engine/words.js';
 import { createSpeaker } from './speech.js';
 import { raceSettings, rulesFor, raceId, poolState, buildPool, createDrawer, raceSummary, shouldRecord } from '../games/quiz-race/race.js';
 import { createRaceUI } from '../games/quiz-race/race-ui.js';
+import { fetchRetry } from '../engine/fetch-retry.js';
 import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry, exploreStatus } from '../engine/economy.js';
 import { localDate } from '../engine/lunar.js';
 import { masteryOf, masteryUps, recommend, sortTowerLevels, towerSections, needsBonus } from '../engine/mastery.js';
@@ -78,7 +79,7 @@ const store = {
 const fill = (s, vals) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String(vals[k] ?? ''));
 
 async function getJSON(url) {
-  const res = await fetch(url, { cache: 'no-cache' });
+  const res = await fetchRetry(url, { cache: 'no-cache' }); // 伺服器忙碌（503）時自動再試
   if (!res.ok) throw new Error(url + ' 讀不到（' + res.status + '）');
   return res.json();
 }
@@ -186,7 +187,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const calendar = calendarRoot ? createCalendar(calendarRoot, hudRoot, {
     text: text.calendar || {},
     config: calendarConfig || {},
-    fetchText: async (url) => { const r = await fetch(url, { cache: 'no-cache' }); return r.ok ? r.text() : null; },
+    fetchText: async (url) => { const r = await fetchRetry(url, { cache: 'no-cache' }).catch(() => null); return r?.ok ? r.text() : null; },
     onDayChange: () => { refreshDiary(); showWallet(); setTimeout(checkCelebrate, 800); }, // 過了半夜：日記換一天、寵物的費用多扣一天、新的一天跳領獎
     onNews: () => openHistory(), // 日曆下面的「更新公告」
     onClaim: () => { if (!calendar.isOpen()) checkLogin(true); }, // 日曆上的「領獎勵」
@@ -216,7 +217,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       genCfg[i.subject] = await getJSON(configPath + 'generators/' + i.code + '.json').catch(() => ({}));
     }));
     // 英語的教材檔（content/words/<關卡檔 bank 欄位>.md）：放進那一科的出題參數，出題和學習卡都讀它
-    const fetchText = async (url) => { const res = await fetch(url, { cache: 'no-cache' }); if (!res.ok) throw new Error(url + ' 讀不到（' + res.status + '）'); return res.text(); };
+    const fetchText = async (url) => { const res = await fetchRetry(url, { cache: 'no-cache' }); if (!res.ok) throw new Error(url + ' 讀不到（' + res.status + '）'); return res.text(); };
     const b = await loadBanks(r.levels, wordsPath, fetchText);
     loadErrors.push(...b.errors);
     for (const subj of Object.keys(genCfg)) genCfg[subj] = { ...genCfg[subj], banks: b.banks };
@@ -2947,7 +2948,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   startGate.replaceChildren(startText);
   startGate.hidden = false;
   // 版本更新公告（content/updates.md）：讀好了才跳（開始按鈕之後才會跳）
-  fetch(newsConf.file, { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : '')).catch(() => '')
+  fetchRetry(newsConf.file, { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : '')).catch(() => '')
     .then((src) => { newsList = parseUpdates(src); newsReady = true; setTimeout(checkCelebrate, 0); });
   startGate.addEventListener('click', () => { startGate.hidden = true; music.start(); started = true; checkCelebrate(); }, { once: true });
 

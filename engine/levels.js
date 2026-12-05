@@ -3,6 +3,7 @@
 // 關卡檔可以手寫題目，也可以只寫 make（出題模組的題型和題數，見 engine/generate.js），
 // 瀏覽器和 Node 都能用。格式見 docs/關卡檔格式.md。
 
+import { fetchRetry } from './fetch-retry.js';
 const FIELD_NAMES = ['題型', '題目', '答案', '單位', '技巧', '語音', '圖片'];
 
 /** 把一個關卡檔的文字解析成 { meta, questions } */
@@ -92,7 +93,7 @@ export async function loadLevels(folder, fetchText = defaultFetchText) {
 }
 
 async function defaultFetchText(url) {
-  const res = await fetch(url, { cache: 'no-cache' });
+  const res = await fetchRetry(url, { cache: 'no-cache' }); // 伺服器忙碌（503）時自動再試
   if (!res.ok) throw new Error(url + ' 讀不到（' + res.status + '）');
   return res.text();
 }
