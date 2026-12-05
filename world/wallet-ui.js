@@ -42,7 +42,7 @@ function formatTime(ms, dayStr, timeZone) {
  * levels：關卡陣列；subjects：subjects.json；items：toys.json 的 items；
  * materialMeta：{ wood: { name, color }, stone: { name, color } }；craftNames：{ swing: '盪鞦韆', ... }；timeZone：時區。
  */
-export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects = {}, items = [], materialMeta = {}, craftNames = {}, timeZone = 'Asia/Taipei' }) {
+export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects = {}, items = [], materialMeta = {}, craftNames = {}, drinkNames = {}, timeZone = 'Asia/Taipei' }) {
   const T = () => text.walletLog || {};
   const E = () => text.economy || {};
   const TY = () => text.toys || {};
@@ -153,6 +153,10 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
       if (row.kind === 'item') {
         if (row.key === 'gw-unlock') return t.gwUnlock || '開啟遊戲世界';
         if (String(row.key || '').startsWith('gw-day-')) return t.gwDaily || '遊戲世界每日門票';
+        // 販賣機和飲料（2026-12-05）
+        if (row.key === 'item-vending') return t.vending || '買販賣機';
+        const dm = /^drink-([a-z])-/.exec(String(row.key || ''));
+        if (dm) return fill(t.drink || '買飲料・{name}', { name: drinkNames[dm[1]] || '' });
         const nm = row.name || itemName(row.key);
         return nm ? fill(t.item || '買道具・{name}', { name: nm }) : (t.itemNoName || '買道具');
       }

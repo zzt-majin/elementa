@@ -16,6 +16,8 @@
 // 木材石材怎麼扣：engine/harvest.js 的 materialsOf 會減掉 craft 的 wood、stone（其他欄位不算）。
 
 export const CRAFT_TYPES = ['swing', 'slide', 'zipline'];
+/** 也能擺放、調整位置的（不是魔杖蓋的）：商店買的販賣機（2026-12-05，engine/vending.js） */
+export const PLACE_TYPES = [...CRAFT_TYPES, 'vending'];
 /** 原本島上就有、也能調整位置的三棟 */
 export const ORIGINALS = ['tower', 'house', 'tent'];
 const OFF = 1000;
@@ -31,13 +33,14 @@ const DEFAULT_TYPES = {
   swing: { w: 1, h: 3, wood: 500, stone: 500 },
   slide: { w: 2, h: 4, wood: 700, stone: 700 },
   zipline: { w: 3, h: 4, wood: 1000, stone: 1000 },
+  vending: { w: 1, h: 1, wood: 0, stone: 0 },
 };
 
 /** config/toys.json 的 craft → 規則；數字不合理就用預設 */
 export function craftRules(raw = {}) {
   const c = isObj(raw) ? raw : {};
   const types = {};
-  for (const t of CRAFT_TYPES) {
+  for (const t of PLACE_TYPES) {
     const d = DEFAULT_TYPES[t];
     const r = isObj(c.types?.[t]) ? c.types[t] : {};
     types[t] = {
@@ -235,14 +238,16 @@ export function parsePlace(b) {
 }
 
 /**
- * 建築現在擺在哪裡。builds：effectiveBuilds()（照時間排好）。
+ * 建築現在擺在哪裡。builds：effectiveBuilds()（照時間排好）。販賣機也放在 crafts 裡（type 'vending'）。
  * 回傳 { originals: { 'math-tower': { ci, cj, r } }（調整過的才有）, crafts: [{ target, type, island, ci, cj, r }], ziplines: [{ target, bridge, side, n }] }
  */
 export function layoutOf(builds) {
   const crafts = [];
   const ziplines = [];
   const latest = new Map();
+  let vending = false;
   for (const b of Array.isArray(builds) ? builds : []) {
+    if (b?.kind === 'item' && b.key === 'item-vending') vending = true;
     const c = parseCraft(b);
     if (c) { (c.type === 'zipline' ? ziplines : crafts).push(c); continue; }
     const p = parsePlace(b);
@@ -259,6 +264,15 @@ export function layoutOf(builds) {
   for (const c of crafts) {
     const p = latest.get(c.target);
     if (p) Object.assign(c, { ci: p.ci, cj: p.cj, r: p.r });
+  }
+  // 販賣機（商店買的，2026-12-05）：有買、也有擺放紀錄才畫；好幾座島都有紀錄就用最晚的那一筆
+  if (vending) {
+    let best = null;
+    for (const [t, p] of latest) {
+      const m = /^vending-([a-z0-9]+)$/.exec(t);
+      if (m && (!best || p.at > best.p.at || (p.at === best.p.at && p.id > best.p.id))) best = { t, island: m[1], p };
+    }
+    if (best) crafts.push({ key: 'item-vending', target: best.t, type: 'vending', island: best.island, ci: best.p.ci, cj: best.p.cj, r: best.p.r, at: best.p.at });
   }
   return { originals, crafts, ziplines };
 }

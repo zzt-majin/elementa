@@ -270,7 +270,9 @@
     "gwLose": "大老二挑戰失敗（{diff}・下注 {bet}）",
     "spendOther": "建設花費",
     "fee": "寵物飼料費・{name}（{days} 天）",
-    "feeNoName": "寵物飼料費（{days} 天）"
+    "feeNoName": "寵物飼料費（{days} 天）",
+    "vending": "買販賣機",
+    "drink": "買飲料・{name}"
   },
   "dailyLogin": {
     "_說明": "每日登入獎勵（數字在 config/economy.json 的 login）。2026-11-30 起：每天登入跳出領獎視窗，按「領取」才記下今天有來、才加錢。{n} 是這一輪第幾天、{coins} 這次拿幾枚、{next} 明天再來拿幾枚、{count} 領了以後累計幾天。累計登入 50、100…天的祝賀和日記在 calendar.login 開頭的。 2026-12-01：右上角叉叉「先不領」（skip），那天照算登入、錢先存著，之後一起領；一輪最後一天（第 7 天）沒有叉叉（forced）。before：前面還沒領的，{p} 是幾枚；skipFlash：按叉叉後下方的提示。",
@@ -1030,5 +1032,39 @@
     "raceLockedSoon": "（今天玩了 {n} 場，第 {m} 場起要先寫完 1 關新關卡或還沒熟練的關才有{coin}）",
     "raceLocked": "今天要先寫完 1 關新關卡或還沒熟練的關，搶答賽才會再給{coin}喔！還是可以練習、拿寶石。",
     "raceResultLocked": "今天的搶答賽要先寫完 1 關新關卡或還沒熟練的關，才會再給{coin}。快去測驗塔探險吧！"
+  },
+  "vending": {
+    "_說明": "商店的販賣機和飲料（2026-12-05，事件 2）。{coin} 是歐巴幣的名字。",
+    "shopName": "販賣機",
+    "shopBlurb": "粉紅色的販賣機，可以放在自己的島上。走到販賣機前面就能買飲料：草莓飲料走路變快、葡萄飲料飄在空中、蘋果飲料長出天使翅膀！",
+    "shopBuy": "買販賣機（{price}）",
+    "shopOwned": "已經有了，放在{island}",
+    "shopShort": "還差 {list}",
+    "shopNeedIsland": "要站在自己的島上才能放販賣機喔！",
+    "door": "🥤 買飲料",
+    "title": "販賣機",
+    "lead": "一瓶 {price} {coin}。喝了有 {min} 分鐘的魔法效果，一次只能喝一瓶喔！",
+    "buy": "買一瓶（{price} {coin}）",
+    "busy": "{icon} 效果還剩 {left}，喝完才能再買喔！",
+    "short": "還差 {n} {coin}",
+    "timer": "{icon} {effect}・還剩 {left}",
+    "effectFast": "走路快 {times} 倍",
+    "effectFloat": "飄在空中",
+    "effectWings": "天使翅膀",
+    "blurbFast": "喝了走路快 {times} 倍！",
+    "blurbFloat": "喝了會飄在空中走！不過不能飄過海，還是要走橋喔。",
+    "blurbWings": "喝了背上長出會拍動的天使翅膀！",
+    "seaGoddess": "海邊很危險，不可以用漂的過去！",
+    "placeHere": "放在這裡（空白鍵）",
+    "placeHereTouch": "放在這裡",
+    "placeOk": "可以放在這裡！",
+    "placeHint": "用方向鍵移動販賣機（也可以用滑鼠指），R 轉向，空白鍵放在這裡；Esc 取消。",
+    "placeHintTouch": "點畫面移動販賣機，按「旋轉」轉向，再按「放在這裡」。",
+    "placeCancel": "沒有買販賣機，歐巴幣和黃金都沒有扣喔。",
+    "bought": "販賣機放好了！走到販賣機前面按「買飲料」試試看吧！",
+    "drank": "{icon} {name}：{effect}，效果 {min} 分鐘！",
+    "ended": "{icon} {name}的效果結束了。",
+    "sheetVending": "買販賣機（{island}）",
+    "sheetDrink": "{name}"
   }
 }

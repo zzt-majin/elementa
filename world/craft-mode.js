@@ -187,9 +187,13 @@ export function createCraftMode(ctx) {
     const rc = rectOf(s.ci, s.cj, d.w, d.h, cell);
     return { cx: rc.cx, cz: rc.cz, hw: (t.w * cell) / 2, hh: (t.h * cell) / 2, a: turnOf(s.r) };
   }
-  function startPlace(type) {
+  /**
+   * 放建築：type 是 swing／slide，或商店買的 vending（2026-12-05）。
+   * opts = { here: 確定按鈕的字, hint: 下方提示, ok: 綠色時的字, onCancel: 按取消時呼叫（販賣機：沒有買） }
+   */
+  function startPlace(type, opts = {}) {
     const code = ctx.princessIsland();
-    if (!code) { hud.flash(badText('island'), 4000); return false; }
+    if (!code) { hud.flash(opts.noIsland || badText('island'), 4000); return false; }
     ctx.back();
     const p = ctx.princess();
     const o = ctx.islandPos(code);
@@ -197,14 +201,15 @@ export function createCraftMode(ctx) {
     // 一開始放在小公主前面一點
     const ahead = Math.max(d.w, d.h) * cell * 0.5 + 2;
     const c = cellNear(p.x + Math.sin(p.heading) * ahead - o.x, p.z + Math.cos(p.heading) * ahead - o.z, d.w, d.h, cell);
-    state = { kind: 'place', type, island: code, ci: c.ci, cj: c.cj, r: 0, why: '' };
+    state = { kind: 'place', type, island: code, ci: c.ci, cj: c.cj, r: 0, why: '', opts };
     ghost = newGhost(type, code);
     showGrids();
     ctx.follow(() => focusPoint);
     bar.hidden = false;
     bar.dataset.mode = 'place';
-    setButtons([[L('rotate'), 'ghost rot', rotate], [L('buildHere'), 'go', confirm], [L('buildCancel'), 'ghost no', cancel]]);
-    ctx.setHint(L('buildPlaceHint'));
+    bar.dataset.type = type;
+    setButtons([[L('rotate'), 'ghost rot', rotate], [opts.here || L('buildHere'), 'go', confirm], [L('buildCancel'), 'ghost no', cancel]]);
+    ctx.setHint(opts.hint || L('buildPlaceHint'));
     refresh();
     return true;
   }
@@ -219,7 +224,7 @@ export function createCraftMode(ctx) {
     ghost.setOk(!why);
     const w = worldRect(s.island, rc);
     focusPoint.set(w.cx, TOP, w.cz);
-    setStatus(why ? badText(why) : T().spotOk || '', !why);
+    setStatus(why ? badText(why) : s.opts?.ok || T().spotOk || '', !why);
   }
 
   // ---------- 蓋溜索 ----------
@@ -407,8 +412,10 @@ export function createCraftMode(ctx) {
   function cancel() {
     if (!state) return false;
     const wasAdjust = state.kind === 'adjust';
+    const onCancel = state.kind === 'place' ? state.opts?.onCancel : null;
     exitUI();
     if (wasAdjust) ctx.restore();
+    onCancel?.();
     return true;
   }
   function exitUI() {

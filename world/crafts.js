@@ -7,6 +7,7 @@
 // 顏色從 config/toys.json 的 craft.types[].colors 來；所有 LatheGeometry 由下往上排並相容 fake-three。
 import * as THREE from 'three';
 import { smoothMat, shadeHex, mixHex, latheGeo, torusGeo, strutMesh, makeBuntingGarland } from './buildings.js';
+import { makeVending } from './vending3d.js';
 
 function mesh(geo, material, x = 0, y = 0, z = 0, shadow = true) {
   const m = new THREE.Mesh(geo, material);
@@ -584,7 +585,10 @@ export function makeCable(p, q, c = {}) {
   return g;
 }
 
-const MAKERS = { swing: makeSwing, slide: makeSlide, zipline: makeZipPlatform };
+// 販賣機（2026-12-05，商店買的，world/vending3d.js）：窗戶裡、按鈕的飲料顏色由 world/main.js 先設定好
+let vendDrinks = [];
+export const setVendingDrinks = (list) => { vendDrinks = Array.isArray(list) ? list : []; };
+const MAKERS = { swing: makeSwing, slide: makeSlide, zipline: makeZipPlatform, vending: (c, size) => makeVending(c, size, vendDrinks) };
 /** 照種類做模型。size：{ w, d } 公尺（照 config 的格數 × 一格多大） */
 export function makeCraft(type, colors, size) {
   return (MAKERS[type] || makeSwing)(colors || {}, size);

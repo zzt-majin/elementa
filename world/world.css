@@ -1252,3 +1252,24 @@ body.test-mode .salon-back { padding-bottom: 62px; }
   .rps-hand { min-width: 84px; }
   .rps-btn { min-height: 84px; font-size: 16px; }
 }
+
+/* ---------- 販賣機和飲料（2026-12-05 事件 2；world/vending-ui.js、world/vending-fx.js） ---------- */
+.drink-timer { position: absolute; top: calc(var(--hud-top, 68px) + 8px); left: 50%; transform: translateX(-50%); z-index: 6; margin: 0; padding: 6px 16px; border-radius: 999px; background: #ffe3ee; color: #8a1f4a; font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; box-shadow: 0 2px 0 #f4a7c3, 0 6px 16px rgba(40, 25, 30, .18); pointer-events: none; white-space: nowrap; }
+.drink-timer[data-effect="float"] { background: #efe3ff; color: #5a2a9a; box-shadow: 0 2px 0 #c9a8f0, 0 6px 16px rgba(40, 25, 30, .18); }
+.drink-timer[data-effect="wings"] { background: #e6f7dc; color: #2c6b1d; box-shadow: 0 2px 0 #a8d98f, 0 6px 16px rgba(40, 25, 30, .18); }
+.visit-tag ~ .drink-timer, .drink-timer ~ .visit-tag { top: calc(var(--hud-top, 68px) + 48px); }
+.vend-head { display: flex; gap: 12px; align-items: center; margin: 4px 0 8px; }
+.vend-head svg { flex: none; }
+.vend-lead { margin: 0; line-height: 1.6; }
+.vend-busy { margin: 6px 0; padding: 10px 12px; border-radius: 12px; background: #ffe3ee; color: #8a1f4a; font-weight: 800; line-height: 1.6; }
+.vend-list { display: grid; gap: 10px; }
+.vend-card { display: grid; grid-template-columns: 52px 1fr; grid-template-rows: auto auto; gap: 6px 12px; align-items: center; padding: 10px 12px; border-radius: 16px; background: #fff; border-left: 6px solid var(--vend, #e2557a); box-shadow: 0 2px 0 var(--soft); }
+.vend-card.dim .vend-pic { opacity: .6; }
+.vend-pic { grid-row: span 2; display: grid; place-items: center; }
+.vend-info { display: flex; flex-direction: column; gap: 2px; }
+.vend-name { font: 700 19px "LXGW WenKai TC", serif; }
+.vend-blurb { color: #6e5a62; font-size: 14px; line-height: 1.5; }
+.vend-buy { min-height: 48px; font-size: 17px; background: var(--vend, #e2557a); color: #fff; }
+.vend-buy:disabled { background: #d9cfd3; color: #7a6a70; }
+.vend-short { margin: 4px 0 8px; }
+@media (max-width: 640px) { .drink-timer { font-size: 14px; padding: 5px 12px; } .vend-buy { width: 100%; } }

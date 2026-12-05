@@ -3,6 +3,8 @@
 // 這裡只管畫面；買不買得起、每天多少錢由 engine/pets.js 算，買下去由 world/main.js 記到建設本。
 // 所有從資料來的文字（狗的名字、小孩取的名字）都用 textContent 放進畫面，不會被當成 HTML。
 
+import { vendingPicture } from './vending-ui.js';
+
 const NS = 'http://www.w3.org/2000/svg';
 const INK = '#3b2a30';
 const LEGS = 'M36 64v20M48 66v18M76 66v18M88 64v20';
@@ -252,6 +254,26 @@ export function createShop({ button, root, hud, text = {}, onOpen = () => {}, it
         act.append(twice('item-buy', fill(T.itemBuy, { price: it.item.price, coin }), it.state !== 'ready', () => st.onBuyItem(it.item.code)));
         if (it.state === 'short') act.append(el('span', 'pet-short', fill(T.short, { n: it.short, coin })));
         if (it.state === 'locked') act.append(el('span', 'pet-short', T.locked));
+      }
+      row.append(pic, info, act);
+      list.append(row);
+    }
+    // 販賣機（2026-12-05）：100 歐巴幣＋100 黃金，每個小孩 1 台；買了馬上放到島上
+    const v = st.vending;
+    if (v) {
+      const V = v.text || {};
+      const row = el('section', 'pet-row item-row vend-row' + (v.state === 'owned' ? ' owned' : v.state === 'ready' ? '' : ' dim'));
+      row.dataset.item = 'vending';
+      const pic = el('div', 'pet-pic');
+      pic.append(vendingPicture(v.colors, v.drinks, 64));
+      const info = el('div', 'pet-info');
+      info.append(el('b', 'pet-name', V.shopName || ''), el('span', 'pet-blurb', V.shopBlurb || ''));
+      const act = el('div', 'pet-act');
+      if (v.state === 'owned') act.append(el('span', 'pet-owned', fill(V.shopOwned, { island: v.island || '' })));
+      else {
+        act.append(twice('item-buy vend-shop-buy', fill(V.shopBuy, { price: v.price }), v.state !== 'ready', () => st.onBuyVending()));
+        if (v.state === 'short') act.append(el('span', 'pet-short', fill(V.shopShort, { list: v.shortText })));
+        if (v.state === 'locked') act.append(el('span', 'pet-short', T.locked));
       }
       row.append(pic, info, act);
       list.append(row);

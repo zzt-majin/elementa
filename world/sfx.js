@@ -1,9 +1,10 @@
 // world/sfx.js
 // 工具與遊戲世界音效（2026-12-03 家長需求）：斧頭砍樹（chop／fell）、鏟子挖石頭（dig）、
-// 魔法任意門傳送（portal）、大老二出牌（card）、PASS（pass）、獲勝（win）、失敗（lose）。
+// 魔法任意門傳送（portal）、大老二出牌（card）、PASS（pass）、獲勝（win）、失敗（lose）、
+// 喝販賣機飲料的喇叭祝賀聲（fanfare）和煙火（firework）（2026-12-05）。
 // 使用瀏覽器內建 Web Audio API 即時合成，不需要音檔、沒有版權問題；跟隨右上角靜音開關。
 
-export const SFX_TYPES = ['chop', 'fell', 'dig', 'portal', 'card', 'pass', 'win', 'lose'];
+export const SFX_TYPES = ['chop', 'fell', 'dig', 'portal', 'card', 'pass', 'win', 'lose', 'fanfare', 'firework'];
 
 /**
  * volume：0～1（config/toys.json 的 harvest.sound.volume）；muted：回傳現在是否靜音。
@@ -271,7 +272,65 @@ export function createToolSfx({ volume = 0.55, muted = () => false } = {}) {
     return 0.7;
   }
 
-  const SOUNDS = { chop: playChop, fell: playFell, dig: playDig, portal: playPortal, card: playCard, pass: playPass, win: playWin, lose: playLose };
+  // 喝飲料：喇叭祝賀聲（自己寫的旋律：短短三聲「噠噠噠」再一個長音，兩把喇叭疊在一起）
+  function playFanfare(out0, t) {
+    const c = ctx;
+    const notes = [[392, 0, 0.12], [392, 0.14, 0.12], [392, 0.28, 0.12], [523.25, 0.44, 0.3], [659.25, 0.78, 0.16], [783.99, 0.98, 0.7]];
+    for (const [f, dt, dur] of notes) {
+      const st = t + dt;
+      for (const [mul, type, vol] of [[1, 'sawtooth', 0.16], [2, 'square', 0.05]]) {
+        const osc = c.createOscillator();
+        const lp = c.createBiquadFilter();
+        const g = c.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(f * mul * 0.985, st);
+        osc.frequency.linearRampToValueAtTime(f * mul, st + 0.04); // 喇叭吹進去時音會往上滑一點點
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(900, st);
+        lp.frequency.linearRampToValueAtTime(2600, st + 0.05);
+        g.gain.setValueAtTime(0.0001, st);
+        g.gain.exponentialRampToValueAtTime(vol, st + 0.025);
+        g.gain.setValueAtTime(vol, st + Math.max(0.03, dur - 0.05));
+        g.gain.exponentialRampToValueAtTime(0.0001, st + dur + 0.08);
+        osc.connect(lp).connect(g).connect(out0);
+        osc.start(st);
+        osc.stop(st + dur + 0.1);
+      }
+    }
+    return 1.8;
+  }
+
+  // 煙火：「咻—砰」：往上滑的口哨聲＋沙沙的爆開聲
+  function playFirework(out0, t) {
+    const c = ctx;
+    const osc = c.createOscillator();
+    const og = c.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(jit(700), t);
+    osc.frequency.exponentialRampToValueAtTime(jit(1800), t + 0.32);
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.exponentialRampToValueAtTime(0.07, t + 0.05);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+    osc.connect(og).connect(out0);
+    osc.start(t);
+    osc.stop(t + 0.36);
+    const n = c.createBufferSource();
+    n.buffer = noiseBuf;
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(jit(2400), t + 0.34);
+    lp.frequency.exponentialRampToValueAtTime(300, t + 1.0);
+    const ng = c.createGain();
+    ng.gain.setValueAtTime(0.0001, t + 0.33);
+    ng.gain.exponentialRampToValueAtTime(0.5, t + 0.35);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 1.0);
+    n.connect(lp).connect(ng).connect(out0);
+    n.start(t + 0.33, Math.random() * 0.3);
+    n.stop(t + 1.05);
+    return 1.05;
+  }
+
+  const SOUNDS = { chop: playChop, fell: playFell, dig: playDig, portal: playPortal, card: playCard, pass: playPass, win: playWin, lose: playLose, fanfare: playFanfare, firework: playFirework };
 
   return {
     play(kind, { delay = 0, level = 1 } = {}) {

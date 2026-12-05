@@ -101,9 +101,27 @@
     "types": {
       "swing": { "name": "盪鞦韆", "w": 1, "h": 3, "wood": 500, "stone": 500, "colors": { "frame": "#e2557a", "beam": "#c43d63", "rope": "#f4e4c1", "seat": "#4aa3df", "base": "#f8bbd0" } },
       "slide": { "name": "溜滑梯", "w": 2, "h": 4, "wood": 700, "stone": 700, "colors": { "frame": "#4aa3df", "deck": "#ffd166", "slide": "#ef5350", "ladder": "#b07744", "base": "#fbc2d6" } },
-      "zipline": { "name": "溜索", "w": 3, "h": 4, "wood": 1000, "stone": 1000, "colors": { "frame": "#8d6e63", "deck": "#d9a86c", "roof": "#66bb6a", "cable": "#4a4a4a", "handle": "#ffd166", "base": "#f48fb1" } }
+      "zipline": { "name": "溜索", "w": 3, "h": 4, "wood": 1000, "stone": 1000, "colors": { "frame": "#8d6e63", "deck": "#d9a86c", "roof": "#66bb6a", "cable": "#4a4a4a", "handle": "#ffd166", "base": "#f48fb1" } },
+      "vending": { "name": "販賣機", "w": 1, "h": 1, "wood": 0, "stone": 0, "colors": { "body": "#f8a5c2", "top": "#e2557a", "trim": "#ffffff", "window": "#dff4ff", "slot": "#5b3a46", "base": "#fbc2d6" } }
     },
     "ghost": { "ok": "#43c46b", "bad": "#e53935", "opacity": 0.5, "grid": "#ffffff", "gridOpacity": 0.45, "glow": "#ffd166" }
+  },
+  "vending": {
+    "_說明": "商店的販賣機和飲料（2026-12-05 家長定案，事件 2；規則在 docs/販賣機.md）。price 是買一台販賣機的價錢（gems 的 english 是黃金），每個小孩 1 台，大小照 craft.types.vending（幾格）。drinkCoins 是一瓶飲料多少歐巴幣，沒有每天上限。喝了效果 minutes 分鐘，一次只有一種，效果還在不能再買。drinkSeconds 是喝飲料的動畫幾秒（轉身、高舉、喝掉，喇叭聲和煙火 fireworks 朵）。drinks：s 草莓走路快 times 倍、g 葡萄漂浮（比平常高 float.height 公尺、上下飄 float.bob 公尺）、a 蘋果天使翅膀（每秒拍 wings.flap 下）。葡萄漂到海邊、想再往海上走時，女神出來說話 sea.talkSeconds 秒，sea.cooldown 秒內不再出來；sea.look 是看前面幾公尺是不是海。",
+    "price": { "coins": 100, "gems": { "english": 100 } },
+    "drinkCoins": 30,
+    "minutes": 20,
+    "drinkSeconds": 3,
+    "fireworks": 6,
+    "float": { "height": 0.45, "bob": 0.12, "speed": 2.2 },
+    "sea": { "look": 0.8, "talkSeconds": 2.6, "cooldown": 6 },
+    "wings": { "flap": 3.2, "size": 1 },
+    "drinks": [
+      { "code": "s", "name": "草莓飲料", "flavor": "草莓", "icon": "🍓", "effect": "fast", "times": 3, "colors": { "bottle": "#ff8fb1", "cap": "#e2557a", "label": "#ffffff", "fruit": "#e53950", "leaf": "#43a047", "button": "#e53935" } },
+      { "code": "g", "name": "葡萄飲料", "flavor": "葡萄", "icon": "🍇", "effect": "float", "colors": { "bottle": "#9c6ade", "cap": "#6a3fb0", "label": "#ffffff", "fruit": "#7b3fbf", "leaf": "#43a047", "button": "#8e44ad" } },
+      { "code": "a", "name": "蘋果飲料", "flavor": "蘋果", "icon": "🍎", "effect": "wings", "colors": { "bottle": "#8bd36b", "cap": "#43a047", "label": "#ffffff", "fruit": "#e53935", "leaf": "#2e7d32", "button": "#43a047" } }
+    ],
+    "colors": { "wing": "#ffffff", "wingEdge": "#ffd6e5", "spark": "#ffd166", "fireworks": ["#ff5c8a", "#ffd166", "#6ec6ff", "#9c6ade", "#7ddc6b"] }
   },
   "play": {
     "_說明": "三個遊樂設施怎麼玩（2026-11-29 家長決定，第 3 段）；玩不花也不給歐巴幣，第一次玩寫日記。swing（盪鞦韆節奏版）：盪一來一回 period 秒；一坐上去自己盪 start 度，慢慢變小（每秒少 decay 度，不會小於 min）；盪到後面最高點的前後 good 秒內黃圈亮，按空白鍵（點畫面）：前後 great 秒內加 boostGreat 度，其他時候加 boostGood 度（早了、晚了一點）；最多 max 度。高度＝繩子 rope 公尺盪起來比最低點高幾公分。slide（溜滑梯）：走到梯子 walk 公尺／秒、爬梯子 climb 秒、溜下來 slide 秒、落地停 land 秒；dogRange 公尺內自己的狗（貓、肚子餓的不來）跑到底下等，最後一次落地後 dogStay 秒回去亂跑。zipline（溜索）：比小公主走路快 times 倍；爬樓梯 climb 秒、下樓梯 down 秒。",

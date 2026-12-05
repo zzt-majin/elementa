@@ -137,9 +137,11 @@ export function gatherSpots(center, heading, pets, rules) {
   return out;
 }
 
+/** 不是拿在手上的裝備：販賣機（放在島上，2026-12-05） */
+const NOT_EQUIP = new Set(['vending']);
 /** 這個小孩有哪些裝備（代號，照拿到的順序） */
 export function ownedItems(builds) {
-  return effectiveBuilds(builds).filter((b) => b.kind === 'item' && b.key.startsWith(ITEM_PREFIX)).map((b) => b.key.slice(ITEM_PREFIX.length));
+  return effectiveBuilds(builds).filter((b) => b.kind === 'item' && b.key.startsWith(ITEM_PREFIX)).map((b) => b.key.slice(ITEM_PREFIX.length)).filter((c) => !NOT_EQUIP.has(c));
 }
 
 /**

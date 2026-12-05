@@ -229,6 +229,18 @@ export function speedFactor(p, area) {
   return k;
 }
 
+/**
+ * 往 dir 再走 look 公尺就離開能走的地（掉進海裡）了嗎？（2026-12-05：喝了葡萄飲料漂浮時，想漂過海就請女神阻止）
+ * 站的地方本來就在地上、前面那一點不在任何一塊地上（島、橋都算地）才是 true。
+ */
+export function seaAhead(p, dir, area, look = 0.8, body = 0.35) {
+  const len = Math.hypot(dir?.x || 0, dir?.z || 0);
+  if (!len || !area) return false;
+  const grounds = groundsOf(area);
+  const ahead = { x: p.x + (dir.x / len) * (look + body), z: p.z + (dir.z / len) * (look + body) };
+  return grounds.some((g) => onGround(p, g, 0)) && !grounds.some((g) => onGround(ahead, g, 0));
+}
+
 /** 從 p 往 dir（會先變成長度 1）走 dist 這麼遠，回傳走完的位置 */
 export function step(p, dir, dist, area, body = 0.35, reach = body) {
   const len = Math.hypot(dir.x, dir.z);

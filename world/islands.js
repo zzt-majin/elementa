@@ -571,7 +571,8 @@ export function buildIsland(def, colors, opts) {
     const ry = c.ry || 0;
     const out = c.rect.hh + 0.9;
     const k = zip ? -1 : 1; // 溜索從後面的樓梯上去
-    walk.doors.push({ kind: 'play', craft: c.type, target: c.target, name: c.name || '', end: c.end || '', bridge: c.bridge || '', x: c.x + Math.sin(ry) * out * k, z: c.z + Math.cos(ry) * out * k, face: zip ? ry : ry + Math.PI });
+    // 販賣機（2026-12-05）：前面是「買飲料」的門口；其他是「玩」的門口
+    walk.doors.push({ kind: c.type === 'vending' ? 'vending' : 'play', craft: c.type, target: c.target, name: c.name || '', end: c.end || '', bridge: c.bridge || '', x: c.x + Math.sin(ry) * out * k, z: c.z + Math.cos(ry) * out * k, face: zip ? ry : ry + Math.PI });
   }
   // 沒調整過的原本建築、建造中告示牌本來就不會蓋到樹和石頭；搬過的和魔杖蓋的才要看
   const covers = walk.rects.filter((rc) => rc.kind !== 'sign' && (!SHAPE[rc.kind] || lay.spots?.[rc.kind]));

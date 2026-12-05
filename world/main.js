@@ -9,7 +9,7 @@ import { createCameraRig } from './camera.js';
 import { buildIsland, whatWasHit, walkAreaOf } from './islands.js';
 import { createControls } from './controls.js';
 import { makePrincess } from '../avatar/princess.js';
-import { createWalker, screenToGround, nearestDoor, surfaceAt, groundAt as groundUnder, resolve as resolveWalk } from '../avatar/walk.js';
+import { createWalker, screenToGround, nearestDoor, surfaceAt, groundAt as groundUnder, resolve as resolveWalk, seaAhead } from '../avatar/walk.js';
 import { createShoreWaves, createFootprints } from './shore.js';
 import { bridgeConfig, bridgeLine, bridgeStrip, makeBridge, makeBridgeSite, makeMist } from './bridges.js';
 import { bridgePlan, reachable, canStart, createBuildBook, bridgePrice, roadPrice, ROAD_KEY } from '../engine/build.js';
@@ -36,7 +36,10 @@ import { createHarvestView } from './harvest.js';
 import { createToolSfx } from './sfx.js';
 import { createHandTools } from './tools.js';
 import { craftRules, layoutOf, sizeOf, dims, rectOf, turnOf, ziplineRects, toLocal, craftRecord, ziplineRecord, placeRecord, lackOf, seqOf, ORIGINALS } from '../engine/craft.js';
-import { makeCable, ZIP_TOP } from './crafts.js';
+import { makeCable, ZIP_TOP, setVendingDrinks } from './crafts.js';
+import { vendingRules, vendingRecord, vendingTarget, vendingShopState, drinkRecord, activeDrink, drinkState, formatLeft } from '../engine/vending.js';
+import { createVendingFx } from './vending-fx.js';
+import { drinkPanel } from './vending-ui.js';
 import { playRules, playRecord, bestRecord, playsOf } from '../engine/playground.js';
 import { createPlayMode } from './play-mode.js';
 import { createCraftMode } from './craft-mode.js';
@@ -252,6 +255,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const zipGroup = new THREE.Group(); // 溜索的鋼索（兩頭的高台在島上）
   view.scene.add(zipGroup);
   const craftConf = craftRules(toysConfig?.craft);
+  // 商店的販賣機和飲料（2026-12-05 事件 2，engine/vending.js）：販賣機的大小、顏色在 craftConf.types.vending
+  const vendConf = vendingRules(toysConfig?.vending);
+  setVendingDrinks(vendConf.drinks);
+  const VT = () => text.vending || {};
   const playConf = playRules(toysConfig?.play); // 三個遊樂設施怎麼玩（第 3 段）
   let layoutNow = { originals: {}, crafts: [], ziplines: [] }; // 建築擺在哪裡（engine/craft.js 的 layoutOf）
   let buriedIds = new Set(); // 被建築蓋住的樹和石頭：不長回來
@@ -452,6 +459,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       stone: { name: text.toys?.stoneName || '石材', color: toysConfig?.harvest?.colors?.stone || '#f48fb1' },
     },
     craftNames: Object.fromEntries(Object.entries(toysConfig?.craft?.types || {}).map(([k, v]) => [k, v?.name || k])),
+    drinkNames: Object.fromEntries(vendingRules(toysConfig?.vending).drinks.map((d) => [d.code, d.name])),
     timeZone: calTz,
   }) : null;
   function statementOf(k) {
@@ -1037,6 +1045,26 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     flash: (t) => { if (t) hud.flash(t, 4000); },
     onChange: () => syncThrow(),
   });
+  // 喝飲料、飲料效果（2026-12-05 事件 2）：world/vending-fx.js
+  const vendFx = createVendingFx({
+    scene: view.scene,
+    root: hudRoot,
+    rules: vendConf,
+    goddess: toyConf.goddess,
+    text: VT,
+    princess: { walker, model: princessModel },
+    area: () => area,
+    sfx: toolSfx,
+    active: () => drinkNow(),
+    // 轉身面對鏡頭：鏡頭繞到小公主正前方（和金飛盤特寫一樣）
+    closeUp: (on) => {
+      if (mode !== 'walk') return;
+      if (on) rig.follow(playerPoint, { distance: 3.6, height: 0.8, lookHeight: 1.6, yaw: () => walker.heading });
+      else rig.follow(playerPoint);
+    },
+    flash: (t) => { if (t) hud.flash(t, 4500); },
+  });
+  let vendLift = 0; // 葡萄飲料：小公主這一格要漂多高
   // 平板：拿著飛盤時右下角的大 T 按鈕（按住蓄力、放開丟出去）
   const throwBtn = hudRoot.querySelector('#throw');
   if (throwBtn) {
@@ -1370,6 +1398,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       // 道具（商店賣的裝備）
       items: shopItems(toyConf).map((it) => ({ item: it, ...itemShopState(it, { kid, coins: w.coins, builds: list }) })),
       onBuyItem: (code) => buyItem(code),
+      // 販賣機（2026-12-05）：100 歐巴幣＋100 黃金，買了馬上放到島上
+      vending: vendingShopNow(w, list),
+      onBuyVending: () => buyVending(),
       // 改變寵物顏色
       recolor: {
         price: Object.entries(petConf.recolor.gems).map(([k, n]) => ({ code: k, n, name: gemInfo(k).name, color: gemInfo(k).color })),
@@ -1419,6 +1450,96 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     hud.flash(fill(ST().itemDone, { item: it.name }), 6000);
     return true;
   }
+  // ---------- 販賣機和飲料（2026-12-05 事件 2；engine/vending.js、world/vending-fx.js、world/vending-ui.js）----------
+  const vendGemName = (k) => econ.gems[k]?.name || k;
+  const vendPrice = (coins, gems) => [coins ? coins + ' ' + (econ.currencyName || '歐巴幣') : '', ...Object.entries(gems || {}).map(([k, n]) => n + ' ' + vendGemName(k))].filter(Boolean).join('＋');
+  function vendingShopNow(w, list) {
+    const st = vendingShopState({ kid, wallet: w, builds: list, rules: vendConf });
+    const placed = layoutNow.crafts.find((c) => c.type === 'vending');
+    return {
+      ...st,
+      text: VT(),
+      price: vendPrice(vendConf.price.coins, vendConf.price.gems),
+      shortText: vendPrice(st.coins, st.gems).replace(/＋/g, '、'),
+      island: placed ? islandNames[placed.island] || '' : '',
+      colors: craftConf.types.vending?.colors || {},
+      drinks: vendConf.drinks,
+    };
+  }
+  /** 商店按「買販賣機」：先放（和魔杖蓋建築一樣），按「放在這裡」才真的買（取消就不扣錢） */
+  function buyVending() {
+    if (!kid || onVisit || inGameWorld) return false;
+    const list = builds.effective(kid);
+    if (vendingShopState({ kid, wallet: walletOf(kid), builds: list, rules: vendConf }).state !== 'ready') { openShop('items'); return false; }
+    if (!craft?.startPlace('vending', {
+      here: (touch && VT().placeHereTouch) || VT().placeHere,
+      hint: (touch && VT().placeHintTouch) || VT().placeHint,
+      ok: VT().placeOk,
+      noIsland: VT().shopNeedIsland,
+      onCancel: () => hud.flash(VT().placeCancel || '', 4000),
+    })) { openShop('items'); return false; }
+    return true;
+  }
+  /** 按「放在這裡」：記兩筆（買販賣機、放在哪裡），重畫島 */
+  function placeVending({ island, ci, cj, r }) {
+    if (!kid || onVisit) return false;
+    const list = builds.effective(kid);
+    if (vendingShopState({ kid, wallet: walletOf(kid), builds: list, rules: vendConf }).state !== 'ready') { openShop('items'); return false; }
+    const now = Date.now();
+    const rec = vendingRecord({ id: newEntryId(now), at: now, rules: vendConf });
+    const pl = placeRecord({ id: newEntryId(now + 1), at: now + 1, target: vendingTarget(island), ci, cj, r, seq: seqOf(now + 1) });
+    if (!pl || !builds.add(kid, rec)) return false;
+    const name = fill(VT().sheetVending, { island: islandNames[island] || '' });
+    try { hooks.onBuild?.(kid, { ...rec, name }); } catch (err) { console.error(err); }
+    if (builds.add(kid, pl)) { try { hooks.onBuild?.(kid, { ...pl, name }); } catch (err) { console.error(err); } }
+    markActive();
+    refreshOwn();
+    vendCache = null;
+    hud.flash(VT().bought || '', 6000);
+    return true;
+  }
+  // 現在的飲料效果：每秒重算一次（建設本變了也重算）
+  let vendCache = null;
+  function drinkNow() {
+    const now = Date.now();
+    if (!kid) return null;
+    if (!vendCache || vendCache.kid !== kid || now - vendCache.at > 1000) vendCache = { kid, at: now, list: builds.effective(kid) };
+    return activeDrink(vendCache.list, now, vendConf);
+  }
+  const blurbOf = (d) => fill(d.effect === 'fast' ? VT().blurbFast : d.effect === 'float' ? VT().blurbFloat : VT().blurbWings, { times: d.times });
+  const effectOf = (d) => fill(d.effect === 'fast' ? VT().effectFast : d.effect === 'float' ? VT().effectFloat : VT().effectWings, { times: d.times });
+  /** 走到販賣機前按「買飲料」：三種口味的面板 */
+  function openVending() {
+    if (!kid || paused) return false;
+    walker.stop();
+    door = null;
+    hud.setEnter(null);
+    markActive();
+    const list = builds.effective(kid);
+    const st = drinkState({ kid, coins: walletOf(kid).coins, builds: list, now: Date.now(), rules: vendConf });
+    hud.showPanel(drinkPanel({ rules: vendConf, coin: econ.currencyName || '歐巴幣', coins: walletOf(kid).coins, state: st, colors: craftConf.types.vending?.colors || {}, blurb: blurbOf, formatLeft, sure: ST().sure }, VT(), (code) => buyDrink(code)), backToAll);
+    hudRoot.querySelector('#panel .vend-buy:not(:disabled)')?.focus();
+    return true;
+  }
+  /** 買一瓶：記到建設本（30 歐巴幣），關掉面板，小公主轉身喝掉（喇叭＋煙火），效果開始 20 分鐘 */
+  function buyDrink(code) {
+    if (!kid || vendFx.drinking()) return false;
+    const list = builds.effective(kid);
+    const now = Date.now();
+    const st = drinkState({ kid, coins: walletOf(kid).coins, builds: list, now, rules: vendConf });
+    const d = vendConf.drinks.find((x) => x.code === code);
+    if (!d || st.state !== 'ready') { openVending(); return false; }
+    const rec = drinkRecord({ id: newEntryId(now), at: now, code, rules: vendConf });
+    if (!rec || !builds.add(kid, rec)) { openVending(); return false; }
+    try { hooks.onBuild?.(kid, { ...rec, name: fill(VT().sheetDrink, { name: d.name }) }); } catch (err) { console.error(err); }
+    vendCache = null;
+    backToAll();
+    showWallet();
+    const who = kid;
+    vendFx.drink(d, () => { if (who === kid) hud.flash(fill(VT().drank, { icon: d.icon, name: d.name, effect: effectOf(d), min: vendConf.minutes }), 6000); });
+    return true;
+  }
+
   /** 改變寵物顏色：花寶石（10 鑽石），換成第 n 組（0 是原本的），3D 模型換掉、位置照舊 */
   function recolorPet(key, n) {
     if (!kid) return false;
@@ -2176,6 +2297,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     syncPrincessStyle();
     placeAtHome();
     rpsUI.close(); // 換小孩：猜拳畫面關掉、女神把飛盤丟回來
+    vendFx.abort(); // 換小孩：喝到一半的飲料收掉、飲料效果換成這個小孩的
+    vendFx.reset();
+    vendCache = null;
     play.reset();
     applyHeld(); // 這個小孩上次有沒有把飛盤拿在手上
     showLabels();
@@ -2835,11 +2959,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     else if (door.kind === 'chop' || door.kind === 'dig') harvestOne(door.target);
     else if (door.kind === 'play') { if (playMode.start(door)) { door = null; hud.setEnter(null); } } // 盪鞦韆、溜滑梯、溜索（第 3 段）
     else if (door.kind === 'board') openBoard();
+    else if (door.kind === 'vending') openVending(); // 販賣機：買飲料（2026-12-05）
     else openBuilding(door.island, door.kind, !!door.visit);
   }
 
   const controls = createControls({
-    enabled: () => mode === 'walk' && !paused && !hud.isOpen() && !calendar.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !craft?.active() && !playMode?.active() && !rpsUI.isOpen() && !play.locked,
+    enabled: () => mode === 'walk' && !paused && !hud.isOpen() && !calendar.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !craft?.active() && !playMode?.active() && !rpsUI.isOpen() && !play.locked && !vendFx.drinking(),
     onAction: enterDoor,
     // T：拿著飛盤時按住蓄力、放開丟出去
     onThrowDown: () => (canThrow() ? play.press() : false),
@@ -3028,6 +3153,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const craftName = (type, code) => (craftConf.types[type]?.name || '') + (code ? '（' + (islandNames[code] || code) + '）' : '');
   /** 按「蓋在這裡」：扣材料（記到建設本、送到試算表），重畫島，跳祝賀、寫日記 */
   function doCraft({ type, island, ci, cj, r }) {
+    if (type === 'vending') return placeVending({ island, ci, cj, r }); // 商店買的販賣機（2026-12-05）
     if (!kid || onVisit) return false;
     if (!lackOf(materialsNow(), type, craftConf).ok) { hud.flash((TY().spotBad || {}).money || '', 4000); return false; }
     const now = Date.now();
@@ -3286,6 +3412,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     }
     stepGrowing(dt);
     playMode?.update(dt, t);
+    vendLift = vendFx.update(dt, { playing: !!playMode?.active() });
     stepPrincess(dt);
     if (!inGameWorld) {
       stepPets(dt, t);
@@ -3317,11 +3444,13 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       if (door) { door = null; hud.setEnter(null); }
       return;
     }
-    const free = mode === 'walk' && !hud.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !growing && !harvesting && !craft?.active() && !rpsUI.isOpen() && !play.locked; // 女神猜拳、金飛盤特寫時也不能走； 蓋橋動畫、砍樹、蓋建築、調整位置、看留言板、造型室時先不能走
+    const free = mode === 'walk' && !hud.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !growing && !harvesting && !craft?.active() && !rpsUI.isOpen() && !play.locked && !vendFx.drinking(); // 喝飲料時（2026-12-05）、女神猜拳、金飛盤特寫時也不能走； 蓋橋動畫、砍樹、蓋建築、調整位置、看留言板、造型室時先不能走
     if (area) {
       const ax = controls.axis();
       const dir = free ? screenToGround(ax.x, ax.y, rig.yaw()) : { x: 0, z: 0 };
       if (free || (walker.target && !growing)) walker.update(dt, dir, area);
+      // 葡萄飲料漂浮：想往海上漂，女神出來說「海邊很危險，不可以用漂的過去」（還是要走橋）
+      if (vendLift > 0 && !inGameWorld && (dir.x || dir.z) && walker.moving < 0.5 && seaAhead(walker, dir, area, vendConf.sea.look, Number(av.body) || 0.35)) vendFx.seaWarn(dir);
       // 點樹／點石頭自動走過去採集：走到範圍內立刻開砍／開挖；中途改動作或換工具則取消
       if (pendingHarvest) {
         const ph = pendingHarvest;
@@ -3336,15 +3465,17 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         }
       }
       const ground = surfaceAt(walker, area, area.top);
-      // 走下沙灘時慢慢降下去，不會一下子掉下去
+      // 走下沙灘時慢慢降下去，不會一下子掉下去；喝了葡萄飲料漂在空中（vendLift）
       const y = princessModel.group.position.y;
-      princessModel.group.position.set(walker.x, Math.abs(y - ground.y) > 0.6 ? ground.y : y + (ground.y - y) * Math.min(1, dt * 12), walker.z);
-      footprints.step(walker, walker.heading, !inGameWorld && ground.beach && walker.moving > 0.2, ground.y);
+      const gy = ground.y + vendLift;
+      princessModel.group.position.set(walker.x, Math.abs(y - gy) > 0.8 ? gy : y + (gy - y) * Math.min(1, dt * 12), walker.z);
+      footprints.step(walker, walker.heading, !inGameWorld && ground.beach && walker.moving > 0.2 && !vendFx.floating(), ground.y);
       princessModel.group.rotation.y = walker.heading;
       if (walker.moving > 0.2) markActive(); // 今天有來玩（一天只記一次）
     }
     princessModel.animate(dt, walker.moving);
     play?.pose(walker.moving > 0.2);
+    vendFx.pose(); // 喝飲料的手勢
     syncThrow();
     syncPutAway();
     craft?.sync();
@@ -3374,6 +3505,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         label = chestOpen || chestViewOf(want.item).busy ? null : TY().door || null;
       } else if (want?.kind === 'play') {
         label = fill(TY().playDoor || '{name}', { name: want.name || '' }) || null;
+      } else if (want?.kind === 'vending') {
+        label = VT().door || null;
       } else if (want?.kind === 'chop' || want?.kind === 'dig') {
         label = harvesting ? null : (want.kind === 'chop' ? TY().chopDoor : TY().digDoor) || null;
       } else if (want?.kind === 'bridge') {
@@ -3404,6 +3537,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       chests: () => [...chestViews].map(([code, v]) => ({ code, shown: v.shown, busy: v.busy, x: v.group.position.x, z: v.group.position.z, door: v.door() })),
       harvest: () => ({ targets: harvestView.targets().map((t) => ({ ...t, cut: harvestView.isCut(t.id) })), bag: kid ? bagOf() : null, nature: natureMem ? JSON.parse(JSON.stringify(natureMem)) : null, mats: kid ? materialsNow() : null, busy: !!harvesting, pending: pendingHarvest?.id || '', held: handTools.held, floats: harvestView.floating(), sfxPlayed: toolSfx.played }),
       harvestOne: (id) => harvestOne(id),
+      vending: () => ({ ...vendFx.debug(), active: drinkNow() ? { code: drinkNow().code, left: drinkNow().left } : null, shop: kid ? vendingShopNow(walletOf(kid), builds.effective(kid)).state : '', placed: layoutNow.crafts.find((c) => c.type === 'vending') || null }), openVending, buyDrink, buyVending,
       craft: () => craft.debug(), craftMode: craft, play: () => playMode.debug(), playMode, landBarks: () => landBarks, placePet: (key, x, z) => { const p = [...petViews.values()].find((q) => q.pet.key === key && !q.visit); if (p) { p.walker.place({ x, z, heading: 0 }); p.placed = true; } return !!p; }, plays: () => (kid ? playsOf(builds.effective(kid)) : null), zipHandle: (key) => zipInfo.get(key)?.cable.getObjectByName('handle')?.position.z ?? null, layout: () => JSON.parse(JSON.stringify(layoutNow)), buried: () => [...buriedIds],
       rects: (code) => (islandsGroup.children.find((g) => g.userData.island === code)?.userData.walk.rects || []).map(({ obj, ...r }) => r),
       zipCables: () => zipGroup.children.length,
