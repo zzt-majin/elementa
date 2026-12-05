@@ -573,6 +573,15 @@ export function buildIsland(def, colors, opts) {
     const k = zip ? -1 : 1; // 溜索從後面的樓梯上去
     // 販賣機（2026-12-05）：前面是「買飲料」的門口；其他是「玩」的門口
     walk.doors.push({ kind: c.type === 'vending' ? 'vending' : 'play', craft: c.type, target: c.target, name: c.name || '', end: c.end || '', bridge: c.bridge || '', x: c.x + Math.sin(ry) * out * k, z: c.z + Math.cos(ry) * out * k, face: zip ? ry : ry + Math.PI });
+    // 溜滑梯（2026-12-05 家長）：後面、左邊、右邊也能開始玩（side 讓每個門口的 id 不一樣）
+    if (c.type === 'slide') {
+      const sideOut = c.rect.hw + 0.9;
+      for (const [lx, lz, side] of [[0, -out, 'back'], [sideOut, 0, 'right'], [-sideOut, 0, 'left']]) {
+        const x = c.x + lx * Math.cos(ry) + lz * Math.sin(ry);
+        const z = c.z - lx * Math.sin(ry) + lz * Math.cos(ry);
+        walk.doors.push({ kind: 'play', craft: c.type, target: c.target, name: c.name || '', end: '', bridge: '', side, x, z, face: Math.atan2(c.x - x, c.z - z) });
+      }
+    }
   }
   // 沒調整過的原本建築、建造中告示牌本來就不會蓋到樹和石頭；搬過的和魔杖蓋的才要看
   const covers = walk.rects.filter((rc) => rc.kind !== 'sign' && (!SHAPE[rc.kind] || lay.spots?.[rc.kind]));

@@ -124,9 +124,9 @@
     "colors": { "wing": "#ffffff", "wingEdge": "#ffd6e5", "spark": "#ffd166", "fireworks": ["#ff5c8a", "#ffd166", "#6ec6ff", "#9c6ade", "#7ddc6b"] }
   },
   "play": {
-    "_說明": "三個遊樂設施怎麼玩（2026-11-29 家長決定，第 3 段）；玩不花也不給歐巴幣，第一次玩寫日記。swing（盪鞦韆節奏版）：盪一來一回 period 秒；一坐上去自己盪 start 度，慢慢變小（每秒少 decay 度，不會小於 min）；盪到後面最高點的前後 good 秒內黃圈亮，按空白鍵（點畫面）：前後 great 秒內加 boostGreat 度，其他時候加 boostGood 度（早了、晚了一點）；最多 max 度。高度＝繩子 rope 公尺盪起來比最低點高幾公分。slide（溜滑梯）：走到梯子 walk 公尺／秒、爬梯子 climb 秒、溜下來 slide 秒、落地停 land 秒；dogRange 公尺內自己的狗（貓、肚子餓的不來）跑到底下等，最後一次落地後 dogStay 秒回去亂跑。zipline（溜索）：比小公主走路快 times 倍；爬樓梯 climb 秒、下樓梯 down 秒。",
+    "_說明": "三個遊樂設施怎麼玩（2026-11-29 家長決定，第 3 段）；玩不花也不給歐巴幣，第一次玩寫日記。swing（盪鞦韆節奏版）：盪一來一回 period 秒；一坐上去自己盪 start 度，慢慢變小（每秒少 decay 度，不會小於 min）；盪到後面最高點的前後 good 秒內黃圈亮，按空白鍵（點畫面）：前後 great 秒內加 boostGreat 度，其他時候加 boostGood 度（早了、晚了一點）；最多 max 度。高度＝繩子 rope 公尺盪起來比最低點高幾公分。slide（溜滑梯）：走到梯子 walk 公尺／秒、爬梯子 climb 秒、溜下來 slide 秒、落地停 land 秒；dogRange 公尺內自己的狗（貓、肚子餓的不來）跑到底下等，最後一次落地後 dogStay 秒回去亂跑；鏡頭（2026-12-05）：爬梯子時用 camBack 從背後拉近照，爬上平台後花 pan 秒繞到前面變成 camFront 特寫，小公主對鏡頭揮手 wave 秒，溜下來時鏡頭恢復正常（distance 離多遠、height 比看的點高多少、lookHeight 看小公主腳底往上多高，都是公尺）。zipline（溜索）：比小公主走路快 times 倍；爬樓梯 climb 秒、下樓梯 down 秒。",
     "swing": { "period": 2.4, "start": 14, "min": 10, "max": 80, "great": 0.16, "good": 0.36, "boostGreat": 8, "boostGood": 4, "decay": 1, "rope": 1.92 },
-    "slide": { "walk": 2.6, "climb": 1.6, "slide": 1.1, "land": 0.7, "dogRange": 15, "dogStay": 12 },
+    "slide": { "walk": 2.6, "climb": 1.6, "slide": 1.1, "land": 0.7, "dogRange": 15, "dogStay": 12, "pan": 1.4, "wave": 1.8, "camBack": { "distance": 3.6, "height": 0.9, "lookHeight": 1.1 }, "camFront": { "distance": 2.6, "height": 0.25, "lookHeight": 1.5 } },
     "zipline": { "times": 3, "climb": 2.2, "down": 1.6 }
   },
   "bell": {

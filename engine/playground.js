@@ -17,10 +17,19 @@ const num = (v, def, min, max) => {
   const n = Number(v);
   return Number.isFinite(n) && n >= min && n <= max ? n : def;
 };
+/** 鏡頭：{ distance, height, lookHeight }（公尺） */
+const camOf = (v, def) => {
+  const c = isObj(v) ? v : {};
+  return { distance: num(c.distance, def.distance, 1, 20), height: num(c.height, def.height, -2, 10), lookHeight: num(c.lookHeight, def.lookHeight, 0, 4) };
+};
 
 const DEFAULTS = {
   swing: { period: 2.4, start: 14, min: 10, max: 80, great: 0.16, good: 0.36, boostGreat: 8, boostGood: 4, decay: 1, rope: 1.92 },
-  slide: { walk: 2.6, climb: 1.6, slide: 1.1, land: 0.7, dogRange: 15, dogStay: 12 },
+  slide: {
+    walk: 2.6, climb: 1.6, slide: 1.1, land: 0.7, dogRange: 15, dogStay: 12, pan: 1.4, wave: 1.8,
+    camBack: { distance: 3.6, height: 0.9, lookHeight: 1.1 },
+    camFront: { distance: 2.6, height: 0.25, lookHeight: 1.5 },
+  },
   zipline: { times: 3, climb: 2.2, down: 1.6 },
 };
 
@@ -55,6 +64,10 @@ export function playRules(raw = {}) {
       land: num(l.land, D.slide.land, 0, 5),
       dogRange: num(l.dogRange, D.slide.dogRange, 0, 100),
       dogStay: num(l.dogStay, D.slide.dogStay, 1, 120),
+      pan: num(l.pan, D.slide.pan, 0.2, 10),
+      wave: num(l.wave, D.slide.wave, 0, 10),
+      camBack: camOf(l.camBack, D.slide.camBack),
+      camFront: camOf(l.camFront, D.slide.camFront),
     },
     zipline: {
       times: num(z.times, D.zipline.times, 1, 10),

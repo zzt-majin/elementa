@@ -212,7 +212,9 @@ export function makeSlide(c = {}, { w = 4, d = 8 } = {}) {
   const slideRimM = smoothMat(mixHex(slideCol, '#ffffff', 0.16), { roughness: 0.24, metalness: 0.06 });
 
   // 1. 四根圓滑涼亭主柱＋基座套筒
-  const postH = H + 1.0;
+  // 屋頂要比站在平台上的小公主高（含皇冠約 2.25 公尺；2026-12-05 家長：爬上去不能超出屋頂）
+  const roofY = H + 2.6;
+  const postH = roofY + 0.04;
   for (const [x, z] of [[-0.84, dz - 0.84], [0.84, dz - 0.84], [-0.84, dz + 0.84], [0.84, dz + 0.84]]) {
     g.add(mesh(new THREE.CylinderGeometry(0.082, 0.092, postH, 12), frameM, x, postH / 2, z));
     g.add(mesh(new THREE.CylinderGeometry(0.125, 0.135, 0.14, 12), frameDark, x, 0.09, z));
@@ -227,7 +229,7 @@ export function makeSlide(c = {}, { w = 4, d = 8 } = {}) {
   g.add(makePicketRail(-0.84, dz - 0.88, -0.40, dz - 0.88, H + 0.06, 0.56, frameM, 2));
   g.add(makePicketRail(0.40, dz - 0.88, 0.84, dz - 0.88, H + 0.06, 0.56, frameM, 2));
   // 滑梯入口上方安全橫桿
-  const entryBar = mesh(new THREE.CylinderGeometry(0.036, 0.036, 1.66, 10), whiteM, 0, H + 0.92, dz + 0.84);
+  const entryBar = mesh(new THREE.CylinderGeometry(0.036, 0.036, 1.66, 10), whiteM, 0, roofY - 0.04, dz + 0.84);
   entryBar.rotation.z = Math.PI / 2;
   g.add(entryBar);
 
@@ -239,16 +241,16 @@ export function makeSlide(c = {}, { w = 4, d = 8 } = {}) {
     [0.18, 0.94],
     [0.002, 1.04],
   ], 4);
-  const roof = mesh(roofGeo, frameM, 0, H + 0.96, dz);
+  const roof = mesh(roofGeo, frameM, 0, roofY, dz);
   roof.rotation.y = Math.PI / 4;
   g.add(roof);
   // 白邊簷條（沿四條屋簷邊）
   const eaveHalf = 1.62 * Math.SQRT1_2; // 約 1.145
   for (const s of [-1, 1]) {
-    g.add(mesh(new THREE.BoxGeometry(eaveHalf * 2 + 0.08, 0.085, 0.085), whiteM, 0, H + 0.97, dz + s * eaveHalf));
-    g.add(mesh(new THREE.BoxGeometry(0.085, 0.085, eaveHalf * 2 + 0.08), whiteM, s * eaveHalf, H + 0.97, dz));
+    g.add(mesh(new THREE.BoxGeometry(eaveHalf * 2 + 0.08, 0.085, 0.085), whiteM, 0, roofY + 0.01, dz + s * eaveHalf));
+    g.add(mesh(new THREE.BoxGeometry(0.085, 0.085, eaveHalf * 2 + 0.08), whiteM, s * eaveHalf, roofY + 0.01, dz));
   }
-  g.add(mesh(new THREE.SphereGeometry(0.11, 12, 10), goldM, 0, H + 2.02, dz));
+  g.add(mesh(new THREE.SphereGeometry(0.11, 12, 10), goldM, 0, roofY + 1.06, dz));
 
   // 4. 圓管防滑梯（後方 -z，含頂部弧形安全扶手與防滑橫桿）
   const lz0 = dz - 1.0;

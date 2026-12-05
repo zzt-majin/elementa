@@ -2,7 +2,8 @@
 // 三個遊樂設施怎麼玩（2026-11-29 家長決定，第 3 段）。走到建築前面按「盪鞦韆」「溜滑梯」「溜索」（空白鍵）開始。
 //   盪鞦韆（節奏版）：坐上去自己盪；盪到後面最高點、黃圈亮的時候按空白鍵（平板點畫面或「用力盪」）越盪越高，
 //     太早太晚加得少；下方有高度條、最高紀錄，破紀錄跳「新紀錄！」。「下來」（Esc）。
-//   溜滑梯：走到後面爬梯子、溜下來、落地有煙塵；「再溜一次」（空白鍵）「不玩了」（Esc）。
+//   溜滑梯：走到後面爬梯子、溜下來、落地有煙塵；「再溜一次」（空白鍵）「不玩了」（Esc）。前後左右四面都能開始（2026-12-05）。
+//     鏡頭：爬梯子時從背後拉近照，爬上去繞到前面特寫、小公主對鏡頭揮手，溜下來恢復正常（config/toys.json 的 play.slide）。
 //     附近自己的狗跑到底下等（world/main.js 的 dogsWait、dogsLanded）。
 //   溜索：爬上高台、抓住把手溜到對面（比走路快 3 倍）、走下樓梯。兩頭都能溜。
 // 玩不花也不給歐巴幣。數字在 config/toys.json 的 play，規則在 engine/playground.js，模型尺寸在 world/crafts.js。
@@ -224,29 +225,60 @@ export function createPlayMode(ctx) {
     const st = state;
     const { geo, info } = st;
     const rc = info.rect;
+    const S = rules.slide;
+    const ca = Math.cos(rc.a || 0);
+    const sa = Math.sin(rc.a || 0);
     const hw = info.size.w / 2 + 0.75;
     const hd = info.size.d / 2 + 0.6;
     const start = here();
-    // 從前面繞到後面（走靠近的那一邊）
-    const loc = { x: (start.x - rc.cx) * Math.cos(rc.a || 0) - (start.z - rc.cz) * Math.sin(rc.a || 0) };
-    const side = loc.x < 0 ? -hw : hw;
+    // 現在在溜滑梯的哪一邊（建築自己的座標）。2026-12-05 家長：前面、後面、左右兩邊都能開始
+    const lx = (start.x - rc.cx) * ca - (start.z - rc.cz) * sa;
+    const lz = (start.x - rc.cx) * sa + (start.z - rc.cz) * ca;
+    const side = lx < 0 ? -hw : hw;
+    const back = toWorld(rc, 0, 0, -hd);
+    const ladder = toWorld(rc, 0, 0, geo.ladderBottom - 0.15);
+    let pts;
+    if (lz <= -hd + 0.3) pts = [back, ladder]; // 後面：直接走到梯子
+    else if (Math.abs(lx) >= hw - 0.3) pts = [toWorld(rc, side, 0, -hd), back, ladder]; // 旁邊：沿著旁邊走到後面
+    else pts = [toWorld(rc, side, 0, Math.min(hd, geo.z1 + 0.9)), toWorld(rc, side, 0, -hd), back, ladder]; // 前面：從靠近的那一邊繞過去
     st.phase = 'walk';
     status.textContent = T().playClimb || '';
     setButtons([[L('playStop'), 'ghost off', stop]]);
     ctx.dogsWait(toWorld(rc, 0, 0, geo.z1 + 1.1), (rc.a || 0));
-    const pts = [toWorld(rc, side, 0, Math.min(hd, geo.z1 + 0.9)), toWorld(rc, side, 0, -hd), toWorld(rc, 0, 0, -hd), toWorld(rc, 0, 0, geo.ladderBottom - 0.15)];
     const face = rc.a || 0;
     const top = 0.1;
+    // 鏡頭（2026-12-05 家長）：爬梯子時從背後拉近照 → 爬上去以後繞到前面特寫 → 對鏡頭揮手 → 溜下來恢復正常
+    const cam = { yaw: face + Math.PI };
+    st.cam = cam;
+    const yaw = () => cam.yaw;
+    const across = 0.6;
+    const panAt = (k) => { const e = Math.min(1, Math.max(0, k)); cam.yaw = face + Math.PI - Math.PI * (e * e * (3 - 2 * e)); };
+    const edge = toWorld(rc, 0, geo.H + top, geo.z0 - 0.15);
     run([
-      ...walkSteps(pts, rules.slide.walk, start),
-      { to: toWorld(rc, 0, geo.H + top, geo.ladderTop + 0.1), dur: rules.slide.climb, walk: true, face, then: () => { st.phase = 'climb'; } },
-      { to: toWorld(rc, 0, geo.H + top, geo.z0 - 0.15), dur: 0.45, walk: true, face },
-      { to: toWorld(rc, 0, 0.28, geo.z1), dur: rules.slide.slide, ease: 'in', face, then: () => {} },
+      ...walkSteps(pts, S.walk, start),
+      {
+        to: toWorld(rc, 0, geo.H + top, geo.ladderTop + 0.1), dur: S.climb, walk: true, face,
+        each: () => { if (st.phase !== 'climb') { st.phase = 'climb'; cam.yaw = face + Math.PI; ctx.slideCam?.({ ...S.camBack, yaw }); } },
+      },
+      {
+        to: edge, dur: across, walk: true, face,
+        each: (e) => {
+          if (st.phase !== 'top') { st.phase = 'top'; ctx.slideCam?.({ ...S.camFront, yaw }); }
+          panAt((e * across) / (across + S.pan));
+        },
+      },
+      { to: edge, dur: S.pan, face, each: (e) => panAt((across + e * S.pan) / (across + S.pan)) },
+      {
+        to: edge, dur: S.wave, face,
+        each: () => { if (st.phase !== 'wave') { st.phase = 'wave'; st.waveT = 0; panAt(1); status.textContent = T().playWave || ''; } },
+      },
+      {
+        to: toWorld(rc, 0, 0.28, geo.z1), dur: S.slide, ease: 'in', face,
+        // 開始溜的時候說「咻——！」，鏡頭恢復正常
+        each: (e) => { if (e > 0 && st.phase !== 'slide') { st.phase = 'slide'; status.textContent = T().playWhee || ''; ctx.onFirst('slide'); ctx.followPrincess(); } },
+      },
       { to: toWorld(rc, 0, 0, geo.z1 + 0.9), dur: 0.28, face, hop: 0.25 },
     ], landed);
-    // 開始溜的時候說「咻——！」
-    const s3 = state.path.list[state.path.list.length - 2];
-    s3.each = (e) => { if (e > 0 && st.phase !== 'slide') { st.phase = 'slide'; status.textContent = T().playWhee || ''; ctx.onFirst('slide'); } };
   }
   function landed() {
     const st = state;
@@ -415,7 +447,12 @@ export function createPlayMode(ctx) {
       st.seat.rotation.z = 0;
       if (ok && st.s.top > st.best) ctx.onBest(st.s.top);
     }
-    if (st.kind === 'slide') ctx.dogsRelease(rules.slide.dogStay);
+    if (st.kind === 'slide') {
+      ctx.dogsRelease(rules.slide.dogStay);
+      const p = P().parts;
+      if (p?.armR) p.armR.rotation.z = 0;
+      if (p?.elbowR) p.elbowR.rotation.z = 0;
+    }
     if (st.kind === 'carousel' || st.kind === 'ferris') {
       st.ride?.setSpeed?.(1);
       ctx.parkPanoramic?.(false);
@@ -510,6 +547,7 @@ export function createPlayMode(ctx) {
       if (!state) return;
       if (noteUntil && performance.now() > noteUntil) { noteUntil = 0; note.className = 'play-note'; }
       if (state.wait > 0) state.wait -= dt;
+      if (state.kind === 'slide') state.waveT = (state.waveT || 0) + dt;
       const moved = stepPath(dt);
       if (!moved && state.kind === 'swing') stepSwing(dt, t);
       if (!moved && (state.kind === 'carousel' || state.kind === 'ferris')) stepParkRide(dt);
@@ -575,7 +613,19 @@ export function createPlayMode(ctx) {
         p.armR.rotation.z = -0.25;
         if (p.elbowL) p.elbowL.rotation.x = -0.2;
         if (p.elbowR) p.elbowR.rotation.x = -0.35;
+      } else if (state.kind === 'slide' && state.phase === 'wave') {
+        // 站在溜滑梯上面，舉起右手對鏡頭揮手（2026-12-05）
+        const w = state.waveT || 0;
+        const up = Math.min(1, w / 0.3);
+        p.armR.rotation.x = lerp(0, -2.45, up);
+        p.armR.rotation.z = -(0.34 + Math.sin(w * 9) * 0.28) * up;
+        if (p.elbowR) {
+          p.elbowR.rotation.x = -0.45 * up;
+          p.elbowR.rotation.z = -(0.16 + Math.sin(w * 9 - 0.55) * 0.28) * up;
+        }
       } else if (state.kind === 'slide' && state.phase === 'slide' && state.path) {
+        p.armR.rotation.z = 0;
+        if (p.elbowR) p.elbowR.rotation.z = 0;
         p.legL.rotation.x = -1.3;
         p.legR.rotation.x = -1.3;
         if (p.kneeL && p.kneeR) { p.kneeL.rotation.x = 0.18; p.kneeR.rotation.x = 0.18; }
@@ -598,7 +648,7 @@ export function createPlayMode(ctx) {
       if (!state) return { mode: '' };
       const base = { mode: state.kind, phase: state.phase, status: status.textContent, note: note.textContent, step: state.path ? state.path.i : -1 };
       if (state.kind === 'swing') return { ...base, amp: state.s.amp, angle: swingAngle(state.s), top: state.s.top, best: state.best, ring: ring.visible, cycle: state.s.cycle };
-      if (state.kind === 'slide') return { ...base, n: state.n, wait: state.wait || 0 };
+      if (state.kind === 'slide') return { ...base, n: state.n, wait: state.wait || 0, camYaw: state.cam?.yaw ?? null, face: state.info.rect.a || 0 };
       if (state.kind === 'carousel' || state.kind === 'ferris') return { ...base, seatIdx: state.seatIdx, wide: !!state.wide, speed: state.ride?.speedMult?.() || 1 };
       return { ...base, hang: !!state.hang, len: state.z.len, to: state.z.toName };
     },

@@ -25,6 +25,11 @@ ok(near(S.period, 2.4) && S.start === 14 && S.min === 10 && S.max === 80, '盪�
 ok(S.great < S.good && S.boostGreat > S.boostGood && S.boostGood > 0, '剛剛好加得多、早了晚了加得少');
 ok(R.slide.dogRange === 15, '溜滑梯：15 公尺內的狗');
 ok(R.zipline.times === 3, '溜索：比走路快 3 倍');
+// 溜滑梯的鏡頭和揮手（2026-12-05）
+ok(R.slide.pan > 0 && R.slide.wave > 0, '溜滑梯：鏡頭繞到前面、揮手都有時間');
+ok(R.slide.camFront.distance < R.slide.camBack.distance && R.slide.camBack.distance < 11, '溜滑梯：前面的特寫比背影更近，兩個都比平常近');
+const cam0 = playRules({ slide: { pan: -3, wave: 99, camBack: { distance: 0, height: 'x' }, camFront: 5 } }).slide;
+ok(cam0.pan === 1.4 && cam0.wave === 1.8 && cam0.camBack.distance === 3.6 && cam0.camBack.height === 0.9 && cam0.camFront.lookHeight === 1.5, '溜滑梯鏡頭：不合理的數字用預設');
 const D = playRules({});
 ok(D.swing.period === 2.4 && D.zipline.times === 3, '沒有設定用預設');
 const bad = playRules({ swing: { period: -1, max: 200, great: 0.5, good: 0.1, min: 99 }, zipline: { times: 'x' } });
@@ -132,6 +137,7 @@ const T = text.toys;
 ok(['playSwingHint', 'playPump', 'playOff', 'playHeight', 'playBest', 'playGreat', 'playEarly', 'playLate', 'playMiss', 'playNewBest', 'playAgain', 'playStop', 'playDogs', 'playZipDone'].every((k) => T[k]), '盪鞦韆、溜滑梯、溜索的文字');
 ok(T.playNewBest.includes('{cm}') && T.playZipDone.includes('{to}') && T.playDogs.includes('{names}'), '文字裡的空格');
 ok(!('playSoon' in T), '「下一次就做好囉」拿掉了');
+ok(typeof T.playWave === 'string' && T.playWave.length > 0, '溜滑梯揮手的字');
 
 console.log(`playground: ${pass} 項通過` + (fail.length ? `，${fail.length} 項失敗：\n  ` + fail.join('\n  ') : ''));
 if (fail.length) process.exit(1);

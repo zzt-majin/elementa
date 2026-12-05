@@ -2047,7 +2047,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const parts = groups.map((g) => walkAreaOf(g));
     const home = parts.find((p) => p.island === homeCode) || parts[0];
     const grounds = parts.map((p) => ({ type: 'circle', cx: p.cx, cz: p.cz, r: p.radius, grassR: p.grassR, slopeR: p.slopeR, sandTop: p.sandTop, island: p.island }));
-    const doors = parts.flatMap((p) => p.doors.map((d) => ({ ...d, id: d.island + ':' + (d.target ? d.target + ':' + (d.end || '') : d.kind) })));
+    const doors = parts.flatMap((p) => p.doors.map((d) => ({ ...d, id: d.island + ':' + (d.target ? d.target + ':' + (d.end || '') + (d.side ? ':' + d.side : '') : d.kind) })));
     for (const [key, v] of bridgeViews) {
       if (v.kind === 'built' && growing?.key !== key) grounds.push({ ...bridgeStrip(v.line), bridge: key });
       if (v.kind === 'site') {
@@ -3347,6 +3347,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     dogsLanded,
     dogsRelease,
     followPrincess: () => { if (mode === 'walk') rig.follow(playerPoint); },
+    /** 溜滑梯的特寫鏡頭（2026-12-05）：{ distance, height, lookHeight, yaw } */
+    slideCam: (o) => { if (mode === 'walk') rig.follow(playerPoint, o); },
     setHint: (t) => hud.setHint(t),
     restoreHint: () => hud.setHint(mode === 'map' ? (W.hintMap || text.hint) : touch ? (W.hintTouch || text.hint) : text.hint),
     finish(exit) {
@@ -3538,7 +3540,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       harvest: () => ({ targets: harvestView.targets().map((t) => ({ ...t, cut: harvestView.isCut(t.id) })), bag: kid ? bagOf() : null, nature: natureMem ? JSON.parse(JSON.stringify(natureMem)) : null, mats: kid ? materialsNow() : null, busy: !!harvesting, pending: pendingHarvest?.id || '', held: handTools.held, floats: harvestView.floating(), sfxPlayed: toolSfx.played }),
       harvestOne: (id) => harvestOne(id),
       vending: () => ({ ...vendFx.debug(), active: drinkNow() ? { code: drinkNow().code, left: drinkNow().left } : null, shop: kid ? vendingShopNow(walletOf(kid), builds.effective(kid)).state : '', placed: layoutNow.crafts.find((c) => c.type === 'vending') || null }), openVending, buyDrink, buyVending,
-      craft: () => craft.debug(), craftMode: craft, play: () => playMode.debug(), playMode, landBarks: () => landBarks, placePet: (key, x, z) => { const p = [...petViews.values()].find((q) => q.pet.key === key && !q.visit); if (p) { p.walker.place({ x, z, heading: 0 }); p.placed = true; } return !!p; }, plays: () => (kid ? playsOf(builds.effective(kid)) : null), zipHandle: (key) => zipInfo.get(key)?.cable.getObjectByName('handle')?.position.z ?? null, layout: () => JSON.parse(JSON.stringify(layoutNow)), buried: () => [...buriedIds],
+      craft: () => craft.debug(), craftMode: craft, play: () => playMode.debug(), cam: () => ({ x: view.camera.position.x, y: view.camera.position.y, z: view.camera.position.z, yaw: rig.yaw(), px: princessModel.group.position.x, py: princessModel.group.position.y, pz: princessModel.group.position.z }), playMode, landBarks: () => landBarks, placePet: (key, x, z) => { const p = [...petViews.values()].find((q) => q.pet.key === key && !q.visit); if (p) { p.walker.place({ x, z, heading: 0 }); p.placed = true; } return !!p; }, plays: () => (kid ? playsOf(builds.effective(kid)) : null), zipHandle: (key) => zipInfo.get(key)?.cable.getObjectByName('handle')?.position.z ?? null, layout: () => JSON.parse(JSON.stringify(layoutNow)), buried: () => [...buriedIds],
       rects: (code) => (islandsGroup.children.find((g) => g.userData.island === code)?.userData.walk.rects || []).map(({ obj, ...r }) => r),
       zipCables: () => zipGroup.children.length,
       tickNature: (secs) => { lastInput = Date.now(); for (let i = 0; i < secs; i++) stepNature(1, true); },
