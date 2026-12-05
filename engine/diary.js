@@ -1,5 +1,5 @@
 // engine/diary.js
-// 日記：小孩完成里程碑的那一天記一筆。現在的里程碑是「蓋好第幾座橋」「蓋好公路」「買了寵物」「累計登入 50、100…天」「打開寶箱拿到裝備」「三樣工具都拿到、可以用魔杖蓋建築」「用魔杖蓋了盪鞦韆（溜滑梯、溜索）」「第一次玩盪鞦韆（溜滑梯、溜索）」，直接從建設本算出來
+// 日記：小孩完成里程碑的那一天記一筆。現在的里程碑是「蓋好第幾座橋」「蓋好公路」「買了寵物」「累計登入 50、100…天」「打開寶箱拿到裝備」「贏了女神的猜拳拿到銀飛盤、金飛盤」「三樣工具都拿到、可以用魔杖蓋建築」「用魔杖蓋了盪鞦韆（溜滑梯、溜索）」「第一次玩盪鞦韆（溜滑梯、溜索）」，直接從建設本算出來
 // （哪一天蓋了第幾座），所以不用另外存：建設本已經會存到試算表，換裝置也看得到。
 // 之後別的里程碑（例如打倒魔王）也在這裡加一種。純計算，不碰畫面。
 import { effectiveBuilds } from './build.js';
@@ -27,7 +27,7 @@ const fill = (s, vals) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String
  * other：公路通到誰的群島（姐妹的稱呼）；breeds：寵物種類代號 → 名字（臺灣土狗），pet 開頭的文字是買寵物的；items：裝備代號 → 名字（飛盤），item 開頭的文字是打開寶箱的。
  * 回傳 [{ id, day: '2026-11-27', title, body, line }]，照時間排好
  */
-export function milestones({ builds = [], plan = [], names = {}, text = {}, timeZone = 'Asia/Taipei', other = '', breeds = {}, login = null, items = {}, crafts = {} }) {
+export function milestones({ builds = [], plan = [], names = {}, text = {}, timeZone = 'Asia/Taipei', other = '', breeds = {}, login = null, items = {}, crafts = {}, prizes = [] }) {
   const out = [];
   // 累計登入 50、100、200…天（login 是 engine/login.js 的 loginRules()；沒給就不算）
   if (login) {
@@ -65,6 +65,11 @@ export function milestones({ builds = [], plan = [], names = {}, text = {}, time
       const d = localDate(b.at, timeZone);
       const code = b.key.replace(/^item-/, '');
       const vals = { m: d.month, d: d.day, item: items[code] || '' };
+      // 贏了女神的猜拳拿到的飛盤（2026-12-05）：prizes 是獎品的代號（config/toys.json 的 rps.prizes）
+      if (prizes.includes(code) && text.prizeTitle) {
+        out.push({ id: b.key, day: dayOf(d), at: b.at, art: 'chest', title: fill(text.prizeTitle, vals), body: fill(text.prizeBody, vals), line: fill(text.prizeDiary, vals) });
+        continue;
+      }
       out.push({ id: b.key, day: dayOf(d), at: b.at, art: 'chest', title: fill(text.itemTitle, vals), body: fill(text.itemBody, vals), line: fill(text.itemDiary, vals) });
       continue;
     }

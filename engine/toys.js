@@ -22,7 +22,7 @@ export function toyRules(raw = {}) {
   const g = isObj(r.goddess) ? r.goddess : {};
   const items = (Array.isArray(r.items) ? r.items : [])
     .filter((i) => isObj(i) && /^[a-z0-9-]{1,30}$/.test(String(i.code || '')))
-    .map((i) => ({ code: i.code, name: String(i.name || i.code), blurb: String(i.blurb || ''), shopBlurb: String(i.shopBlurb || ''), price: Math.round(num(i.price, 0, 0, 100000)), colors: isObj(i.colors) ? { ...i.colors } : {} }));
+    .map((i) => ({ code: i.code, name: String(i.name || i.code), blurb: String(i.blurb || ''), shopBlurb: String(i.shopBlurb || ''), price: Math.round(num(i.price, 0, 0, 100000)), colors: isObj(i.colors) ? { ...i.colors } : {}, type: itemType(i), fly: flyOf(i) }));
   const bl = isObj(r.bell) ? r.bell : {};
   const minD = num(f.minDistance, 3, 0.5, 100);
   const has = (code) => items.some((i) => i.code === code);
@@ -55,6 +55,11 @@ export function toyRules(raw = {}) {
       returnDistance: num(f.returnDistance, 1.1, 0.2, 5),
       pickupRadius: num(f.pickupRadius, 1, 0.2, 5),
       giveUp: num(f.giveUp, 8, 1, 60),
+      // 銀飛盤先繞小公主一圈、金飛盤丟之前鏡頭特寫、多出來的假飛盤往兩邊偏幾度（2026-12-05）
+      orbitSeconds: num(f.orbitSeconds, 0.9, 0.1, 10),
+      orbitRadius: num(f.orbitRadius, 1.3, 0.3, 10),
+      closeUpSeconds: num(f.closeUpSeconds, 1.4, 0.1, 10),
+      decoyDegrees: num(f.decoyDegrees, 22, 1, 90),
     },
     bell: {
       ringSeconds: num(bl.ringSeconds, 1.2, 0.1, 10),
@@ -76,6 +81,23 @@ export function toyRules(raw = {}) {
     },
   };
 }
+
+/** 裝備是哪一類：寫了 type 就照寫的；舊設定沒寫，代號是 frisbee 的就是飛盤 */
+function itemType(i) {
+  const t = String(i.type || '');
+  if (/^[a-z]{1,20}$/.test(t)) return t;
+  return i.code === 'frisbee' ? 'frisbee' : '';
+}
+/**
+ * 飛盤怎麼飛（2026-12-05 銀飛盤、金飛盤）：times 距離幾倍、orbit 先繞小公主一圈、closeUp 丟之前高舉特寫、decoys 多丟幾個假的（落地就消失）
+ */
+function flyOf(i) {
+  const f = isObj(i.fly) ? i.fly : {};
+  return { times: num(f.times, 1, 0.1, 5), orbit: !!f.orbit, closeUp: !!f.closeUp, decoys: Math.round(num(f.decoys, 0, 0, 4)) };
+}
+
+/** 這個代號是不是飛盤（飛盤、銀飛盤、金飛盤都是） */
+export const isFrisbee = (rules, code) => !!code && (rules?.items || []).some((i) => i.code === code && i.type === 'frisbee');
 
 /** 裝備的代號 → 建設本的 key：frisbee → item-frisbee */
 export const itemKey = (code) => ITEM_PREFIX + code;
@@ -170,11 +192,12 @@ export function chargeOf(held, rules) {
   return Math.max(0, Math.min(1, (Number(held) || 0) / s));
 }
 
-/** 蓄力 → 丟多遠（公尺） */
-export function throwDistance(charge, rules) {
+/** 蓄力 → 丟多遠（公尺）。item 是拿著的飛盤：銀飛盤 1.2 倍、金飛盤 1.5 倍（config/toys.json 的 fly.times） */
+export function throwDistance(charge, rules, item = null) {
   const f = rules?.frisbee || {};
   const lo = f.minDistance ?? 3;
   const hi = f.maxDistance ?? 20;
   const k = Math.max(0, Math.min(1, Number(charge) || 0));
-  return lo + (hi - lo) * k;
+  const times = Number(item?.fly?.times) > 0 ? Number(item.fly.times) : 1;
+  return (lo + (hi - lo) * k) * times;
 }

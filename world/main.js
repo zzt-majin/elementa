@@ -29,7 +29,8 @@ import { makePet } from '../avatar/pet.js';
 import { createPetBrain } from '../avatar/pet-walk.js';
 import { createShop } from './shop.js';
 import { createPetPreviewer } from './pet-preview.js';
-import { toyRules, itemRecord, ownedItems, chestStates, chestSpot, shopItems, itemShopState, gatherSpots } from '../engine/toys.js';
+import { toyRules, itemRecord, ownedItems, chestStates, chestSpot, shopItems, itemShopState, gatherSpots, isFrisbee } from '../engine/toys.js';
+import { rpsRules, challengeOf } from '../engine/rps.js';
 import { harvestRules, harvestRecord, materialsOf, toolsReady, cleanBag, addToBag, bagDue, cleanNature, cutOne, tickNature, isActive, pickTapHarvest, NOT_MONEY } from '../engine/harvest.js';
 import { createHarvestView } from './harvest.js';
 import { createToolSfx } from './sfx.js';
@@ -43,6 +44,7 @@ import { createBell } from './bell.js';
 import { createEquip, itemPicture } from './equip.js';
 import { createChestView } from './chest.js';
 import { createFrisbeePlay } from './frisbee.js';
+import { createRpsUI } from './rps-ui.js';
 import { createPetVoice } from './pet-voice.js';
 import { createQuizUI } from './quiz-ui.js';
 import { createCardsUI } from './cards-ui.js';
@@ -861,6 +863,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const TY = () => text.toys || {};
   const itemOf = (code) => toyConf.items.find((x) => x.code === code) || null;
   const frisbeeItem = itemOf('frisbee') || { code: 'frisbee', name: '', colors: {} };
+  const rpsConf = rpsRules(toysConfig?.rps); // 海邊女神猜拳換飛盤（2026-12-05）
 
   // ---------- 砍樹、撿粉紅石頭、木材石材、樹和石頭長回來（2026-11-29；engine/harvest.js、world/harvest.js）----------
   const harvestConf = { ...harvestRules(toysConfig?.harvest), colors: toysConfig?.harvest?.colors || {} };
@@ -988,10 +991,44 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     }
     return out;
   }
+  // 海邊女神猜拳（2026-12-05）：飛盤丟向海邊 → 女神接住 → 猜拳畫面（world/rps-ui.js）→ 贏了記到建設本 → 女神把飛盤丟回來
+  const rpsUI = createRpsUI({ root: hudRoot, text: TY(), rules: rpsConf });
+  function openRps() {
+    if (!kid || inGameWorld) { play.goddessDone(); return; }
+    const who = kid;
+    walker.stop();
+    door = null;
+    hud.setEnter(null);
+    markActive();
+    rpsUI.open({
+      challenge: challengeOf(ownedItems(builds.effective(kid)), rpsConf),
+      items: toyConf.items,
+      onWin: (code) => { if (who === kid) winPrize(code); },
+      onClose: () => { play.goddessDone(); setTimeout(checkCelebrate, 1400); },
+    });
+  }
+  /** 猜拳贏了：飛盤記到建設本（kind item、coins 0，會存到試算表），之後跳祝賀、寫日記 */
+  function winPrize(code) {
+    if (!kid || ownedItems(builds.effective(kid)).includes(code)) return false;
+    const rec = itemRecord({ id: newEntryId(), at: Date.now(), code });
+    if (!rec || !builds.add(kid, rec)) return false;
+    try { hooks.onBuild?.(kid, { ...rec, name: itemOf(code)?.name || code }); } catch (err) { console.error(err); }
+    showWallet();
+    return true;
+  }
   const play = createFrisbeePlay({
     scene: view.scene,
     rules: toyConf,
+    items: toyConf.items.filter((x) => x.type === 'frisbee'),
     item: frisbeeItem,
+    rps: rpsConf,
+    onGoddess: () => openRps(),
+    // 金飛盤高舉：鏡頭轉到小公主正前方特寫（2026-12-05）
+    closeUp: (on) => {
+      if (mode !== 'walk' || inGameWorld) return;
+      if (on) rig.follow(playerPoint, { distance: 3.4, height: 0.75, lookHeight: 1.75, yaw: () => walker.heading });
+      else rig.follow(playerPoint);
+    },
     text: TY(),
     princess: { walker, model: princessModel },
     area: () => area,
@@ -1017,7 +1054,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     throwBtn.addEventListener('contextmenu', (e) => e.preventDefault());
   }
   /** 現在能不能丟：走路模式、沒有打開面板、不是在作答、不是在蓋橋 */
-  const canThrow = () => !inGameWorld && mode === 'walk' && !paused && !hud.isOpen() && !growing && !calendar.isOpen() && !craft?.active() && !playMode?.active();
+  const canThrow = () => !inGameWorld && mode === 'walk' && !paused && !hud.isOpen() && !growing && !calendar.isOpen() && !craft?.active() && !playMode?.active() && !rpsUI.isOpen();
   let throwShown = false;
   function syncThrow() {
     if (!throwBtn) return;
@@ -1041,7 +1078,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const handTools = createHandTools({ hand: rightHand, items: toyConf.items });
   const applyHeld = () => {
     const h = heldItem();
-    play.setHeld(h === 'frisbee');
+    play.setHeld(isFrisbee(toyConf, h) ? h : ''); // 飛盤、銀飛盤、金飛盤
     bell.setHeld(h === 'bell');
     handTools.setHeld(h);
     syncPutAway();
@@ -1492,7 +1529,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   const breedNames = Object.fromEntries(petConf.breeds.map((b) => [b.code, b.name]));
   const allMilestones = () => (kid ? [...baseMilestones(), ...masteryMilestones()].sort((a, b) => a.at - b.at) : []);
-  const baseMilestones = () => (kid ? milestones({ builds: builds.list(kid), plan, names: islandNames, text: CT(), timeZone: calTz, other: otherKid() || '', breeds: breedNames, login: loginConf, items: Object.fromEntries(toyConf.items.map((x) => [x.code, x.name])), crafts: Object.fromEntries(Object.values(craftConf.types).map((t) => [t.code, t.name])) }) : []);
+  const baseMilestones = () => (kid ? milestones({ builds: builds.list(kid), plan, names: islandNames, text: CT(), timeZone: calTz, other: otherKid() || '', breeds: breedNames, login: loginConf, items: Object.fromEntries(toyConf.items.map((x) => [x.code, x.name])), prizes: rpsConf.prizes.map((p) => p.item), crafts: Object.fromEntries(Object.values(craftConf.types).map((t) => [t.code, t.name])) }) : []);
   function todayKey() {
     const t = calendar.today?.();
     return t ? t.year + '-' + String(t.month).padStart(2, '0') + '-' + String(t.day).padStart(2, '0') : '';
@@ -1509,7 +1546,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 有還沒祝賀的里程碑就跳出來（一次一個，按了再跳下一個） */
   function checkCelebrate() {
     if (testMode) return;
-    if (!started || !kid || paused || growing || calendar.isOpen() || playMode?.active()) return; // 玩到一半不跳，玩完再跳
+    if (!started || !kid || paused || growing || calendar.isOpen() || playMode?.active() || rpsUI.isOpen()) return; // 玩到一半不跳，玩完再跳（猜拳也是）
     if (checkNews()) return; // 版本更新公告最先
     if (checkLogin()) return; // 再來每日登入領獎
     if (checkGift()) return; // 送的寵物先問，領了或關掉再跳祝賀
@@ -2138,6 +2175,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     showWallet();
     syncPrincessStyle();
     placeAtHome();
+    rpsUI.close(); // 換小孩：猜拳畫面關掉、女神把飛盤丟回來
+    play.reset();
     applyHeld(); // 這個小孩上次有沒有把飛盤拿在手上
     showLabels();
     hud.setKids(kids, kid, (k) => {
@@ -2800,7 +2839,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
 
   const controls = createControls({
-    enabled: () => mode === 'walk' && !paused && !hud.isOpen() && !calendar.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !craft?.active() && !playMode?.active(),
+    enabled: () => mode === 'walk' && !paused && !hud.isOpen() && !calendar.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !craft?.active() && !playMode?.active() && !rpsUI.isOpen() && !play.locked,
     onAction: enterDoor,
     // T：拿著飛盤時按住蓄力、放開丟出去
     onThrowDown: () => (canThrow() ? play.press() : false),
@@ -3278,7 +3317,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       if (door) { door = null; hud.setEnter(null); }
       return;
     }
-    const free = mode === 'walk' && !hud.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !growing && !harvesting && !craft?.active(); // 蓋橋動畫、砍樹、蓋建築、調整位置、看留言板、造型室時先不能走
+    const free = mode === 'walk' && !hud.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !growing && !harvesting && !craft?.active() && !rpsUI.isOpen() && !play.locked; // 女神猜拳、金飛盤特寫時也不能走； 蓋橋動畫、砍樹、蓋建築、調整位置、看留言板、造型室時先不能走
     if (area) {
       const ax = controls.axis();
       const dir = free ? screenToGround(ax.x, ax.y, rig.yaw()) : { x: 0, z: 0 };
@@ -3361,7 +3400,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       barked: () => voice.played, barkSoon: () => { for (const p of petViews.values()) p.nextBark = 0; },
       giftPending: () => (kid ? pendingGift(builds.effective(kid), petConf)?.code || '' : ''), claimGift,
       petArea: () => area?.pets || null, hungry: () => hungry, petPrints: () => [...petPrints.values()].reduce((n, f) => n + f.count(), 0),
-      frisbee: () => play.debug(), chest: () => ({ shown: chestView.shown, busy: chestView.busy, x: chestView.group.position.x, z: chestView.group.position.z, door: chestView.door() }),
+      frisbee: () => play.debug(), rpsOpen: () => rpsUI.isOpen(), goddessDone: () => play.goddessDone(), chest: () => ({ shown: chestView.shown, busy: chestView.busy, x: chestView.group.position.x, z: chestView.group.position.z, door: chestView.door() }),
       chests: () => [...chestViews].map(([code, v]) => ({ code, shown: v.shown, busy: v.busy, x: v.group.position.x, z: v.group.position.z, door: v.door() })),
       harvest: () => ({ targets: harvestView.targets().map((t) => ({ ...t, cut: harvestView.isCut(t.id) })), bag: kid ? bagOf() : null, nature: natureMem ? JSON.parse(JSON.stringify(natureMem)) : null, mats: kid ? materialsNow() : null, busy: !!harvesting, pending: pendingHarvest?.id || '', held: handTools.held, floats: harvestView.floating(), sfxPlayed: toolSfx.played }),
       harvestOne: (id) => harvestOne(id),

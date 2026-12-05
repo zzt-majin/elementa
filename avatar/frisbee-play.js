@@ -110,3 +110,30 @@ export function flightAt(from, to, t, height = 1.4) {
     y: from.y + (to.y - from.y) * s + Math.sin(Math.PI * s) * height,
   };
 }
+
+/**
+ * 銀飛盤丟出去先繞小公主飛一圈（2026-12-05）：t 是 0～1，center 是小公主（含 y 手的高度），
+ * 從她面前（heading 方向）開始，逆時針繞一圈回到面前，中間稍微升高 lift。回傳 { x, y, z }
+ */
+export function orbitAt(center, heading, t, radius = 1.3, lift = 0.35) {
+  const k = Math.max(0, Math.min(1, Number(t) || 0));
+  const a = (Number(heading) || 0) + k * Math.PI * 2;
+  return {
+    x: center.x + Math.sin(a) * radius,
+    z: center.z + Math.cos(a) * radius,
+    y: (center.y || 0) + Math.sin(Math.PI * k) * lift,
+  };
+}
+
+/**
+ * 金飛盤丟出去變成三個（2026-12-05）：中間、左邊、右邊各一個（偏 degrees 度），real 是哪一個是真的（0、1、2）。
+ * 回傳 [{ heading, real }]，順序是左、中、右；n 是一共幾個（1 就只有真的那個）
+ */
+export function splitHeadings(heading, n = 3, degrees = 22, real = 1) {
+  const count = Math.max(1, Math.round(Number(n) || 1));
+  const step = ((Number(degrees) || 0) * Math.PI) / 180;
+  const r = Math.max(0, Math.min(count - 1, Math.round(Number(real) || 0)));
+  const out = [];
+  for (let i = 0; i < count; i++) out.push({ heading: (Number(heading) || 0) + (i - (count - 1) / 2) * step, real: i === r });
+  return out;
+}

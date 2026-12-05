@@ -426,7 +426,10 @@
     "loginStreak": "連續第 {n} 天",
     "loginNoStreak": "今天還沒領",
     "loginClaim": "領獎勵",
-    "loginWaiting": "還有 {p} {coin}沒領"
+    "loginWaiting": "還有 {p} {coin}沒領",
+    "prizeTitle": "猜拳贏了海邊女神！",
+    "prizeBody": "女神送你{item}！已經放進右上角的「裝備」，按「使用」就能拿出來玩。",
+    "prizeDiary": "{m}/{d} 猜拳贏了海邊女神，拿到{item}！"
   },
   "road": {
     "_說明": "公路（世界設定第 5 步）：連到姐妹的群島，兩人共有。{other} 是對方的稱呼、{who} 是蓋公路的人、{coin} 是歐巴幣的名字、{price} 是價錢（例如「150 歐巴幣＋60 鑽石」）、{have} 是現在有多少、{short} 是還差多少。visit 開頭的是到對方的島上時的標示和提示。",
@@ -531,7 +534,7 @@
     "noneZh": "這台裝置沒有國語朗讀聲音，請換一台裝置，或請爸爸媽媽唸給你聽。"
   },
   "toys": {
-    "_說明": "寶箱、裝備和飛盤（數字在 config/toys.json）。{item} 裝備的名字、{name} 狗狗的名字。goddess 是海邊女神說的話（「，」的地方換行）。 bell 開頭的是寵物鈴鐺（{n} 跑過來幾隻）。 chop、dig 開頭的是砍樹、撿石頭；useHintAxe／Shovel／Wand 是拿出斧頭、鏟子、魔杖的提示；gotWood／gotStone 是頭上飄的字（{n} 幾個）。",
+    "_說明": "寶箱、裝備和飛盤（數字在 config/toys.json）。{item} 裝備的名字、{name} 狗狗的名字。goddess 是海邊女神說的話（「，」的地方換行）。 bell 開頭的是寵物鈴鐺（{n} 跑過來幾隻）。 chop、dig 開頭的是砍樹、撿石頭；useHintAxe／Shovel／Wand 是拿出斧頭、鏟子、魔杖的提示；gotWood／gotStone 是頭上飄的字（{n} 幾個）。 goddessCatch、rps 開頭的是海邊女神猜拳換飛盤（2026-12-05）：{item} 獎品的名字、{best}{wins} 是「五戰三勝」的五和三（國字）、{n} 先贏幾局（數字）、{me}{her} 比分；frisbeeBack 是女神把飛盤丟回來、decoyGone 是金飛盤假的消失。",
     "button": "裝備",
     "title": "我的裝備",
     "intro": "寶箱裡拿到的、商店買的東西放在這裡。點一下看說明，按「使用」拿在手上（手上一次拿一樣）。之後的衣服、頭飾也會放在這裡。",
@@ -679,7 +682,36 @@
     "adjustNoZip": "溜索不能移喔",
     "adjustNoVisit": "在別人的群島上不能調整位置",
     "adjustBusy": "現在不能調整位置",
-    "adjustOwnIsland": "這棟只能在自己的島上移動"
+    "adjustOwnIsland": "這棟只能在自己的島上移動",
+    "goddessCatch": "接住了！",
+    "rpsAsk": "我這裡有更好的飛盤，跟我猜拳（剪刀、石頭、布）獲勝，你贏的話就可以拿到喔！",
+    "rpsAskFree": "你已經有金飛盤了！還想跟我猜拳嗎？這次沒有獎品，我們比好玩的！",
+    "rpsGo": "來比！",
+    "rpsLater": "下次再說",
+    "rpsTitle": "跟海邊女神猜拳",
+    "rpsRule": "{best}戰{wins}勝：先贏 {n} 局，就能拿到{item}！平手不算，再猜一次。",
+    "rpsRuleFree": "{best}戰{wins}勝：先贏 {n} 局就贏了，這次沒有獎品。",
+    "rpsMe": "小公主",
+    "rpsHer": "女神",
+    "rpsScore": "{me}：{her}",
+    "rpsPick": "出什麼拳？點一下！",
+    "rpsHands": {
+      "scissors": "剪刀",
+      "rock": "石頭",
+      "paper": "布"
+    },
+    "rpsWinRound": "你贏這一局！",
+    "rpsLoseRound": "女神贏這一局！",
+    "rpsTie": "平手！不算，再猜一次",
+    "rpsWin": "你贏了！女神送你{item}！",
+    "rpsWinFree": "你贏了！好厲害！",
+    "rpsLose": "再來一次吧！",
+    "rpsAgain": "再來一次",
+    "rpsTake": "收下{item}",
+    "rpsBye": "好",
+    "rpsQuit": "不玩了",
+    "frisbeeBack": "女神把{item}丟回來給你了！",
+    "decoyGone": "假的飛盤不見了，真的在這裡！"
   },
   "news": {
     "_說明": "版本更新公告（內容在 content/updates.md，跳幾天在 config/updates.json）。{n} 是還有幾版更早的。",

@@ -21,8 +21,25 @@
     {
       "code": "frisbee",
       "name": "飛盤",
-      "blurb": "紅藍同心圓、中間一顆白色星星的飛盤。拿在手上，按住 T 蓄力、放開就丟出去；附近的狗狗會跑去接，再咬回來還你！",
+      "type": "frisbee",
+      "blurb": "紅藍同心圓、中間一顆白色星星的飛盤。拿在手上，按住 T 蓄力、放開就丟出去；附近的狗狗會跑去接，再咬回來還你！丟到海邊，海邊女神會找你猜拳喔！",
       "colors": { "outer": "#d32f2f", "inner": "#1e6fd9", "star": "#ffffff", "rim": "#a82424" }
+    },
+    {
+      "code": "frisbee-silver",
+      "name": "銀飛盤",
+      "type": "frisbee",
+      "blurb": "亮晶晶、會反光的銀色飛盤，是猜拳贏了海邊女神拿到的。飛得比一般的飛盤遠 1.2 倍，丟出去會先繞著小公主飛一圈再飛出去！",
+      "fly": { "times": 1.2, "orbit": true },
+      "colors": { "outer": "#aeb8c4", "inner": "#eef2f7", "star": "#7f93ab", "rim": "#8794a3", "shine": "#ffffff" }
+    },
+    {
+      "code": "frisbee-gold",
+      "name": "金飛盤",
+      "type": "frisbee",
+      "blurb": "會發光的金色飛盤，是猜拳贏了海邊女神拿到的。飛得比一般的飛盤遠 1.5 倍！丟出去會變成三個，只有一個是真的，猜猜看狗狗會去追哪一個？",
+      "fly": { "times": 1.5, "closeUp": true, "decoys": 2 },
+      "colors": { "outer": "#e3a90f", "inner": "#ffd84d", "star": "#fff8dc", "rim": "#b07d06", "shine": "#ffe27a" }
     },
     {
       "code": "bell",
@@ -114,10 +131,27 @@
     "catchRadius": 0.9,
     "returnDistance": 1.1,
     "pickupRadius": 1.0,
-    "giveUp": 8
+    "giveUp": 8,
+    "_特別飛盤說明": "銀飛盤、金飛盤（2026-12-05）：距離倍數寫在 items 的 fly.times。銀飛盤先繞小公主飛一圈（orbitSeconds 秒、離她 orbitRadius 公尺）；金飛盤放開 T 以後先高舉、鏡頭特寫 closeUpSeconds 秒，再丟出 1＋decoys 個，假的往兩邊偏 decoyDegrees 度、落地就消失。",
+    "orbitSeconds": 0.9,
+    "orbitRadius": 1.3,
+    "closeUpSeconds": 1.4,
+    "decoyDegrees": 22
+  },
+  "rps": {
+    "_說明": "海邊女神猜拳換飛盤（2026-12-05 家長定案）：飛盤丟向海邊，女神接住、問要不要猜拳。平手不算、重猜，女神隨機出拳。prizes 照順序：還沒有的第一個就是這次的獎品，先贏 wins 局拿到（銀飛盤五戰三勝、金飛盤七戰四勝）；都拿到以後還能玩，先贏 freeWins 局、沒有獎品。輸了可以再來，次數不限、不花資源。revealSeconds 是兩邊出拳後亮出來多久才算分、nextSeconds 是算完分到下一局；catchSeconds 是飛盤飛到女神手上的秒數、returnSeconds 是女神把飛盤丟回來的秒數。",
+    "prizes": [
+      { "item": "frisbee-silver", "wins": 3 },
+      { "item": "frisbee-gold", "wins": 4 }
+    ],
+    "freeWins": 4,
+    "revealSeconds": 0.9,
+    "nextSeconds": 1.2,
+    "catchSeconds": 0.6,
+    "returnSeconds": 0.8
   },
   "goddess": {
-    "_說明": "飛盤要掉進海裡時停在沙灘邊，海邊女神浮出來說話。bubbleSeconds 先冒泡、riseSeconds 浮出來、talkSeconds 對話框停多久、sinkSeconds 沉回去、rippleSeconds 水波散掉；out 是女神在飛盤外面幾公尺的海上；size 大小。女神是原創的：湖水綠長髮、白色貝殼小皇冠、白底水藍裙子。",
+    "_說明": "飛盤要掉進海裡時，海邊女神浮出來接住，問要不要猜拳（2026-12-05 起，猜拳的數字在 rps）。bubbleSeconds 先冒泡、riseSeconds 浮出來、talkSeconds 對話框停多久、sinkSeconds 沉回去、rippleSeconds 水波散掉；out 是女神在飛盤外面幾公尺的海上；size 大小。女神是原創的：湖水綠長髮、白色貝殼小皇冠、白底水藍裙子。",
     "bubbleSeconds": 0.4,
     "riseSeconds": 0.6,
     "talkSeconds": 1.5,

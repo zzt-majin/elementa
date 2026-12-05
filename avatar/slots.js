@@ -238,6 +238,24 @@ export function frisbeeThrowPose({ mode = 'none', charge = 0, t = 0, clock = 0, 
     };
   }
 
+  if (mode === 'raise') {
+    // 金飛盤丟之前（2026-12-05）：右手高高舉起金飛盤、正面朝鏡頭，抬頭挺胸；t 秒內慢慢舉上去
+    const k = easeOut(clamp01((Number(t) || 0) / 0.35));
+    return {
+      weight: k,
+      bodyDrop: walking ? 0 : 0.03 * k,
+      headX: -0.18,
+      armRX: -2.95,
+      armRZ: 0.12,
+      elbowRX: -0.12,
+      elbowRZ: 0,
+      armLX: 0.1,
+      armLZ: -0.5,
+      elbowLX: -0.3,
+      discRot: [-1.45, 0, 0],
+    };
+  }
+
   return null;
 }
 
