@@ -162,7 +162,8 @@ export function createEquip({ button, root, hud, text = {}, onOpen = () => {} })
     box.setAttribute('aria-modal', 'true');
     const title = fill(T.gotTitle, { item: item.name });
     box.setAttribute('aria-label', title);
-    const pic = el('div', 'chest-pic');
+    // 飛盤像硬幣一樣翻轉；斧頭、鏟子、魔杖翻轉時側面太細，改成左右輕輕搖（2026-12-05）
+    const pic = el('div', 'chest-pic' + (['axe', 'shovel', 'wand'].includes(item.code) ? ' sway' : ''));
     pic.append(itemPicture(item, 110));
     box.append(pic, el('h2', '', title), el('p', 'intro-lead', fill(T.gotBody, { item: item.name })));
     const row = el('div', 'notice-actions');

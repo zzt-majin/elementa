@@ -413,7 +413,9 @@ button.shop-tab.on { background: var(--main); color: #fff; }
 .chest-got { text-align: center; }
 .chest-pic { display: grid; place-items: center; margin: 4px auto 0; animation: chest-spin 1.6s linear infinite; }
 @keyframes chest-spin { from { transform: rotateY(0); } to { transform: rotateY(360deg); } }
-@media (prefers-reduced-motion: reduce) { .chest-pic { animation: none; } }
+.chest-pic.sway { animation: chest-sway 1.8s ease-in-out infinite; }
+@keyframes chest-sway { 0%, 100% { transform: rotate(-10deg) scale(1); } 50% { transform: rotate(10deg) scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .chest-pic, .chest-pic.sway { animation: none; } }
 .throw-btn { position: absolute; right: 22px; bottom: 26px; width: 92px; height: 92px; border: 0; border-radius: 50%; background: #d32f2f; color: #fff; font: 900 44px "Noto Sans TC", sans-serif; box-shadow: 0 6px 0 #a82424, 0 12px 26px rgba(90, 30, 30, .3); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .throw-btn[hidden] { display: none; }
 .throw-btn.down { transform: translateY(4px); box-shadow: 0 2px 0 #a82424; background: #e2453a; }

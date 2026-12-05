@@ -1,15 +1,29 @@
 // world/chest.js
-// 寶箱（3D）：放在第一座橋另一頭的島上，會閃亮光。打開：箱蓋打開、發光、飛盤轉著飛到半空；
+// 寶箱（3D）：放在第一座橋另一頭的島上，會閃亮光。打開：箱蓋打開、發光、寶箱裡的道具轉著飛到半空
+// （飛盤是平躺轉圈；斧頭、鏟子、魔杖直立轉圈，2026-12-05 修：以前不管開到什麼都飛出飛盤）；
 // 收下就縮小消失，沒收下箱蓋關回去、留在原地。位置由 engine/toys.js 的 chestSpot 算。
 import * as THREE from 'three';
 import { makeChest, makeDisc } from './toys3d.js';
+import { makeAxe, makeShovel, makeWand } from './tools.js';
+
+const TOOL_MODELS = { axe: makeAxe, shovel: makeShovel, wand: makeWand };
+/** 寶箱裡飛出來的道具：斧頭、鏟子、魔杖用手上拿的那個 3D 模型（放大、中心對齊），其他用飛盤 */
+function makePrize(item) {
+  const make = TOOL_MODELS[item?.code];
+  if (!make) return { obj: makeDisc(item?.colors || {}, 0.34), upright: false };
+  const g = new THREE.Group();
+  const tool = make(item.colors || {}, 1.25);
+  tool.position.y = -0.55; // 模型從握把往上長，往下移讓它繞著中間轉
+  g.add(tool);
+  return { obj: g, upright: true };
+}
 
 export function createChestView({ scene, rules, item, code = item?.code || 'chest' }) {
   const C = rules.chest;
   const view = makeChest();
   view.group.visible = false;
   scene.add(view.group);
-  const prize = makeDisc(item?.colors || {}, 0.34);
+  const { obj: prize, upright } = makePrize(item);
   prize.visible = false;
   view.group.add(prize);
   view.group.traverse((o) => { o.userData.chest = true; });
@@ -61,7 +75,8 @@ export function createChestView({ scene, rules, item, code = item?.code || 'ches
         const k = Math.min(1, anim.t / C.openSeconds);
         view.setOpen(Math.min(1, k * 2.2));
         prize.position.y = 0.5 + Math.min(1, k * 1.3) * 1.5;
-        prize.rotation.set(1.1, anim.t * 9, 0);
+        if (upright) prize.rotation.set(0, anim.t * 5, 0.25); // 斧頭、鏟子、魔杖：直立轉圈，稍微斜一點比較好看
+        else prize.rotation.set(1.1, anim.t * 9, 0);
         if (k >= 1 && onOpened) { const f = onOpened; onOpened = null; f(); }
       } else if (anim.kind === 'close') {
         const k = Math.min(1, anim.t / 0.5);
