@@ -215,6 +215,7 @@ export function createPlayMode(ctx) {
     const info = ctx.craftOf(door);
     if (!info) return false;
     const geo = SLIDE_GEO(info.size.d);
+    ctx.putAway?.(); // 2026-12-05 家長：溜滑梯時手上拿的道具（飛盤、鈴鐺、斧頭…）自動收起來
     state = { kind: 'slide', door, info, geo, phase: 'walk', moving: 0, heading: 0, n: 0, exit: { ...spot(door), heading: door.face } };
     enterUI('slide');
     ctx.setHint(L('playSlideHint'));
@@ -239,8 +240,10 @@ export function createPlayMode(ctx) {
     const ladder = toWorld(rc, 0, 0, geo.ladderBottom - 0.15);
     let pts;
     if (lz <= -hd + 0.3) pts = [back, ladder]; // 後面：直接走到梯子
-    else if (Math.abs(lx) >= hw - 0.3) pts = [toWorld(rc, side, 0, -hd), back, ladder]; // 旁邊：沿著旁邊走到後面
-    else pts = [toWorld(rc, side, 0, Math.min(hd, geo.z1 + 0.9)), toWorld(rc, side, 0, -hd), back, ladder]; // 前面：從靠近的那一邊繞過去
+    else if (lz <= info.size.d / 2) {
+      // 旁邊（不管偏前還是偏後）：先往外站到側邊，再沿著側邊直接往後走，不會先往溜下來那頭走（2026-12-05 家長）
+      pts = [...(Math.abs(lx) < hw ? [toWorld(rc, side, 0, lz)] : []), toWorld(rc, side, 0, -hd), back, ladder];
+    } else pts = [toWorld(rc, side, 0, Math.min(hd, geo.z1 + 0.9)), toWorld(rc, side, 0, -hd), back, ladder]; // 前面：從靠近的那一邊繞過去
     st.phase = 'walk';
     status.textContent = T().playClimb || '';
     setButtons([[L('playStop'), 'ghost off', stop]]);
@@ -593,14 +596,14 @@ export function createPlayMode(ctx) {
           const useR = gp.side >= 0;
           const arm = useR ? p.armR : p.armL;
           const elbow = useR ? p.elbowR : p.elbowL;
-          const out = useR ? -1 : 1; // armR 在 +x、armL 在 -x；舉高後負 Z 偏向 +x 外側、正 Z 偏向 -x 外側
+          const out = useR ? 1 : -1; // armR 在 +x：正 Z 往外；armL 在 -x：負 Z 往外（2026-12-05 修正：以前方向反了，手會穿過頭）
           const swing = Math.sin(gp.wavePhase);
           const swingElbow = Math.sin(gp.wavePhase - 0.55);
           arm.rotation.x = lerp(-0.92, -2.42, k);
-          arm.rotation.z = lerp(0, out * (0.34 + swing * 0.26), k);
+          arm.rotation.z = lerp(0, out * (0.7 + swing * 0.2), k);
           if (elbow) {
             elbow.rotation.x = lerp(-0.35, -0.45, k);
-            elbow.rotation.z = lerp(0, out * (0.16 + swingElbow * 0.28), k);
+            elbow.rotation.z = lerp(0, out * (0.15 + swingElbow * 0.3), k);
           }
         }
       } else if (state.kind === 'ferris') {
@@ -610,18 +613,19 @@ export function createPlayMode(ctx) {
         if (p.kneeL && p.kneeR) { p.kneeL.rotation.x = 1.12; p.kneeR.rotation.x = 1.12; }
         p.armL.rotation.x = -0.28;
         p.armR.rotation.x = -2.35 + Math.sin(state.waveT * 4.2) * 0.26;
-        p.armR.rotation.z = -0.25;
+        p.armR.rotation.z = 0.55; // 往外側舉，不會穿過頭（2026-12-05）
         if (p.elbowL) p.elbowL.rotation.x = -0.2;
         if (p.elbowR) p.elbowR.rotation.x = -0.35;
       } else if (state.kind === 'slide' && state.phase === 'wave') {
         // 站在溜滑梯上面，舉起右手對鏡頭揮手（2026-12-05）
         const w = state.waveT || 0;
         const up = Math.min(1, w / 0.3);
-        p.armR.rotation.x = lerp(0, -2.45, up);
-        p.armR.rotation.z = -(0.34 + Math.sin(w * 9) * 0.28) * up;
+        // 右手在 +x：rotation.z 正的才是往外（負的會往頭那邊擺，手穿過頭）。手一直留在頭的外側左右擺。
+        p.armR.rotation.x = lerp(0, -2.5, up);
+        p.armR.rotation.z = (0.7 + Math.sin(w * 9) * 0.2) * up;
         if (p.elbowR) {
-          p.elbowR.rotation.x = -0.45 * up;
-          p.elbowR.rotation.z = -(0.16 + Math.sin(w * 9 - 0.55) * 0.28) * up;
+          p.elbowR.rotation.x = -0.3 * up;
+          p.elbowR.rotation.z = (0.15 + Math.sin(w * 9 - 0.55) * 0.3) * up;
         }
       } else if (state.kind === 'slide' && state.phase === 'slide' && state.path) {
         p.armR.rotation.z = 0;
