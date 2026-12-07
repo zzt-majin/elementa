@@ -24,6 +24,7 @@ export const RACE_DEFAULTS = {
   lowTimeSeconds: 10,
   tickMs: 100,
   levelPrefix: 'game-',
+  weakRate: 0.3,
 };
 
 const inRange = (v, [lo, hi]) => v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v)) && Number(v) >= lo && Number(v) <= hi;
@@ -48,6 +49,7 @@ export function raceSettings(raw = {}) {
   }
   if (s.tickMs < 20) s.tickMs = RACE_DEFAULTS.tickMs;
   if (inRange(raw.readySeconds, [0, 10])) s.readySeconds = Math.round(Number(raw.readySeconds));
+  if (raw.weakRate !== '' && raw.weakRate !== null && Number.isFinite(Number(raw.weakRate)) && Number(raw.weakRate) >= 0 && Number(raw.weakRate) <= 1) s.weakRate = Number(raw.weakRate);
   if (typeof raw.levelPrefix === 'string' && /^[a-z0-9-]{1,20}$/.test(raw.levelPrefix)) s.levelPrefix = raw.levelPrefix;
   return s;
 }
@@ -118,13 +120,22 @@ export function buildPool(levels, recordOf, rule) {
  * 抽題機：題型照權重放進袋子，抽完一袋再洗下一袋，所以每種題型輪得到；
  * 同一場不出一模一樣的題目（手寫的題目一輪抽完才會再出現）。
  * cfgOf(subject, source)：那一科的數字範圍（config/generators/*.json）；英語的 source.bank 是教材檔代號。
+ * weak（2026-12-07 模組 E，可以不給）：{ rate, codeOf(q), mayBe(source) }
+ *   每一題有 rate（約 3 成）的機會，從「可能出弱點題型」的來源（mayBe）抽，抽到 codeOf(q) 不是空字串的題目為止；
+ *   抽不到就照平常抽。只要題目是弱點題型（不管怎麼抽到的），題目都帶 weak: 題型代號。
  */
-export function createDrawer(sources, { seed = newSeed(), cfgOf = () => ({}) } = {}) {
+export function createDrawer(sources, { seed = newSeed(), cfgOf = () => ({}), weak = null } = {}) {
   if (!sources.length) throw new Error('題庫是空的');
   const rng = createRng(seed);
   const seen = new Set();
   const fixedKeys = sources.filter((s) => s.kind === 'fixed').map((s) => questionKey(s.q));
   let bag = [];
+  const weakOn = !!(weak && typeof weak.codeOf === 'function' && Number(weak.rate) > 0);
+  const weakSources = weakOn ? sources.filter((s) => { try { return !!weak.mayBe?.(s); } catch { return false; } }) : [];
+  const codeOf = (q) => { if (!weakOn) return ''; try { return String(weak.codeOf(q) || ''); } catch { return ''; } };
+  const make = (s) => (s.kind === 'gen' ? generateQuestion(s.type, rng, cfgOf(s.subject, s)) : { ...s.q, options: rng.shuffle(s.q.options) });
+  const usable = (q) => q.type === '選擇' && !q.noRace && !q.speechOnly;
+  const tag = (q, subject) => { const code = codeOf(q); return { ...q, subject, ...(code ? { weak: code } : {}) }; };
   const refill = () => {
     const all = [];
     for (const s of sources) for (let k = 0; k < (s.kind === 'gen' ? Math.max(1, s.weight) : 1); k++) all.push(s);
@@ -134,20 +145,32 @@ export function createDrawer(sources, { seed = newSeed(), cfgOf = () => ({}) } =
   return {
     seed,
     next() {
+      // 約 3 成：從弱點題型抽
+      if (weakSources.length && rng.chance(weak.rate)) {
+        for (let t = 0; t < 30; t++) {
+          const s = rng.pick(weakSources);
+          const q = make(s);
+          if (!usable(q)) continue;
+          const code = codeOf(q);
+          if (!code) continue;
+          const key = questionKey(q);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          return { ...q, subject: s.subject, weak: code };
+        }
+      }
       let fallback = null;
       for (let t = 0; t < 40; t++) {
         if (!bag.length) refill();
         const s = bag.pop();
-        const q = s.kind === 'gen'
-          ? generateQuestion(s.type, rng, cfgOf(s.subject, s))
-          : { ...s.q, options: rng.shuffle(s.q.options) };
-        if (q.type !== '選擇' || q.noRace || q.speechOnly) continue;
+        const q = make(s);
+        if (!usable(q)) continue;
         const key = questionKey(q);
-        if (seen.has(key)) { fallback = fallback || q; continue; }
+        if (seen.has(key)) { fallback = fallback || { q, subject: s.subject }; continue; }
         seen.add(key);
-        return { ...q, subject: s.subject };
+        return tag(q, s.subject);
       }
-      if (fallback) return { ...fallback };
+      if (fallback) return tag(fallback.q, fallback.subject);
       throw new Error('題庫抽不出選擇題');
     },
   };
@@ -171,6 +194,8 @@ export function createRace({ seconds, penalty, draw, now = Date.now() }) {
     bestStreak: 0,
     answered: 0,
     penaltyTotal: 0,
+    weakRight: 0,
+    skills: {}, // 弱點題型的對錯 { 題型代號: [答對, 答錯] }
     log: [],
     current: null,
     waiting: false,
@@ -209,10 +234,15 @@ export function answerRace(race, index, now = Date.now()) {
     race.deadline -= race.penalty * 1000;
     race.penaltyTotal += cut;
   }
-  race.log.push({ question: q, given: Number(index), ok, givenText: givenText(q, Number(index)), rightText: correctText(q), cut });
+  const weak = q.weak ? String(q.weak) : '';
+  if (weak) {
+    const t = race.skills[weak] || (race.skills[weak] = [0, 0]);
+    if (ok) { t[0] += 1; race.weakRight += 1; } else t[1] += 1;
+  }
+  race.log.push({ question: q, given: Number(index), ok, givenText: givenText(q, Number(index)), rightText: correctText(q), cut, weak });
   race.waiting = true;
   race.pausedAt = now;
-  return { ok, right, cut };
+  return weak ? { ok, right, cut, weak: true } : { ok, right, cut };
 }
 
 /** 時鐘繼續、換下一題。時間已經用完就回傳 null（該結束了） */
@@ -239,6 +269,8 @@ export function finishRace(race, now = Date.now()) {
     timeUp: true,
     retry: false,
     perfect: false, // 搶答賽沒有「全對」，不影響測驗塔和學習屋
+    weakRight: race.weakRight,
+    skills: JSON.parse(JSON.stringify(race.skills)),
     at: new Date(now).toISOString(),
     items: race.log,
     wrongs: race.log.filter((x) => !x.ok),
@@ -269,6 +301,8 @@ export function raceSummary(result, meta) {
     timeUp: true,
     retry: false,
     bestStreak: result.bestStreak,
+    // 弱點題型的對錯（2026-12-07 模組 E）：存在作答紀錄的「題型對錯」欄，答對的題數多給歐巴幣；不算進「學會」
+    ...(result.skills && Object.keys(result.skills).length ? { skills: result.skills } : {}),
     items: result.items.map((x, i) => ({ n: String(i + 1), ok: x.ok, given: x.givenText, right: x.rightText, gen: x.question.gen || '' })),
   };
 }

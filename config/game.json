@@ -11,5 +11,7 @@
   "readySeconds": 3,
   "lowTimeSeconds": 10,
   "tickMs": 100,
-  "levelPrefix": "game-"
+  "levelPrefix": "game-",
+  "_weakRate說明": "弱點題型（2026-12-07 家長定，模組 E）：每一題有多少機會從自己這座島的弱點題型出題（0.3 = 大約 3 成；0 = 不出）。只出選擇題；沒有弱點題型時照平常出。答對弱點題型多給的歐巴幣、正確率門檻在 config/economy.json 的 earn.quizGameWeakBonus、earn.quizGameMinAccuracy。",
+  "weakRate": 0.3
 }

@@ -12,6 +12,7 @@ import {
   raceSettings, rulesFor, raceId, choiceSources, poolState, buildPool, createDrawer,
   createRace, raceLeft, raceOver, answerRace, nextQuestion, finishRace, raceSummary, shouldRecord, RACE_DEFAULTS,
 } from '../games/quiz-race/race.js';
+import { skillRules, skillOf, genMayBe } from '../engine/skills.js';
 
 let passed = 0;
 async function test(name, fn) {
@@ -301,6 +302,80 @@ await test('畫面文字：程式用到的 race 區文字都有', async () => {
   const missing = [...used].filter((k) => !(k in text.race));
   assert.deepEqual(missing, []);
   for (const k of ['always', 'afterQuiz', 'afterPerfect']) assert.ok(text.race.poolNames[k]);
+});
+
+// ---------- 弱點題型（2026-12-07 模組 E） ----------
+const skillR = skillRules(await json('config/skills.json'));
+
+await test('weakRate：config 讀得到 0.3，亂填用預設', async () => {
+  assert.equal(raceSettings(await json('config/game.json')).weakRate, 0.3);
+  assert.equal(raceSettings({ weakRate: 2 }).weakRate, RACE_DEFAULTS.weakRate);
+  assert.equal(raceSettings({ weakRate: 'x' }).weakRate, RACE_DEFAULTS.weakRate);
+  assert.equal(raceSettings({ weakRate: 0 }).weakRate, 0);
+});
+
+await test('genMayBe：直接對照、國語照類別、自然社會照教材檔第幾部分', () => {
+  assert.equal(genMayBe('frac-div-mixed', new Set(['frac-div']), skillR), true);
+  assert.equal(genMayBe('frac-div-mixed', new Set(['dec-div']), skillR), false);
+  assert.equal(genMayBe('zh-usage-choose', new Set(['zh-rhetoric']), skillR), true);
+  assert.equal(genMayBe('zh-usage-choose', new Set(['zh-usage']), skillR), true);
+  assert.equal(genMayBe('zh-usage-choose', new Set(['frac-div']), skillR), false);
+  assert.equal(genMayBe('soc-mcq-3', new Set(['soc-mei-4a-soc-mid-3']), skillR), true);
+  assert.equal(genMayBe('soc-tf-3', new Set(['soc-mei-4a-soc-mid-3']), skillR), true);
+  assert.equal(genMayBe('soc-mcq-4', new Set(['soc-mei-4a-soc-mid-3']), skillR), false);
+  assert.equal(genMayBe('zh-make-word', new Set(['zh-make-word']), skillR), false, '不記題型的不算');
+  assert.equal(genMayBe('frac-div', new Set(), skillR), false);
+});
+
+await test('抽題：約 3 成是弱點題型，題目帶 weak 代號；沒給 weak 時和以前一模一樣', () => {
+  const { sources } = buildPool(levels, () => ({ best: 1, total: 1, attempts: 1 }), 'always');
+  const gens = [...new Set(sources.filter((s) => s.kind === 'gen').map((s) => s.type))];
+  assert.ok(gens.length >= 5);
+  // 挑一種權重小的題型當弱點，才看得出「多抽」
+  const code = skillOf({ gen: gens[gens.length - 1] }, skillR);
+  const codes = new Set([code]);
+  const weak = { rate: 0.3, codeOf: (q) => (codes.has(skillOf(q, skillR)) ? skillOf(q, skillR) : ''), mayBe: (s) => s.kind === 'gen' && genMayBe(s.type, codes, skillR) };
+  const d = createDrawer(sources, { seed: 99, cfgOf: () => cfg, weak });
+  let n = 0;
+  const N = 400;
+  for (let i = 0; i < N; i++) {
+    const q = d.next();
+    assert.equal(q.type, '選擇');
+    if (q.weak) { n++; assert.equal(q.weak, code); assert.equal(skillOf(q, skillR), code); } else assert.notEqual(skillOf(q, skillR), code, '弱點題型一定要帶 weak');
+  }
+  assert.ok(n / N > 0.22 && n / N < 0.5, '弱點題型的比例 ' + n / N);
+  // 沒給 weak、weak 是 null、rate 0：題目一樣、都沒有 weak
+  const keys = (opt) => { const dd = createDrawer(sources, { seed: 7, cfgOf: () => cfg, ...opt }); return Array.from({ length: 30 }, () => { const q = dd.next(); assert.equal(q.weak, undefined); return questionKey(q); }); };
+  const base = keys({});
+  assert.deepEqual(keys({ weak: null }), base);
+  assert.deepEqual(keys({ weak: { ...weak, rate: 0 } }), base);
+  // 弱點題型不在題庫裡：照平常抽
+  const none = new Set(['zh-rhetoric']);
+  const d2 = createDrawer(sources, { seed: 5, cfgOf: () => cfg, weak: { rate: 1, codeOf: (q) => (none.has(skillOf(q, skillR)) ? 'x' : ''), mayBe: (s) => genMayBe(s.type, none, skillR) } });
+  for (let i = 0; i < 20; i++) assert.equal(d2.next().weak, undefined);
+});
+
+await test('一場比賽：弱點題型的對錯記在 skills，送後台時帶 skills', () => {
+  const mk = (w, right = 0) => ({ type: '選擇', text: 'Q', weak: w, options: [{ text: 'a', correct: right === 0 }, { text: 'b', correct: right === 1 }] });
+  const list = [mk('frac-div'), mk(''), mk('frac-div'), mk('dec-div')];
+  let i = 0;
+  const race = createRace({ seconds: 60, penalty: 0, draw: () => list[i++ % list.length], now: 0 });
+  assert.equal(answerRace(race, 0, 10).weak, true);
+  nextQuestion(race, 20);
+  assert.equal(answerRace(race, 0, 30).weak, undefined);
+  nextQuestion(race, 40);
+  answerRace(race, 1, 50); // 弱點題型答錯
+  nextQuestion(race, 60);
+  answerRace(race, 0, 70);
+  const r = finishRace(race, 80);
+  assert.deepEqual(r.skills, { 'frac-div': [1, 1], 'dec-div': [1, 0] });
+  assert.equal(r.weakRight, 2);
+  assert.equal(r.score, 3);
+  const s = raceSummary(r, { id: 'game-math', kid: '姐姐' });
+  assert.deepEqual(s.skills, { 'frac-div': [1, 1], 'dec-div': [1, 0] });
+  const plain = createRace({ seconds: 60, penalty: 0, draw: () => mk(''), now: 0 });
+  answerRace(plain, 0, 10);
+  assert.equal(raceSummary(finishRace(plain, 20), { id: 'game-math' }).skills, undefined, '沒有弱點題型就不帶');
 });
 
 console.log(passed + ' 項通過' + (process.exitCode ? '，有失敗' : ''));

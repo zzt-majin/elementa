@@ -2,7 +2,7 @@
 // 檢查歐巴幣和寶石的帳本：每條規則、每天上限、錯題重練不給、合併本機和雲端紀錄不重複、扣掉花費。
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { economyRules, computeWallet, walletStatement, canAfford, createLedger, cleanEntry, localDay, DEFAULTS, previewEarn, manyWrongCoins, repeatInfo } from '../engine/economy.js';
+import { economyRules, computeWallet, walletStatement, canAfford, createLedger, cleanEntry, localDay, DEFAULTS, previewEarn, manyWrongCoins, repeatInfo, raceLowAccuracy, raceWeakRight } from '../engine/economy.js';
 import { memoryStorage } from '../engine/progress.js';
 
 let passed = 0;
@@ -539,6 +539,46 @@ test('錯題重練訂正全對獎勵：設定、時間切點、每關每天 1 �
   const retryRows = st.earned.filter((r) => r.type === 'retry');
   assert.equal(retryRows.length, 3, '只有 3 筆真的拿到 +5 的訂正進入明細');
   assert.equal(st.earned.reduce((s, r) => s + r.coins, 0), st.wallet.earned.coins);
+});
+
+test('搶答賽（2026-12-07 模組 E）：答對不到一半沒有歐巴幣、弱點題型多給', () => {
+  const R0 = rules.raceFrom;
+  assert.ok(Number.isFinite(R0), 'economy.json 要有 raceRulesFrom');
+  assert.equal(rules.quizGameMinAccuracy, 0.5);
+  assert.equal(rules.quizGameWeakBonus, 1);
+  const D2 = R0 + 3 * DAY + 3600000; // 新規則開始以後的某一天（每天前 2 場照常給）
+  const g = (score, total, at, skills) => ({ id: 'w' + (++seq), at, level: 'game-math', island: 'math', score, total, kind: 'game', ...(skills ? { skills } : {}) });
+  const coins = (h) => computeWallet({ history: h, rules }).coins - rules.firstLoginGift;
+  // 新規則以前：3/20 照給
+  assert.equal(coins([g(3, 20, R0 - DAY)]), 3);
+  // 以後：3/20 沒有歐巴幣，寶石照給；剛好一半照給
+  let w = computeWallet({ history: [g(10, 30, D2)], rules });
+  assert.equal(w.coins - rules.firstLoginGift, 0);
+  assert.equal(w.events[0].parts.lowAccuracy, true);
+  assert.equal(w.gems.math, 2, '寶石照給');
+  assert.equal(coins([g(10, 20, D2)]), 10);
+  // 不到一半也記最高紀錄：先 9/20（沒錢，紀錄 9），再 9/9 沒打破 → 只有 9
+  assert.equal(coins([g(9, 20, D2), g(9, 9, D2 + 1000)]), 9);
+  assert.equal(coins([g(9, 20, D2), g(10, 10, D2 + 1000)]), 10 + rules.quizGameNewRecord);
+  // 不到一半打破紀錄也沒有
+  assert.equal(coins([g(5, 5, D2), g(6, 20, D2 + 1000)]), 5);
+  // 弱點題型答對 3 題 → +3；答錯的不算
+  assert.equal(coins([g(10, 12, D2, { 'dec-div': [2, 1], 'frac-div': [1, 0] })]), 10 + 3);
+  // 不到一半時弱點題型也沒有
+  assert.equal(coins([g(3, 12, D2, { 'dec-div': [3, 0] })]), 0);
+  // 一天上限照算
+  assert.equal(coins([g(40, 40, D2, { 'dec-div': [20, 0] })]), rules.quizGameDailyCap);
+  // 新規則以前的弱點題型不加
+  assert.equal(coins([g(10, 12, R0 - DAY, { 'dec-div': [2, 0] })]), 10);
+  // 小工具
+  assert.equal(raceLowAccuracy({ at: D2, score: 4, total: 9 }, rules), true);
+  assert.equal(raceLowAccuracy({ at: D2, score: 5, total: 10 }, rules), false);
+  assert.equal(raceLowAccuracy({ at: R0 - 1, score: 0, total: 10 }, rules), false);
+  assert.equal(raceLowAccuracy({ at: D2, score: 0, total: 10 }, economyRules({ ...raw, earn: { ...raw.earn, quizGameMinAccuracy: 0 } })), false, '0 = 不管正確率');
+  assert.equal(raceWeakRight({ score: 2, skills: { a: [5, 0] } }), 2, '不超過答對題數');
+  // 搶答賽的 skills 留得下來，錯題重練的不留
+  assert.deepEqual(cleanEntry(g(3, 4, D2, { 'dec-div': [1, 0] })).skills, { 'dec-div': [1, 0] });
+  assert.equal(cleanEntry({ ...lv(1, 2, D2, 'x', 'retry'), skills: { 'dec-div': [1, 0] } }).skills, undefined);
 });
 
 console.log(passed + ' 項通過' + (process.exitCode ? '，有失敗' : ''));

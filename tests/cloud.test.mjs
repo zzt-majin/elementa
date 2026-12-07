@@ -364,4 +364,16 @@ await test('題型對錯（2026-12-07）：整關送 skills，錯題重練和沒
   assert.equal(saves[2].skills, undefined);
 });
 
+await test('搶答賽（2026-12-07 模組 E）：弱點題型的對錯也送 skills', async () => {
+  const b = fakeBackend();
+  const { cloud } = setup(b);
+  await cloud.login('姐姐', 'pw1');
+  cloud.enqueue(summary({ kind: 'game', level: 'game-math', score: 5, total: 8, skills: { 'dec-div': [2, 1] } }));
+  await cloud.flush();
+  const saves = b.calls.filter((c) => c.action === 'save');
+  assert.equal(saves.length, 1);
+  assert.equal(saves[0].kind, 'game');
+  assert.deepEqual(saves[0].skills, { 'dec-div': [2, 1] });
+});
+
 console.log(passed + ' 項通過' + (process.exitCode ? '，有失敗' : ''));

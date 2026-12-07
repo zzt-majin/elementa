@@ -97,7 +97,8 @@ test('紀錄整理：cleanSkills 接受物件或 JSON 字串、丟掉不合格�
   const e = cleanEntry({ id: 'a', at: 1, level: 'l', score: 1, total: 2, kind: 'level', skills: { 'dec-div': [1, 1] } });
   assert.deepEqual(e.skills, { 'dec-div': [1, 1] });
   const g = cleanEntry({ id: 'g', at: 1, level: 'game-x', score: 1, total: 2, kind: 'game', skills: { 'dec-div': [1, 1] } });
-  assert.equal(g.skills, undefined);
+  assert.deepEqual(g.skills, { 'dec-div': [1, 1] }, '搶答賽記弱點題型的對錯（2026-12-07 模組 E）');
+  assert.equal(skillStatus([{ ...g, island: 'math' }], { rules: skillRules({}) }).weak.length, 0, '搶答賽不算進弱點和學會');
   const old = cleanEntry({ id: 'o', at: 1, level: 'l', score: 1, total: 2, kind: 'level' });
   assert.equal(old.skills, undefined);
 });
@@ -172,7 +173,7 @@ test('排序：快學會的在前面，一樣的話最近錯的在前面', () =>
 const gs = await readFile(root + 'backend/Code.gs', 'utf8');
 test('Code.gs：作答紀錄第 12 欄「題型對錯」，skills_ 整理成 JSON、錯題重練不記', () => {
   assert.match(gs, /'沒寫題數', '題型對錯'\]/);
-  assert.match(gs, /const skillsCell = !game && !retry \? skills_\(d\.skills\) : '';/);
+  assert.match(gs, /const skillsCell = !retry \? skills_\(d\.skills\) : '';/); // 搶答賽記弱點題型（2026-12-07 模組 E）
   assert.match(gs, /e\.skills = JSON\.parse\(String\(r\[11\]\)\)/);
   const src = gs.match(/function skills_\(v\) \{[\s\S]*?\n\}/)[0];
   const skills_ = new Function(src + '; return skills_;')();

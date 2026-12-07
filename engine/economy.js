@@ -29,6 +29,10 @@
 //   新關卡（第一次寫是在 exploreRulesFrom 以後）：第一次寫完沒有空白題 +explore.brave（探險勇敢獎）；第一次全對 +explore.firstClear（首通開荒獎）。
 //   每日探險任務：每天最先完成的 explore.taskDaily 關「新關卡」或「不熟／該複習了的關」（寫完沒有空白題），每關再 +explore.taskPerLevel。
 //   搶答賽：每天前 explore.raceFreeGames 場照常給；之後要先寫完 1 關「不是已熟練」的關（新關卡、不熟、練習中、該複習了），才會再給歐巴幣（一天上限不變）。
+//
+// 搶答賽正確率和弱點題型（2026-12-07 家長定，模組 E；raceRulesFrom 以後玩的才照這個算）：
+//   一場答對的比例不到 earn.quizGameMinAccuracy（5 成）：這一場不給歐巴幣（打破紀錄也不給），寶石照給、最高紀錄照記。
+//   弱點題型（紀錄的 skills，只有弱點題型的對錯）每答對 1 題多 earn.quizGameWeakBonus 枚（算在一天上限裡）。
 import { masteryRules, masteryOf, needsBonus } from './mastery.js';
 
 export const DEFAULTS = {
@@ -40,6 +44,8 @@ export const DEFAULTS = {
   quizGamePerCorrect: 1,
   quizGameNewRecord: 15,
   quizGameDailyCap: 50,
+  quizGameMinAccuracy: 0.5,
+  quizGameWeakBonus: 1,
   gemPerCorrect: 1,
   gemFirstPerfectBonus: 5,
   gemGameEvery: 5,
@@ -69,6 +75,9 @@ export function economyRules(raw = {}) {
     quizGamePerCorrect: n(earn.quizGamePerCorrect, 0, 100, D.quizGamePerCorrect),
     quizGameNewRecord: n(earn.quizGameNewRecord, 0, 1000, D.quizGameNewRecord),
     quizGameDailyCap: n(earn.quizGameDailyCap, 0, 10000, D.quizGameDailyCap),
+    // 0 = 不管正確率
+    quizGameMinAccuracy: earn.quizGameMinAccuracy !== '' && earn.quizGameMinAccuracy !== null && Number.isFinite(Number(earn.quizGameMinAccuracy)) && Number(earn.quizGameMinAccuracy) >= 0 && Number(earn.quizGameMinAccuracy) <= 1 ? Number(earn.quizGameMinAccuracy) : D.quizGameMinAccuracy,
+    quizGameWeakBonus: n(earn.quizGameWeakBonus, 0, 100, D.quizGameWeakBonus),
     gemPerCorrect: n(gem.perCorrect, 0, 100, D.gemPerCorrect),
     gemFirstPerfectBonus: n(gem.firstPerfectBonus, 0, 1000, D.gemFirstPerfectBonus),
     gemGameEvery: n(gem.gameEveryCorrect, 0, 100, D.gemGameEvery), // 0 表示搶答賽不給寶石
@@ -104,6 +113,9 @@ export function economyRules(raw = {}) {
     lateFrom: n(rp.lateFrom, 1, 100000, D.repeat.lateFrom),
   };
   rules.mastery = masteryRules(raw.mastery);
+  // 搶答賽正確率、弱點題型（2026-12-07）；沒寫時間就一直照舊
+  const raceFrom = typeof raw.raceRulesFrom === 'string' && raw.raceRulesFrom ? Date.parse(raw.raceRulesFrom) : NaN;
+  rules.raceFrom = Number.isFinite(raceFrom) ? raceFrom : Infinity;
   // 探險新關卡（2026-12-04）；沒寫時間就一直不開
   const exFrom = typeof raw.exploreRulesFrom === 'string' && raw.exploreRulesFrom ? Date.parse(raw.exploreRulesFrom) : NaN;
   rules.exploreFrom = Number.isFinite(exFrom) ? exFrom : Infinity;
@@ -161,6 +173,21 @@ export function cleanSkills(v) {
   return n ? out : null;
 }
 
+/** 搶答賽這一場答對的比例不到門檻（2026-12-07）：不給歐巴幣。e：作答紀錄（at、score、total） */
+export function raceLowAccuracy(e, rules) {
+  const r = rules || economyRules({});
+  const at = Number(e?.at);
+  return Number.isFinite(at) && at >= r.raceFrom && r.quizGameMinAccuracy > 0 && Number(e.total) > 0 && Number(e.score) < Number(e.total) * r.quizGameMinAccuracy;
+}
+
+/** 搶答賽答對幾題弱點題型（紀錄的 skills 加起來，不超過答對題數） */
+export function raceWeakRight(e) {
+  if (!e?.skills) return 0;
+  let n = 0;
+  for (const v of Object.values(e.skills)) n += Number(v?.[0]) || 0;
+  return Math.max(0, Math.min(n, Math.floor(Number(e.score) || 0)));
+}
+
 /** 整理一筆作答紀錄；不合格回傳 null */
 export function cleanEntry(e) {
   if (!e || typeof e !== 'object') return null;
@@ -180,8 +207,8 @@ export function cleanEntry(e) {
     const v = e[k] === '' || e[k] === null || e[k] === undefined ? NaN : Number(e[k]);
     if (Number.isFinite(v) && v >= 0 && v <= 36000) out[k] = Math.round(v);
   }
-  // 題型對錯（2026-12-07；以前的紀錄沒有）
-  if (e.skills && kind !== 'game') { const sk = cleanSkills(e.skills); if (sk) out.skills = sk; }
+  // 題型對錯（2026-12-07；以前的紀錄沒有）。搶答賽只記弱點題型的對錯
+  if (e.skills && kind !== 'retry') { const sk = cleanSkills(e.skills); if (sk) out.skills = sk; }
   return out;
 }
 
@@ -260,8 +287,12 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
         locked = xd.games > X.raceFreeGames && !xd.unlocked;
         if (locked) parts = { locked: true };
       }
-      if (coinsCount && !locked) {
-        let c = e.score * r.quizGamePerCorrect + (prev !== undefined && e.score > prev ? r.quizGameNewRecord : 0);
+      // 正確率不到門檻：這一場沒有歐巴幣（寶石、最高紀錄照舊）
+      const low = raceLowAccuracy(e, r);
+      if (low) parts = { ...parts, lowAccuracy: true };
+      const weakRight = e.at >= r.raceFrom ? raceWeakRight(e) : 0;
+      if (coinsCount && !locked && !low) {
+        let c = e.score * r.quizGamePerCorrect + weakRight * r.quizGameWeakBonus + (prev !== undefined && e.score > prev ? r.quizGameNewRecord : 0);
         const usedToday = gameCoinsByDay.get(day) || 0;
         c = Math.max(0, Math.min(c, r.quizGameDailyCap - usedToday));
         gameCoinsByDay.set(day, usedToday + c);

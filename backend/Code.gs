@@ -148,8 +148,8 @@ function save_(name, d) {
   // 沒寫幾題（2026-11-28 加：錯 3 題以上時，寫完、時間到、沒寫完就交卷給的歐巴幣不一樣）；舊版網站沒送就空白
   const blanks = Number(d.blanks);
   const blanksCell = !game && Number.isInteger(blanks) && blanks >= 0 && blanks <= Math.ceil(total - score) ? blanks : '';
-  // 題型對錯（2026-12-07）：只記整關和綜合練習；舊版網站沒送就空白
-  const skillsCell = !game && !retry ? skills_(d.skills) : '';
+  // 題型對錯（2026-12-07）：整關和綜合練習記每一題；搶答賽只記弱點題型（答對的多給歐巴幣）；錯題重練不記；舊版網站沒送就空白
+  const skillsCell = !retry ? skills_(d.skills) : '';
   const now = new Date();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 

@@ -64,7 +64,8 @@ export function createRaceUI(root, { text, settings, onResult, onClose, onOpenCh
   // ---------- 準備 ----------
 
   /**
-   * setup：{ title, rules: { seconds, penalty }, poolLevels, makeDrawer(), best() }
+   * setup：{ title, rules: { seconds, penalty }, poolLevels, makeDrawer(), best(),
+   *          extraRules: [準備畫面多的規則], weakTag: 弱點題型題目上的標籤, weakRight: 答對弱點題型時的字 }（後面三個可以不給）
    */
   function open(s) {
     setup = s;
@@ -77,6 +78,7 @@ export function createRaceUI(root, { text, settings, onResult, onClose, onOpenCh
       fill(T.ruleTime, { s: seconds }),
       penalty > 0 ? fill(T.rulePenalty, { p: penalty }) : T.ruleNoPenalty,
       T.ruleStreak,
+      ...(Array.isArray(setup.extraRules) ? setup.extraRules.filter(Boolean) : []),
     ];
   }
 
@@ -150,7 +152,9 @@ export function createRaceUI(root, { text, settings, onResult, onClose, onOpenCh
     bar.append(stats, els.clock);
 
     const card = el('section', 'quiz-card race-card');
-    card.append(el('p', 'muted', fill(T.counter, { n: race.answered + 1 })), el('p', 'prompt', q.text));
+    card.append(el('p', 'muted', fill(T.counter, { n: race.answered + 1 })));
+    if (q.weak && setup.weakTag) card.append(el('p', 'race-weak', setup.weakTag)); // 弱點題型（2026-12-07）
+    card.append(el('p', 'prompt', q.text));
     if (q.image) { // 英語看圖選字
       const img = el('img', 'quiz-pic');
       img.src = q.image;
@@ -198,7 +202,8 @@ export function createRaceUI(root, { text, settings, onResult, onClose, onOpenCh
     tick();
     els.feedback.replaceChildren();
     if (r.ok) {
-      els.feedback.append(el('p', 'race-ok', race.streak >= 2 ? fill(T.rightStreak, { n: race.streak }) : T.right));
+      const okText = r.weak && setup.weakRight ? setup.weakRight : race.streak >= 2 ? fill(T.rightStreak, { n: race.streak }) : T.right;
+      els.feedback.append(el('p', 'race-ok', okText));
     } else {
       const p = el('p', 'race-bad');
       p.append(T.wrong + T.rightAnswer, el('b', '', race.log[race.log.length - 1].rightText));
@@ -244,6 +249,9 @@ export function createRaceUI(root, { text, settings, onResult, onClose, onOpenCh
     card.append(score);
     card.append(el('p', '', fill(T.endLine, { total: r.total, n: r.score, streak: r.bestStreak })));
     if (r.penaltyTotal > 0) card.append(el('p', 'muted', fill(T.endPenalty, { p: Math.round(r.penaltyTotal) })));
+    // 正確率不到一半、弱點題型（2026-12-07）：文字由外面（world/main.js 的 raceDone）給
+    if (info.saved !== false && info.lowText) card.append(el('p', 'warn race-low', info.lowText));
+    if (info.saved !== false && info.weakText) card.append(el('p', 'race-weak-end', info.weakText));
     if (info.saved === false) card.append(el('p', info.note ? 'reward' : 'muted', info.note || T.notSaved)); // note：例如在姐妹的島上「拜訪中，不記成績」
     else if (info.record && !isRecord) card.append(el('p', 'muted', fill(T.bestLine, { n: info.record.best })));
     if (info.saved !== false && info.rewardText) card.append(el('p', 'reward', info.rewardText));

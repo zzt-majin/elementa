@@ -38,3 +38,7 @@
   @keyframes race-pop { from { transform: scale(1.6); opacity: 0; } to { transform: none; opacity: 1; } }
 }
 @media (max-width: 480px) { .race-count { font-size: 110px; } .race-opts .opt { font-size: 18px; } }
+/* 弱點題型（2026-12-07） */
+.race-weak { display: inline-block; margin: 4px 0 0; padding: 3px 10px; border-radius: 999px; background: #fff3cd; color: #8a5a00; font-weight: 700; font-size: .95em; }
+.race-weak-end { color: #8a5a00; font-weight: 700; }
+.race-low { font-weight: 700; }

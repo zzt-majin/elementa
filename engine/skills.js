@@ -60,6 +60,26 @@ export function skillOf(q, rules) {
   return CODE.test(code) ? code : '';
 }
 
+/**
+ * 這個出題程式出的題目，有沒有可能是 codes（Set）裡的題型。搶答賽挑弱點題型用（2026-12-07 模組 E）。
+ * 國語照類別分、自然社會照教材檔第幾部分分的，出題以前不知道會是哪一種，只要有可能就算。
+ */
+export function genMayBe(gen, codes, rules) {
+  const g = String(gen || '');
+  if (!g || rules.skip.has(g) || !codes || !codes.size) return false;
+  if (Array.isArray(rules.topics[g])) {
+    const all = rules.topics[g].filter(Array.isArray).map((p) => String(p[1])).concat(String(rules.topicDefault[g] || g));
+    return all.some((c) => codes.has(c));
+  }
+  const m = rules.bank ? g.match(rules.bank) : null;
+  if (m) {
+    const pre = m[1] + '-';
+    const post = '-' + m[2];
+    for (const c of codes) if (c.startsWith(pre) && c.endsWith(post)) return true;
+  }
+  return codes.has(skillOf({ gen: g }, rules));
+}
+
 /** 題型的名字（寫給小孩看）；banks 是 { 教材檔代號: parseBank() }，自然、社會的部分名稱從教材檔來 */
 export function skillName(code, rules, banks = {}) {
   if (rules.names[code]) return String(rules.names[code]);

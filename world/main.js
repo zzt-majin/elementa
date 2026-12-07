@@ -53,7 +53,7 @@ import { createQuizUI } from './quiz-ui.js';
 import { createCardsUI } from './cards-ui.js';
 import { cardSettings, ruleFor, cardState } from '../engine/cards.js';
 import { materialize, mixLevel, levelCfg, generateQuestion } from '../engine/generate.js';
-import { skillRules, tallySkills, skillStatus, skillName } from '../engine/skills.js';
+import { skillRules, tallySkills, skillStatus, skillName, skillOf, genMayBe } from '../engine/skills.js';
 import { buildRetryLevel } from '../engine/retry.js';
 import { createRng, newSeed } from '../engine/rng.js';
 import { loadBanks } from '../engine/words.js';
@@ -61,7 +61,7 @@ import { createSpeaker } from './speech.js';
 import { raceSettings, rulesFor, raceId, poolState, buildPool, createDrawer, raceSummary, shouldRecord } from '../games/quiz-race/race.js';
 import { createRaceUI } from '../games/quiz-race/race-ui.js';
 import { fetchRetry } from '../engine/fetch-retry.js';
-import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry, exploreStatus } from '../engine/economy.js';
+import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry, exploreStatus, raceLowAccuracy } from '../engine/economy.js';
 import { localDate } from '../engine/lunar.js';
 import { masteryOf, masteryUps, recommend, sortTowerLevels, towerSections, needsBonus } from '../engine/mastery.js';
 import { createParentPin, createPendingStore } from '../engine/chinese.js';
@@ -534,7 +534,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const island = islandOfSubject(summary.subject);
     const entry = { id: summary.id, at: Date.parse(summary.at) || Date.now(), level: summary.level, island, score: summary.score, total: summary.total, kind };
     if (kind !== 'game') { entry.timeUp = !!summary.timeUp; entry.blanks = summary.blanks; entry.used = summary.used; entry.limit = summary.limit; }
-    if (kind === 'level' && summary.skills) entry.skills = summary.skills; // 題型對錯（2026-12-07 弱點題型）
+    if ((kind === 'level' || kind === 'game') && summary.skills) entry.skills = summary.skills; // 題型對錯（2026-12-07 弱點題型；搶答賽只有弱點題型）
     ledger.add(k, entry);
     const ev = walletOf(k).events.find((x) => x.id === summary.id);
     showWallet();
@@ -551,7 +551,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     // 錯太多題又沒寫完就交卷：告訴小孩下次寫完再交也有歐巴幣
     const early = kind === 'level' && !ev.coins && summary.blanks > 0 && !summary.timeUp && summary.total - summary.score >= econ.wrongRates.length;
     const hint = early ? fill(RW().earlyHint, { n: econ.manyWrong.done, coin: coinName() }) : '';
-    let line = parts.length ? fill(T.reward, { items: parts.join('、') }) : (early ? '' : (T.noReward || ''));
+    let line = parts.length ? fill(T.reward, { items: parts.join('、') }) : (early || ev.parts?.lowAccuracy ? '' : (T.noReward || '')); // 正確率不到一半：結束畫面另外說
     // 探險新關卡（2026-12-04）：勇敢獎、首通開荒獎、探險任務、熟練的關打折、搶答賽還沒解鎖
     const ET = XT();
     const P = ev.parts || {};
@@ -2450,6 +2450,11 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (econ.quizGameNewRecord) lines.push(fill(T.record, { n: econ.quizGameNewRecord, coin }));
     if (gem && econ.gemGameEvery) lines.push(fill(T.gemEvery, { n: econ.gemGameEvery, gem }));
     lines.push(fill(p ? T.wrong : T.wrongNoPenalty, { coin, p }));
+    // 正確率門檻、弱點題型（2026-12-07 模組 E）
+    if (raceRulesOn()) {
+      if (econ.quizGameMinAccuracy > 0) lines.push(fill(T.accuracy, { coin }));
+      if (econ.quizGameWeakBonus > 0 && raceConf.weakRate > 0) lines.push(fill(T.weakRace, { r: Math.round(raceConf.weakRate * 10), n: econ.quizGameWeakBonus, coin }));
+    }
     const caps = [];
     if (econ.quizGameDailyCap) caps.push(fill(T.capCoins, { cap: econ.quizGameDailyCap, coin }));
     if (gem && econ.gemDailyCapPerIsland) caps.push(fill(T.capGems, { gcap: econ.gemDailyCapPerIsland, gem }));
@@ -2472,6 +2477,21 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     }
     const bestText = best && econ.quizGameNewRecord ? fill(T.bestTarget, { n: best.best, m: best.best + 1, bonus: econ.quizGameNewRecord, coin }) : '';
     return { title: T.tentTitle, lines, example, today, bestText };
+  }
+
+  /** 搶答賽正確率門檻、弱點題型（2026-12-07 模組 E）開始了沒（economy.json 的 raceRulesFrom） */
+  function raceRulesOn() { return Date.now() >= econ.raceFrom; }
+  /** 這一場要從哪些弱點題型出題：{ rate, codeOf, mayBe }；沒有弱點題型、還沒開始、拜訪中回傳 null */
+  function raceWeakFor(def, visit) {
+    if (visit || !kid || !raceRulesOn() || !(raceConf.weakRate > 0)) return null;
+    let codes;
+    try { codes = new Set((weakSkillsOf(def)?.weak || []).map((x) => x.code)); } catch (err) { console.error(err); return null; }
+    if (!codes.size) return null;
+    return {
+      rate: raceConf.weakRate,
+      codeOf: (q) => { const c = skillOf(q, skillR); return codes.has(c) ? c : ''; },
+      mayBe: (s) => (s.kind === 'gen' ? genMayBe(s.type, codes, skillR) : codes.has(skillOf(s.q, skillR))),
+    };
   }
 
   function tentExtra(def, info, visit = false) {
@@ -2503,11 +2523,24 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
             rules: r,
             poolLevels: p.levels.length,
             best: () => (visit ? null : progress.get(raceMeta.kid, id)),
-            makeDrawer: () => createDrawer(p.sources, { cfgOf: (s, src) => levelCfg({ meta: { bank: src?.bank } }, genCfg[s] || {}) }),
+            makeDrawer: () => createDrawer(p.sources, { cfgOf: (s, src) => levelCfg({ meta: { bank: src?.bank } }, genCfg[s] || {}), weak: raceWeakFor(def, visit) }),
+            ...raceExtraText(visit),
           });
         });
       },
     };
+  }
+
+  /** 搶答賽準備畫面多的規則、弱點題型的標籤（2026-12-07 模組 E） */
+  function raceExtraText(visit) {
+    if (visit || !raceRulesOn()) return {};
+    const T = text.race;
+    const coin = coinName();
+    const b = econ.quizGameWeakBonus;
+    const extraRules = [];
+    if (econ.quizGameMinAccuracy > 0) extraRules.push(fill(T.ruleAccuracy, { coin }));
+    if (b > 0 && raceConf.weakRate > 0) extraRules.push(fill(T.ruleWeak, { n: b, coin }));
+    return { extraRules, weakTag: b > 0 ? fill(T.weakTag, { n: b, coin }) : '', weakRight: b > 0 ? fill(T.rightWeak, { n: b, coin }) : '' };
   }
 
   /** 一場搶答賽結束：記最高紀錄（progress 的 game-<島>），再交給 hooks（雲端、日後的歐巴幣） */
@@ -2520,7 +2553,15 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const baseReward = earn(m.kid, summary, 'game');
     const rewardText = testMode ? [baseReward, TM().noRecord || '（測試模式：不記錄成績與收支）'].filter(Boolean).join(' ') : baseReward;
     try { hooks.onResult?.(summary, info); } catch (err) { console.error(err); }
-    return { ...info, rewardText };
+    // 正確率不到一半、弱點題型（2026-12-07 模組 E）
+    const T = text.race;
+    const coin = coinName();
+    const low = raceLowAccuracy({ at: Date.parse(summary.at) || Date.now(), score: result.score, total: result.total }, econ);
+    const lowText = low ? fill(T.lowEnd, { n: result.score, w: result.total - result.score, coin }) : '';
+    const weakT = Object.values(result.skills || {}).reduce((a, v) => a + v[0] + v[1], 0);
+    let weakText = '';
+    if (weakT && !low) weakText = result.weakRight ? fill(T.weakEnd, { t: weakT, n: result.weakRight, b: econ.quizGameWeakBonus, coin }) : fill(T.weakEndNone, { t: weakT });
+    return { ...info, rewardText, lowText, weakText };
   }
 
   // ---------- 出題 ----------
