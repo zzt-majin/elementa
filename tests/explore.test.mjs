@@ -26,7 +26,7 @@ const mastered = (level, at = BEFORE) => [lv(7, 7, at, level), lv(7, 7, at + H, 
 
 test('config 讀得進來：12/5 開始、數字和家長決定一樣', () => {
   assert.equal(rules.exploreFrom, Date.parse('2026-12-05T00:00:00+08:00'));
-  assert.deepEqual(rules.explore, { familiarFirstRate: 0.5, familiarFloor: 2, brave: 10, firstClear: 20, taskPerLevel: 20, taskDaily: 2, raceFreeGames: 2 });
+  assert.deepEqual(rules.explore, { familiarFirstRate: 0.5, familiarFloor: 2, brave: 10, firstClear: 20, taskPerLevel: 20, taskDaily: 2, raceFreeGames: 2, focusSubjects: [] });
   const none = economyRules({});
   assert.equal(none.exploreFrom, Infinity);
 });

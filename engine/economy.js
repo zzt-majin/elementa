@@ -33,6 +33,12 @@
 // 搶答賽正確率和弱點題型（2026-12-07 家長定，模組 E；raceRulesFrom 以後玩的才照這個算）：
 //   一場答對的比例不到 earn.quizGameMinAccuracy（5 成）：這一場不給歐巴幣（打破紀錄也不給），寶石照給、最高紀錄照記。
 //   弱點題型（紀錄的 skills，只有弱點題型的對錯）每答對 1 題多 earn.quizGameWeakBonus 枚（算在一天上限裡）。
+//
+// 錯題小怪和每日任務（2026-12-07 家長定，模組 B＋D；monsterRulesFrom 以後的才照這個算）：
+//   打贏小怪（kind: 'monster'，3 題全對）+earn.monsterWin，同一種題型一天一次；打輸 0 枚。不給寶石。
+//   每日探險任務還是一天 explore.taskDaily（2）格：有小怪可以打（有弱點題型今天還沒答對過）的時候，最後一格留給「打敗 1 隻小怪」，
+//   關卡只能拿前面的格子；沒有小怪時照舊全部給關卡。「有沒有小怪」照那一筆以前的作答紀錄算，所以以前的歐巴幣不會變。
+//   要算有沒有小怪，rules.skillRules 要放 engine/skills.js 的 skillRules()（world/main.js 放的）；沒放就照舊。
 import { masteryRules, masteryOf, needsBonus } from './mastery.js';
 
 export const DEFAULTS = {
@@ -46,6 +52,7 @@ export const DEFAULTS = {
   quizGameDailyCap: 50,
   quizGameMinAccuracy: 0.5,
   quizGameWeakBonus: 1,
+  monsterWin: 8,
   gemPerCorrect: 1,
   gemFirstPerfectBonus: 5,
   gemGameEvery: 5,
@@ -53,7 +60,7 @@ export const DEFAULTS = {
   wrongRates: [1, 0.9, 0.5],
   manyWrong: { done: 2, timeUp: 1, submitEarly: 0 },
   repeat: { dailyMax: 5, rate: 0.9, lateRate: 0.8, lateFrom: 50 },
-  explore: { familiarFirstRate: 0.5, familiarFloor: 2, brave: 10, firstClear: 20, taskPerLevel: 20, taskDaily: 2, raceFreeGames: 2 },
+  explore: { familiarFirstRate: 0.5, familiarFloor: 2, brave: 10, firstClear: 20, taskPerLevel: 20, taskDaily: 2, raceFreeGames: 2, focusSubjects: [] },
   statementMax: 100,
 };
 
@@ -78,6 +85,7 @@ export function economyRules(raw = {}) {
     // 0 = 不管正確率
     quizGameMinAccuracy: earn.quizGameMinAccuracy !== '' && earn.quizGameMinAccuracy !== null && Number.isFinite(Number(earn.quizGameMinAccuracy)) && Number(earn.quizGameMinAccuracy) >= 0 && Number(earn.quizGameMinAccuracy) <= 1 ? Number(earn.quizGameMinAccuracy) : D.quizGameMinAccuracy,
     quizGameWeakBonus: n(earn.quizGameWeakBonus, 0, 100, D.quizGameWeakBonus),
+    monsterWin: n(earn.monsterWin, 0, 1000, D.monsterWin),
     gemPerCorrect: n(gem.perCorrect, 0, 100, D.gemPerCorrect),
     gemFirstPerfectBonus: n(gem.firstPerfectBonus, 0, 1000, D.gemFirstPerfectBonus),
     gemGameEvery: n(gem.gameEveryCorrect, 0, 100, D.gemGameEvery), // 0 表示搶答賽不給寶石
@@ -116,6 +124,9 @@ export function economyRules(raw = {}) {
   // 搶答賽正確率、弱點題型（2026-12-07）；沒寫時間就一直照舊
   const raceFrom = typeof raw.raceRulesFrom === 'string' && raw.raceRulesFrom ? Date.parse(raw.raceRulesFrom) : NaN;
   rules.raceFrom = Number.isFinite(raceFrom) ? raceFrom : Infinity;
+  // 錯題小怪、每日任務 1 關＋1 小怪（2026-12-07 模組 B＋D）；沒寫時間就一直不開
+  const monFrom = typeof raw.monsterRulesFrom === 'string' && raw.monsterRulesFrom ? Date.parse(raw.monsterRulesFrom) : NaN;
+  rules.monsterFrom = Number.isFinite(monFrom) ? monFrom : Infinity;
   // 探險新關卡（2026-12-04）；沒寫時間就一直不開
   const exFrom = typeof raw.exploreRulesFrom === 'string' && raw.exploreRulesFrom ? Date.parse(raw.exploreRulesFrom) : NaN;
   rules.exploreFrom = Number.isFinite(exFrom) ? exFrom : Infinity;
@@ -129,6 +140,8 @@ export function economyRules(raw = {}) {
     taskPerLevel: n(ex.taskPerLevel, 0, 1000, DX.taskPerLevel),
     taskDaily: n(ex.taskDaily, 0, 50, DX.taskDaily),
     raceFreeGames: n(ex.raceFreeGames, 0, 100, DX.raceFreeGames),
+    // 重點科目的預設（科目名稱，例如 ["數學", "英語"]）；家長在試算表「設定」填的優先
+    focusSubjects: Array.isArray(ex.focusSubjects) ? ex.focusSubjects.filter((x) => typeof x === 'string' && x).slice(0, 10) : [],
   };
   // 寶石名稱：每座島一種（照 subjects.json 的島代號）
   rules.gems = {};
@@ -194,8 +207,8 @@ export function cleanEntry(e) {
   const at = Number(e.at);
   const total = Math.floor(Number(e.total));
   // 測驗可以有半分（英語句子只錯大寫或標點），搶答賽是整數
-  const score = e.kind === 'game' ? Math.floor(Number(e.score)) : Math.round(Number(e.score) * 2) / 2;
-  const kind = ['level', 'retry', 'game'].includes(e.kind) ? e.kind : null;
+  const score = e.kind === 'game' || e.kind === 'monster' ? Math.floor(Number(e.score)) : Math.round(Number(e.score) * 2) / 2;
+  const kind = ['level', 'retry', 'game', 'monster'].includes(e.kind) ? e.kind : null;
   if (!kind || !Number.isFinite(at) || !(total >= 1 && total <= 200) || !(score >= 0 && score <= (kind === 'game' ? 1000 : total))) return null;
   if (typeof e.id !== 'string' || !e.id || typeof e.level !== 'string' || !e.level) return null;
   const out = { id: e.id, at, level: e.level, island: typeof e.island === 'string' ? e.island : '', score, total, kind };
@@ -257,7 +270,32 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
   const exFrom = Number.isFinite(r.exploreFrom) ? r.exploreFrom : Infinity;
   const exLv = new Map(); // 關卡代號 → { firstAt, brave, clear, famDay, famN, taskDay }（探險新關卡）
   const exploreDays = {}; // 日期 → { task: 今天完成幾關任務, games: 今天玩幾場搶答賽, unlocked: 搶答賽解鎖了沒 }
-  const exDay = (day) => (exploreDays[day] ||= { task: 0, games: 0, unlocked: false });
+  const exDay = (day) => (exploreDays[day] ||= { task: 0, games: 0, unlocked: false, monTask: 0 });
+  // 錯題小怪（模組 B＋D）：一路記每一種題型的狀態，算「現在有沒有小怪可以打」
+  const SR = r.skillRules && Array.isArray(r.skillRules.kinds) ? r.skillRules : null;
+  const monFrom = Number.isFinite(r.monsterFrom) ? r.monsterFrom : Infinity;
+  const skillSt = new Map(); // 題型 → { wrongAt, days: Set, learned }
+  const monPaid = new Set(); // 題型|日期：打贏小怪的歐巴幣已經給過
+  /** 有沒有弱點題型今天還沒答對過（＝島上有小怪） */
+  const fightable = (day) => {
+    for (const x of skillSt.values()) if (x.wrongAt && !x.learned && !x.days.has(day)) return true;
+    return false;
+  };
+  const trackSkills = (e, day) => {
+    if (!SR || !SR.kinds.includes(e.kind) || !e.skills) return;
+    for (const [code, [right, wrong]] of Object.entries(e.skills)) {
+      let x = skillSt.get(code);
+      if (!x) { x = { wrongAt: 0, days: new Set(), learned: false }; skillSt.set(code, x); }
+      if (wrong > 0) { x.wrongAt = e.at; x.days = new Set(); x.learned = false; continue; }
+      if (right > 0 && x.wrongAt) { x.days.add(day); if (x.days.size >= SR.learnDays) x.learned = true; }
+    }
+  };
+  /** 今天的任務格子還能不能給關卡：有小怪可以打、小怪那一格還沒完成時，最後一格留給小怪 */
+  const levelTaskOk = (xd, e, day) => {
+    if (xd.task >= X.taskDaily) return false;
+    if (!SR || e.at < monFrom || xd.monTask) return true;
+    return !(xd.task >= X.taskDaily - 1 && fightable(day));
+  };
 
   for (const e of list) {
     const island = e.island || islandOf(e) || '';
@@ -265,6 +303,26 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
     let coins = 0;
     let gems = 0;
     const coinsCount = e.at >= reset; // 歸零以前的作答不算歐巴幣
+    if (e.kind === 'monster') {
+      // 錯題小怪（模組 B）：3 題全對 +monsterWin（同一種題型一天一次），探險任務的小怪那一格 +taskPerLevel
+      let mp = null;
+      if (e.score >= e.total && e.at >= monFrom) {
+        const code = Object.keys(e.skills || {})[0] || e.level;
+        if (coinsCount && r.monsterWin > 0 && !monPaid.has(code + '|' + day)) {
+          monPaid.add(code + '|' + day);
+          coins += r.monsterWin;
+          mp = { monster: r.monsterWin };
+        }
+        const xd = exDay(day);
+        if (coinsCount && X.taskPerLevel > 0 && !xd.monTask && xd.task < X.taskDaily) {
+          xd.monTask = 1; xd.task += 1; coins += X.taskPerLevel; mp = { ...mp, task: X.taskPerLevel };
+        }
+      }
+      trackSkills(e, day);
+      earned.coins += coins;
+      events.push(mp ? { id: e.id, coins, gems: {}, parts: mp } : { id: e.id, coins, gems: {} });
+      continue;
+    }
     if (e.kind === 'retry') {
       // 錯題重練（2026-12-04 家長定）：retryBonusFrom 之後，同一關先寫錯過再訂正全部答對，每關每天領一次 retryPerfectDaily（不給寶石、不算進熟練度與每日次數）
       const rs = retryLv.get(e.level);
@@ -356,7 +414,7 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
             if (isNew && !xs.clear && perfect) { xs.clear = true; coins += X.firstClear; parts = { ...parts, clear: X.firstClear }; }
             if (!taskOk && completed && needsBonus(mBefore) && xs.taskDay !== day) taskOk = true;
             const xd = exDay(day);
-            if (taskOk && X.taskPerLevel > 0 && xd.task < X.taskDaily && xs.taskDay !== day) {
+            if (taskOk && X.taskPerLevel > 0 && levelTaskOk(xd, e, day) && xs.taskDay !== day) {
               xd.task += 1; xs.taskDay = day; coins += X.taskPerLevel; parts = { ...parts, task: X.taskPerLevel };
             }
           }
@@ -383,6 +441,7 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
       if (!byLevel.has(e.level)) byLevel.set(e.level, []);
       byLevel.get(e.level).push(e);
     }
+    trackSkills(e, day);
     if (island && gems > 0 && r.gemDailyCapPerIsland > 0) {
       const key = island + '|' + day;
       const got = gemsByDay.get(key) || 0;
@@ -413,15 +472,19 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
  * 探險新關卡的今天狀態（畫面用）：levels 是這個小孩可以寫的關卡代號（照清單順序，不含綜合練習），
  * 回傳 { on, newIds: 還沒寫過的關, written, total, task, taskMax, games, freeGames, unlocked }
  */
-export function exploreStatus({ history = [], levelIds = [], wallet, rules, now = Date.now(), dayOf = localDay }) {
+export function exploreStatus({ history = [], levelIds = [], wallet, rules, now = Date.now(), dayOf = localDay, fightable = false }) {
   const r = rules || economyRules({});
   const X = r.explore || DEFAULTS.explore;
   const done = new Set(history.map(cleanEntry).filter((e) => e && e.kind === 'level' && e.at <= now).map((e) => e.level));
   const ids = levelIds.filter((id) => !isMixId(id));
   const newIds = ids.filter((id) => !done.has(id));
-  const d = (wallet?.exploreDays || {})[dayOf(now)] || { task: 0, games: 0, unlocked: false };
+  const d = (wallet?.exploreDays || {})[dayOf(now)] || { task: 0, games: 0, unlocked: false, monTask: 0 };
+  // 錯題小怪（模組 D）：有小怪可以打、或今天已經打敗 1 隻 → 任務是「1 關新關卡＋打敗 1 隻小怪」
+  const monOn = now >= r.monsterFrom && !!r.skillRules;
   return {
     on: now >= r.exploreFrom,
+    monster: monOn && (!!fightable || !!d.monTask),
+    monTask: d.monTask || 0,
     newIds,
     written: ids.length - newIds.length,
     total: ids.length,
@@ -431,6 +494,29 @@ export function exploreStatus({ history = [], levelIds = [], wallet, rules, now 
     freeGames: X.raceFreeGames,
     unlocked: d.unlocked,
   };
+}
+
+/**
+ * 重點科目（2026-12-07 模組 D）：sheet 是試算表「設定」的「重點科目」（["數學","英語"] 或 "數學、英語"），
+ * 沒填就用 rules.explore.focusSubjects。subjects：全部科目名稱（只留認得的）。回傳科目名稱的陣列。
+ */
+export function focusSubjects(sheet, rules, subjects = []) {
+  const known = new Set(subjects);
+  const parse = (v) => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[、,，\s/／]+/) : [])
+    .map((x) => String(x).trim()).filter((x) => x && (!known.size || known.has(x)));
+  const fromSheet = parse(sheet);
+  const list = fromSheet.length || (Array.isArray(sheet) || (typeof sheet === 'string' && sheet.trim())) ? fromSheet : parse(rules?.explore?.focusSubjects || []);
+  return [...new Set(list)];
+}
+
+/**
+ * 「出發探險」要先去哪裡：這座島是重點科目就先這座島；不是的話先去重點科目的島，再這座島、再別的島。
+ * here：這座島的科目；all：全部科目（照島的順序）；focus：focusSubjects()。回傳科目名稱的順序。
+ */
+export function exploreOrder(here, all = [], focus = []) {
+  const f = all.filter((s) => focus.includes(s));
+  const first = focus.includes(here) ? [here, ...f.filter((s) => s !== here)] : [...f, here];
+  return [...new Set([...first, ...all])];
 }
 
 /**

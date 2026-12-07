@@ -52,7 +52,10 @@ import { createPetVoice } from './pet-voice.js';
 import { createQuizUI } from './quiz-ui.js';
 import { createCardsUI } from './cards-ui.js';
 import { cardSettings, ruleFor, cardState } from '../engine/cards.js';
-import { materialize, mixLevel, levelCfg, generateQuestion } from '../engine/generate.js';
+import { materialize, mixLevel, levelCfg, generateQuestion, questionKey } from '../engine/generate.js';
+import { monsterRules, islandMonsters, monsterSources, buildBattle, monsterWon, monsterCatches, monsterLevelId } from '../engine/monsters.js'; // 錯題小怪（2026-12-07 模組 B）
+import { createMonsterView } from './monster3d.js';
+import { battleHead } from './monster-ui.js';
 import { skillRules, tallySkills, skillStatus, skillName, skillOf, genMayBe } from '../engine/skills.js';
 import { buildRetryLevel } from '../engine/retry.js';
 import { createRng, newSeed } from '../engine/rng.js';
@@ -61,7 +64,7 @@ import { createSpeaker } from './speech.js';
 import { raceSettings, rulesFor, raceId, poolState, buildPool, createDrawer, raceSummary, shouldRecord } from '../games/quiz-race/race.js';
 import { createRaceUI } from '../games/quiz-race/race-ui.js';
 import { fetchRetry } from '../engine/fetch-retry.js';
-import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry, exploreStatus, raceLowAccuracy } from '../engine/economy.js';
+import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry, exploreStatus, raceLowAccuracy, focusSubjects, exploreOrder } from '../engine/economy.js';
 import { localDate } from '../engine/lunar.js';
 import { masteryOf, masteryUps, recommend, sortTowerLevels, towerSections, needsBonus } from '../engine/mastery.js';
 import { createParentPin, createPendingStore } from '../engine/chinese.js';
@@ -151,7 +154,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     removeItem: (k) => { if (testMode && testMemStore) testMemStore.removeItem(k); else globalThis.localStorage?.removeItem?.(k); },
   };
 
-  const [subjects, theme, world, text, quizConfig, cardsConfig, mixConfig, gameConfig, economyConfig, familyConfig, musicLoaded, calendarConfig, petsConfig, speechConfig, toysConfig, updatesConfig, gameWorldConfig, salonConfig, skillsConfig] = await Promise.all([
+  const [subjects, theme, world, text, quizConfig, cardsConfig, mixConfig, gameConfig, economyConfig, familyConfig, musicLoaded, calendarConfig, petsConfig, speechConfig, toysConfig, updatesConfig, gameWorldConfig, salonConfig, skillsConfig, monstersConfig] = await Promise.all([
     ...['subjects', 'theme', 'world', 'text'].map((n) => getJSON(configPath + n + '.json')),
     getJSON(configPath + 'quiz.json').catch(() => ({})), // 沒有 quiz.json 就用引擎預設
     getJSON(configPath + 'cards.json').catch(() => ({})), // 沒有 cards.json 就用引擎預設
@@ -168,6 +171,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     getJSON(configPath + 'gameworld.json').catch(() => ({})), // 遊戲世界（任意門、3D 遊樂園、大老二）
     getJSON(configPath + 'salon.json').catch(() => ({})), // 商店「造型室」（臉部與服裝各 20 種）
     getJSON(configPath + 'skills.json').catch(() => ({})), // 弱點題型（2026-12-07）：題型怎麼分、學會要幾天
+    getJSON(configPath + 'monsters.json').catch(() => ({})), // 錯題小怪（2026-12-07 模組 B）：幾隻、幾題、章魚的樣子
   ]);
   const skillR = skillRules(skillsConfig);
   // 錯題重練換數字（2026-12-07）：config/quiz.json 的 retryRemake
@@ -259,6 +263,13 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const rig = createCameraRig(view.camera, canvas, world.camera);
   const islandsGroup = new THREE.Group();
   view.scene.add(islandsGroup);
+  // 錯題小怪的 3D 八爪章魚（2026-12-07 模組 B，world/monster3d.js）；哪些要出現在下面「錯題小怪」那一段算
+  const monR = monsterRules(monstersConfig);
+  const monView = createMonsterView({ scene: view.scene, look: monstersConfig?.look || {} });
+  const monFightCache = new Map(); // 小孩|島|題型 → 出得了 3 題嗎（出一次就記住）
+  let monRefreshAt = 0; // 下一次重算島上小怪的時間（0 = 下一格馬上算）
+  let pendingFlee = null; // 剛打贏的小怪：回到島上時讓牠跳回海裡
+  let lastMonLv = null; // 最近一場挑戰（畫面檢查用 __w.debug.battle()）
   const zipGroup = new THREE.Group(); // 溜索的鋼索（兩頭的高台在島上）
   view.scene.add(zipGroup);
   const craftConf = craftRules(toysConfig?.craft);
@@ -318,6 +329,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
 
   // 歐巴幣和寶石：不記餘額，每次從作答紀錄照 config/economy.json 重算（engine/economy.js）
   const econ = { ...economyRules(economyConfig), currencyName: economyConfig?.currencyName || '' };
+  econ.skillRules = skillR; // 每日任務要知道「現在有沒有錯題小怪可以打」（2026-12-07 模組 D）
   const realLedger = createLedger(localStorageStorage('elementa.ledger'));
   const ledger = proxyTo(() => (testMode && testLedger ? testLedger : realLedger));
   // 蓋了哪些橋：每個小孩一份（engine/build.js）；花掉的歐巴幣從餘額扣
@@ -534,7 +546,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const island = islandOfSubject(summary.subject);
     const entry = { id: summary.id, at: Date.parse(summary.at) || Date.now(), level: summary.level, island, score: summary.score, total: summary.total, kind };
     if (kind !== 'game') { entry.timeUp = !!summary.timeUp; entry.blanks = summary.blanks; entry.used = summary.used; entry.limit = summary.limit; }
-    if ((kind === 'level' || kind === 'game') && summary.skills) entry.skills = summary.skills; // 題型對錯（2026-12-07 弱點題型；搶答賽只有弱點題型）
+    if ((kind === 'level' || kind === 'game' || kind === 'monster') && summary.skills) entry.skills = summary.skills; // 題型對錯（2026-12-07 弱點題型；搶答賽只有弱點題型）
     ledger.add(k, entry);
     const ev = walletOf(k).events.find((x) => x.id === summary.id);
     showWallet();
@@ -556,6 +568,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const ET = XT();
     const P = ev.parts || {};
     const bits = [];
+    if (P.monster) bits.push(fill(MON().rewardWin || '', { n: P.monster }));
     if (P.brave) bits.push(fill(ET.rewardBrave, { n: P.brave }));
     if (P.clear) bits.push(fill(ET.rewardClear, { n: P.clear }));
     if (P.task) bits.push(fill(ET.rewardTask, { n: P.task }));
@@ -569,6 +582,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   let paused = false;
   const overlayChange = (open) => {
     paused = open; // 作答、看卡時 3D 場景不畫，平板比較省電
+    if (!open) monRefreshAt = 0; // 關掉畫面：馬上重算錯題小怪（剛剛寫的關可能答對、答錯了某種題型）
     hudRoot.hidden = open;
     canvas.hidden = open;
   };
@@ -631,6 +645,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     onQuiet: (on) => { try { music.setQuiet(on); } catch { /* 音樂還沒準備好 */ } },
     speaker,
     onResult(result, level) {
+      if (level?.meta?.battle) return monsterDone(result, level); // 錯題小怪（2026-12-07 模組 B）
       // 在姐妹的島上：不記成績、不給歐巴幣和寶石、不送到試算表
       if (visitActivity) return { rewardText: visitResultText() };
       const info = progress.record(level.meta.kid, level.meta.id, result);
@@ -1659,7 +1674,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     try { const a = JSON.parse(store.get(celebratedKey()) || '[]'); return new Set(Array.isArray(a) ? a : []); } catch { return new Set(); }
   }
   const breedNames = Object.fromEntries(petConf.breeds.map((b) => [b.code, b.name]));
-  const allMilestones = () => (kid ? [...baseMilestones(), ...masteryMilestones()].sort((a, b) => a.at - b.at) : []);
+  const allMilestones = () => (kid ? [...baseMilestones(), ...masteryMilestones(), ...monsterMilestones()].sort((a, b) => a.at - b.at) : []);
   const baseMilestones = () => (kid ? milestones({ builds: builds.list(kid), plan, names: islandNames, text: CT(), timeZone: calTz, other: otherKid() || '', breeds: breedNames, login: loginConf, items: Object.fromEntries(toyConf.items.map((x) => [x.code, x.name])), prizes: rpsConf.prizes.map((p) => p.item), crafts: Object.fromEntries(Object.values(craftConf.types).map((t) => [t.code, t.name])) }) : []);
   function todayKey() {
     const t = calendar.today?.();
@@ -2714,6 +2729,173 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const named = (x) => ({ ...x, name: skillName(x.code, skillR, banks) });
     return { learnDays: skillR.learnDays, showMax: skillR.showMax, weak: st.weak.map(named), learned: st.learned.map(named) };
   }
+  // ---------- 錯題小怪（2026-12-07 模組 B；規則在 engine/monsters.js，3D 在 world/monster3d.js，戰鬥畫面借 world/quiz-ui.js 的戰鬥模式） ----------
+  function MON() { return text.monster || {}; }
+  /** 錯題小怪開始了沒（economy.json 的 monsterRulesFrom） */
+  function monsterOn() { return !!kid && Date.now() >= econ.monsterFrom && monR.maxPerIsland > 0; }
+  const monBanks = () => Object.values(genCfg).find((c) => c?.banks)?.banks || {};
+  /** 這個小孩在這座島的全部關卡 */
+  function islandLevelsFor(def, who = kid) {
+    const info = levelsFor(levels, { kid: who, subject: def.subject });
+    return (info.groups || []).flatMap((g) => g.items);
+  }
+  /** 出一場小怪挑戰的 3 題（同一種題型；數學換數字、其他換題目）；出不了回傳 null */
+  function battleQuestions(def, code) {
+    const sources = monsterSources(islandLevelsFor(def));
+    const rng = createRng(newSeed());
+    const codes = new Set([code]);
+    return buildBattle(sources, code, {
+      rules: monR,
+      skillRules: skillR,
+      keyOf: questionKey,
+      mayBe: (src) => genMayBe(src.type, codes, skillR),
+      make: (src) => generateQuestion(src.type, rng.fork(), { ...levelCfg({ meta: { bank: src.bank } }, genCfg[src.subject] || {}), _batch: {}, _batchCount: 1 }),
+    });
+  }
+  function canFight(def, code) {
+    const k = kid + '|' + def.code + '|' + code;
+    if (!monFightCache.has(k)) {
+      let ok = false;
+      try { ok = !!battleQuestions(def, code); } catch (err) { console.error(err); }
+      monFightCache.set(k, ok);
+    }
+    return monFightCache.get(k);
+  }
+  /** 這座島現在上岸的小怪 */
+  function monstersOf(def) {
+    if (!monsterOn() || !def) return [];
+    const history = ledger.history(kid).map(cleanEntry).filter(Boolean);
+    const st = skillStatus(history, { rules: skillR, island: def.code });
+    return islandMonsters(st, { rules: monR, canFight: (c) => canFight(def, c) });
+  }
+  /** 全部島上的小怪，給 3D 畫（位置、草地大小從島來） */
+  function monsterList() {
+    if (!monsterOn() || inGameWorld) return [];
+    const out = [];
+    const colors = monstersConfig?.look?.colors || {};
+    for (const def of subjects.islands) {
+      const g = islandsGroup.children.find((x) => x.userData.island === def.code);
+      if (!g) continue;
+      const wa = walkAreaOf(g);
+      for (const m of monstersOf(def)) {
+        out.push({
+          key: def.code + '|' + m.code, code: m.code, island: def.code, name: skillName(m.code, skillR, monBanks()),
+          days: m.days, need: m.need, scale: m.scale, color: colors[def.code] || '#8fd4f5',
+          cx: wa.cx, cz: wa.cz, grassR: wa.grassR, top: wa.top,
+          obstacles: [...wa.obstacles, ...wa.trees, ...wa.stones], reachable: reach.has(def.code),
+        });
+      }
+    }
+    return out;
+  }
+  /** 重算島上的小怪（剛打贏、正在跳回海裡的時候先不動） */
+  function refreshMonsters() {
+    monView.group.visible = !inGameWorld;
+    if (pendingFlee) return;
+    try { monView.sync(monsterList()); } catch (err) { console.error(err); }
+  }
+  /** 這一場挑戰（給 world/quiz-ui.js 的戰鬥模式） */
+  function monsterLevel(def, m) {
+    const qs = battleQuestions(def, m.code);
+    if (!qs) return null;
+    const name = skillName(m.code, skillR, monBanks());
+    const color = monstersConfig?.look?.colors?.[def.code] || '#8fd4f5';
+    const T = MON();
+    lastMonLv = {
+      meta: {
+        id: monsterLevelId(m.code), kid, grade: islandLevelsFor(def)[0]?.meta.grade || '', subject: def.subject, source: T.source || '',
+        name: fill(T.title, { name }),
+        battle: {
+          code: m.code, island: def.code, key: def.code + '|' + m.code, name, days: m.days, need: m.need, text: T,
+          head: (state) => battleHead({ name, color, state, T, fill }),
+          onBack: () => monsterBack(),
+        },
+      },
+      questions: qs,
+    };
+    return lastMonLv;
+  }
+  /** 走到小怪旁邊按「挑戰」、或點小怪 */
+  function startMonster(island, code) {
+    if (!monsterOn() || quiz.open) return false;
+    const def = subjects.islands.find((i) => i.code === island);
+    const m = def ? monstersOf(def).find((x) => x.code === code) : null;
+    if (!m) { hud.flash(MON().gone || '', 3000); monRefreshAt = 0; return false; }
+    const lv = monsterLevel(def, m);
+    if (!lv) { hud.flash(MON().noQuestions || '', 3000); return false; }
+    walker.stop();
+    if (hud.isOpen()) backToAll();
+    lastBuilding = null;
+    quiz.start(lv);
+    return true;
+  }
+  /** 一場挑戰結束：記作答紀錄（打贏才記題型對錯）、算歐巴幣、收服了沒、交卷畫面的字 */
+  function monsterDone(result, level) {
+    const b = level.meta.battle;
+    const T = MON();
+    const coin = coinName();
+    const win = monsterWon(result);
+    const summary = { ...resultSummary(result, level), id: newEntryId(), kind: 'monster', score: Math.floor(result.score) };
+    if (win) summary.skills = { [b.code]: [summary.total, 0] };
+    const rewardText = earn(summary.kid, summary, 'monster');
+    try { hooks.onResult?.(summary, null); } catch (err) { console.error(err); }
+    const def = subjects.islands.find((i) => i.code === b.island);
+    const backLabel = T.back || '';
+    if (!win) {
+      return {
+        battle: {
+          title: fill(T.loseTitle, { name: b.name }),
+          stamp: fill(T.loseStamp, { n: summary.score, t: summary.total }),
+          lines: [T.loseBody].filter(Boolean),
+          againLabel: T.again,
+          again: () => monsterLevel(def, { code: b.code, days: b.days, need: b.need }),
+          backLabel,
+        },
+      };
+    }
+    const at = Date.parse(summary.at) || 0;
+    const history = ledger.history(kid).map(cleanEntry).filter(Boolean);
+    const caught = monsterCatches(history, skillR).some((c) => c.code === b.code && c.at === at);
+    const now = skillStatus(history, { rules: skillR, island: b.island }).weak.find((x) => x.code === b.code);
+    const lines = [rewardText || fill(T.winNoCoin, { coin })];
+    if (caught) lines.push(fill(T.caught, { name: b.name }));
+    else if (now) lines.push(fill(T.winDays, { dots: '●'.repeat(now.days) + '○'.repeat(now.need), n: now.need }));
+    if (testMode) lines.push(TM().noRecord || '');
+    pendingFlee = b.key;
+    return { battle: { title: fill(caught ? T.caughtTitle : T.winTitle, { name: b.name }), stamp: T.winStamp, lines: lines.filter(Boolean), backLabel } };
+  }
+  /** 從戰鬥畫面回到島上：剛打贏的小怪爬到岸邊跳回海裡，跳完再重算、跳祝賀（收服） */
+  function monsterBack() {
+    const key = pendingFlee;
+    if (!key) { monRefreshAt = 0; setTimeout(checkCelebrate, 300); return; }
+    const done = () => { pendingFlee = null; monRefreshAt = 0; setTimeout(checkCelebrate, 300); };
+    if (!monView.flee(key, done)) done();
+    else hud.flash(MON().fleeFlash || '', 3000);
+  }
+  /** 收服的日記和祝賀：「收服了『修辭』小怪！」 */
+  function monsterMilestones() {
+    if (!kid || !Number.isFinite(econ.monsterFrom)) return [];
+    const T = MON();
+    if (!T.catchTitle) return [];
+    const history = ledger.history(kid).map(cleanEntry).filter(Boolean);
+    return monsterCatches(history, skillR).filter((c) => c.at >= econ.monsterFrom).map((c) => {
+      const d = localDate(c.at, calTz);
+      const vals = { m: d.month, d: d.day, name: skillName(c.code, skillR, monBanks()), island: islandNames[c.island] || '' };
+      return { id: c.id, at: c.at, day: d.year + '-' + String(d.month).padStart(2, '0') + '-' + String(d.day).padStart(2, '0'), art: 'login', title: fill(T.catchTitle, vals), body: fill(T.catchBody, vals), line: fill(T.catchDiary, vals) };
+    });
+  }
+  /** 有小怪的島（給今日探險任務寫「小怪在：數學島、英語島」） */
+  function monsterIslands() {
+    if (!monsterOn()) return [];
+    return subjects.islands.filter((def) => { try { return monstersOf(def).length > 0; } catch { return false; } });
+  }
+  /** 重點科目（2026-12-07 模組 D）：試算表「設定」的「重點科目」，沒填用 config/economy.json 的 explore.focusSubjects */
+  function focusNow() {
+    let sheet = null;
+    try { sheet = hooks.settingsOf?.(kid) || null; } catch (err) { console.error(err); }
+    return focusSubjects(sheet?.focus ?? null, econ, subjects.islands.map((i) => i.subject));
+  }
+
   // ---------- 探險新關卡（2026-12-04，規則在 engine/economy.js 的 computeWallet、exploreStatus） ----------
   function XT() { return text.explore || {}; }
   function exploreOn() { return Date.now() >= econ.exploreFrom; }
@@ -2726,8 +2908,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     }
     return out;
   }
-  function exploreNow() {
-    return exploreStatus({ history: ledger.history(kid), levelIds: kidLevels().map((l) => l.meta.id), wallet: walletOf(kid), rules: econ });
+  function exploreNow(monIslands = null) {
+    const fight = (monIslands || monsterIslands()).length > 0; // 有錯題小怪可以打（2026-12-07 模組 D）
+    return exploreStatus({ history: ledger.history(kid), levelIds: kidLevels().map((l) => l.meta.id), wallet: walletOf(kid), rules: econ, fightable: fight });
   }
   /** 畫面文字用的數字 */
   function exploreVals() {
@@ -2738,15 +2921,28 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 測驗塔上方：這座島的探險進度、今日探險任務（新關卡；都寫過了就換成不熟／該複習了的關） */
   function exploreExtra(def, islandLevels, byLevel) {
     if (!kid) return null;
-    const st = exploreNow();
+    const monIs = monsterIslands();
+    const st = exploreNow(monIs);
     const now = Date.now();
     const pool = kidLevels();
     const here = new Set(islandLevels.map((l) => l.meta.id));
     const isNew = (l) => !byLevel.has(l.meta.id);
     const weak = (l) => !isNew(l) && needsBonus(mOf(l, byLevel, now));
     const doneToday = (l) => (byLevel.get(l.meta.id) || []).some((e) => e.at >= dayStart());
-    const mode = st.task >= st.taskMax ? 'done' : st.newIds.length ? 'new' : pool.some((l) => weak(l) && !doneToday(l)) ? 'review' : 'none';
-    const pickFrom = (ok) => islandLevels.find(ok) || pool.find((l) => !here.has(l.meta.id) && ok(l)) || null;
+    // 錯題小怪（模組 D）：任務是「1 關＋打敗 1 隻小怪」時，關卡那一格寫完了就只剩小怪
+    const levelFull = st.monster && st.task - st.monTask >= st.taskMax - 1;
+    let mode = st.task >= st.taskMax ? 'done' : levelFull ? 'monster' : st.newIds.length ? 'new' : pool.some((l) => weak(l) && !doneToday(l)) ? 'review' : 'none';
+    if (mode === 'none' && st.monster && !st.monTask) mode = 'monster'; // 關卡都寫完了，還有小怪可以打
+    // 出發探險：重點科目的島優先（2026-12-07 模組 D）；這座島是重點科目就先這座島
+    const order = exploreOrder(def.subject, subjects.islands.map((i) => i.subject), focusNow());
+    const pickFrom = (ok) => {
+      for (const sub of order) {
+        const list = sub === def.subject ? islandLevels : pool.filter((l) => l.meta.subject === sub && !here.has(l.meta.id));
+        const hit = list.find(ok);
+        if (hit) return hit;
+      }
+      return null;
+    };
     const target = mode === 'new' ? pickFrom(isNew) : mode === 'review' ? pickFrom((l) => weak(l) && !doneToday(l)) : null;
     return {
       on: st.on,
@@ -2755,6 +2951,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       mode,
       task: Math.min(st.task, st.taskMax),
       taskMax: st.taskMax,
+      monster: st.monster ? { done: !!st.monTask, where: monIs.map((i) => i.name).join('、') } : null,
       written: islandLevels.filter((l) => !isNew(l)).length,
       total: islandLevels.length,
       target,
@@ -3035,6 +3232,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     else if (door.kind === 'play') { if (playMode.start(door)) { door = null; hud.setEnter(null); } } // 盪鞦韆、溜滑梯、溜索（第 3 段）
     else if (door.kind === 'board') openBoard();
     else if (door.kind === 'vending') openVending(); // 販賣機：買飲料（2026-12-05）
+    else if (door.kind === 'monster') startMonster(door.island, door.code); // 錯題小怪（2026-12-07）
     else openBuilding(door.island, door.kind, !!door.visit);
   }
 
@@ -3076,6 +3274,18 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       if (act) return { island: null, building: null, bridge: null, gwAction: act, point: h.point || null };
       const w = whatWasHit(h.object);
       if (w) return { ...w, visit: false, point: h.point || null };
+    }
+    return null;
+  }
+  /** 點到哪一隻錯題小怪（沒有回傳 null） */
+  function monsterAt(e) {
+    if (!monView.group.visible || !monView.group.children.length) return null;
+    const rect = canvas.getBoundingClientRect();
+    ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, view.camera);
+    for (const h of raycaster.intersectObjects(monView.group.children, true)) {
+      const d = monView.pickOf(h.object);
+      if (d) return d;
     }
     return null;
   }
@@ -3143,6 +3353,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (paused || craft?.active() || playMode?.active()) return; // 蓋建築、調整位置、搭設施中不處理點擊
     // 點到寵物：叫一聲（走路模式和地圖模式都一樣），不走過去
     if (!inGameWorld && (!hud.isOpen() || mode === 'walk')) { const p = petAt(e); if (p) { bark(p); return; } }
+    // 點到錯題小怪：直接開始挑戰（走路、地圖模式都一樣，還沒蓋橋的島也可以）
+    if (!inGameWorld && (!hud.isOpen() || mode === 'walk')) { const m = monsterAt(e); if (m) { startMonster(m.island, m.code); return; } }
     if (mode === 'walk') { tapWalk(e); return; }
     const w = hitAt(e);
     if (!w) return;
@@ -3485,6 +3697,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     for (const v of bridgeViews.values()) if (v.view.buoy) v.view.buoy.position.y = Math.sin(t * 1.6 + v.line.len) * 0.15;
     if (inGameWorld) {
       parkView?.update(t, dt);
+      monView.group.visible = false; // 遊戲世界裡沒有錯題小怪
     } else {
       gwPortal?.update(t);
       skyBirds.update(t);
@@ -3494,6 +3707,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     vendLift = vendFx.update(dt, { playing: !!playMode?.active() });
     stepPrincess(dt);
     if (!inGameWorld) {
+      // 錯題小怪：每 8 秒重算一次哪些要上岸（換小孩、換日、雲端合併紀錄都會跟上），每一格爬來爬去
+      if (performance.now() >= monRefreshAt) { monRefreshAt = performance.now() + 8000; refreshMonsters(); }
+      monView.update(dt, t);
       stepPets(dt, t);
       for (const v of chestViews.values()) v.update(dt, t);
       stepHarvest(dt);
@@ -3561,7 +3777,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     // 站在姐妹的群島上：上方中間「拜訪中・不記成績」
     const nowVisit = !!(area && roadInfo && groundUnder(walker, area)?.visit);
     if (nowVisit !== onVisit) { onVisit = nowVisit; hud.setVisit(onVisit ? R().visitTag : ''); }
-    const want = free && area ? nearestDoor(walker, area.doors, doorDistance) : null;
+    const want = free && area ? nearestDoor(walker, inGameWorld ? area.doors : area.doors.concat(monView.doors()), doorDistance) : null;
     if ((want?.id || null) !== (door?.id || null)) {
       door = want;
       let label = null;
@@ -3586,6 +3802,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         label = fill(TY().playDoor || '{name}', { name: want.name || '' }) || null;
       } else if (want?.kind === 'vending') {
         label = VT().door || null;
+      } else if (want?.kind === 'monster') {
+        label = fill(MON().door || '', { name: want.name || '' }) || null; // 錯題小怪（2026-12-07）
       } else if (want?.kind === 'chop' || want?.kind === 'dig') {
         label = harvesting ? null : (want.kind === 'chop' ? TY().chopDoor : TY().digDoor) || null;
       } else if (want?.kind === 'bridge') {
@@ -3604,7 +3822,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   return {
     ...api, openIsland, openBuilding, backToAll, setMode, resetView, mode: () => mode, quiz, cards: cardsUI, race: raceUI, bigTwo: bigTwoUI, boardUI, openBoard, openGameWorldPortal, enterGameWorld, exitGameWorld, openGameWorldRecords, enterTestMode, exitTestMode, testMode: () => testMode, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
     /** 檢查用（自動測試讀小公主在哪、走得到哪些島）；網站本身不用 */
-    debug: { news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory,
+    debug: { monsters: () => monView.debug(), battle: () => (lastMonLv ? lastMonLv.questions.map((q) => (q.type === '選擇' ? { pick: q.options.findIndex((o) => o.correct) } : { ans: (q.answers || [])[0] ?? '' , tiles: Array.isArray(q.tiles) })) : null), monsterList, startMonster, refreshMonsters: () => { monRefreshAt = 0; }, focusNow, news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory,
       footprints: () => footprints.count(), walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,
       pets: () => [...petViews.values()].map((p) => ({ key: p.pet.key, name: p.pet.name, gift: !!p.pet.gift, look: p.look.look, voice: p.look.voice, x: p.walker.x, z: p.walker.z, moving: p.walker.moving, tag: p.tagText, target: !!p.walker.target, size: p.look.size, speed: p.look.speed, body: petBody(p.look), palette: p.pet.palette || 0, color: p.look.colors.body, gather: p.gather?.phase || '', wait: !!p.gather?.fixed, cat: p.look.look === 'cat' })),
       bell: () => ({ held: bell.held, ringing: bell.ringing, played: bell.played }), ringBell, putShown: () => putShown, ringShown: () => ringShown, princessAt: () => ({ x: walker.x, z: walker.z, heading: walker.heading }),

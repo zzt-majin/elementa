@@ -5,7 +5,7 @@
 //   作答前爸媽檢核提醒、系統自動檢核（指定詞/標點/字數）＋ 本機家長 PIN 碼解鎖批改與暫存待檢核。
 import {
   createSession, setAnswer, goTo, answered, blankCount, secondsLeft,
-  grade, wrongIndices, createCountdown, mmss, joinTiles,
+  grade, wrongIndices, createCountdown, mmss, joinTiles, isCorrect,
   partitionResultItems, createWrongReview, wrongReviewSecondsLeft,
   confirmWrongItem, wrongReviewProgress,
 } from '../engine/quiz.js';
@@ -29,6 +29,10 @@ import { ensureZhuyinFont, appendRubyText, buildZhuyinKeypad, buildPunctBar } fr
  * parentPin / pendingStore / kidOf / onPendingChange：國語造詞造句的家長本機 PIN 驗證與待檢核暫存。
  * remakeRetry(level, wrong)：錯題重練要做的新題目（數學換數字、題庫題選項換位置而且延後，engine/retry.js）；
  *   回傳 null 或不給就照舊（原來的錯題再做一次）。
+ * 戰鬥模式（錯題小怪，2026-12-07 模組 B）：level.meta.battle 有東西時，不計時、一題一題按「確定」、不能回上一題，
+ *   最上面放 battle.head(state) 畫的小怪（state：{ hits: [每一題對不對], last: 'hit' | 'miss' | '', total }），
+ *   交卷畫面的標題、印章、按鈕照 onResult 回傳的 extra.battle（{ title, stamp, lines, againLabel, again(), backLabel }），
+ *   「離開」「回到島上」呼叫 battle.onBack()。文字在 battle.text（confirm、leave、needAnswer）。
  */
 export function createQuizUI(root, {
   text, settings, onResult, onClose, onOpenChange, onQuiet, refresh, ruleNote, speaker, prepare, remakeRetry,
@@ -90,13 +94,19 @@ export function createQuizUI(root, {
     if (lv?.meta?.subject === '國語') ensureZhuyinFont();
 
     // 造詞／造句實戰關：開始計時前先清楚提醒需要爸媽在場輸入 PIN 碼檢核才能領歐巴幣
-    if (!only && !skipNotice && levelNeedsParentCheck(lv)) {
+    if (!only && !skipNotice && !lv?.meta?.battle && levelNeedsParentCheck(lv)) {
       drawParentNotice(lv);
       return;
     }
 
     session = createSession(lv, { only, settings });
     confirm = null;
+    if (lv?.meta?.battle) {
+      // 錯題小怪：不計時
+      session.battle = { hits: [], last: '', total: session.order.length };
+      drawQuiz();
+      return;
+    }
     drawQuiz();
     countdown = createCountdown(session, {
       tickMs: settings.tickMs,
@@ -142,19 +152,24 @@ export function createQuizUI(root, {
     const title = el('h2', '', level.meta.name);
     if (session.retry) title.append(el('span', 'tag', T.retryTag));
     else if (level.meta.tryText) title.append(el('span', 'tag try-tag', level.meta.tryText));
-    clockEl = el('div', 'clock');
-    clockEl.setAttribute('role', 'timer');
-    clockEl.setAttribute('aria-label', T.timeLeft);
+    const BT = session.battle ? level.meta.battle : null; // 錯題小怪（2026-12-07）
+    if (BT) clockEl = null;
+    else {
+      clockEl = el('div', 'clock');
+      clockEl.setAttribute('role', 'timer');
+      clockEl.setAttribute('aria-label', T.timeLeft);
+    }
     // 上方右邊：重新開始、離開、交卷，最右邊是計時
     const tools = el('div', 'quiz-tools');
-    tools.append(
+    if (BT) tools.append(button(BT.text?.leave || T.leave, 'btn ghost small', () => ask('leave', () => { hide(); BT.onBack?.(); })));
+    else tools.append(
       button(T.restart, 'btn ghost small', () => ask('restart', () => start(level, { only: session.retry ? session.order : null, skipNotice: true }))),
       button(T.leave, 'btn ghost small', () => ask('leave', () => { hide(); onClose?.(); })),
       button(T.submit, 'btn submit', trySubmit),
       clockEl,
     );
     bar.append(title, tools);
-    updateClock(secondsLeft(session));
+    if (!BT) updateClock(secondsLeft(session));
 
     const dots = el('div', 'dots');
     dots.setAttribute('role', 'group');
@@ -222,7 +237,7 @@ export function createQuizUI(root, {
       };
       input.addEventListener('input', () => syncZy(input.value));
       input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); if (session.current < n - 1) move(session.current + 1); }
+        if (e.key === 'Enter') { e.preventDefault(); if (BT) battleConfirm(); else if (session.current < n - 1) move(session.current + 1); }
       });
       row.append(label, input);
       card.append(row, buildZhuyinKeypad({
@@ -298,7 +313,7 @@ export function createQuizUI(root, {
         warnBox.replaceChildren();
       });
       input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); if (session.current < n - 1) move(session.current + 1); }
+        if (e.key === 'Enter') { e.preventDefault(); if (BT) battleConfirm(); else if (session.current < n - 1) move(session.current + 1); }
       });
       row.append(label, input);
       if (q.unit) row.append(el('span', '', q.unit));
@@ -307,7 +322,8 @@ export function createQuizUI(root, {
 
     if (confirm === 'submit') warnBox.append(el('p', 'warn', fill(T.blankWarn, { n: blankCount(session) })));
     if (confirm === 'restart') warnBox.append(el('p', 'warn', T.restartWarn));
-    if (confirm === 'leave') warnBox.append(el('p', 'warn', T.leaveWarn));
+    if (confirm === 'leave') warnBox.append(el('p', 'warn', BT?.text?.leaveWarn || T.leaveWarn));
+    if (confirm === 'battleBlank') warnBox.append(el('p', 'warn', BT?.text?.needAnswer || ''));
 
     const nav = el('div', 'quiz-nav');
     const side = el('div', 'side');
@@ -318,8 +334,18 @@ export function createQuizUI(root, {
     nav.append(side);
 
     // 規則（錯 3 題以上…）放在最上面，一開始就看得到
-    const note = session.retry ? (level.retryOf ? T.remade?.note || '' : '') : (ruleNote?.() || '');
+    const note = BT ? '' : session.retry ? (level.retryOf ? T.remade?.note || '' : '') : (ruleNote?.() || '');
     const noteEl = note ? el('p', 'quiz-rule', note) : null;
+    if (BT) {
+      // 錯題小怪：上面是小怪和愛心，下面只有「確定」（不能回上一題）
+      let head = null;
+      try { head = BT.head?.({ ...session.battle }) || null; } catch (err) { console.error(err); }
+      const go = el('div', 'quiz-nav battle-nav');
+      go.append(button(BT.text?.confirm || T.submit, 'btn submit battle-ok', battleConfirm));
+      show([bar, ...(head ? [head] : []), warnBox, card, go], { quiet: !!q.speech });
+      if (focus && input && q.zhMode !== 'zhuyin') input.focus();
+      return;
+    }
     // 提醒（還有幾題沒寫、確定要重新開始嗎…）放在按鈕下面，按了馬上看得到
     show([bar, ...(noteEl ? [noteEl] : []), warnBox, dots, card, nav], { quiet: !!q.speech });
     if (focus && input && q.zhMode !== 'zhuyin') input.focus();
@@ -385,6 +411,24 @@ export function createQuizUI(root, {
     if (confirm === kind) { confirm = null; run(); return; }
     confirm = kind;
     drawQuiz({ focus: false });
+  }
+
+  /** 錯題小怪：這一題按「確定」→ 馬上知道對不對，換下一題；最後一題按了就交卷 */
+  function battleConfirm() {
+    if (!session?.battle || session.finished) return;
+    const qi = session.order[session.current];
+    if (!answered(session, qi)) { confirm = 'battleBlank'; drawQuiz({ focus: false }); return; }
+    let ok = false;
+    try { ok = isCorrect(level.questions[qi], session.answers[qi]); } catch { ok = false; }
+    session.battle.hits.push(ok);
+    session.battle.last = ok ? 'hit' : 'miss';
+    confirm = null;
+    if (session.current < session.order.length - 1) {
+      goTo(session, session.current + 1);
+      drawQuiz();
+      return;
+    }
+    finish(false);
   }
 
   function trySubmit() {
@@ -643,11 +687,12 @@ export function createQuizUI(root, {
     const wrong = wrongIndices(r);
     const { wrong: wrongList, correct: correctList } = partitionResultItems(r);
     const review = createWrongReview(r, { settings });
-    const bonusCoins = wrong.length ? (Number(retryBonus?.(level)) || 0) : 0;
+    const B = level?.meta?.battle ? { ...level.meta.battle, ...(extra.battle || {}) } : null; // 錯題小怪（2026-12-07）
+    const bonusCoins = wrong.length && !B ? (Number(retryBonus?.(level)) || 0) : 0;
     const coinName = text.economy?.coinName || '歐巴幣';
 
     const bar = el('div', 'quiz-bar');
-    const title = el('h2', '', fill(T.resultTitle, { name: level.meta.name }));
+    const title = el('h2', '', B?.title || fill(T.resultTitle, { name: level.meta.name }));
     if (r.retry) title.append(el('span', 'tag', T.retryTag));
     bar.append(title);
 
@@ -656,18 +701,22 @@ export function createQuizUI(root, {
     const big = el('div', 'big', String(r.score));
     big.append(el('small', '', ' / ' + r.total));
     let stamp;
-    if (r.perfect && !r.retry) stamp = el('div', 'stamp', level.meta.lost ? fill(T.stampLost, { n: level.meta.lost }) : T.stampPass);
+    if (B) stamp = el('div', 'stamp' + (r.perfect ? '' : ' miss'), B.stamp || '');
+    else if (r.perfect && !r.retry) stamp = el('div', 'stamp', level.meta.lost ? fill(T.stampLost, { n: level.meta.lost }) : T.stampPass);
     else if (r.perfect) stamp = el('div', 'stamp', T.stampAllFixed);
     else stamp = el('div', 'stamp miss', fill(T.stampMiss, { n: wrong.length }));
     score.append(big, stamp);
     card.append(score);
 
     const timeLine = r.timeUp ? T.timeUp : fill(T.used, { t: mmss(r.used), limit: mmss(r.limit) });
-    card.append(el('p', '', timeLine + (r.perfect || review.active ? '' : T.readTips)));
-    if (!r.retry && extra.record) {
+    if (B) for (const line of B.lines || []) card.append(el('p', 'battle-line', line));
+    else card.append(el('p', '', timeLine + (r.perfect || review.active ? '' : T.readTips)));
+    if (!B && !r.retry && extra.record) {
       card.append(el('p', 'muted', extra.improved && !extra.firstTry ? fill(T.newBest, { n: extra.record.best, total: r.total }) : fill(T.best, { n: extra.record.best, total: r.total, t: mmss(extra.record.used) })));
     }
-    if (r.retry) {
+    if (B) {
+      // 錯題小怪：獎勵和說明已經在 B.lines
+    } else if (r.retry) {
       if (!r.perfect) card.append(el('p', 'muted', T.retryNeedFix || T.retryNotCounted));
       else if (extra.retryAlreadyGot) card.append(el('p', 'muted', T.retryBonusAlreadyGot || T.retryNotCounted));
       else card.append(el('p', 'muted', T.retryNotCounted));
@@ -732,7 +781,7 @@ export function createQuizUI(root, {
     const actions = el('div', 'actions');
     const actionBtns = [];
     let retryBtn = null;
-    if (wrong.length) {
+    if (wrong.length && !B) {
       // 錯題重練換數字（2026-12-07）：先做好新的題目，按鈕上的題數照新的算（可能多 1 題暖身題）
       let retryLv = null;
       try { retryLv = remakeRetry ? remakeRetry(level, wrong) : null; } catch (err) { console.error(err); retryLv = null; }
@@ -747,7 +796,7 @@ export function createQuizUI(root, {
       actions.append(retryBtn);
       actionBtns.push(retryBtn);
     }
-    const againBtn = button(T.again, 'btn ghost', (ev) => {
+    const againBtn = B ? null : button(T.again, 'btn ghost', (ev) => {
       let lv = level;
       try { lv = refresh ? refresh(level) || level : level; } catch (err) { console.error(err); }
       const p = prepare ? prepare(lv) : { level: lv };
@@ -761,9 +810,20 @@ export function createQuizUI(root, {
       }
       start(p?.level || lv);
     });
-    const backBtn = button(backLabel || T.back, 'btn ghost', () => { hide(); onClose?.(); });
-    actions.append(againBtn, backBtn);
-    actionBtns.push(againBtn, backBtn);
+    const backBtn = button(B ? B.backLabel || T.back : backLabel || T.back, 'btn ghost', () => { hide(); if (B) B.onBack?.(); else onClose?.(); });
+    if (B) {
+      // 錯題小怪打輸：看懂錯題以後「再挑戰一次」（換新題目）
+      if (B.againLabel && typeof B.again === 'function') {
+        retryBtn = button(B.againLabel, 'btn retry-main', () => { let nl = null; try { nl = B.again(); } catch (err) { console.error(err); } if (nl) start(nl); });
+        actions.append(retryBtn);
+        actionBtns.push(retryBtn);
+      }
+      actions.append(backBtn);
+      actionBtns.push(backBtn);
+    } else {
+      actions.append(againBtn, backBtn);
+      actionBtns.push(againBtn, backBtn);
+    }
 
     let footerEl = null;
     let lockHintEl = null;

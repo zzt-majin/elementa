@@ -1,0 +1,22 @@
+{
+  "_說明": "錯題小怪（2026-12-07 家長定案，模組 B）。每一種弱點題型在它那座島上冒一隻八爪章魚，一座島最多 maxPerIsland 隻；今天已經答對過這種題型的章魚回到海裡，明天再上岸。挑戰 questions 題同一種題型（數學換數字、其他換題目），全對才算打贏。scales 是章魚的大小：答對 0 天、1 天、2 天…（越來越小）。tries 是出題最多試幾次（湊不到 questions 題不同的題目，這種題型就不冒小怪）。歐巴幣在 economy.json 的 earn.monsterWin，開始時間是 monsterRulesFrom。",
+  "maxPerIsland": 5,
+  "questions": 3,
+  "tries": 80,
+  "scales": [1, 0.78, 0.6],
+  "_look說明": "章魚的樣子：size 是最大那一隻的高度（公尺），speed 是走路速度，wander 是在草地的哪一圈走（草地半徑的幾倍），signY 是牌子在頭上多高。顏色照島：colors 的 key 是島的代號。",
+  "look": {
+    "size": 1.5,
+    "speed": 0.55,
+    "wander": [0.5, 0.8],
+    "keepAway": 1.2,
+    "signY": 0.6,
+    "colors": {
+      "math": "#8fd4f5",
+      "chinese": "#ff9a9a",
+      "english": "#ffd95a",
+      "social": "#8fa8ff",
+      "science": "#8fe0a8"
+    }
+  }
+}

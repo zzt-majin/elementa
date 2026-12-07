@@ -186,8 +186,15 @@ export function createHud(root, text) {
     const card = el('section', 'ex-task' + (X.mode === 'done' ? ' done' : ''));
     if (X.mode === 'done') card.append(el('p', 'ex-task-title', T.taskDone));
     else if (X.mode === 'none') card.append(el('p', 'ex-task-title', T.taskNone));
-    else {
+    else if (X.monster) {
+      // 錯題小怪（2026-12-07 模組 D）：1 關新關卡（或不熟的關）＋打敗 1 隻小怪
+      const title = X.mode === 'review' ? T.taskTitleMonsterReview : T.taskTitleMonster;
+      card.append(el('p', 'ex-task-title', fill(title, { n: X.taskMax - 1 })), el('p', 'ex-task-body', fill(T.taskBody, { coins: X.vals.per, coin: X.vals.coin })));
+      card.append(el('p', 'ex-task-body ex-monster', X.monster.done ? T.taskMonsterDone : fill(X.monster.where ? T.taskMonsterWhere : T.taskMonsterNone, { where: X.monster.where })));
+    } else {
       card.append(el('p', 'ex-task-title', fill(X.mode === 'new' ? T.taskTitleNew : T.taskTitleReview, { n: X.taskMax })), el('p', 'ex-task-body', fill(T.taskBody, { coins: X.vals.per, coin: X.vals.coin })));
+    }
+    if (X.mode !== 'done' && X.mode !== 'none') {
       const r = el('div', 'ex-task-row');
       const b = el('div', 'ex-bar small');
       const f = el('div', 'ex-bar-fill');

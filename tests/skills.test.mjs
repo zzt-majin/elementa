@@ -28,7 +28,7 @@ for (const i of islands) {
 
 test('config：學會要 3 天、只算整關（含綜合練習）、造詞造句不記', () => {
   assert.equal(rules.learnDays, 3);
-  assert.deepEqual(rules.kinds, ['level']);
+  assert.deepEqual(rules.kinds, ['level', 'monster']); // 2026-12-07 模組 B：打贏錯題小怪也算
   assert.ok(rules.skip.has('zh-make-word') && rules.skip.has('zh-make-sentence'));
   assert.equal(skillRules({}).learnDays, 3);
   assert.equal(skillRules({ learnDays: 'x' }).learnDays, 3);

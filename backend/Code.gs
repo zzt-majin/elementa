@@ -25,14 +25,16 @@ const BUILD_KINDS = { '橋': 'bridge', '公路': 'road', '寵物': 'pet', '登�
 // 2026-12-07：第 12 欄「題型對錯」，寫 {"題型代號":[答對幾題,答錯幾題]}（弱點題型用；只有整關和綜合練習有，以前的紀錄空白）
 const LOG_HEADERS = ['時間', '小孩', '關卡代號', '關卡名稱', '答對', '題數', '用時（秒）', '時間到', '類型', '編號', '沒寫題數', '題型對錯'];
 // 作答紀錄的「類型」對應網站帳本的 kind（歐巴幣、寶石照這個算）
-const KINDS = { '整關': 'level', '錯題重練': 'retry', '搶答賽': 'game' };
+const KINDS = { '整關': 'level', '錯題重練': 'retry', '搶答賽': 'game', '錯題小怪': 'monster' }; // 錯題小怪：2026-12-07 模組 B
 
 // 設定項目：程式用的代號、表上的名稱、預設值、可以填的值
 const SETTING_DEFS = [
   { key: 'cards', label: '學習卡開放', def: '測驗後', allowed: ['一開始', '測驗後', '全對後'] },
   { key: 'gamePool', label: '搶答賽題目', def: '測驗後', allowed: ['一開始', '測驗後', '全對後'] },
   { key: 'gameSeconds', label: '搶答賽秒數', def: 60, min: 30, max: 300 },
-  { key: 'wrongPenalty', label: '搶答答錯扣秒', def: 3, min: 0, max: 10 }
+  { key: 'wrongPenalty', label: '搶答答錯扣秒', def: 3, min: 0, max: 10 },
+  // 重點科目（2026-12-07 模組 D）：可以填好幾科，用頓號隔開，例如「數學、英語」；空白 = 沒有重點科目
+  { key: 'focus', label: '重點科目', def: '', list: ['數學', '英語', '國語', '社會', '自然'] }
 ];
 
 // 第一次使用時手動執行一次：建立工作表（重複執行不會覆蓋已填的內容）
@@ -44,7 +46,7 @@ function setup() {
   const s = sheet_(ss, SETTINGS, ['設定', '姐姐', '妹妹', '可以填的值']);
   if (s.getLastRow() < 2) {
     s.getRange(2, 1, SETTING_DEFS.length, 4).setValues(SETTING_DEFS.map(function (d) {
-      const hint = d.allowed ? d.allowed.join('／') : d.min + '～' + d.max;
+      const hint = settingHint_(d);
       return [d.label, d.def, d.def, hint];
     }));
   }
@@ -56,20 +58,41 @@ function setup() {
   secret_();
 }
 
+function settingHint_(d) {
+  if (d.list) return '可以填好幾科，用「、」隔開：' + d.list.join('、') + '（空白 = 沒有）';
+  return d.allowed ? d.allowed.join('／') : d.min + '～' + d.max;
+}
+
 // 讀出某個小孩的設定；欄位空白或填錯就用預設值
 function settings_(name) {
   const out = {};
-  SETTING_DEFS.forEach(function (d) { out[d.key] = d.def; });
+  SETTING_DEFS.forEach(function (d) { out[d.key] = d.list ? [] : d.def; });
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SETTINGS);
   if (!sh) return out;
-  const rows = sh.getDataRange().getDisplayValues();
+  let rows = sh.getDataRange().getDisplayValues();
+  // 新加的設定（例如 2026-12-07 的「重點科目」）：表上還沒有這一行就自動補上，爸媽直接在表上填
+  const have = rows.map(function (r) { return String(r[0]).trim(); });
+  const add = SETTING_DEFS.filter(function (d) { return have.indexOf(d.label) < 0; });
+  if (add.length && rows.length >= 1) {
+    const width = rows[0].length;
+    add.forEach(function (d) {
+      const row = [];
+      for (let c = 0; c < width; c++) row.push('');
+      row[0] = d.label;
+      for (let c = 1; c < width; c++) row[c] = String(rows[0][c]).trim() === '可以填的值' ? settingHint_(d) : (d.list ? '' : d.def);
+      sh.appendRow(row);
+    });
+    rows = sh.getDataRange().getDisplayValues();
+  }
   const col = rows[0].map(function (h) { return String(h).trim(); }).indexOf(name);
   if (col < 0) return out;
   for (let i = 1; i < rows.length; i++) {
     const d = SETTING_DEFS.filter(function (x) { return x.label === String(rows[i][0]).trim(); })[0];
     if (!d) continue;
     const v = String(rows[i][col]).trim();
-    if (d.allowed) {
+    if (d.list) {
+      out[d.key] = v.split(/[、,，\s\/／]+/).filter(function (x, k, a) { return d.list.indexOf(x) >= 0 && a.indexOf(x) === k; });
+    } else if (d.allowed) {
       if (d.allowed.indexOf(v) >= 0) out[d.key] = v;
     } else {
       const n = Number(v);
@@ -142,12 +165,15 @@ function save_(name, d) {
   const levelName = clean_(d.levelName);
   const game = d.kind === 'game';
   if (game !== /^game-/.test(level)) return { ok: false, error: 'bad' };
-  const retry = !game && d.retry === true;
-  const kind = game ? '搶答賽' : retry ? '錯題重練' : '整關';
+  // 錯題小怪（2026-12-07 模組 B）：代號是 mon-題型，不記進「進度」工作表
+  const monster = d.kind === 'monster';
+  if (monster !== /^mon-/.test(level)) return { ok: false, error: 'bad' };
+  const retry = !game && !monster && d.retry === true;
+  const kind = game ? '搶答賽' : monster ? '錯題小怪' : retry ? '錯題重練' : '整關';
   const id = /^[\w-]{1,40}$/.test(String(d.id || '')) ? String(d.id) : '';
   // 沒寫幾題（2026-11-28 加：錯 3 題以上時，寫完、時間到、沒寫完就交卷給的歐巴幣不一樣）；舊版網站沒送就空白
   const blanks = Number(d.blanks);
-  const blanksCell = !game && Number.isInteger(blanks) && blanks >= 0 && blanks <= Math.ceil(total - score) ? blanks : '';
+  const blanksCell = !game && !monster && Number.isInteger(blanks) && blanks >= 0 && blanks <= Math.ceil(total - score) ? blanks : '';
   // 題型對錯（2026-12-07）：整關和綜合練習記每一題；搶答賽只記弱點題型（答對的多給歐巴幣）；錯題重練不記；舊版網站沒送就空白
   const skillsCell = !retry ? skills_(d.skills) : '';
   const now = new Date();
@@ -164,7 +190,7 @@ function save_(name, d) {
     if (log.getRange(1, 11).getValue() === '') log.getRange(1, 11).setValue(LOG_HEADERS[10]); // 舊的工作表補上「沒寫題數」標題
     if (log.getRange(1, 12).getValue() === '') log.getRange(1, 12).setValue(LOG_HEADERS[11]); // 舊的工作表補上「題型對錯」標題
     log.appendRow([now, name, level, levelName, score, total, used, d.timeUp === true ? '是' : '', kind, id, blanksCell, skillsCell]);
-    if (!retry) {
+    if (!retry && !monster) {
       const sh = ss.getSheetByName(PROGRESS);
       const rows = sh.getDataRange().getValues();
       let at = -1;

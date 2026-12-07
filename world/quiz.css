@@ -177,3 +177,22 @@
   .review-ack-row { justify-content: stretch; }
   .review-ack { width: 100%; }
 }
+
+/* 錯題小怪的戰鬥畫面（2026-12-07 模組 B）：上面章魚和愛心，下面只有「確定」 */
+.battle-head { display: flex; align-items: center; gap: 14px; margin: 0; padding: 10px 14px; border-radius: 16px; background: #fff8f0; box-shadow: 0 2px 0 #ffd3e0; }
+.battle-head .octo { flex: none; transition: transform 0.2s; }
+.battle-head .octo-hurt { animation: octo-hurt 0.45s; }
+.battle-head .octo-laugh { animation: octo-laugh 0.6s; }
+@keyframes octo-hurt { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px) rotate(-6deg); } 75% { transform: translateX(6px) rotate(6deg); } }
+@keyframes octo-laugh { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+.battle-info { min-width: 0; }
+.battle-name { margin: 0; font-size: 18px; font-weight: 700; color: #5a3d4f; }
+.battle-hearts { margin: 2px 0; font-size: 24px; letter-spacing: 4px; }
+.battle-hearts .heart { color: #ff5c8a; }
+.battle-hearts .heart.gone { color: #d9cdd3; }
+.battle-say { margin: 0; font-size: 15px; color: #7a6070; }
+.battle-say.hit { color: #2f9e76; font-weight: 700; }
+.battle-say.miss { color: #c0567a; }
+.battle-nav { justify-content: center; }
+.battle-nav .battle-ok { min-width: 160px; min-height: 44px; font-size: 17px; }
+.battle-line { margin: 4px 0; font-size: 16px; line-height: 1.6; }

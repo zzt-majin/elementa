@@ -131,6 +131,9 @@ export function createCloud({ settings, store, fetchFn, onStatus = () => {}, onP
       // 搶答賽（kind: 'game'）的代號一定是 game- 開頭，後台也這樣檢查
       const game = summary.kind === 'game';
       if (game !== /^game-/.test(summary.level)) return false;
+      // 錯題小怪（2026-12-07 模組 B）：代號是 mon-題型，後台也這樣檢查
+      const monster = summary.kind === 'monster';
+      if (monster !== /^mon-/.test(summary.level)) return false;
       // 編號：交卷時給的 summary.id（帳本用同一個），沒有才自己編
       const item = {
         t: /^[\w-]{1,40}$/.test(summary.id || '') ? summary.id : now() + '-' + Math.random().toString(36).slice(2, 8),
@@ -141,9 +144,9 @@ export function createCloud({ settings, store, fetchFn, onStatus = () => {}, onP
         total: summary.total,
         used: summary.used,
         timeUp: !!summary.timeUp,
-        ...(game || !Number.isInteger(summary.blanks) ? {} : { blanks: summary.blanks }),
-        retry: !game && !!summary.retry,
-        ...(game ? { kind: 'game' } : {}),
+        ...(game || monster || !Number.isInteger(summary.blanks) ? {} : { blanks: summary.blanks }),
+        retry: !game && !monster && !!summary.retry,
+        ...(game ? { kind: 'game' } : monster ? { kind: 'monster' } : {}),
         // 題型對錯（2026-12-07 弱點題型）：整關和綜合練習；搶答賽是弱點題型的對錯（模組 E）；錯題重練不送
         ...(!summary.retry && summary.skills && Object.keys(summary.skills).length ? { skills: summary.skills } : {}),
       };

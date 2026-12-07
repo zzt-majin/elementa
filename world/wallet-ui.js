@@ -111,6 +111,10 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
         s: row.score,
       });
     }
+    if (row.type === 'monster') {
+      // 錯題小怪（2026-12-07 模組 B）：mon-題型
+      return fill(t.monster || '{island}・打敗錯題小怪', { island: islandName(row.island) });
+    }
     if (row.type === 'login') return fill(t.login || '每日登入第 {n} 天', { n: row.n });
     if (row.type === 'milestone') return fill(t.milestone || '累計登入 {days} 天成就', { days: row.days });
     if (row.type === 'gwWin') {
