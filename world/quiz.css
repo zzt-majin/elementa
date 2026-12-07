@@ -22,6 +22,8 @@
 .fill input:focus-visible { outline: 3px solid var(--deep); outline-offset: 2px; }
 .warns:empty { display: none; }
 .quiz-rule { margin: 0; padding: 8px 14px; border-radius: 12px; background: #fff8dc; color: #6b4a00; font-size: 15px; line-height: 1.5; box-shadow: 0 2px 0 #f3d98a; }
+/* 錯題重練換數字（2026-12-07）：這一題換了什麼 */
+.remade-tag { display: inline-block; margin: 2px 0 6px; padding: 3px 10px; border-radius: 999px; background: #eaf6ff; color: #1d5f8a; font-size: 14px; font-weight: 700; }
 .warn { margin: 0; color: #c21d36; font-weight: 700; }
 .quiz-nav, .quiz-wrap > .side { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
 .quiz-wrap > .side { justify-content: flex-start; }

@@ -349,4 +349,19 @@ await test('家長驗證碼（方案 1）：支援正確、錯誤、未設定、
   assert.deepEqual(await offCloud.verifyParent('8866'), { ok: false, error: 'off' });
 });
 
+await test('題型對錯（2026-12-07）：整關送 skills，錯題重練和沒有題型時不送', async () => {
+  const b = fakeBackend();
+  const { cloud } = setup(b);
+  await cloud.login('姐姐', 'pw1');
+  cloud.enqueue(summary({ skills: { 'dec-div': [2, 1] } }));
+  cloud.enqueue(summary({ retry: true, skills: { 'dec-div': [1, 0] } }));
+  cloud.enqueue(summary({ skills: {} }));
+  await cloud.flush();
+  const saves = b.calls.filter((c) => c.action === 'save');
+  assert.equal(saves.length, 3);
+  assert.deepEqual(saves[0].skills, { 'dec-div': [2, 1] });
+  assert.equal(saves[1].skills, undefined);
+  assert.equal(saves[2].skills, undefined);
+});
+
 console.log(passed + ' 項通過' + (process.exitCode ? '，有失敗' : ''));

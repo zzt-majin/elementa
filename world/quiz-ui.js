@@ -27,9 +27,11 @@ import { ensureZhuyinFont, appendRubyText, buildZhuyinKeypad, buildPunctBar } fr
  * speaker：world/speech.js 的 createSpeaker()；題目有「語音」時顯示喇叭按鈕（聽寫題只有喇叭，不顯示英文）。
  * prepare(level)：按「整關再挑戰」時，照第幾次打折限時（回傳 { level }），今天寫滿了回傳 { block: true }。
  * parentPin / pendingStore / kidOf / onPendingChange：國語造詞造句的家長本機 PIN 驗證與待檢核暫存。
+ * remakeRetry(level, wrong)：錯題重練要做的新題目（數學換數字、題庫題選項換位置而且延後，engine/retry.js）；
+ *   回傳 null 或不給就照舊（原來的錯題再做一次）。
  */
 export function createQuizUI(root, {
-  text, settings, onResult, onClose, onOpenChange, onQuiet, refresh, ruleNote, speaker, prepare,
+  text, settings, onResult, onClose, onOpenChange, onQuiet, refresh, ruleNote, speaker, prepare, remakeRetry,
   retryBonus, parentPin, pendingStore, kidOf, onPendingChange, useCloudParent, verifyParent,
 }) {
   const T = text.quiz;
@@ -169,7 +171,11 @@ export function createQuizUI(root, {
     const promptEl = el('p', 'prompt' + (isZh ? ' zh-prompt' : ''));
     if (isZh) appendRubyText(promptEl, q.text);
     else promptEl.textContent = q.text;
-    card.append(el('p', 'muted', fill(T.counter, { n: session.current + 1, total: n })), promptEl);
+    card.append(el('p', 'muted', fill(T.counter, { n: session.current + 1, total: n })));
+    // 錯題重練換數字（2026-12-07）：告訴小孩這一題換了什麼
+    const remadeText = q.remade === 'shuffle' && q.type !== '選擇' && !Array.isArray(q.tiles) ? T.remade?.again : T.remade?.[q.remade];
+    if (remadeText) card.append(el('p', 'remade-tag', remadeText));
+    card.append(promptEl);
     if (q.image) card.append(picture(q.image, 'quiz-pic' + (q.widePic ? ' quiz-pic-wide' : '')));
     if (q.speech) {
       card.append(speakButtons(speaker, q.speech, text.speech || {}, {
@@ -312,7 +318,7 @@ export function createQuizUI(root, {
     nav.append(side);
 
     // 規則（錯 3 題以上…）放在最上面，一開始就看得到
-    const note = session.retry ? '' : (ruleNote?.() || '');
+    const note = session.retry ? (level.retryOf ? T.remade?.note || '' : '') : (ruleNote?.() || '');
     const noteEl = note ? el('p', 'quiz-rule', note) : null;
     // 提醒（還有幾題沒寫、確定要重新開始嗎…）放在按鈕下面，按了馬上看得到
     show([bar, ...(noteEl ? [noteEl] : []), warnBox, dots, card, nav], { quiet: !!q.speech });
@@ -727,10 +733,17 @@ export function createQuizUI(root, {
     const actionBtns = [];
     let retryBtn = null;
     if (wrong.length) {
+      // 錯題重練換數字（2026-12-07）：先做好新的題目，按鈕上的題數照新的算（可能多 1 題暖身題）
+      let retryLv = null;
+      try { retryLv = remakeRetry ? remakeRetry(level, wrong) : null; } catch (err) { console.error(err); retryLv = null; }
+      if (retryLv && !retryLv.questions?.length) retryLv = null;
+      const retryN = retryLv ? retryLv.questions.length : wrong.length;
       const retryLabel = bonusCoins > 0
-        ? fill(T.retryWithBonus || T.retry, { n: wrong.length, coins: bonusCoins, coin: coinName })
-        : fill(T.retry, { n: wrong.length });
-      retryBtn = button(retryLabel, 'btn retry-main', () => start(level, { only: wrong, skipNotice: true }));
+        ? fill(T.retryWithBonus || T.retry, { n: retryN, coins: bonusCoins, coin: coinName })
+        : fill(T.retry, { n: retryN });
+      retryBtn = button(retryLabel, 'btn retry-main', () => (retryLv
+        ? start(retryLv, { only: retryLv.questions.map((_, i) => i), skipNotice: true })
+        : start(level, { only: wrong, skipNotice: true })));
       actions.append(retryBtn);
       actionBtns.push(retryBtn);
     }

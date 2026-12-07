@@ -570,6 +570,16 @@ button.shop-tab.on { background: var(--main); color: #fff; }
 .m-rec-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
 .m-rec-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .m-rec-list .btn { margin-left: auto; min-height: 36px; }
+/* 我的弱點題型（2026-12-07） */
+.m-weak { background: #fff4f6; border: 1px solid #ffc9d6; border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; }
+.m-weak h3 { margin: 0 0 4px; }
+.m-weak-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.m-weak-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.m-weak .w-dots { letter-spacing: 2px; color: #d9b8c2; font-style: normal; }
+.m-weak .w-dots i { font-style: normal; }
+.m-weak .w-dots i.on { color: #e85d8a; }
+.m-weak .w-need { color: #b2365f; font-weight: 700; }
+.m-weak .w-learned { margin: 8px 0 0; color: #2f7d32; font-weight: 700; }
 .m-how { margin-bottom: 10px; font-size: 14px; }
 .m-how summary { cursor: pointer; font-weight: 700; color: #5b4a99; min-height: 32px; }
 .m-how-list { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 4px; }

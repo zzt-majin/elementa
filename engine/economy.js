@@ -140,6 +140,27 @@ export function localDay(ms = Date.now()) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
+/**
+ * 題型對錯（2026-12-07 弱點題型）：{ 題型代號: [答對幾題, 答錯幾題] }。
+ * 可以是物件或 JSON 字串（試算表那一欄）；不合格的題型丟掉，一個都沒有回傳 null。
+ */
+export function cleanSkills(v) {
+  let o = v;
+  if (typeof o === 'string') { try { o = JSON.parse(o); } catch { return null; } }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const out = {};
+  let n = 0;
+  for (const [k, x] of Object.entries(o)) {
+    if (n >= 60 || !/^[a-z0-9-]{1,60}$/.test(k) || !Array.isArray(x) || x.length !== 2) continue;
+    const r = Number(x[0]);
+    const w = Number(x[1]);
+    if (!Number.isInteger(r) || !Number.isInteger(w) || r < 0 || w < 0 || r > 200 || w > 200 || r + w === 0) continue;
+    out[k] = [r, w];
+    n += 1;
+  }
+  return n ? out : null;
+}
+
 /** 整理一筆作答紀錄；不合格回傳 null */
 export function cleanEntry(e) {
   if (!e || typeof e !== 'object') return null;
@@ -159,6 +180,8 @@ export function cleanEntry(e) {
     const v = e[k] === '' || e[k] === null || e[k] === undefined ? NaN : Number(e[k]);
     if (Number.isFinite(v) && v >= 0 && v <= 36000) out[k] = Math.round(v);
   }
+  // 題型對錯（2026-12-07；以前的紀錄沒有）
+  if (e.skills && kind !== 'game') { const sk = cleanSkills(e.skills); if (sk) out.skills = sk; }
   return out;
 }
 

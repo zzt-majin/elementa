@@ -52,7 +52,7 @@ export function levelCfg(level, cfg = {}) {
   if (level?.meta?.subject === '數學' && !cfg?.banks) return cfg;
   const bank = cfg?.banks?.[id];
   if (!bank) throw new Error('讀不到教材檔 ' + id + '.md');
-  return { ...cfg, bank };
+  return { ...cfg, bank, bankId: id }; // bankId：弱點題型用（自然、社會照教材檔第幾部分分題型）
 }
 
 /** 檢查一題；有問題回傳說明，沒問題回傳空字串 */
@@ -83,7 +83,7 @@ export function generateQuestion(type, rng, cfg = {}) {
     let q;
     try { q = gen(r, cfg); } catch (err) { if (isRetry(err)) continue; throw err; }
     const bad = checkQuestion(q);
-    if (!bad) return { options: [], answers: [], unit: '', speech: '', ...q, gen: type };
+    if (!bad) return { options: [], answers: [], unit: '', speech: '', ...q, gen: type, ...(cfg.bankId ? { bankId: cfg.bankId } : {}) };
     lastErr = bad;
   }
   throw new Error(type + ' 出不出合格的題目（' + (lastErr || '數字條件太嚴') + '），請放寬數字範圍');

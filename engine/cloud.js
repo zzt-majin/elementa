@@ -144,6 +144,8 @@ export function createCloud({ settings, store, fetchFn, onStatus = () => {}, onP
         ...(game || !Number.isInteger(summary.blanks) ? {} : { blanks: summary.blanks }),
         retry: !game && !!summary.retry,
         ...(game ? { kind: 'game' } : {}),
+        // 題型對錯（2026-12-07 弱點題型）：只有整關和綜合練習有
+        ...(!game && !summary.retry && summary.skills && Object.keys(summary.skills).length ? { skills: summary.skills } : {}),
       };
       push(item);
       api.flush();

@@ -206,6 +206,30 @@ export function createHud(root, text) {
     return out;
   }
 
+  /** 「我的弱點題型」：每一種題型一行，圓點是答對了幾天（W = { learnDays, showMax, weak, learned }） */
+  function weakSection(W, T) {
+    const sec = el('section', 'm-weak');
+    sec.append(el('h3', '', T.weakTitle || ''));
+    sec.append(el('p', 'muted', fill(T.weakHow || '', { d: W.learnDays })));
+    if (!W.weak.length) sec.append(el('p', 'muted', W.learned.length ? T.weakAllDone || '' : T.weakNone || ''));
+    else {
+      const ul = el('ul', 'm-weak-list');
+      for (const x of W.weak.slice(0, W.showMax)) {
+        const li = el('li');
+        const dots = el('span', 'w-dots');
+        dots.setAttribute('aria-hidden', 'true');
+        for (let i = 0; i < W.learnDays; i++) dots.append(el('i', i < x.days ? 'on' : '', i < x.days ? '●' : '○'));
+        li.append(dots, el('strong', '', x.name), el('span', 'w-need', fill(T.weakNeed || '', { n: x.need })));
+        if (x.today) li.append(el('span', 'muted w-today', T.weakToday || ''));
+        ul.append(li);
+      }
+      sec.append(ul);
+      if (W.weak.length > W.showMax) sec.append(el('p', 'muted', fill(T.weakMore || '', { n: W.weak.length - W.showMax })));
+    }
+    if (W.learned.length) sec.append(el('p', 'w-learned', fill(T.weakLearned || '', { list: W.learned.map((x) => x.name).join('、') })));
+    return sec;
+  }
+
   /** 「我的熟練度」分頁：圖例、今天推薦、怎麼算、一個單元一行小方塊（點了就開始寫） */
   function masteryPage(M, extra) {
     const T = M.text;
@@ -241,6 +265,8 @@ export function createHud(root, text) {
       rec.append(ul);
     }
     box.append(rec);
+    // 我的弱點題型（2026-12-07）：答錯過的題型，還要再對幾天才算學會
+    if (M.weak) box.append(weakSection(M.weak, T));
     // 熟練度怎麼算？（寫給小孩看）
     const how = el('details', 'm-how');
     how.append(el('summary', '', T.howTitle));

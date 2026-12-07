@@ -444,6 +444,7 @@ function zhUsageChoose(rng, cfg) {
     lang: 'zh',
     text: `${head}${question.replace(/\\n/g, '\n')}`,
     options: opts(rng, right, wrongs),
+    topic: cat || '', // 弱點題型照類別分（修辭、一字多義、成語…）
     tip: it.opts.tip || `正確答案是「${right}」。`,
   };
 }

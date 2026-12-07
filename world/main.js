@@ -52,7 +52,10 @@ import { createPetVoice } from './pet-voice.js';
 import { createQuizUI } from './quiz-ui.js';
 import { createCardsUI } from './cards-ui.js';
 import { cardSettings, ruleFor, cardState } from '../engine/cards.js';
-import { materialize, mixLevel, levelCfg } from '../engine/generate.js';
+import { materialize, mixLevel, levelCfg, generateQuestion } from '../engine/generate.js';
+import { skillRules, tallySkills, skillStatus, skillName } from '../engine/skills.js';
+import { buildRetryLevel } from '../engine/retry.js';
+import { createRng, newSeed } from '../engine/rng.js';
 import { loadBanks } from '../engine/words.js';
 import { createSpeaker } from './speech.js';
 import { raceSettings, rulesFor, raceId, poolState, buildPool, createDrawer, raceSummary, shouldRecord } from '../games/quiz-race/race.js';
@@ -148,7 +151,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     removeItem: (k) => { if (testMode && testMemStore) testMemStore.removeItem(k); else globalThis.localStorage?.removeItem?.(k); },
   };
 
-  const [subjects, theme, world, text, quizConfig, cardsConfig, mixConfig, gameConfig, economyConfig, familyConfig, musicLoaded, calendarConfig, petsConfig, speechConfig, toysConfig, updatesConfig, gameWorldConfig, salonConfig] = await Promise.all([
+  const [subjects, theme, world, text, quizConfig, cardsConfig, mixConfig, gameConfig, economyConfig, familyConfig, musicLoaded, calendarConfig, petsConfig, speechConfig, toysConfig, updatesConfig, gameWorldConfig, salonConfig, skillsConfig] = await Promise.all([
     ...['subjects', 'theme', 'world', 'text'].map((n) => getJSON(configPath + n + '.json')),
     getJSON(configPath + 'quiz.json').catch(() => ({})), // 沒有 quiz.json 就用引擎預設
     getJSON(configPath + 'cards.json').catch(() => ({})), // 沒有 cards.json 就用引擎預設
@@ -164,7 +167,11 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     getJSON(configPath + 'updates.json').catch(() => ({})), // 版本更新公告：跳幾天、歷史清單先列幾版
     getJSON(configPath + 'gameworld.json').catch(() => ({})), // 遊戲世界（任意門、3D 遊樂園、大老二）
     getJSON(configPath + 'salon.json').catch(() => ({})), // 商店「造型室」（臉部與服裝各 20 種）
+    getJSON(configPath + 'skills.json').catch(() => ({})), // 弱點題型（2026-12-07）：題型怎麼分、學會要幾天
   ]);
+  const skillR = skillRules(skillsConfig);
+  // 錯題重練換數字（2026-12-07）：config/quiz.json 的 retryRemake
+  const retryR = quizConfig?.retryRemake || {};
   const gwConf = gameWorldRules(gameWorldConfig);
   const salonConf = salonRules(salonConfig);
   const GW = () => text.gameWorld || {};
@@ -527,6 +534,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const island = islandOfSubject(summary.subject);
     const entry = { id: summary.id, at: Date.parse(summary.at) || Date.now(), level: summary.level, island, score: summary.score, total: summary.total, kind };
     if (kind !== 'game') { entry.timeUp = !!summary.timeUp; entry.blanks = summary.blanks; entry.used = summary.used; entry.limit = summary.limit; }
+    if (kind === 'level' && summary.skills) entry.skills = summary.skills; // 題型對錯（2026-12-07 弱點題型）
     ledger.add(k, entry);
     const ev = walletOf(k).events.find((x) => x.id === summary.id);
     showWallet();
@@ -604,6 +612,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     // 作答畫面最上面的歐巴幣規則（錯題重練、在姐妹的島上不顯示）
     ruleNote: () => (visitActivity ? '' : fill(RW().quizNote, { w: econ.wrongRates.length, coin: coinName(), ...econ.manyWrong })),
     refresh: (l) => freshen(l), // 「整關再挑戰」出新題目
+    remakeRetry: (l, wrong) => remakeRetry(l, wrong), // 錯題重練換數字、選項換位置（2026-12-07）
     // 「整關再挑戰」：一樣算第幾次、限時打折、一天 5 次（在姐妹的島上不算）
     prepare: (l) => (visitActivity ? { level: l } : prepareRun(l)),
     // 預估此刻把這關錯題全部訂正答對能拿幾枚歐巴幣（每關每天一次；姐妹島拜訪時為 0）
@@ -626,6 +635,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       if (visitActivity) return { rewardText: visitResultText() };
       const info = progress.record(level.meta.kid, level.meta.id, result);
       const summary = { ...resultSummary(result, level), id: newEntryId() };
+      if (!result.retry) summary.skills = tallySkills(result.items, skillR); // 題型對錯（錯題重練不算）
       const baseReward = earn(summary.kid, summary, result.retry ? 'retry' : 'level');
       const retryAlreadyGot = !!(result.retry && result.perfect && !baseReward && econ.retryPerfectDaily > 0 && Date.now() >= econ.retryBonusFrom);
       const rewardText = testMode ? [baseReward, TM().noRecord || '（測試模式：不記錄成績與收支）'].filter(Boolean).join(' ') : baseReward;
@@ -2520,6 +2530,20 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (l.meta.mix) return buildMix(l.meta.mixUnits, l.meta.mixPreset, l.meta.subject, l.meta.kid);
     return materialize(l, { cfg: genCfg[l.meta.subject] });
   }
+  /** 錯題重練（2026-12-07 模組 C）：數學換新數字、題庫題選項換位置而且延後；關掉（on: false）回傳 null 照舊 */
+  function remakeRetry(l, wrong) {
+    if (retryR.on === false) return null;
+    const subject = l.meta.subject;
+    const rng = createRng(newSeed());
+    const numberGens = new Set(Array.isArray(retryR.numberGens) ? retryR.numberGens : []);
+    const noWarmup = new Set(Array.isArray(retryR.noWarmup) ? retryR.noWarmup : []);
+    return buildRetryLevel(l, wrong, {
+      rng,
+      regen: (q) => generateQuestion(q.gen, rng.fork(), { ...levelCfg({ meta: { bank: q.bankId } }, genCfg[subject] || {}), _batch: {}, _batchCount: 1 }),
+      isNumberGen: (g) => !/^(en|zh|sci|soc)-/.test(g) || numberGens.has(g),
+      canWarmup: (g) => !noWarmup.has(g),
+    });
+  }
   function safeFresh(l) {
     try { return freshen(l); } catch (err) { console.error(err); hud.showErrors([{ file: l.meta.id, message: err.message }]); return null; }
   }
@@ -2635,9 +2659,19 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         rec,
       ),
       explore: exploreExtra(def, all, byLevel),
+      weak: weakSkillsOf(def),
       tab: () => store.get('towerTab.' + kid) || 'levels',
       setTab: (t) => store.set('towerTab.' + kid, t),
     };
+  }
+  /** 這座島的弱點題型（2026-12-07，規則在 engine/skills.js）：還沒學會的、已經學會的 */
+  function weakSkillsOf(def) {
+    if (!kid || !def) return null;
+    const history = ledger.history(kid).map(cleanEntry).filter(Boolean);
+    const st = skillStatus(history, { rules: skillR, island: def.code });
+    const banks = Object.values(genCfg).find((c) => c?.banks)?.banks || {};
+    const named = (x) => ({ ...x, name: skillName(x.code, skillR, banks) });
+    return { learnDays: skillR.learnDays, showMax: skillR.showMax, weak: st.weak.map(named), learned: st.learned.map(named) };
   }
   // ---------- 探險新關卡（2026-12-04，規則在 engine/economy.js 的 computeWallet、exploreStatus） ----------
   function XT() { return text.explore || {}; }

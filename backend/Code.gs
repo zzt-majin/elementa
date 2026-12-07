@@ -22,7 +22,8 @@ const BOARD_HEADERS = ['時間', '日期', '作者', '身分', '文字', '手寫
 // 2026-11-29：「材料」是撿到的木材石材（寶石欄寫 {"wood":30,"stone":10}，是拿到的、不是花掉的）；
 // 「建築」「擺放」給之後的魔杖蓋建築用（建築的寶石欄是花掉的木材石材）
 const BUILD_KINDS = { '橋': 'bridge', '公路': 'road', '寵物': 'pet', '登入': 'login', '裝備': 'item', '額度': 'slot', '造型': 'look', '材料': 'harvest', '建築': 'craft', '擺放': 'place' };
-const LOG_HEADERS = ['時間', '小孩', '關卡代號', '關卡名稱', '答對', '題數', '用時（秒）', '時間到', '類型', '編號', '沒寫題數'];
+// 2026-12-07：第 12 欄「題型對錯」，寫 {"題型代號":[答對幾題,答錯幾題]}（弱點題型用；只有整關和綜合練習有，以前的紀錄空白）
+const LOG_HEADERS = ['時間', '小孩', '關卡代號', '關卡名稱', '答對', '題數', '用時（秒）', '時間到', '類型', '編號', '沒寫題數', '題型對錯'];
 // 作答紀錄的「類型」對應網站帳本的 kind（歐巴幣、寶石照這個算）
 const KINDS = { '整關': 'level', '錯題重練': 'retry', '搶答賽': 'game' };
 
@@ -147,6 +148,8 @@ function save_(name, d) {
   // 沒寫幾題（2026-11-28 加：錯 3 題以上時，寫完、時間到、沒寫完就交卷給的歐巴幣不一樣）；舊版網站沒送就空白
   const blanks = Number(d.blanks);
   const blanksCell = !game && Number.isInteger(blanks) && blanks >= 0 && blanks <= Math.ceil(total - score) ? blanks : '';
+  // 題型對錯（2026-12-07）：只記整關和綜合練習；舊版網站沒送就空白
+  const skillsCell = !game && !retry ? skills_(d.skills) : '';
   const now = new Date();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
@@ -159,7 +162,8 @@ function save_(name, d) {
       return { ok: true, progress: progress_(name), history: history_(name) };
     }
     if (log.getRange(1, 11).getValue() === '') log.getRange(1, 11).setValue(LOG_HEADERS[10]); // 舊的工作表補上「沒寫題數」標題
-    log.appendRow([now, name, level, levelName, score, total, used, d.timeUp === true ? '是' : '', kind, id, blanksCell]);
+    if (log.getRange(1, 12).getValue() === '') log.getRange(1, 12).setValue(LOG_HEADERS[11]); // 舊的工作表補上「題型對錯」標題
+    log.appendRow([now, name, level, levelName, score, total, used, d.timeUp === true ? '是' : '', kind, id, blanksCell, skillsCell]);
     if (!retry) {
       const sh = ss.getSheetByName(PROGRESS);
       const rows = sh.getDataRange().getValues();
@@ -318,7 +322,7 @@ function buildRows_(want, noLogin) {
 function history_(name) {
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(LOG);
   if (!sh || sh.getLastRow() < 2) return [];
-  const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 11).getValues();
+  const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 12).getValues();
   const out = [];
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
@@ -330,6 +334,7 @@ function history_(name) {
     if (String(r[7]) === '是') e.timeUp = true;
     if (r[10] !== '' && r[10] !== null && isFinite(Number(r[10]))) e.blanks = Number(r[10]);
     if (r[6] !== '' && r[6] !== null && isFinite(Number(r[6]))) e.used = Number(r[6]); // 用時（熟練度的「精通」看這個，2026-12-01）
+    if (r[11]) { try { e.skills = JSON.parse(String(r[11])); } catch (err) { /* 壞掉的就當沒有 */ } } // 題型對錯（2026-12-07）
     out.push(e);
   }
   return out;
@@ -379,6 +384,23 @@ function sheet_(ss, name, headers) {
     s.setFrozenRows(1);
   }
   return s;
+}
+
+// 題型對錯：{ 題型代號: [答對, 答錯] } 整理成 JSON 文字；不合格的題型丟掉，一個都沒有回傳空白
+function skills_(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return '';
+  const out = {};
+  let n = 0;
+  Object.keys(v).forEach(function (k) {
+    const x = v[k];
+    if (n >= 60 || !/^[a-z0-9-]{1,60}$/.test(k) || !Array.isArray(x) || x.length !== 2) return;
+    const r = Number(x[0]);
+    const w = Number(x[1]);
+    if (!(Math.floor(r) === r && Math.floor(w) === w && r >= 0 && w >= 0 && r <= 200 && w <= 200 && r + w > 0)) return;
+    out[k] = [r, w];
+    n++;
+  });
+  return n ? JSON.stringify(out) : '';
 }
 
 // 寫進試算表前先整理文字，避免被當成公式

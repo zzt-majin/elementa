@@ -6,5 +6,11 @@
   "tickMs": 250,
   "warnBlankOnSubmit": true,
   "reviewWrongSeconds": 2,
-  "requireWrongReview": true
+  "requireWrongReview": true,
+  "_retryRemake說明": "錯題重練換數字（2026-12-07 家長定案）。數學的題目換同一種題型的新數字；國語、英語、自然、社會從教材檔抽的題目，選項換位置、排到後面再做，整份都是這種題目時最前面先多 1 題同一種題型的新題目。numberGens：不是數學、但也是算出來的題型（也換新數字）。noWarmup：不加暖身新題目的題型（要爸媽檢核的造詞造句）。on 改成 false 就回到以前（原來的題目再做一次）。",
+  "retryRemake": {
+    "on": true,
+    "numberGens": ["soc-scale", "sci-mirror-angle"],
+    "noWarmup": ["zh-make-word", "zh-make-sentence"]
+  }
 }
