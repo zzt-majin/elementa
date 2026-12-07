@@ -28,19 +28,19 @@ const rules = { ...economyRules({ ...econRaw, coinsResetAt: '' }), skillRules: S
 const H = 3600000;
 const D = 86400000;
 const DAY = new Date(2026, 11, 10, 9).getTime(); // 12/10（小怪規則以後）
-const BEFORE = new Date(2026, 11, 8, 9).getTime(); // 12/8（小怪規則以前）
+const BEFORE = new Date(2026, 11, 7, 8).getTime(); // 12/7 早上（小怪規則 12/7 17:30 以前）
 let seq = 0;
 const lv = (score, total, at, skills, level = 'jie-6a-math-unit-0' + ((seq % 5) + 1), extra = {}) => ({ id: 'x' + (++seq), at, level, island: 'math', score, total, kind: 'level', blanks: 0, skills, ...extra });
 const mon = (code, at, score = 3, total = 3) => ({ ...monsterEntry({ id: 'm' + (++seq), at, code, island: 'math', score, total }) });
 
-test('config：一座島最多 5 隻、3 題、越來越小；12/9 開始、打贏 +8', () => {
+test('config：一座島最多 5 隻、3 題、越來越小；12/7 下午 5 點半開始、打贏 +8', () => {
   assert.equal(MR.maxPerIsland, 5);
   assert.equal(MR.questions, 3);
   assert.deepEqual(MR.scales, [1, 0.78, 0.6]);
   assert.equal(monsterRules({ maxPerIsland: 'x', scales: [0] }).maxPerIsland, 5);
   assert.deepEqual(monsterRules({ scales: [0] }).scales, [1, 0.78, 0.6]);
   assert.equal(rules.monsterWin, 8);
-  assert.equal(rules.monsterFrom, Date.parse('2026-12-09T00:00:00+08:00'));
+  assert.equal(rules.monsterFrom, Date.parse('2026-12-07T17:30:00+08:00'));
   assert.equal(economyRules({}).monsterFrom, Infinity);
   assert.ok(SR.kinds.includes('monster'));
 });
