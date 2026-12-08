@@ -63,6 +63,8 @@ export async function loadBanks(levels, folder, fetchText) {
 
 // ---------- 學習卡 ----------
 
+const VOWEL_NAME = { a: '長母音 a（/eɪ/）', e: '長母音 e（/i/）', i: '長母音 i（/aɪ/）', o: '長母音 o（/oʊ/）', u: '長母音 u（/u/、/ju/）' };
+const cap1 = (w) => String(w).charAt(0).toUpperCase() + String(w).slice(1);
 const SOFT_TIP = 'c 後面接 e、i、y 時唸 /s/（軟 c）。';
 const HARD_TIP = 'c 後面接 a、o、u、子音或在字尾時唸 /k/（硬 c）。';
 
@@ -100,7 +102,12 @@ export function bankCards(bank, sections, { picPath = '' } = {}) {
       else if (key === 'vowel-a') card = { front: a, speech: a, answer: b, tip: '長母音 a（唸 /eɪ/），寫成 ' + (opts.spell || '') + '。' };
       else if (key === 'vowel-e') card = { front: a, speech: a, answer: b, tip: '長母音 e（唸 /i/），寫成 ' + (opts.spell || '') + '。' };
       else if (key === 'vowel-i') card = { front: a, speech: a, answer: b, tip: '長母音 i（唸 /aɪ/），寫成 ' + (opts.spell || '') + '。' };
-      else if (key === 'vowel-triples') card = { front: a + ' ／ ' + b + ' ／ ' + c, speech: a + ', ' + b + ', ' + c, answer: opts.zh || (a + '、' + b + '、' + c), tip: '依序是長母音 a（/eɪ/）→ 長母音 e（/i/）→ 長母音 i（/aɪ/），按喇叭聽聽三個音的差別！' };
+      else if (key === 'vowel-triples') card = { front: a + ' ／ ' + b + ' ／ ' + c, speech: a + ', ' + b + ', ' + c, answer: opts.zh || (a + '、' + b + '、' + c), tip: '依序是' + String(opts.v || 'a,e,i').split(',').map((k) => VOWEL_NAME[k.trim()] || '').join(' → ') + '，按喇叭聽聽三個音的差別！' };
+      else if (key === 'vowel-o') card = { front: a, speech: a, answer: b, tip: '長母音 o（唸 /oʊ/），寫成 ' + (opts.spell || '') + '。' };
+      else if (key === 'vowel-u' || key === 'long-u') card = { front: a, speech: a, answer: b, tip: '長母音 u（唸 /u/ 或 /ju/），寫成 ' + (opts.spell || '') + '。' };
+      else if (key === 'short-u') card = { front: a, speech: a, answer: b, tip: '不是長母音 u' + (opts.long ? '；和 ' + opts.long + ' 聽起來不同。' : '。') };
+      else if (key === 'subjects') card = { front: a, speech: a, answer: b, tip: (opts.tip ? opts.tip + '　' : '') + 'My favorite subject is ' + a + '.', image: pic(opts.pic) };
+      else if (key === 'possess') card = { front: a + ' → ' + b, speech: a + ', ' + b, answer: (c || '') + ' → ' + (cols[3] || ''), tip: '例：' + cap1(b) + ' favorite subject is art.' };
       else if (key === 'sentences') card = { front: a, speech: a, answer: b, tip: c };
       else if (key === 'soft-c') card = { front: a, speech: a, answer: b, tip: SOFT_TIP + (opts.hard ? '（' + a + ' 的第二個 c 唸 /k/）' : '') };
       else if (key === 'hard-c') card = { front: a, speech: a, answer: b, tip: HARD_TIP };

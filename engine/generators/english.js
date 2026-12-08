@@ -50,7 +50,25 @@ const isThird = (x) => x.opts.pron === 'he' || x.opts.pron === 'she';
 /** 中文名字後面空一格：「Kate 喜歡…」；中文稱呼（媽媽）不空 */
 const zhName = (zh) => zh + (/[A-Za-z]$/.test(zh) ? ' ' : '');
 
-/** 飲料課／水果課／星期課／總複習：組出隨機飲料、水果、數量、星期、人物與群組 */
+/** 是誰的（教材檔 possess 段）：{ I: { poss: 'my', zh: '我', possZh: '我的' }, … } */
+function possMap(bank) {
+  const out = {};
+  for (const x of items(bank, 'possess')) out[x.cols[0]] = { poss: x.cols[1], zh: x.cols[2] || '', possZh: x.cols[3] || '' };
+  return out;
+}
+
+/** 長母音字挖空（一般寫法）：u_e → c _ t _；ue → bl _ _；ui → fr _ _ t */
+function vowelBlank(word, spell) {
+  if (/^[a-z]_e$/.test(spell)) {
+    const m = word.match(new RegExp('^(.*)' + spell[0] + '([^aeiou])e$', 'i'));
+    return m ? (m[1] + ' _ ' + m[2] + ' _').trim() : '';
+  }
+  const i = word.toLowerCase().indexOf(spell);
+  if (i < 0) return '';
+  return (word.slice(0, i) + ' ' + spell.split('').map(() => '_').join(' ') + ' ' + word.slice(i + spell.length)).replace(/\s+/g, ' ').trim();
+}
+
+/** 飲料課／水果課／星期課／科目課／總複習：組出隨機飲料、水果、數量、星期、科目、人物與群組 */
 function foodScene(rng, bank) {
   const v = {};
   let third = null;
@@ -87,13 +105,24 @@ function foodScene(rng, bank) {
     v.prevDay = prev.cols[0]; v.prevDayZh = prev.cols[1]; v.prevAbbr = prev.opts.abbr || '';
     v.nextDay = next.cols[0]; v.nextDayZh = next.cols[1]; v.nextAbbr = next.opts.abbr || '';
   }
+  if (has(bank, 'subjects')) {
+    const [s1, s2] = rng.shuffle(items(bank, 'subjects'));
+    v.subject = s1.cols[0]; v.subjectZh = s1.cols[1];
+    v.subject2 = s2?.cols[0] || s1.cols[0]; v.subject2Zh = s2?.cols[1] || s1.cols[1];
+  }
+  if (third && has(bank, 'possess')) {
+    // 是誰的：he → his、she → her（{Poss2} 是另一個，給錯選項用）
+    const pm = possMap(bank);
+    const other = pm[third.opts.pron === 'he' ? 'she' : 'he'];
+    v.poss = pm[third.opts.pron].poss; v.Poss = cap(v.poss); v.Poss2 = cap(other.poss); v.pronZh = pm[third.opts.pron].zh;
+  }
   // 造句的 {Who} 一定是 he／she（He likes… / He needs…），所以 who 也給同一個人
   return { v, who: third };
 }
 
 /** 一組隨機的人、地方、事情、時間，給句型和造句用 */
 function scene(rng, bank, { whoFilter } = {}) {
-  if ((has(bank, 'drinks') || has(bank, 'fruits') || has(bank, 'days')) && !has(bank, 'places')) return foodScene(rng, bank);
+  if ((has(bank, 'drinks') || has(bank, 'fruits') || has(bank, 'days') || has(bank, 'subjects')) && !has(bank, 'places')) return foodScene(rng, bank);
   const places = items(bank, 'places');
   const acts = items(bank, 'activities');
   const people = items(bank, 'people', whoFilter);
@@ -146,9 +175,9 @@ function makeSentence(rng, bank) {
 const SENT_TIP = '整句要注意三件事：每個字拼對、第一個字大寫、句尾加句點（問句加問號）。';
 
 // 有圖的段：看圖拼字和看圖選字從這幾段抽
-const PIC_KEYS = ['places', 'activities', 'drinks', 'fruits'];
-const PIC_ASK = { places: '（這是什麼地方）', activities: '（做了什麼事，用過去式）', drinks: '（這是什麼飲料）', fruits: '（這是什麼水果，用複數）' };
-const PIC_CHOOSE = { places: '看圖選出這是什麼地方：', activities: '看圖選出他們做了什麼事：', drinks: '看圖選出這是什麼飲料：', fruits: '看圖選出這是什麼水果：' };
+const PIC_KEYS = ['places', 'activities', 'drinks', 'fruits', 'subjects'];
+const PIC_ASK = { places: '（這是什麼地方）', activities: '（做了什麼事，用過去式）', drinks: '（這是什麼飲料）', fruits: '（這是什麼水果，用複數）', subjects: '（這是什麼科目）' };
+const PIC_CHOOSE = { places: '看圖選出這是什麼地方：', activities: '看圖選出他們做了什麼事：', drinks: '看圖選出這是什麼飲料：', fruits: '看圖選出這是什麼水果：', subjects: '看圖選出這是什麼科目：' };
 
 /** he、she 和一個人的名字（一個別人）用 does、likes、needs；I、you、we、they 用 do、like、need */
 const DO_RULE = 'I、you、we、they 用 do；he、she 和一個人的名字用 does。';
@@ -159,6 +188,7 @@ const TILE_PAIRS = {
   "don't": "doesn't", "doesn't": "don't",
   is: "isn't", "isn't": 'is', "It's": 'Is', Is: "It's",
   'Yes,': 'No,', 'No,': 'Yes,',
+  his: 'her', her: 'his', His: 'Her', Her: 'His', My: 'I', Their: 'They',
 };
 
 /** 長母音 i 的字挖空：b _ t _、p _ _、l _ _ _ t */
@@ -194,6 +224,12 @@ function longEBlank(word, spell) {
   return i < 0 ? '' : word.slice(0, i) + ' _ _ ' + word.slice(i + 2);
 }
 
+const VOWEL_LABEL = {
+  a: '長母音 a（/eɪ/，像 cake、rain、play）', e: '長母音 e（/i/，像 tree、tea、these）', i: '長母音 i（/aɪ/，像 bite、pie、night）',
+  o: '長母音 o（/oʊ/，像 home、boat、snow）', u: '長母音 u（/u/、/ju/，像 cute、blue、fruit）',
+};
+const VOWEL_SHORT = { a: '長母音 a（/eɪ/）', e: '長母音 e（/i/）', i: '長母音 i（/aɪ/）', o: '長母音 o（/oʊ/）', u: '長母音 u（/u/、/ju/）' };
+
 // ---------- 題型 ----------
 
 export const ENGLISH_TYPES = {
@@ -210,7 +246,7 @@ export const ENGLISH_TYPES = {
       text: '看圖寫英文' + PIC_ASK[it.key] + '：\n' + letterHint(en)
         + '\n✏️ 要寫出完整的英文，提示裡已經給的字母也要寫（一條底線是一個字母，例如 c _ t 要寫 cat）。',
       answers: [en],
-      tip: en + '（' + it.cols[1] + '）' + (isAct ? '。原形是 ' + it.opts.base + '，過去式是 ' + en + '。' : '。'),
+      tip: en + '（' + it.cols[1] + '）' + (isAct ? '。原形是 ' + it.opts.base + '，過去式是 ' + en + '。' : '。') + (it.opts.tip || ''),
     };
   },
 
@@ -226,7 +262,7 @@ export const ENGLISH_TYPES = {
       type: '選擇', lang: 'en', image: picUrl(cfg, it.opts.pic), speech: '',
       text: PIC_CHOOSE[key],
       options: choice(rng, it.cols[0], others),
-      tip: it.cols[0] + ' 是「' + it.cols[1] + '」。',
+      tip: it.cols[0] + ' 是「' + it.cols[1] + '」。' + (it.opts.tip || ''),
     };
   },
 
@@ -337,7 +373,7 @@ export const ENGLISH_TYPES = {
       };
     }
     const pool = [...sectionItems(bank, 'places'), ...sectionItems(bank, 'activities'), ...sectionItems(bank, 'drinks'),
-      ...sectionItems(bank, 'fruits'), ...sectionItems(bank, 'days'), ...sectionItems(bank, 'times').filter((x) => !x.opts.now)];
+      ...sectionItems(bank, 'fruits'), ...sectionItems(bank, 'days'), ...sectionItems(bank, 'subjects'), ...sectionItems(bank, 'times').filter((x) => !x.opts.now)];
     if (!pool.length) throw new Error('教材檔沒有可以聽寫的單字');
     const it = rng.pick(pool);
     return {
@@ -489,7 +525,9 @@ export const ENGLISH_TYPES = {
     const all = [...tiles, ...extra, punct, punct === '?' ? '.' : '?'];
     let shuffled = rng.shuffle(all);
     for (let i = 0; i < 5 && shuffled.slice(0, tiles.length).join(' ') === tiles.join(' '); i++) shuffled = rng.shuffle(all);
-    const verbHint = /\bneeds?\b/.test(en)
+    const verbHint = /\bfavorite\b|\bclass\b/.test(en)
+      ? 'my／your／his／her／their（是誰的）'
+      : /\bneeds?\b/.test(en)
       ? 'do／does、need／needs 和單複數'
       : /\b(day|today|isn't|It's)\b/i.test(en)
         ? "問句開頭（What day / Is it）和 is／isn't"
@@ -613,11 +651,11 @@ export const ENGLISH_TYPES = {
   /** K Review 1 長母音 a／e／i 三音綜合辨別（同音好朋友、分類辨音、聽音三選一） */
   'en-vowel-mix'(rng, cfg) {
     const bank = need(cfg);
-    const groups = [
-      { key: 'vowel-a', label: '長母音 a（/eɪ/，像 cake、rain、play）', shortLabel: '長母音 a（/eɪ/）', items: items(bank, 'vowel-a') },
-      { key: 'vowel-e', label: '長母音 e（/i/，像 tree、tea、these）', shortLabel: '長母音 e（/i/）', items: items(bank, 'vowel-e') },
-      { key: 'vowel-i', label: '長母音 i（/aɪ/，像 bite、pie、night）', shortLabel: '長母音 i（/aɪ/）', items: items(bank, 'vowel-i') },
-    ];
+    // 有哪幾段就考哪幾種長母音（Review 1：a、e、i；Review 2：a、e、i、o、u）
+    const groups = ['a', 'e', 'i', 'o', 'u']
+      .map((k) => ({ k, label: VOWEL_LABEL[k], shortLabel: VOWEL_SHORT[k], items: sectionItems(bank, 'vowel-' + k) }))
+      .filter((g) => g.items.length);
+    if (groups.length < 2) throw new Error('教材檔至少要有兩段 vowel-a／vowel-e／vowel-i／vowel-o／vowel-u');
     const triples = sectionItems(bank, 'vowel-triples');
     const mode = triples.length ? rng.int(0, 2) : rng.int(0, 1);
     if (mode === 0) {
@@ -634,27 +672,28 @@ export const ENGLISH_TYPES = {
       };
     }
     if (mode === 1) {
-      // 這個字唸哪一種長母音？
+      // 這個字唸哪一種長母音？（選項最多 4 個）
       const g = rng.pick(groups);
       const it = rng.pick(g.items);
+      const opts = groups.length <= 4 ? groups : [g, ...rng.shuffle(groups.filter((x) => x !== g)).slice(0, 3)];
       return {
         type: '選擇', lang: 'en', speech: it.cols[0],
         text: '「' + it.cols[0] + '」（' + it.cols[1] + '）裡面的母音唸哪一種長母音？',
-        options: rng.shuffle(groups.map((x) => ({ text: x.label, correct: x === g }))),
+        options: rng.shuffle(opts.map((x) => ({ text: x.label, correct: x === g }))),
         tip: it.cols[0] + '（' + it.cols[1] + '）的 ' + it.opts.spell + ' 唸' + g.shortLabel + '。',
       };
     }
-    // 聽音三選一（例如 bait / beat / bite）
+    // 聽音三選一（例如 bait / beat / bite；v=a,o,i 寫三個字各是哪一種）
     const tr = rng.pick(triples);
     const words = [tr.cols[0], tr.cols[1], tr.cols[2]];
     const idx = rng.int(0, 2);
     const said = words[idx];
-    const vNames = ['長母音 a（/eɪ/）', '長母音 e（/i/）', '長母音 i（/aɪ/）'];
+    const vs = String(tr.opts.v || 'a,e,i').split(',').map((x) => x.trim());
     return {
       type: '選擇', lang: 'en', speech: said, speechOnly: true,
       text: '按「🔊 聽」，選出你聽到的字：',
       options: rng.shuffle(words.map((w, i) => ({ text: w, correct: i === idx }))),
-      tip: '剛才唸的是 ' + said + '（' + vNames[idx] + '）。' + (tr.opts.zh || ''),
+      tip: '剛才唸的是 ' + said + '（' + (VOWEL_SHORT[vs[idx]] || '') + '）。' + (tr.opts.zh || ''),
     };
   },
 
@@ -829,6 +868,103 @@ export const ENGLISH_TYPES = {
       text: '按「🔊 聽」，選出你聽到的字：',
       options: rng.shuffle([{ text: lg.cols[0], correct: sayLong }, { text: sh.cols[0], correct: !sayLong }]),
       tip: said.cols[0] + '（' + said.cols[1] + '）。' + lg.cols[0] + ' 唸長母音 /oʊ/，' + sh.cols[0] + ' 唸的音不同喔。',
+    };
+  },
+
+  /** Q 長母音 u：u_e、ue、ui 都唸 /u/ 或 /ju/；分辨不是長母音 u 的字 */
+  'en-long-u'(rng, cfg) {
+    const bank = need(cfg);
+    const longs = items(bank, 'long-u');
+    const shorts = items(bank, 'short-u');
+    const mode = rng.int(0, 2);
+    if (mode === 0) {
+      const it = rng.pick(longs);
+      const wrongs = rng.shuffle(shorts).slice(0, 3).map((x) => x.cols[0]);
+      return {
+        type: '選擇', lang: 'en', speech: '',
+        text: '哪一個字裡有長母音 u（唸 /u/ 或 /ju/，像 cute、blue、fruit）？',
+        options: choice(rng, it.cols[0], wrongs),
+        tip: it.cols[0] + '（' + it.cols[1] + '）的 ' + it.opts.spell + ' 唸長母音 u。u_e、ue、ui 都是長母音 u。',
+      };
+    }
+    if (mode === 1) {
+      const it = rng.pick(longs);
+      const blank = vowelBlank(it.cols[0], it.opts.spell);
+      if (!blank) retry();
+      return {
+        type: '選擇', lang: 'en', speech: it.cols[0],
+        text: '按「🔊 聽」，空格要填哪一組字母？\n' + blank + '（' + it.cols[1] + '）',
+        options: rng.shuffle(['u_e', 'ue', 'ui'].map((x) => ({ text: x, correct: x === it.opts.spell }))),
+        tip: it.cols[0] + '（' + it.cols[1] + '）寫成 ' + it.opts.spell + '。u_e、ue、ui 都唸長母音 u，要多看幾次記住拼法。',
+      };
+    }
+    const pairs = shorts.filter((x) => x.opts.long);
+    const sh = rng.pick(pairs);
+    const lg = longs.find((x) => x.cols[0] === sh.opts.long);
+    if (!lg) retry();
+    const sayLong = rng.chance(0.5);
+    const said = sayLong ? lg : sh;
+    return {
+      type: '選擇', lang: 'en', speech: said.cols[0], speechOnly: true,
+      text: '按「🔊 聽」，選出你聽到的字：',
+      options: rng.shuffle([{ text: lg.cols[0], correct: sayLong }, { text: sh.cols[0], correct: !sayLong }]),
+      tip: said.cols[0] + '（' + said.cols[1] + '）。' + lg.cols[0] + ' 唸長母音 u，' + sh.cols[0] + ' 唸的音不同喔。',
+    };
+  },
+
+  /** R 是誰的：I → my、you → your、he → his、she → her、we → our、they → their（教材檔 possess 段） */
+  'en-possessive'(rng, cfg) {
+    const bank = need(cfg);
+    const pm = possMap(bank);
+    const people = items(bank, 'people', (x) => pm[x.opts.pron]);
+    const subj = rng.pick(items(bank, 'subjects'));
+    const sub = subj.cols[0];
+    const rule = '主詞和「誰的」要配好：' + Object.entries(pm).map(([k, x]) => k + ' → ' + x.poss).join('、') + '。';
+    // 錯選項：容易搞混的（his／her、主詞本身）＋其他「誰的」
+    const opts = (pron, capFirst) => {
+      const right = pm[pron].poss;
+      const pair = { I: 'you', you: 'I', he: 'she', she: 'he', we: 'they', they: 'he' }[pron];
+      const near = [pron, pm[pair]?.poss];
+      const others = Object.values(pm).map((x) => x.poss).filter((w) => w !== right && !near.includes(w));
+      const wrongs = [...near.filter(Boolean), rng.pick(others)].filter((w) => w !== right);
+      const f = (w) => (capFirst ? cap(w) : w);
+      return choice(rng, f(right), wrongs.map(f));
+    };
+    const mode = rng.int(0, 2);
+    if (mode === 0) {
+      // Amy likes art the best. → ___ favorite subject is art.
+      const p = rng.pick(people);
+      const pron = p.opts.pron;
+      const third = pron === 'he' || pron === 'she';
+      const who = p.cols[0] === 'I' || p.opts.name ? p.cols[0] : cap(p.cols[0]);
+      return {
+        type: '選擇', lang: 'en', speech: '',
+        text: '選出正確的字填入空格：\n' + who + ' ' + (third ? 'likes' : 'like') + ' ' + sub + ' the best.\n→ ___ favorite subject is ' + sub + '.',
+        options: opts(pron, true),
+        tip: (p.cols[0] === pron ? '' : p.cols[0] + ' 是 ' + pron + '，') + pron + '（' + pm[pron].zh + '）→ ' + pm[pron].poss + '（' + pm[pron].possZh + '）。句子開頭要大寫：' + cap(pm[pron].poss) + ' favorite subject is ' + sub + '.',
+      };
+    }
+    if (mode === 1) {
+      // What's Ben's favorite subject? → ___ favorite subject is PE.
+      const p = rng.pick(people.filter((x) => x.opts.pron !== 'I' && x.opts.pron !== 'we'));
+      const pron = p.opts.pron;
+      const ask = p.cols[0] === pron ? (pron === 'you' ? 'your' : pm[pron].poss) : (p.opts.name ? p.cols[0] : p.cols[0]) + "'s";
+      const ans = pron === 'you' ? 'I' : pron;
+      return {
+        type: '選擇', lang: 'en', speech: "What's " + ask + ' favorite subject?',
+        text: '選出正確的字填入空格：\nWhat\'s ' + ask + ' favorite subject?\n___ favorite subject is ' + sub + '.（' + subj.cols[1] + '）',
+        options: opts(ans, true),
+        tip: (pron === 'you' ? '別人問 your（你的），回答自己的要用 my（我的）。' : (p.cols[0] === pron ? '' : p.cols[0] + ' 是 ' + pron + '，') + pron + ' → ' + pm[pron].poss + '（' + pm[pron].possZh + '）。')
+          + '答案：' + cap(pm[ans].poss) + ' favorite subject is ' + sub + '.',
+      };
+    }
+    // 主詞 → 誰的
+    const pron = rng.pick(Object.keys(pm));
+    return {
+      type: '選擇', lang: 'en', speech: '',
+      text: '「' + pron + '」（' + pm[pron].zh + '）的「' + pm[pron].possZh + '」要用哪一個字？\n例：___ favorite subject is ' + sub + '.',
+      options: opts(pron, false),
+      tip: rule,
     };
   },
 };

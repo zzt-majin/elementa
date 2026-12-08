@@ -47,13 +47,14 @@ test('字數提示', () => {
 });
 
 const EN_ALL = typeNames().filter((t) => t.startsWith('en-'));
-test('英語題型有 19 種', () => eq(EN_ALL.length, 19));
+test('英語題型有 21 種', () => eq(EN_ALL.length, 21));
 // 姐姐六上 Unit 1 用的 8 種；妹妹四上 Unit 1 / Unit 2 / Review 1 / Unit 3 的另外測
 const MEI_TYPES = ['en-pic-spell', 'en-pic-choose', 'en-do-does', 'en-pattern-choose', 'en-long-e', 'en-dictation', 'en-tiles'];
 const EN = EN_ALL.filter((t) => ![
   'en-do-does', 'en-long-e', 'en-tiles',
   'en-how-many', 'en-long-i', 'en-vowel-mix', 'en-reading',
   'en-day-spell', 'en-day-choose', 'en-proper-noun', 'en-long-o',
+  'en-long-u', 'en-possessive',
 ].includes(t));
 
 const N = 1500;
@@ -427,6 +428,122 @@ test('Unit 3 點字卡與學習卡', () => {
   ok(u3c.every((x) => x.front && x.answer && x.speech), '每張都有正反面與朗讀');
 });
 
+// ---------- 妹妹四上 Unit 4（科目、是誰的、長母音 u）＋ Review 2（2026-12-08） ----------
+const meiU4 = parseBank(await read(root + 'content/words/mei-4a-en-u4.md'));
+const meiR2 = parseBank(await read(root + 'content/words/mei-4a-en-r2.md'));
+const meiU4Cfg = { ...enCfg, bank: meiU4 };
+const meiR2Cfg = { ...enCfg, bank: meiR2 };
+test('妹妹 Unit 4、Review 2 教材檔解析', () => {
+  eq(meiU4.meta.id, 'mei-4a-en-u4');
+  for (const [k, n] of [['subjects', 8], ['people', 17], ['possess', 6], ['days', 7], ['patterns', 8], ['make', 7], ['sentences', 8], ['long-u', 19], ['short-u', 14], ['passages', 4], ['reading', 12]]) {
+    eq(meiU4.sections[k]?.items.length, n, 'U4 ' + k);
+  }
+  eq(meiR2.meta.id, 'mei-4a-en-r2');
+  for (const [k, n] of [['days', 7], ['subjects', 8], ['possess', 6], ['patterns', 9], ['vowel-a', 8], ['vowel-e', 8], ['vowel-i', 8], ['vowel-o', 8], ['vowel-u', 8], ['vowel-triples', 8], ['passages', 3], ['reading', 9]]) {
+    eq(meiR2.sections[k]?.items.length, n, 'R2 ' + k);
+  }
+  for (const it of meiU4.sections.subjects.items) ok(it.opts.pic && it.opts.tip, it.cols[0] + ' 要有圖和提醒');
+});
+for (const [name, cfgX, types] of [
+  ['U4', meiU4Cfg, ['en-pic-spell', 'en-pic-choose', 'en-possessive', 'en-pattern-choose', 'en-long-u', 'en-dictation', 'en-tiles', 'en-reading']],
+  ['R2', meiR2Cfg, ['en-pic-choose', 'en-day-spell', 'en-pattern-choose', 'en-vowel-mix', 'en-reading']],
+]) {
+  for (const type of types) {
+    test('妹妹 ' + name + ' ' + type + '：' + N + ' 題都合格', () => {
+      const rng = createRng(4141);
+      const keys = new Set();
+      for (let i = 0; i < N; i++) {
+        const q = generateQuestion(type, rng, cfgX);
+        const bad = checkQuestion(q);
+        if (bad) throw new Error(bad + '：' + q.text);
+        const all = q.text + q.tip + (q.options || []).map((o) => o.text).join('') + q.answers.join('') + (q.tiles || []).join('');
+        if (/\{\w+\}|undefined/.test(all)) throw new Error('有沒換掉的字：' + q.text);
+        if (q.type === '填答') for (const a of q.answers) if (englishCredit(q, a).credit !== 1) throw new Error('標準答案自己不是滿分：' + a);
+        if (q.speechOnly && q.type === '填答' && q.text.toLowerCase().includes(q.answers[0].toLowerCase())) throw new Error('聽寫題目露出答案');
+        if (type === 'en-reading') ok(q.noRace === true, '閱讀題需標記 noRace');
+        keys.add(questionKey(q) + (q.tiles || []).join(' '));
+      }
+      if (keys.size < 7) throw new Error('題目太少種：' + keys.size);
+    });
+  }
+}
+test('是誰的：答案和主詞配得起來', () => {
+  const poss = { I: 'my', you: 'your', he: 'his', she: 'her', we: 'our', they: 'their' };
+  const rng = createRng(44);
+  for (let i = 0; i < 1500; i++) {
+    const q = generateQuestion('en-possessive', rng, meiU4Cfg);
+    const right = q.options.find((o) => o.correct).text;
+    ok(Object.values(poss).includes(right.toLowerCase()), right);
+    eq(q.options.filter((o) => o.text.toLowerCase() === right.toLowerCase()).length, 1, '答案只有一個');
+    ok(q.options.length >= 3, '至少 3 個選項');
+    const line = q.text.split('\n')[1];
+    if (/ likes? .* the best\./.test(line)) {
+      const subj = line.split(' likes')[0].split(' like ')[0];
+      const p = meiU4.sections.people.items.find((x) => x.cols[0].toLowerCase() === subj.toLowerCase());
+      eq(right, poss[p.opts.pron].replace(/^./, (c) => c.toUpperCase()), line);
+    }
+    if (line.startsWith("What's your")) eq(right, 'My');
+  }
+});
+test('長母音 u：填字母還原正確、聽音對比一長一非長', () => {
+  const longs = new Map(meiU4.sections['long-u'].items.map((x) => [x.cols[0], x.opts.spell]));
+  const rng = createRng(45);
+  for (let i = 0; i < 1500; i++) {
+    const q = generateQuestion('en-long-u', rng, meiU4Cfg);
+    const right = q.options.find((o) => o.correct).text;
+    if (q.text.includes('空格')) {
+      const blank = q.text.split('\n')[1].replace(/（.*$/, '').trim();
+      const word = right === 'u_e'
+        ? (' ' + blank).replace(' _ ', 'u').replace(' _', 'e').replace(/ /g, '')
+        : blank.replace(/\s*_ _\s*/, right).replace(/ /g, '');
+      eq(q.speech.toLowerCase(), word.toLowerCase(), blank + ' + ' + right);
+      ok(longs.get(q.speech) === right, q.speech);
+    } else if (q.speechOnly) {
+      eq(right, q.speech);
+      eq(q.options.filter((o) => longs.has(o.text)).length, 1, '一個長 u');
+    } else {
+      ok(longs.has(right), right);
+      for (const o of q.options) if (!o.correct) ok(!longs.has(o.text), '錯的選項也是長 u：' + o.text);
+    }
+  }
+});
+test('Review 2 長母音五種：三音聽辨的提示照 v= 寫', () => {
+  const rng = createRng(46);
+  let seen = 0;
+  for (let i = 0; i < 1500; i++) {
+    const q = generateQuestion('en-vowel-mix', rng, meiR2Cfg);
+    ok(q.options.length <= 4, '選項最多 4 個');
+    if (q.speechOnly && q.speech === 'true') { seen++; ok(q.tip.includes('長母音 u'), q.tip); }
+  }
+  ok(seen > 0, '有考到 true');
+});
+test('Unit 4 點字卡與學習卡', () => {
+  const rng = createRng(47);
+  for (let i = 0; i < 600; i++) {
+    const q = generateQuestion('en-tiles', rng, meiU4Cfg);
+    const en = q.answers[0];
+    const pool = [...q.tiles];
+    const used = [];
+    let rest = en.replace(/[.?]$/, '');
+    while (rest) {
+      const k = pool.findIndex((t) => t.length && (rest === t || rest.startsWith(t + ' ')));
+      ok(k >= 0, '找不到字卡：' + rest + ' ← ' + q.tiles.join('|'));
+      used.push(pool[k]); rest = rest.slice(pool[k].length).trim(); pool.splice(k, 1);
+    }
+    const pk = pool.indexOf(en.slice(-1));
+    ok(pk >= 0, '少了標點');
+    used.push(pool.splice(pk, 1)[0]);
+    eq(joinTiles(used), en);
+    eq(englishCredit(q, joinTiles(used)).credit, 1);
+  }
+  const u4c = bankCards(meiU4, 'subjects, possess, long-u, short-u, sentences, extras', enCfg);
+  eq(u4c.length, 8 + 6 + 19 + 14 + 8 + 23);
+  ok(u4c[0].image.endsWith('subj-art.svg'), u4c[0].image);
+  ok(u4c.every((x) => x.front && x.answer && x.speech), '每張都有正反面與朗讀');
+  const r2c = bankCards(meiR2, 'vowel-o, vowel-u, vowel-triples', enCfg);
+  ok(r2c.at(-1).tip.includes('長母音 u'), r2c.at(-1).tip);
+});
+
 // ---------- 判分 ----------
 const word = { type: '填答', lang: 'en', answers: ['flew a kite'] };
 const sent = { type: '填答', lang: 'en', sentence: true, answers: ['I rode a bike yesterday.', 'Yesterday, I rode a bike.'] };
@@ -533,11 +650,11 @@ test('學習卡畫面用的卡：關卡有 cards 就用教材卡', () => {
 const { levels: raw } = await loadLevels(root + 'content/levels', read);
 const en = raw.filter((l) => l.meta.subject === '英語');
 const { banks, errors } = await loadBanks(en, root + 'content/words', read);
-test('英語關卡都讀得到教材檔（姐姐六關、妹妹二十三關）', () => {
+test('英語關卡都讀得到教材檔（姐姐六關、妹妹三十四關）', () => {
   eq(en.filter((l) => l.meta.kid === '姐姐').length, 6);
-  eq(en.filter((l) => l.meta.kid === '妹妹').length, 23);
+  eq(en.filter((l) => l.meta.kid === '妹妹').length, 34);
   eq(errors, []);
-  eq(Object.keys(banks).sort(), ['jie-6a-en-u1', 'mei-4a-en-r1', 'mei-4a-en-u1', 'mei-4a-en-u2', 'mei-4a-en-u3']);
+  eq(Object.keys(banks).sort(), ['jie-6a-en-u1', 'mei-4a-en-r1', 'mei-4a-en-r2', 'mei-4a-en-u1', 'mei-4a-en-u2', 'mei-4a-en-u3', 'mei-4a-en-u4']);
 });
 const subjCfg = { ...enCfg, banks };
 test('每一關出題、學習卡都正常（含閱讀關同篇連答）', () => {
@@ -549,7 +666,7 @@ test('每一關出題、學習卡都正常（含閱讀關同篇連答）', () =>
       ok(m.cards?.length >= 6, l.meta.id + ' 學習卡');
       const keys = new Set(m.questions.map(questionKey));
       ok(keys.size === m.questions.length, l.meta.id + ' 同一關有重複題目');
-      if (l.meta.id === 'mei-4a-en-r1-04' || l.meta.id === 'mei-4a-en-u3-07') {
+      if (['mei-4a-en-r1-04', 'mei-4a-en-u3-07', 'mei-4a-en-u4-07', 'mei-4a-en-r2-04'].includes(l.meta.id)) {
         const titles = m.questions.map((q) => q.text.split('\n')[0]);
         eq(titles[0], titles[1], '前 3 題同一篇'); eq(titles[1], titles[2], '前 3 題同一篇');
         eq(titles[3], titles[4], '後 3 題同一篇'); eq(titles[4], titles[5], '後 3 題同一篇');
@@ -583,7 +700,7 @@ test('搶答賽：只抽看題可答的選擇題（不抽純聽音與長短文�
   const lv = en.map((l, i) => materialize(l, { seed: i + 1, cfg: subjCfg }));
   const sources = lv.flatMap(choiceSources);
   eq([...new Set(sources.map((s) => s.type))].sort(), [
-    'en-c-sound', 'en-day-choose', 'en-do-does', 'en-how-many', 'en-long-e', 'en-long-i', 'en-long-o', 'en-pattern-choose', 'en-pic-choose', 'en-proper-noun', 'en-vowel-mix',
+    'en-c-sound', 'en-day-choose', 'en-do-does', 'en-how-many', 'en-long-e', 'en-long-i', 'en-long-o', 'en-long-u', 'en-pattern-choose', 'en-pic-choose', 'en-possessive', 'en-proper-noun', 'en-vowel-mix',
   ]);
   const d = createDrawer(sources, { seed: 3, cfgOf: (subject, s) => levelCfg({ meta: { bank: s?.bank } }, subjCfg) });
   for (let i = 0; i < 200; i++) {

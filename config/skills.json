@@ -22,7 +22,7 @@
     "circle-shape-step": "circle-wheel",
     "en-day-spell": "en-pic-spell", "en-place-fill": "en-pic-spell",
     "en-day-choose": "en-pic-choose",
-    "en-long-i": "en-long-e", "en-long-o": "en-long-e", "en-vowel-mix": "en-long-e"
+    "en-long-i": "en-long-e", "en-long-o": "en-long-e", "en-long-u": "en-long-e", "en-vowel-mix": "en-long-e"
   },
   "_topics說明": "國語「修辭、一字多義、說理策略」這種題目照題目上的類別分：類別有這幾個字就算那個題型，都沒有就是 zh-usage。",
   "topics": {
@@ -93,6 +93,7 @@
     "en-how-many": "How many 和單複數",
     "en-reading": "英語閱讀",
     "en-proper-noun": "大寫和專有名詞",
+    "en-possessive": "是誰的（my、his、her）",
     "zh-write-char": "寫國字",
     "zh-write-zhuyin": "寫注音",
     "zh-poly-choose": "多音字",

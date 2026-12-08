@@ -9,3 +9,6 @@
 
 2026-12-03 又畫了 7 張水果（apples、bananas、grapes、guavas、oranges、papayas、pineapples），給妹妹四上英語 Unit 2 與 Review 1 用，
 一樣是自己畫的 SVG，沒有用課本照片或別人的素材，著作權屬於網站作者。
+
+2026-12-08 又畫了 8 張科目（subj-art、subj-chinese、subj-english、subj-math、subj-music、subj-pe、subj-science、subj-social-studies），給妹妹四上英語 Unit 4 與 Review 2 用，
+一樣是自己畫的 SVG，沒有用課本照片或別人的素材，著作權屬於網站作者。
