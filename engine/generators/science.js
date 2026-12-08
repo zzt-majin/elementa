@@ -7,11 +7,12 @@
 //       3. sci-sort-1..6：現象分類題（教材檔 ## sort-N：項目或現象 | 類別 | tip=解析，自動補齊其餘類別作選項）
 //       4. sci-odd-1..6：同類／異類動態組題（從 ## sort-N 隨機抽 1 正 3 錯，組合數達數百種，重做每次都是新題）
 //       5. sci-mirror-angle：兩面鏡子夾角成像數（動態出不同夾角 360÷夾角-1 與平行無限多、調角增減推理）
+//       6. sci-hardness：礦物硬度刻劃推理（教材檔 ## hardness：礦物 | 莫氏硬度；誰留刮痕、甲乙丙排硬度、四種裡最硬最軟）
+//       7. sci-magnet：電磁鐵實驗推理（四組線圈比磁力、只改一個變因、用指北針判斷磁極和電池反接）
 //   - 純邏輯，不碰 DOM，瀏覽器和 Node 都能測。
-import { isRetry } from './math.js';
+import { retry } from './math.js'; // 用數學出題的 retry，generateQuestion 才認得、會換亂數重來（2026-12-08 修正）
 import { sectionItems } from '../words.js';
 
-const retry = () => { const e = new Error('retry'); e.retry = true; throw e; };
 const list = (s) => String(s || '').split(';;').map((x) => x.trim()).filter(Boolean);
 const pick = (rng, arr) => { if (!arr.length) retry(); return arr[rng.int(0, arr.length - 1)]; };
 
@@ -184,8 +185,162 @@ function sciMirrorAngle(rng) {
   };
 }
 
+/** 6. 礦物硬度刻劃推理（2026-12-08 姐姐六上第三單元；莫氏硬度表放教材檔 ## hardness：礦物 | 硬度） */
+const LABELS = ['甲', '乙', '丙', '丁'];
+
+function sciHardness(rng, cfg) {
+  const rows = need(cfg, 'hardness')
+    .map((x) => ({ name: x.cols[0], h: Number(x.cols[1]) }))
+    .filter((x) => x.name && Number.isFinite(x.h));
+  if (rows.length < 4) retry();
+  const mode = rng.int(0, 2);
+
+  if (mode === 0) {
+    // 兩種礦物互相刻劃，誰留下刮痕（一半的題目附上硬度）
+    const [a, b] = rng.shuffle(rows).slice(0, 2);
+    if (a.h === b.h) retry();
+    const soft = a.h < b.h ? a : b;
+    const hard = soft === a ? b : a;
+    const showH = rng.int(0, 1) === 1;
+    const hint = showH ? `（莫氏硬度：${a.name} ${a.h} 級、${b.name} ${b.h} 級）` : '';
+    return {
+      type: '選擇',
+      text: `把「${a.name}」和「${b.name}」互相刻劃${hint}，哪一個的表面會留下刮痕？`,
+      options: opts(rng, `${soft.name}的表面有刮痕`, [`${hard.name}的表面有刮痕`, '兩個都有刮痕', '兩個都沒有刮痕']),
+      tip: `莫氏硬度 ${soft.name} 是 ${soft.h} 級、${hard.name} 是 ${hard.h} 級。硬度比較小的會被刻出刮痕，所以是${soft.name}有刮痕。`,
+    };
+  }
+
+  if (mode === 1) {
+    // 三種不知道名字的礦物，從刻劃結果排出硬度
+    const order = rng.shuffle(LABELS.slice(0, 3)); // order[0] 最硬
+    const pairs = rng.shuffle([[order[0], order[1]], [order[1], order[2]]]);
+    const say = pairs.map(([h, s]) => (rng.int(0, 1) ? `${h}和${s}互相刻劃，${s}的表面有刮痕` : `${s}和${h}互相刻劃，${s}的表面有刮痕`));
+    const askSoft = rng.int(0, 2) === 0;
+    const text = `小美做礦物刻劃實驗：${say.join('；')}。${askSoft ? '甲、乙、丙三種礦物中，哪一種最軟？' : '甲、乙、丙的硬度由大到小怎麼排？'}`;
+    const tipBase = `被刻出刮痕的比較軟。所以硬度由大到小是：${order.join(' ＞ ')}。`;
+    if (askSoft) {
+      return { type: '選擇', text, options: opts(rng, order[2], [order[0], order[1], '三種一樣硬']), tip: tipBase };
+    }
+    const right = order.join(' ＞ ');
+    const perms = [];
+    const L = LABELS.slice(0, 3);
+    for (const x of L) for (const y of L) for (const z of L) if (x !== y && y !== z && x !== z) perms.push(`${x} ＞ ${y} ＞ ${z}`);
+    return { type: '選擇', text, options: opts(rng, right, perms), tip: tipBase };
+  }
+
+  // 四種礦物裡哪一種最硬／最軟
+  const four = rng.shuffle(rows).slice(0, 4);
+  const hs = four.map((x) => x.h);
+  if (new Set(hs).size < 4) retry();
+  const askHard = rng.int(0, 1) === 1;
+  const ans = four.reduce((m, x) => ((askHard ? x.h > m.h : x.h < m.h) ? x : m));
+  return {
+    type: '選擇',
+    text: `依照莫氏硬度，下列哪一種礦物最${askHard ? '硬' : '軟'}？`,
+    options: opts(rng, ans.name, four.map((x) => x.name)),
+    tip: `莫氏硬度：${[...four].sort((p, q) => p.h - q.h).map((x) => `${x.name} ${x.h}`).join('、')}。數字愈大愈硬，所以最${askHard ? '硬' : '軟'}的是${ans.name}。`,
+  };
+}
+
+/** 7. 電磁鐵實驗推理（2026-12-08 姐姐六上第四單元）：磁力比較、只改一個變因、判斷磁極 */
+const COILS = [10, 20, 30, 50, 60, 90];
+const CELLS = [1, 2, 3];
+const setupText = (s) => `${s.core}、${s.c} 圈、${s.b > 1 ? `${s.b} 顆電池串聯` : '1 顆電池'}`;
+
+function sciMagnet(rng) {
+  const mode = rng.int(0, 2);
+
+  if (mode === 0) {
+    // 四組電磁鐵，哪一組吸起的迴紋針最多（或放木棒的最少）
+    const cMax = pick(rng, COILS.filter((c) => c >= 30));
+    const bMax = pick(rng, CELLS.filter((b) => b >= 2));
+    const best = { core: '鐵棒', c: cMax, b: bMax };
+    const others = [];
+    const seen = new Set([setupText(best)]);
+    let guard = 0;
+    const withWood = rng.int(0, 2) === 0;
+    if (withWood) {
+      const w = { core: '木棒', c: cMax, b: bMax };
+      others.push(w); seen.add(setupText(w));
+    }
+    while (others.length < 3 && guard++ < 50) {
+      const s = { core: '鐵棒', c: pick(rng, COILS.filter((c) => c <= cMax)), b: pick(rng, CELLS.filter((b) => b <= bMax)) };
+      if (s.c === cMax && s.b === bMax) continue;
+      if (seen.has(setupText(s))) continue;
+      seen.add(setupText(s)); others.push(s);
+    }
+    if (others.length < 3) retry();
+    const all = rng.shuffle([best, ...others]);
+    const lines = all.map((s, i) => `${LABELS[i]}：${setupText(s)}`).join('；');
+    const askLeast = withWood && rng.int(0, 1) === 1;
+    const target = askLeast ? all.find((s) => s.core === '木棒') : best;
+    const ans = LABELS[all.indexOf(target)];
+    return {
+      type: '選擇',
+      text: `用同一種漆包線做四組線圈：${lines}。通電後，哪一組吸起的迴紋針${askLeast ? '最少' : '最多'}？`,
+      options: opts(rng, ans, LABELS.filter((x) => x !== ans)),
+      tip: askLeast
+        ? `放木棒的線圈磁力太弱，幾乎吸不起迴紋針，所以是${ans}。`
+        : `線圈裡放鐵棒、圈數愈多、串聯電池愈多，磁力愈強。${ans}的圈數和電池都是最多的，所以吸起最多。`,
+    };
+  }
+
+  if (mode === 1) {
+    // 只改一個變因：要比較「圈數」或「電池數」，該選哪兩組
+    const askCoil = rng.int(0, 1) === 1;
+    const all = [];
+    const seen = new Set();
+    let guard = 0;
+    while (all.length < 4 && guard++ < 80) {
+      const s = { core: rng.int(0, 4) === 0 ? '木棒' : '鐵棒', c: pick(rng, COILS), b: pick(rng, CELLS) };
+      if (seen.has(setupText(s))) continue;
+      seen.add(setupText(s)); all.push(s);
+    }
+    if (all.length < 4) retry();
+    const fair = [];
+    const rest = [];
+    for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
+      const p = all[i]; const q = all[j];
+      const name = `${LABELS[i]}和${LABELS[j]}`;
+      const onlyC = p.core === q.core && p.b === q.b && p.c !== q.c;
+      const onlyB = p.core === q.core && p.c === q.c && p.b !== q.b;
+      if (askCoil ? onlyC : onlyB) fair.push(name); else rest.push(name);
+    }
+    if (fair.length !== 1) retry();
+    const lines = all.map((s, i) => `${LABELS[i]}：${setupText(s)}`).join('；');
+    const what = askCoil ? '線圈圈數' : '串聯電池的數量';
+    return {
+      type: '選擇',
+      text: `有四組電磁鐵：${lines}。想知道「${what}」會不會影響磁力，應該比較哪兩組？`,
+      options: opts(rng, fair[0], rest),
+      tip: `做比較實驗一次只能改變一個條件。${fair[0]}只有${askCoil ? '圈數' : '電池數量'}不一樣，其他條件都相同，才能比較。`,
+    };
+  }
+
+  // 用指北針判斷電磁鐵的磁極（可加上電池反接）
+  const ends = rng.int(0, 1) ? ['左端', '右端'] : ['右端', '左端'];
+  const attracts = rng.int(0, 1) ? '指南端' : '指北端';
+  const firstPole = attracts === '指南端' ? 'N 極' : 'S 極';
+  const otherPole = firstPole === 'N 極' ? 'S 極' : 'N 極';
+  const flip = rng.int(0, 1) === 1;
+  const askOther = rng.int(0, 1) === 1;
+  const askEnd = askOther ? ends[1] : ends[0];
+  let pole = askOther ? otherPole : firstPole;
+  if (flip) pole = pole === 'N 極' ? 'S 極' : 'N 極';
+  const why = `${attracts}是${attracts === '指南端' ? 'S' : 'N'} 極，被異極吸引，所以${ends[0]}原本是${firstPole}、${ends[1]}是${otherPole}。`;
+  return {
+    type: '選擇',
+    text: `用指北針檢查電磁鐵，發現電磁鐵的${ends[0]}會吸引指針的「${attracts}」。${flip ? '接著把電池的正負極反過來接，' : ''}請問電磁鐵的${askEnd}${flip ? '現在' : ''}是什麼極？`,
+    options: opts(rng, pole, [pole === 'N 極' ? 'S 極' : 'N 極', '沒有磁極', '正極']),
+    tip: why + (flip ? `電池反接後電流方向相反，兩端的磁極對調，所以${askEnd}變成${pole}。` : ''),
+  };
+}
+
 export const SCIENCE_TYPES = {
   'sci-mirror-angle': sciMirrorAngle,
+  'sci-hardness': sciHardness,
+  'sci-magnet': sciMagnet,
 };
 for (let i = 1; i <= 6; i++) {
   SCIENCE_TYPES[`sci-mcq-${i}`] = makeMcq(`mcq-${i}`);
