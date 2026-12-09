@@ -27,6 +27,7 @@ import { createNews } from './news.js';
 import { createWalletUI } from './wallet-ui.js';
 import { makePet } from '../avatar/pet.js';
 import { createPetBrain } from '../avatar/pet-walk.js';
+import { trickKind, trickMods } from '../avatar/pet-tricks.js';
 import { createShop } from './shop.js';
 import { createPetPreviewer } from './pet-preview.js';
 import { toyRules, itemRecord, ownedItems, chestStates, chestSpot, shopItems, itemShopState, gatherSpots, isFrisbee } from '../engine/toys.js';
@@ -772,7 +773,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       view.scene.add(model.group);
       // 跑多快、占多大照品種（config/pets.json 的 speed、size；2026-11-29 家長：哈士奇 1.5 倍、拉不拉多 0.7 倍）
       const pwalker = createWalker({ x: 0, z: 0, heading: 0 }, { speed: (Number(pw.speed) || 2.6) * (look.speed || 1), body: petBody(look), reach: petReach(look), sidestep: true });
-      const brain = createPetBrain(pwalker, { rest: pw.rest, range: Number(pw.range) || 14 });
+      // 停下來時的小動作（追尾巴、伸懶腰、打哈欠…，config/world.json 的 pets.tricks，2026-12-09）
+      const brain = createPetBrain(pwalker, { rest: pw.rest, range: Number(pw.range) || 14, tricks: pw.tricks || null, kind: trickKind(look) });
       const printKey = (pet.owner ? 'visit:' : '') + pet.code;
       if (!petPrints.has(printKey)) petPrints.set(printKey, createFootprints(view.scene, pw.footprints));
       const v = { id: k, pet, look, model, walker: pwalker, brain, prints: petPrints.get(printKey), tag: null, tagText: null, placed: false, sayUntil: 0, nextBark: performance.now() / 1000 + barkGap(), visit: !!pet.owner, busy: false, gather: null };
@@ -843,6 +845,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         p.placed = true;
       }
       let gathered = false;
+      // 鈴鐺叫過來、追飛盤時，小動作馬上停
+      if ((p.gather || p.busy) && p.brain.trick) p.brain.cancelTrick();
       if (!growing) {
         const ea = petAreaWith(p, pa);
         gathered = stepGather(p, dt, ea, ph);
@@ -851,9 +855,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const ground = surfaceAt(p.walker, pa, area.top);
       const y = p.model.group.position.y;
       p.model.group.position.set(p.walker.x, Math.abs(y - ground.y) > 0.6 ? ground.y : y + (ground.y - y) * Math.min(1, dt * 12), p.walker.z);
-      if (!(gathered && p.gather?.phase === 'sit')) p.model.group.rotation.y = p.walker.heading;
+      const mods = !gathered && !p.busy && !ph && p.brain.trick ? trickMods(p.brain.trick) : null;
+      if (!(gathered && p.gather?.phase === 'sit')) p.model.group.rotation.y = p.walker.heading + (mods?.spinY || 0);
       p.prints.step(p.walker, p.walker.heading, ground.beach && p.walker.moving > 0.2, ground.y);
-      p.model.animate(dt, p.walker.moving, ph);
+      p.model.animate(dt, p.walker.moving, ph, mods);
       if (p.tagText !== null && p.sayUntil && p.sayUntil <= performance.now()) { p.sayUntil = 0; setPetTag(p); }
       // 偶爾自己叫一聲：只在小公主附近、沒有打開面板、肚子不餓的時候；越遠越小聲
       const now = performance.now() / 1000;
@@ -3824,7 +3829,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     /** 檢查用（自動測試讀小公主在哪、走得到哪些島）；網站本身不用 */
     debug: { monsters: () => monView.debug(), battle: () => (lastMonLv ? lastMonLv.questions.map((q) => (q.type === '選擇' ? { pick: q.options.findIndex((o) => o.correct) } : { ans: (q.answers || [])[0] ?? '' , tiles: Array.isArray(q.tiles) })) : null), monsterList, startMonster, refreshMonsters: () => { monRefreshAt = 0; }, focusNow, news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory,
       footprints: () => footprints.count(), walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,
-      pets: () => [...petViews.values()].map((p) => ({ key: p.pet.key, name: p.pet.name, gift: !!p.pet.gift, look: p.look.look, voice: p.look.voice, x: p.walker.x, z: p.walker.z, moving: p.walker.moving, tag: p.tagText, target: !!p.walker.target, size: p.look.size, speed: p.look.speed, body: petBody(p.look), palette: p.pet.palette || 0, color: p.look.colors.body, gather: p.gather?.phase || '', wait: !!p.gather?.fixed, cat: p.look.look === 'cat' })),
+      pets: () => [...petViews.values()].map((p) => ({ key: p.pet.key, name: p.pet.name, gift: !!p.pet.gift, look: p.look.look, voice: p.look.voice, x: p.walker.x, z: p.walker.z, moving: p.walker.moving, tag: p.tagText, target: !!p.walker.target, size: p.look.size, speed: p.look.speed, body: petBody(p.look), palette: p.pet.palette || 0, color: p.look.colors.body, gather: p.gather?.phase || '', wait: !!p.gather?.fixed, cat: p.look.look === 'cat', trick: p.brain.trick ? { name: p.brain.trick.name, t: p.brain.trick.t, dur: p.brain.trick.dur } : null, rotY: p.model.group.rotation.y, heading: p.walker.heading, boost: p.walker.boost })),
+      petTrick: (key, name) => { const p = [...petViews.values()].find((q) => q.pet.key === key && !q.visit); return !!p && p.brain.forceTrick(name, petAreaWith(p, area?.pets)); },
       bell: () => ({ held: bell.held, ringing: bell.ringing, played: bell.played }), ringBell, putShown: () => putShown, ringShown: () => ringShown, princessAt: () => ({ x: walker.x, z: walker.z, heading: walker.heading }),
       petGroup: (key) => [...petViews.values()].find((p) => p.pet.key === key)?.model.group || null,
       barked: () => voice.played, barkSoon: () => { for (const p of petViews.values()) p.nextBark = 0; },

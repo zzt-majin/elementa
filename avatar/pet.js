@@ -100,12 +100,14 @@ function addCollar(body, mesh, collarColor, y, z, r = 0.135) {
 }
 
 /** 綁定純姿勢計算（avatar/pet-pose.js）到 3D 骨架 */
-function bindAnimator({ legs, body, head, headBase, ears, tail, eyes, tongue, tears, cfg }) {
+function bindAnimator({ legs, body, head, headBase, ears, tail, eyes, tongue, tears, mouth = null, cfg }) {
   const motion = createPetMotionState();
   const baseBodyY = body.position.y;
 
   function apply(p) {
     body.position.y = baseBodyY + p.bodyY;
+    body.rotation.x = p.bodyPitch || 0; // 伸懶腰：前低後高
+    body.rotation.z = p.bodyRoll || 0;  // 快快搖尾巴：屁股扭
 
     // 0: 左前、1: 右前、2: 左後、3: 右後
     legs[0].rotation.x = p.legFLX; legs[0].rotation.z = p.legFLZ;
@@ -129,6 +131,11 @@ function bindAnimator({ legs, body, head, headBase, ears, tail, eyes, tongue, te
     for (const ey of eyes) ey.scale.y = eyeY;
 
     if (tongue) tongue.visible = p.showTongue;
+    if (mouth) {
+      // 打哈欠：平常藏起來，張嘴時慢慢變大
+      mouth.visible = p.mouthOpen > 0.02;
+      if (mouth.visible) mouth.scale.set(1, Math.max(0.05, p.mouthOpen), 1);
+    }
 
     for (const tr of tears) {
       tr.mesh.visible = p.showTears;
@@ -138,8 +145,9 @@ function bindAnimator({ legs, body, head, headBase, ears, tail, eyes, tongue, te
 
   return {
     hop() { motion.hopT = 0.4; },
-    animate(dt, speed, hungry) {
-      apply(stepPetPose(motion, dt, speed, hungry, cfg));
+    /** mods：休息時的小動作（avatar/pet-tricks.js 的 trickMods） */
+    animate(dt, speed, hungry, mods = null) {
+      apply(stepPetPose(motion, dt, speed, hungry, cfg, mods));
     },
   };
 }
@@ -147,7 +155,7 @@ function bindAnimator({ legs, body, head, headBase, ears, tail, eyes, tongue, te
 /**
  * 一隻狗（tudog 土狗、shepherd 狼犬、husky 哈士奇、lab 拉不拉多）。
  * breed：petRules() 的一種（look、colors、size）；scale：config/world.json 的 pets.scale。
- * 回傳 { group, animate(dt, speed, hungry), hop() }
+ * 回傳 { group, animate(dt, speed, hungry, mods), hop() }
  */
 export function makeDog(breed, scale = 1) {
   const c = breed.colors;
@@ -436,6 +444,20 @@ export function makeCat(breed, scale = 1) {
   }
   const tears = addTears(head, mesh, [-0.068, 0.068], -0.015, 0.135);
 
+  // 打哈欠的粉紅嘴巴：放在鼻子下面、兩顆嘴邊肉中間，平常藏起來（2026-12-09）
+  const mouth = new THREE.Group();
+  mouth.position.set(0, -0.07, 0.15);
+  const mouthIn = mesh(new THREE.SphereGeometry(0.032, 12, 10), '#c4566f', 0, -0.03, 0, { roughness: 0.5 });
+  mouthIn.scale.set(1.0, 1.0, 0.45);
+  mouthIn.castShadow = false;
+  mouth.add(mouthIn);
+  const yawnTongue = mesh(new THREE.SphereGeometry(0.02, 10, 8), PINK_TONGUE, 0, -0.048, 0.006, { roughness: 0.45 });
+  yawnTongue.scale.set(1.1, 0.55, 0.6);
+  yawnTongue.castShadow = false;
+  mouth.add(yawnTongue);
+  mouth.visible = false;
+  head.add(mouth);
+
   // 4. 優雅兩節 S 型貓尾巴
   const tail = new THREE.Group();
   tail.position.set(0, 0.41, -0.24);
@@ -450,7 +472,7 @@ export function makeCat(breed, scale = 1) {
   return {
     group,
     ...bindAnimator({
-      legs, body, head, headBase, ears, tail, eyes, tongue: null, tears,
+      legs, body, head, headBase, ears, tail, eyes, tongue: null, tears, mouth,
       cfg: { tailUp: -0.35, tailLie: -2.02, wagFast: 4.5, wagSize: 0.35, stride: 0.62, bounce: 0.032, bodyDrop: 0.20, headDrop: 0.14, headFwd: 0.045 },
     }),
   };
