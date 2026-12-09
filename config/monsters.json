@@ -5,6 +5,26 @@
   "tries": 80,
   "scales": [1, 0.78, 0.6],
   "_look說明": "章魚的樣子：size 是最大那一隻的高度（公尺），speed 是走路速度，wander 是在草地的哪一圈走（草地半徑的幾倍），signY 是牌子在頭上多高。顏色照島：colors 的 key 是島的代號。",
+  "_species說明": "五種小怪（2026-12-09 家長決定）：每一種題型固定是其中一種（照題型代號分配，同一種題型永遠是同一種動物），顏色照島。code 是程式用的代號（octopus 章魚、squid 烏賊、jelly 水母、star 海星、eel 海鰻），name 是畫面上的名字。",
+  "species": [
+    { "code": "octopus", "name": "章魚" },
+    { "code": "squid", "name": "烏賊" },
+    { "code": "jelly", "name": "水母" },
+    { "code": "star", "name": "海星" },
+    { "code": "eel", "name": "海鰻" }
+  ],
+  "sea": {
+    "_說明": "收服小怪當海洋寵物（2026-12-09 家長決定）。題型學會（不同 3 天答對）以後，小怪在岸邊等著，點牠可以收服（取名字）或「下次再說」（明天再回來）。需要先拿到 needItems 裡的道具（斧頭、鏟子）才能收服。每隻每天扣 fee 的木材和石材（收服的隔天開始，「放回大海」那天以後就不扣）；扣到負的，海洋寵物沒力氣，浮在海上不動、搖鈴也不上岸。nameMax 名字最多幾個字。size 是 3D 大小（公尺左右）。速度以臺灣土狗為 1：seaSpeed 在海裡、landSpeed 在陸地（家長定 0.5）。swim 是離島岸邊多遠的海裡游（最少、最多，公尺）。say 是點牠時頭上跳出的字，voice 是叫聲（bubble 冒泡泡）。換顏色的 20 組在 config/pets.json 的 palettes.sea，價錢同 recolor。",
+    "fee": { "wood": 30, "stone": 30 },
+    "needItems": ["axe", "shovel"],
+    "nameMax": 16,
+    "size": 0.9,
+    "seaSpeed": 1,
+    "landSpeed": 0.5,
+    "swim": [3, 9],
+    "say": "咕嚕～",
+    "voice": "bubble"
+  },
   "look": {
     "size": 1.5,
     "speed": 0.55,

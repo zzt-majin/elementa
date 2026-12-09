@@ -2,10 +2,11 @@
 // 寵物的叫聲：瀏覽器即時合成（Web Audio），沒有音檔、沒有版權問題。參數和家長 2026-11-28 試聽 OK 的版本一樣。
 //   tudog 臺灣土狗：兩聲短短的「汪汪」；shepherd 德國狼犬：低沉一聲；husky 哈士奇：一聲短叫＋長嚎「嗚——」；
 //   lab 拉不拉多：渾厚的「汪嗚～」尾音上揚；tabby 虎斑貓：先升高再滑下來的「喵～」。
+//   bubble 收服的海洋寵物（2026-12-09）：「咕嚕～」幾顆往上冒的小泡泡聲。
 // 每次叫都有一點點不同（音高、時間隨機差一點），比較像真的。
 // 背景音樂關掉（muted()）時不出聲；第一次叫要在小孩點過畫面之後（瀏覽器規定）。
 
-export const VOICES = ['tudog', 'shepherd', 'husky', 'lab', 'tabby'];
+export const VOICES = ['tudog', 'shepherd', 'husky', 'lab', 'tabby', 'bubble'];
 
 /**
  * volume：0～1（config/pets.json 的 sound.volume）；muted：回傳現在是不是靜音的函式（跟背景音樂的開關走）。
@@ -115,12 +116,27 @@ export function createPetVoice({ volume = 0.6, muted = () => false } = {}) {
     for (const x of [o, vib]) { x.start(t); x.stop(t + dur + 0.05); }
   }
 
+  // 一顆泡泡：很短的正弦波，音高很快往上滑（「啵」）
+  function blip(out0, t, { f = 500, dur = 0.09, gain = 0.5 }) {
+    const c = ctx;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    g.connect(out0);
+    const o = c.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(jit(f, 0.1), t);
+    o.frequency.exponentialRampToValueAtTime(jit(f * 2.4, 0.1), t + dur);
+    o.connect(g);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
   const SOUNDS = {
     tudog: (o, t) => { bark(o, t, { f0: 820, f1: 470, dur: 0.16, formant: 1250 }); bark(o, t + jit(0.22, 0.1), { f0: 860, f1: 480, dur: 0.15, formant: 1300, gain: 0.9 }); return 0.5; },
     shepherd: (o, t) => { bark(o, t, { f0: 520, f1: 260, dur: 0.28, formant: 820, gain: 1, rough: 0.5 }); return 0.4; },
     husky: (o, t) => { bark(o, t, { f0: 620, f1: 420, dur: 0.12, formant: 1000, gain: 0.5 }); howl(o, t + 0.18, { dur: 1.7 }); return 2.0; },
     lab: (o, t) => { bark(o, t, { f0: 560, f1: 330, dur: 0.22, formant: 950, rough: 0.25 }); howl(o, t + 0.2, { dur: 0.45, low: 330, high: 470 }); return 0.75; },
     tabby: (o, t) => { meow(o, t, { dur: 0.75 }); return 0.85; },
+    bubble: (o, t) => { let x = 0; for (let i = 0; i < 5; i++) { blip(o, t + x, { f: 380 + i * 70, gain: 0.45 - i * 0.05 }); x += jit(0.11, 0.25); } return x + 0.15; },
   };
 
   return {

@@ -1,5 +1,5 @@
 {
-  "_說明": "商店的寵物（2026-11-28 家長決定）。price 是買的價錢（只花歐巴幣）；每天的飼料和清潔費 = price × feeRate（四捨五入），買的隔天開始扣，錢不夠也照扣（歐巴幣變負的，寵物會肚子餓、不走動）。每種只能買一隻，最多買 maxOwned 隻（送的不算）；nameMax 是名字最多幾個字。look 是畫法（tudog 土狗、shepherd 狼犬、husky 哈士奇、lab 拉不拉多、cat 貓），colors 是顏色：body 身體、dark 深色的地方（貓的條紋）、light 淺色的地方（肚子、臉）、eye 眼睛。size 是 3D 大小倍率（2026-11-29 家長：狼犬、哈士奇是土狗的 1.5 倍，拉不拉多 2 倍）；speed 是跑多快的倍率（world.json 的 pets.speed × 這個；哈士奇 1.5、拉不拉多 0.7）。maxOwned 之外可以在商店買「增加寵物額度」（slots：第 n 個 = coins + step × (n − 1)），同一種可以買好幾隻。recolor 是改一次顏色花多少寶石；palettes 是可以換的顏色（dog 狗、cat 貓，各 20 組，body／dark／light 和 colors 一樣，眼睛不換）。voice 是叫聲（tudog、shepherd、husky、lab、tabby），say 是叫的時候頭上跳出的字。改這裡就好，不用動程式。",
+  "_說明": "商店的寵物（2026-11-28 家長決定）。price 是買的價錢（只花歐巴幣）；每天的飼料和清潔費 = price × feeRate（四捨五入），買的隔天開始扣，錢不夠也照扣（歐巴幣變負的，寵物會肚子餓、不走動）。每種只能買一隻，最多買 maxOwned 隻（送的不算）；nameMax 是名字最多幾個字。look 是畫法（tudog 土狗、shepherd 狼犬、husky 哈士奇、lab 拉不拉多、cat 貓），colors 是顏色：body 身體、dark 深色的地方（貓的條紋）、light 淺色的地方（肚子、臉）、eye 眼睛。size 是 3D 大小倍率（2026-11-29 家長：狼犬、哈士奇是土狗的 1.5 倍，拉不拉多 2 倍）；speed 是跑多快的倍率（world.json 的 pets.speed × 這個；哈士奇 1.5、拉不拉多 0.7）。maxOwned 之外可以在商店買「增加寵物額度」（slots：第 n 個 = coins + step × (n − 1)），同一種可以買好幾隻。recolor 是改一次顏色花多少寶石；palettes 是可以換的顏色（dog 狗、cat 貓、sea 收服的海洋寵物，各 20 組，body／dark／light 和 colors 一樣，眼睛不換）。voice 是叫聲（tudog、shepherd、husky、lab、tabby），say 是叫的時候頭上跳出的字。改這裡就好，不用動程式。",
   "feeRate": 0.1,
   "nameMax": 16,
   "maxOwned": 3,
@@ -58,6 +58,28 @@
       { "name": "天藍", "body": "#a5d0f3", "dark": "#5c9dd6", "light": "#ebf5fd" },
       { "name": "薰衣草", "body": "#cbbcec", "dark": "#9480cc", "light": "#f3eefb" },
       { "name": "檸檬", "body": "#f6e48a", "dark": "#cbb446", "light": "#fdf9dc" },
+      { "name": "星空", "body": "#474c88", "dark": "#282b58", "light": "#c6caf2" }
+    ],
+    "sea": [
+      { "name": "海水藍", "body": "#8fd4f5", "dark": "#4fa3cf", "light": "#e6f6fd" },
+      { "name": "珊瑚紅", "body": "#ff9a9a", "dark": "#d9605f", "light": "#ffe6e6" },
+      { "name": "檸檬黃", "body": "#ffd95a", "dark": "#d4a92a", "light": "#fff6d6" },
+      { "name": "薰衣草", "body": "#b9a8f0", "dark": "#8270c9", "light": "#f1edfc" },
+      { "name": "薄荷綠", "body": "#8fe0a8", "dark": "#4fb072", "light": "#e6f9ec" },
+      { "name": "蜜桃粉", "body": "#ffb3c7", "dark": "#e07b96", "light": "#fff0f4" },
+      { "name": "夕陽橘", "body": "#ffb36b", "dark": "#d97c2f", "light": "#fff0e0" },
+      { "name": "深海藍", "body": "#5a7fd6", "dark": "#34519c", "light": "#dfe7fa" },
+      { "name": "海藻綠", "body": "#6fbf8f", "dark": "#3f8a5f", "light": "#e3f4ea" },
+      { "name": "珍珠白", "body": "#f6f2ea", "dark": "#d6cdbd", "light": "#ffffff" },
+      { "name": "紫水晶", "body": "#a874d6", "dark": "#764aa3", "light": "#f1e6fa" },
+      { "name": "天空藍", "body": "#a5d0f3", "dark": "#5c9dd6", "light": "#ebf5fd" },
+      { "name": "沙灘金", "body": "#e9c47a", "dark": "#b8913f", "light": "#fbf1da" },
+      { "name": "石墨灰", "body": "#8a8f99", "dark": "#5c6170", "light": "#e8eaee" },
+      { "name": "櫻花粉", "body": "#f6c3d1", "dark": "#dc8ca4", "light": "#fff0f4" },
+      { "name": "青蘋果", "body": "#c3e86f", "dark": "#8fb53a", "light": "#f3fbe0" },
+      { "name": "海葵紫", "body": "#e08ad8", "dark": "#ad5aa6", "light": "#fbe8f9" },
+      { "name": "湖水綠", "body": "#7fd8d0", "dark": "#3fa79e", "light": "#e3f8f6" },
+      { "name": "巧克力", "body": "#9a6b4f", "dark": "#6b4630", "light": "#ecdccf" },
       { "name": "星空", "body": "#474c88", "dark": "#282b58", "light": "#c6caf2" }
     ]
   },

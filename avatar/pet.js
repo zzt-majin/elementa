@@ -6,6 +6,7 @@
 // 顏色完全從 config/pets.json（含 20 組改毛色 palettes）讀取，不寫死。
 import * as THREE from 'three';
 import { createPetMotionState, stepPetPose } from './pet-pose.js';
+import { makeSeaPet } from './sea-creatures.js';
 
 const INK = '#2f2127';
 const PINK_EAR = '#ffd0dc';
@@ -478,7 +479,8 @@ export function makeCat(breed, scale = 1) {
   };
 }
 
-/** 照 look 做一隻：cat 是貓，其他是狗 */
+/** 照 look 做一隻：cat 是貓，sea 是收服的海洋寵物（avatar/sea-creatures.js），其他是狗 */
 export function makePet(breed, scale = 1) {
+  if (breed?.look === 'sea') return makeSeaPet(breed, scale);
   return breed?.look === 'cat' ? makeCat(breed, scale) : makeDog(breed, scale);
 }

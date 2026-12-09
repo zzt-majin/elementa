@@ -64,6 +64,8 @@
     "quizGameMinAccuracy": 0.5,
     "quizGameWeakBonus": 1,
     "monsterWin": 8,
+    "monsterLearnedWin": 1,
+    "_monsterLearnedWin說明": "已經學會的題型（2026-12-09 家長定）：小怪在岸邊等收服，點牠要先打 3 題，打贏給幾枚，不限次數、不算探險任務；打贏以後才問要不要收服。",
     "_monsterWin說明": "錯題小怪（2026-12-07 家長定，monsterRulesFrom 以後才算）：3 題全對打贏小怪給幾枚，同一種題型一天一次；打輸 0 枚、不扣東西。不給寶石。",
     "_quizGame說明": "搶答賽（2026-12-07 家長定，raceRulesFrom 以後玩的才算）：quizGameMinAccuracy＝一場答對的比例不到這個數字（0.5 = 一半），這一場不給歐巴幣（打破紀錄也不給），寶石照給、最高紀錄照記；0 = 不管正確率。quizGameWeakBonus＝答對自己的弱點題型，每題再多給幾枚（算在 quizGameDailyCap 一天上限裡）。"
   },

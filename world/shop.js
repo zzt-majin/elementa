@@ -56,6 +56,16 @@ function dogShapes(look, c) {
       ['circle', { cx: 25, cy: 34, r: 2.6, fill: c.eye }],
     ];
   }
+  if (look === 'sea') {
+    // 收服的海洋寵物（2026-12-09）：3D 畫不出來時的備用圖，圓圓的身體＋大眼睛＋波浪
+    return [
+      ['path', { d: 'M8 80 Q30 70 60 80 T112 80', stroke: '#7fc4e8', 'stroke-width': 4, fill: 'none' }],
+      ['ellipse', { cx: 60, cy: 50, rx: 30, ry: 26, fill: c.body, ...line }],
+      ['circle', { cx: 50, cy: 48, r: 4, fill: INK }],
+      ['circle', { cx: 70, cy: 48, r: 4, fill: INK }],
+      ['path', { d: 'M54 60 Q60 65 66 60', stroke: INK, 'stroke-width': 2.4, fill: 'none', 'stroke-linecap': 'round' }],
+    ];
+  }
   if (look === 'cat') {
     // 虎斑貓：小小的身體、尖耳朵、條紋、往上彎的尾巴、鬍鬚
     const thin = { stroke: INK, 'stroke-width': 1.6, 'stroke-linecap': 'round', fill: 'none' };
@@ -288,11 +298,13 @@ export function createShop({ button, root, hud, text = {}, onOpen = () => {}, it
     const price = R.price.map((g) => g.n + ' ' + g.name).join('＋');
     const nodes = [el('p', 'shop-intro', fill(T.looksIntro, { price }))];
     if (!st.kid) { nodes.push(el('p', 'pet-short', T.lockedLooks)); return nodes; }
-    if (!st.owned.length) { nodes.push(el('p', 'muted', T.looksNone)); return nodes; }
-    const pet = st.owned.find((p) => p.key === pick) || st.owned[0];
+    // 收服的海洋寵物也在這裡換顏色、放回大海（2026-12-09）
+    const mine = st.looksOwned || st.owned;
+    if (!mine.length) { nodes.push(el('p', 'muted', T.looksNone)); return nodes; }
+    const pet = mine.find((p) => p.key === pick) || mine[0];
     nodes.push(el('p', 'looks-q', T.looksPick));
     const pets = el('div', 'look-pets');
-    for (const p of st.owned) {
+    for (const p of mine) {
       const b = el('button', 'look-pet' + (p === pet ? ' on' : ''));
       b.type = 'button';
       b.dataset.key = p.key;
@@ -338,6 +350,12 @@ export function createShop({ button, root, hud, text = {}, onOpen = () => {}, it
     const box = el('section', 'look-box');
     box.append(preview, act);
     nodes.push(box, grid);
+    if (pet.sea && st.onRelease) {
+      // 放回大海：按兩次才放；放了以後不再聽鈴鐺、不再吃木材石材
+      const rel = el('section', 'sea-release');
+      rel.append(el('p', 'muted', fill(T.seaReleaseNote, { name: pet.name })), twice('sea-release-btn', fill(T.seaRelease, { name: pet.name }), false, () => st.onRelease(pet)));
+      nodes.push(rel);
+    }
     return nodes;
   }
 
@@ -382,6 +400,25 @@ export function createShop({ button, root, hud, text = {}, onOpen = () => {}, it
       okText: T.giftOk,
       cancelText: T.giftLater,
       onOk: onClaim,
+      onCancel: onLater,
+    });
+  }
+
+  /**
+   * 收服學會了的小怪（2026-12-09）：「要收服『質數』海星嗎？」取好名字按「收服！」；「下次再說」明天再來。
+   * c：{ look（畫圖用）, title, lines（說明，一行一段）, chips, max, okText, cancelText }
+   */
+  function showCatch(c, onOk, onLater = () => {}) {
+    nameDialog({
+      cls: 'pet-confirm sea-catch',
+      breed: c.look,
+      title: c.title,
+      body: (c.lines || []).map((t, i) => el('p', i === 0 ? 'intro-lead' : i === c.lines.length - 1 ? 'muted pet-later-note' : 'pet-when', t)),
+      chips: c.chips || [],
+      max: c.max || 16,
+      okText: c.okText,
+      cancelText: c.cancelText,
+      onOk,
       onCancel: onLater,
     });
   }
@@ -451,5 +488,5 @@ export function createShop({ button, root, hud, text = {}, onOpen = () => {}, it
     input.focus();
   }
 
-  return { show, showGift };
+  return { show, showGift, showCatch };
 }

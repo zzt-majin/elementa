@@ -71,7 +71,7 @@ export function petRules(raw = {}) {
     maxOwned: most >= 1 && most <= 50 ? most : 3,
     slots: { coins: slCoins >= 0 && slCoins <= 100000 ? slCoins : 500, step: slStep >= 0 && slStep <= 100000 ? slStep : 500 },
     recolor: { gems: Object.keys(rcGems).length ? rcGems : { math: 10 } },
-    palettes: { dog: palList(pal.dog), cat: palList(pal.cat) },
+    palettes: { dog: palList(pal.dog), cat: palList(pal.cat), sea: palList(pal.sea) },
     gift: breeds.some((b) => b.code === giftCode) ? giftCode : '',
     sound: {
       volume: vol >= 0 && vol <= 1 ? vol : 0.6,
@@ -104,8 +104,8 @@ export function nextPetKey(code, builds) {
   return '';
 }
 
-/** 這一種用哪一套顏色：貓用 cat，其他用 dog */
-export const paletteSet = (breed, rules) => (breed?.look === 'cat' ? rules?.palettes?.cat : rules?.palettes?.dog) || [];
+/** 這一種用哪一套顏色：貓用 cat，收服的海洋寵物用 sea（2026-12-09），其他用 dog */
+export const paletteSet = (breed, rules) => (breed?.look === 'cat' ? rules?.palettes?.cat : breed?.look === 'sea' ? rules?.palettes?.sea : rules?.palettes?.dog) || [];
 
 /** 改顏色的 key：look-<時間（36 進位）>-<第幾組>-<寵物 key 去掉 pet->，例如 look-mf3k2a-7-husky-2 */
 export function lookKey(at, palette, pet) {
@@ -134,7 +134,9 @@ export function recolored(breed, palette, rules) {
 /** 改顏色的一筆（給建設本）：花 rules.recolor 的寶石 */
 export function lookRecord({ id, at, pet, palette, rules }) {
   const p = Math.floor(Number(palette));
-  if (!petKey(pet?.key) || !(p >= 0 && p <= paletteSet(pet.look, rules).length)) return null;
+  // 收服的海洋寵物（key 是 pet-sea-…，engine/seapets.js）也可以換顏色
+  const sea = /^pet-sea-\d{1,3}-[a-z0-9-]{1,40}$/.test(String(pet?.key || ''));
+  if ((!petKey(pet?.key) && !sea) || !(p >= 0 && p <= paletteSet(pet.look, rules).length)) return null;
   return { id, at, kind: 'look', key: lookKey(at, p, pet.key), coins: 0, gems: { ...(rules?.recolor?.gems || { math: 10 }) } };
 }
 /** 改顏色能不能改：寶石夠不夠。gems 是錢包的寶石。回傳 { state: 'ready'|'short'|'locked', short: { math: 3 } } */

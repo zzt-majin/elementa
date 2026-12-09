@@ -59,7 +59,7 @@ function disposeObject(root) {
 
 export function cacheKeyOf(breed) {
   const c = breed?.colors || {};
-  return [breed?.look || 'tudog', c.body || '', c.dark || '', c.light || '', c.eye || ''].join('|');
+  return [breed?.look || 'tudog', breed?.species || '', c.body || '', c.dark || '', c.light || '', c.eye || ''].join('|');
 }
 
 /**

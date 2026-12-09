@@ -39,6 +39,8 @@ export function milestones({ builds = [], plan = [], names = {}, text = {}, time
   let n = 0;
   const dayOf = (d) => d.year + '-' + String(d.month).padStart(2, '0') + '-' + String(d.day).padStart(2, '0');
   for (const b of effectiveBuilds(builds)) {
+    // 收服、放回大海的海洋寵物（pet-sea-…、pet-seaoff-…）：日記在 world/main.js 的 seaMilestones 另外寫
+    if (b.kind === 'pet' && /^pet-sea(off)?-/.test(b.key)) continue;
     if (b.kind === 'pet') {
       // 買了寵物：「11/28 買了臺灣土狗小黃！」；送的（key 結尾 -gift）：「11/28 收到禮物臺灣土狗小黃！」
       const d = localDate(b.at, timeZone);

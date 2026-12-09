@@ -36,6 +36,7 @@
 //
 // 錯題小怪和每日任務（2026-12-07 家長定，模組 B＋D；monsterRulesFrom 以後的才照這個算）：
 //   打贏小怪（kind: 'monster'，3 題全對）+earn.monsterWin，同一種題型一天一次；打輸 0 枚。不給寶石。
+//   已經學會的題型（岸邊等收服的小怪，2026-12-09 家長定）：打贏 +earn.monsterLearnedWin（1），不限次數，不算探險任務。
 //   每日探險任務還是一天 explore.taskDaily（2）格：有小怪可以打（有弱點題型今天還沒答對過）的時候，最後一格留給「打敗 1 隻小怪」，
 //   關卡只能拿前面的格子；沒有小怪時照舊全部給關卡。「有沒有小怪」照那一筆以前的作答紀錄算，所以以前的歐巴幣不會變。
 //   要算有沒有小怪，rules.skillRules 要放 engine/skills.js 的 skillRules()（world/main.js 放的）；沒放就照舊。
@@ -53,6 +54,7 @@ export const DEFAULTS = {
   quizGameMinAccuracy: 0.5,
   quizGameWeakBonus: 1,
   monsterWin: 8,
+  monsterLearnedWin: 1,
   gemPerCorrect: 1,
   gemFirstPerfectBonus: 5,
   gemGameEvery: 5,
@@ -86,6 +88,7 @@ export function economyRules(raw = {}) {
     quizGameMinAccuracy: earn.quizGameMinAccuracy !== '' && earn.quizGameMinAccuracy !== null && Number.isFinite(Number(earn.quizGameMinAccuracy)) && Number(earn.quizGameMinAccuracy) >= 0 && Number(earn.quizGameMinAccuracy) <= 1 ? Number(earn.quizGameMinAccuracy) : D.quizGameMinAccuracy,
     quizGameWeakBonus: n(earn.quizGameWeakBonus, 0, 100, D.quizGameWeakBonus),
     monsterWin: n(earn.monsterWin, 0, 1000, D.monsterWin),
+    monsterLearnedWin: n(earn.monsterLearnedWin, 0, 1000, D.monsterLearnedWin),
     gemPerCorrect: n(gem.perCorrect, 0, 100, D.gemPerCorrect),
     gemFirstPerfectBonus: n(gem.firstPerfectBonus, 0, 1000, D.gemFirstPerfectBonus),
     gemGameEvery: n(gem.gameEveryCorrect, 0, 100, D.gemGameEvery), // 0 表示搶答賽不給寶石
@@ -308,13 +311,17 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
       let mp = null;
       if (e.score >= e.total && e.at >= monFrom) {
         const code = Object.keys(e.skills || {})[0] || e.level;
-        if (coinsCount && r.monsterWin > 0 && !monPaid.has(code + '|' + day)) {
+        const learnedFight = !!(SR && skillSt.get(code)?.learned);
+        if (learnedFight) {
+          // 已經學會的題型（岸邊等收服的小怪）：+monsterLearnedWin，不限次數，不算探險任務
+          if (coinsCount && r.monsterLearnedWin > 0) { coins += r.monsterLearnedWin; mp = { learned: r.monsterLearnedWin }; }
+        } else if (coinsCount && r.monsterWin > 0 && !monPaid.has(code + '|' + day)) {
           monPaid.add(code + '|' + day);
           coins += r.monsterWin;
           mp = { monster: r.monsterWin };
         }
         const xd = exDay(day);
-        if (coinsCount && X.taskPerLevel > 0 && !xd.monTask && xd.task < X.taskDaily) {
+        if (!learnedFight && coinsCount && X.taskPerLevel > 0 && !xd.monTask && xd.task < X.taskDaily) {
           xd.monTask = 1; xd.task += 1; coins += X.taskPerLevel; mp = { ...mp, task: X.taskPerLevel };
         }
       }
@@ -531,6 +538,7 @@ export function walletStatement({
   login = null,
   extraBonuses = [],
   materialBuilds = [],
+  materialFees = [],
   bag = null,
   rules,
   islandOf = () => '',
@@ -706,6 +714,30 @@ export function walletStatement({
       key: String(b.key || ''),
       name: String(b.name || ''),
       at: Number(b.at) || 0,
+      coins: 0,
+      gems: {},
+      materials,
+    });
+  }
+  // 收服的海洋寵物每天吃的木材石材（2026-12-09，engine/seapets.js 的 seaFees().pets）：一隻一列
+  for (const f of Array.isArray(materialFees) ? materialFees : []) {
+    const wood = Math.max(0, Math.floor(Number(f?.wood)) || 0);
+    const stone = Math.max(0, Math.floor(Number(f?.stone)) || 0);
+    if (!wood && !stone) continue;
+    matTotals.spent.wood += wood;
+    matTotals.spent.stone += stone;
+    const materials = {};
+    if (wood) materials.wood = wood;
+    if (stone) materials.stone = stone;
+    rows.push({
+      id: 'seafee-' + String(f.key || ''),
+      dir: 'out',
+      type: 'seaFee',
+      group: 'material',
+      key: String(f.key || ''),
+      name: String(f.name || ''),
+      days: Math.max(0, Math.floor(Number(f.days)) || 0),
+      at: Number(now) || 0,
       coins: 0,
       gems: {},
       materials,

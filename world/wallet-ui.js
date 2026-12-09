@@ -134,6 +134,7 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
       return fill(t.harvestStone || '撿粉紅石頭得{stoneName}', vals);
     }
     if (row.type === 'harvestBag') return t.harvestBag || '剛剛採集（尚未結算）';
+    if (row.type === 'seaFee') return fill(t.seaFee || '海洋寵物飼料・{name}（{days} 天）', { name: row.name || '', days: row.days });
     if (row.type === 'craft') {
       const nm = craftNameOf(row);
       return nm ? fill(t.craft || '魔杖蓋建築・{name}', { name: nm }) : (t.craftNoName || '魔杖蓋建築');

@@ -124,6 +124,26 @@ test('歐巴幣：打贏 +8（同一種一天一次）、打輸 0、規則以前
   assert.equal(ev(lose).coins, 0);
 });
 
+test('已經學會的題型：岸邊的小怪打贏 +1、不限次數、不算任務；打輸 0', () => {
+  const h = [
+    lv(5, 7, DAY, { a: [1, 1] }),
+    mon('a', DAY + D), mon('a', DAY + 2 * D), mon('a', DAY + 3 * D), // 第 3 天學會
+  ];
+  const x1 = mon('a', DAY + 3 * D + H);
+  const x2 = mon('a', DAY + 3 * D + 2 * H);
+  const x3 = mon('a', DAY + 4 * D);
+  const lose = mon('a', DAY + 4 * D + H, 1, 3);
+  const w = computeWallet({ history: [...h, x1, x2, x3, lose], rules });
+  const ev = (e) => w.events.find((x) => x.id === e.id);
+  assert.equal(ev(h[3]).coins, 8 + 20); // 學會那一場照舊 +8、任務 +20
+  assert.equal(ev(x1).coins, 1);
+  assert.deepEqual(ev(x1).parts, { learned: 1 });
+  assert.equal(ev(x2).coins, 1); // 同一天再打也有
+  assert.equal(ev(x3).coins, 1); // 隔天第一場也只有 +1，不算探險任務
+  assert.equal(ev(lose).coins, 0);
+  assert.equal(rules.monsterLearnedWin, 1);
+});
+
 test('每日任務：有小怪可以打時，關卡只能拿 1 格；沒有小怪時照舊 2 格', () => {
   // 有弱點題型 a（昨天錯的）：今天第 1、2 關新關卡，只有第 1 關 +20
   const h = [lv(5, 7, DAY - D, { a: [0, 2] }, 'old-1')];

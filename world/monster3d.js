@@ -1,9 +1,12 @@
 // world/monster3d.js
-// 錯題小怪的 3D 八爪章魚（2026-12-07 家長看過示意圖：原創八爪章魚，顏色跟島的寶石一樣，頭上掛題型牌子）。
+// 錯題小怪的 3D 模型（2026-12-07 家長看過示意圖：原創八爪章魚，顏色跟島的寶石一樣，頭上掛題型牌子）。
+// 2026-12-09：改成五種（章魚、烏賊、水母、海星、海鰻，模型在 avatar/sea-creatures.js），def.species 決定哪一種；
+// 學會了、等著被收服的（def.waiting）站在岸邊不太走動，牌子寫「學會了！」。
 // 只負責畫和動：在草地外圈慢慢爬、八隻腳輪流擺、打贏時爬到岸邊「撲通」跳回海裡。
 // 哪些小怪要出現、大小多少由外面（world/main.js 照 engine/monsters.js 算好）用 sync() 給。
 import * as THREE from 'three';
 import { smoothMat, textTexture, torusGeo, shadeHex } from './buildings.js';
+import { makeSeaCreature } from '../avatar/sea-creatures.js';
 
 const TAU = Math.PI * 2;
 
@@ -14,64 +17,12 @@ function hash01(s) {
   return ((h >>> 0) % 100000) / 100000;
 }
 
-/** 一隻章魚（高度約 1，腳底在 y = 0，臉朝 +z） */
-export function makeOctopus(color) {
-  const g = new THREE.Group();
-  const body = smoothMat(color);
-  const deep = smoothMat(shadeHex(color, 0.86));
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 22, 16), body);
-  head.position.y = 0.62;
-  head.scale.set(1, 1.1, 1);
-  head.castShadow = true;
-  g.add(head);
-  const shine = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), smoothMat('#ffffff', { transparent: true, opacity: 0.6 }));
-  shine.position.set(-0.16, 0.86, 0.28);
-  shine.scale.set(1.3, 0.8, 0.6);
-  g.add(shine);
-  const black = smoothMat('#3d2a35');
-  const white = smoothMat('#ffffff');
-  const pink = smoothMat('#ff9ab8');
-  const eyes = [];
-  for (const s of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), black);
-    eye.position.set(s * 0.15, 0.64, 0.37);
-    g.add(eye);
-    eyes.push(eye);
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), white);
-    dot.position.set(s * 0.15 + 0.025, 0.67, 0.43);
-    g.add(dot);
-    const blush = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), pink);
-    blush.position.set(s * 0.27, 0.53, 0.31);
-    blush.scale.set(1, 0.6, 0.35);
-    g.add(blush);
-  }
-  const mouth = new THREE.Mesh(torusGeo(0.05, 0.014, 6, 14, Math.PI), black);
-  mouth.position.set(0, 0.53, 0.41);
-  mouth.rotation.z = Math.PI;
-  g.add(mouth);
-  // 八隻腳：每隻是一串越來越小的圓球，尾巴往上捲
-  const legs = [];
-  const seg = [[0.09, -0.06, 0.115], [0.19, -0.16, 0.095], [0.29, -0.22, 0.075], [0.37, -0.2, 0.058], [0.41, -0.13, 0.045]];
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * TAU + Math.PI / 8;
-    const leg = new THREE.Group();
-    leg.position.set(Math.cos(a) * 0.24, 0.3, Math.sin(a) * 0.24);
-    leg.rotation.y = -a;
-    for (const [x, y, r] of seg) {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), i % 2 ? body : deep);
-      m.position.set(x, y, 0);
-      leg.add(m);
-    }
-    g.add(leg);
-    legs.push(leg);
-  }
-  g.userData.parts = { head, legs, eyes };
-  return g;
-}
+/** 一隻章魚（舊的名字，留給以前的程式用）：現在五種動物都在 avatar/sea-creatures.js */
+export function makeOctopus(color) { return makeSeaCreature('octopus', color); }
 
 /** 頭上的牌子：題型名字＋答對幾天（●●○） */
-function makeSign(name, days, need, color) {
-  const dots = '●'.repeat(days) + '○'.repeat(Math.max(0, need));
+function makeSign(name, days, need, color, sub = '') {
+  const dots = sub || '●'.repeat(days) + '○'.repeat(Math.max(0, need));
   const tex = textTexture(name, { fg: '#5a3d4f', bg: 'rgba(255,248,240,0.95)', w: 512, h: 190, size: 60, sub: dots, round: true, border: color });
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false }));
   s.scale.set(2.3, 2.3 * (190 / 512), 1);
@@ -82,7 +33,7 @@ function makeSign(name, days, need, color) {
 /**
  * scene：要放進去的場景；look：config/monsters.json 的 look。
  * 回傳 { group, sync(list), update(dt, t), doors(), pickOf(object), flee(key), debug() }
- *   list：[{ key, code, island, name, days, need, scale, color, cx, cz, grassR, top, obstacles, reachable }]
+ *   list：[{ key, code, island, name, days, need, scale, color, species, waiting, waitSign, door, cx, cz, grassR, top, obstacles, reachable }]
  */
 export function createMonsterView({ scene, look = {} }) {
   const group = new THREE.Group();
@@ -112,16 +63,29 @@ export function createMonsterView({ scene, look = {} }) {
     return { x: def.cx + Math.cos(angle) * def.grassR * ring[1], z: def.cz + Math.sin(angle) * def.grassR * ring[1] };
   }
 
+  /** 岸邊（草地外緣的沙灘）找一個點：等著被收服的小怪站這裡 */
+  function shoreSpot(def, angle) {
+    for (let t = 0; t < 24; t++) {
+      const a = angle + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * 0.3;
+      const r = def.grassR * (0.92 + 0.05 * hash01(def.key + 's' + t));
+      const x = def.cx + Math.cos(a) * r;
+      const z = def.cz + Math.sin(a) * r;
+      if (clear(def, x, z)) return { x, z };
+    }
+    return { x: def.cx + Math.cos(angle) * def.grassR * 0.95, z: def.cz + Math.sin(angle) * def.grassR * 0.95 };
+  }
+
   function build(def) {
     const root = new THREE.Group();
     root.userData.monster = def.key;
-    const body = makeOctopus(def.color || '#8fd4f5');
+    const body = makeSeaCreature(def.species || 'octopus', def.color || '#8fd4f5');
     body.scale.setScalar(size * def.scale);
     root.add(body);
-    const sign = makeSign(def.name, def.days, def.need, shadeHex(def.color || '#8fd4f5', 0.75));
+    const sign = makeSign(def.name, def.days, def.need, shadeHex(def.color || '#8fd4f5', 0.75), def.waiting ? def.waitSign || '' : '');
     sign.position.y = size * def.scale + signY;
     root.add(sign);
-    const start = spot(def, hash01(def.key) * TAU);
+    // 等著被收服的：站在岸邊（草地外面一點的沙灘），在原地附近晃
+    const start = def.waiting ? shoreSpot(def, hash01(def.key) * TAU) : spot(def, hash01(def.key) * TAU);
     root.position.set(start.x, def.top, start.z);
     group.add(root);
     return { def, root, body, sign, x: start.x, z: start.z, tx: start.x, tz: start.z, face: 0, wait: Math.random() * 2, flee: null };
@@ -141,7 +105,7 @@ export function createMonsterView({ scene, look = {} }) {
         if (v.flee) continue;
         const d = want.get(key);
         if (!d) { drop(v); views.delete(key); continue; }
-        if (d.scale !== v.def.scale || d.days !== v.def.days || d.name !== v.def.name || d.color !== v.def.color) {
+        if (d.scale !== v.def.scale || d.days !== v.def.days || d.name !== v.def.name || d.color !== v.def.color || d.species !== v.def.species || !!d.waiting !== !!v.def.waiting) {
           drop(v); views.delete(key);
         } else v.def = d;
       }
@@ -151,7 +115,6 @@ export function createMonsterView({ scene, look = {} }) {
     update(dt, t) {
       const step = Math.min(dt, 0.1);
       for (const [key, v] of views) {
-        const { legs } = v.body.userData.parts;
         if (v.flee) {
           const f = v.flee;
           f.t += step;
@@ -182,7 +145,7 @@ export function createMonsterView({ scene, look = {} }) {
             if (f.splash.material) f.splash.material.opacity = Math.max(0, 0.85 * (1 - k));
             if (k >= 1) { group.remove(f.splash); drop(v); views.delete(key); f.done?.(); }
           }
-          for (let i = 0; i < legs.length; i++) legs[i].rotation.z = Math.sin(t * 14 + i) * 0.4;
+          v.body.userData.anim?.(t * 2, true);
           continue;
         }
         // 慢慢爬：到了就停一下，再找下一個地方
@@ -193,8 +156,8 @@ export function createMonsterView({ scene, look = {} }) {
         if (v.wait > 0) v.wait -= step;
         else if (dist < 0.15) {
           v.wait = 1 + Math.random() * 2.5;
-          const a = Math.atan2(v.z - v.def.cz, v.x - v.def.cx) + (Math.random() - 0.5) * 1.2;
-          const p = spot(v.def, a);
+          const a = Math.atan2(v.z - v.def.cz, v.x - v.def.cx) + (Math.random() - 0.5) * (v.def.waiting ? 0.25 : 1.2);
+          const p = v.def.waiting ? shoreSpot(v.def, a) : spot(v.def, a);
           v.tx = p.x; v.tz = p.z;
         } else {
           const s = Math.min(dist, speed * step);
@@ -212,7 +175,8 @@ export function createMonsterView({ scene, look = {} }) {
         v.body.rotation.y = v.face;
         v.body.position.y = Math.max(0, bob) * 0.06 * v.def.scale;
         v.body.scale.set(size * v.def.scale * (1 + bob * 0.03), size * v.def.scale * (1 - bob * 0.04), size * v.def.scale * (1 + bob * 0.03));
-        for (let i = 0; i < legs.length; i++) legs[i].rotation.z = Math.sin(t * (moving ? 7 : 2.5) + i * 0.8) * (moving ? 0.35 : 0.15);
+        v.body.userData.anim?.(t + hash01(key) * 6, moving);
+        if (v.def.waiting) v.sign.position.y = size * v.def.scale + signY + Math.sin(t * 2.4) * 0.08; // 學會了：牌子輕輕上下跳
       }
     },
     /** 走過去可以挑戰的門口（只有走得到的島；正在跳海的不算） */
@@ -220,7 +184,7 @@ export function createMonsterView({ scene, look = {} }) {
       const out = [];
       for (const v of views.values()) {
         if (v.flee || !v.def.reachable) continue;
-        out.push({ kind: 'monster', id: 'mon:' + v.def.key, key: v.def.key, code: v.def.code, island: v.def.island, name: v.def.name, x: v.x, z: v.z, reach: reach + size * v.def.scale * 0.45 });
+        out.push({ kind: 'monster', id: 'mon:' + v.def.key, key: v.def.key, code: v.def.code, island: v.def.island, name: v.def.name, waiting: !!v.def.waiting, label: v.def.door || '', x: v.x, z: v.z, reach: reach + size * v.def.scale * 0.45 });
       }
       return out;
     },
@@ -247,7 +211,7 @@ export function createMonsterView({ scene, look = {} }) {
     },
     has(key) { return views.has(key); },
     debug() {
-      return [...views.values()].map((v) => ({ key: v.def.key, code: v.def.code, island: v.def.island, name: v.def.name, scale: v.def.scale, x: +v.x.toFixed(2), z: +v.z.toFixed(2), fleeing: !!v.flee, reachable: !!v.def.reachable }));
+      return [...views.values()].map((v) => ({ key: v.def.key, code: v.def.code, island: v.def.island, name: v.def.name, scale: v.def.scale, species: v.def.species || 'octopus', waiting: !!v.def.waiting, x: +v.x.toFixed(2), z: +v.z.toFixed(2), fleeing: !!v.flee, reachable: !!v.def.reachable }));
     },
   };
 }
