@@ -16,9 +16,9 @@ const at = (iso) => Date.parse(iso);
 const B = (code) => rules.breeds.find((b) => b.code === code);
 
 // 設定
-ok(rules.breeds.map((b) => b.code + ':' + b.price).join() === 'tudog:100,tabby:100,shepherd:300,husky:500,lab:600', '五種：土狗 100、虎斑貓 100、狼犬 300、哈士奇 500、拉不拉多 600');
+ok(rules.breeds.map((b) => b.code + ':' + b.price).join() === 'tudog:100,tabby:100,shepherd:300,husky:500,lab:600,dragon:1000', '六種：土狗 100、虎斑貓 100、狼犬 300、哈士奇 500、拉不拉多 600、黑龍 1000（2026-12-10）');
 ok(B('tabby').look === 'cat' && B('lab').look === 'lab', '虎斑貓是貓、拉不拉多有自己的樣子');
-ok(rules.breeds.map((b) => b.voice).join() === 'tudog,tabby,shepherd,husky,lab', '每種的叫聲都不一樣');
+ok(rules.breeds.map((b) => b.voice).join() === 'tudog,tabby,shepherd,husky,lab,dragon', '每種的叫聲都不一樣（黑龍是吼聲）');
 ok(B('tudog').say === '汪汪！' && B('tabby').say === '喵～', '叫的時候頭上的字');
 ok(rules.maxOwned === 3 && rules.gift === 'tudog', '最多買三隻、送臺灣土狗');
 ok(rules.sound.every.join() === '30,60' && rules.sound.hear === 30, '每 30～60 秒自己叫、30 公尺內聽得到');

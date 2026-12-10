@@ -3,10 +3,11 @@
 //   tudog 臺灣土狗：兩聲短短的「汪汪」；shepherd 德國狼犬：低沉一聲；husky 哈士奇：一聲短叫＋長嚎「嗚——」；
 //   lab 拉不拉多：渾厚的「汪嗚～」尾音上揚；tabby 虎斑貓：先升高再滑下來的「喵～」。
 //   bubble 收服的海洋寵物（2026-12-09）：「咕嚕～」幾顆往上冒的小泡泡聲。
+//   dragon 黑龍（2026-12-10）：低沉的吼聲「吼～～」，先慢慢變大聲、音高往下沉，喉嚨會抖。
 // 每次叫都有一點點不同（音高、時間隨機差一點），比較像真的。
 // 背景音樂關掉（muted()）時不出聲；第一次叫要在小孩點過畫面之後（瀏覽器規定）。
 
-export const VOICES = ['tudog', 'shepherd', 'husky', 'lab', 'tabby', 'bubble'];
+export const VOICES = ['tudog', 'shepherd', 'husky', 'lab', 'tabby', 'bubble', 'dragon'];
 
 /**
  * volume：0～1（config/pets.json 的 sound.volume）；muted：回傳現在是不是靜音的函式（跟背景音樂的開關走）。
@@ -130,12 +131,44 @@ export function createPetVoice({ volume = 0.6, muted = () => false } = {}) {
     o.connect(g);
     o.start(t); o.stop(t + dur + 0.02);
   }
+  // 黑龍的吼：很低的鋸齒波＋方波，音高慢慢往下沉，很快的抖動當作喉嚨的粗糙感，再加一點低低的氣音
+  function roar(out0, t, { dur = 1.4, f0 = 105, f1 = 62 }) {
+    const c = ctx;
+    const out = c.createGain();
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.exponentialRampToValueAtTime(0.9, t + 0.18);
+    out.gain.setValueAtTime(0.9, t + dur * 0.55);
+    out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    out.connect(out0);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 3;
+    lp.frequency.setValueAtTime(380, t); lp.frequency.linearRampToValueAtTime(900, t + 0.25); lp.frequency.linearRampToValueAtTime(420, t + dur);
+    lp.connect(out);
+    const oscs = [];
+    for (const [type, mul, g] of [['sawtooth', 1, 0.8], ['square', 0.5, 0.35], ['sawtooth', 1.51, 0.25]]) {
+      const o = c.createOscillator(); o.type = type;
+      o.frequency.setValueAtTime(jit(f0 * mul), t);
+      o.frequency.exponentialRampToValueAtTime(jit(f1 * mul), t + dur);
+      const lfo = c.createOscillator(); const lg = c.createGain();
+      lfo.frequency.value = jit(27, 0.15); lg.gain.value = f0 * mul * 0.12;
+      lfo.connect(lg); lg.connect(o.frequency);
+      const gg = c.createGain(); gg.gain.value = g;
+      o.connect(gg); gg.connect(lp);
+      oscs.push(o, lfo);
+    }
+    const n = c.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+    const nf = c.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 520; nf.Q.value = 0.7;
+    const ng = c.createGain(); ng.gain.value = 0.35;
+    n.connect(nf); nf.connect(ng); ng.connect(out);
+    oscs.push(n);
+    for (const x of oscs) { x.start(t); x.stop(t + dur + 0.05); }
+  }
   const SOUNDS = {
     tudog: (o, t) => { bark(o, t, { f0: 820, f1: 470, dur: 0.16, formant: 1250 }); bark(o, t + jit(0.22, 0.1), { f0: 860, f1: 480, dur: 0.15, formant: 1300, gain: 0.9 }); return 0.5; },
     shepherd: (o, t) => { bark(o, t, { f0: 520, f1: 260, dur: 0.28, formant: 820, gain: 1, rough: 0.5 }); return 0.4; },
     husky: (o, t) => { bark(o, t, { f0: 620, f1: 420, dur: 0.12, formant: 1000, gain: 0.5 }); howl(o, t + 0.18, { dur: 1.7 }); return 2.0; },
     lab: (o, t) => { bark(o, t, { f0: 560, f1: 330, dur: 0.22, formant: 950, rough: 0.25 }); howl(o, t + 0.2, { dur: 0.45, low: 330, high: 470 }); return 0.75; },
     tabby: (o, t) => { meow(o, t, { dur: 0.75 }); return 0.85; },
+    dragon: (o, t) => { roar(o, t, { dur: jit(1.4, 0.08) }); return 1.5; },
     bubble: (o, t) => { let x = 0; for (let i = 0; i < 5; i++) { blip(o, t + x, { f: 380 + i * 70, gain: 0.45 - i * 0.05 }); x += jit(0.11, 0.25); } return x + 0.15; },
   };
 

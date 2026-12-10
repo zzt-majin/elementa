@@ -231,12 +231,14 @@ export function createShop({ button, root, hud, text = {}, onOpen = () => {}, it
       info.append(el('b', 'pet-name', b.name), el('span', 'pet-blurb', b.blurb), el('span', 'pet-fee', fill(T.feeLine, { fee: st.fee(b), coin })));
       const act = el('div', 'pet-act');
       if (mine.length) act.append(el('span', 'pet-owned', fill(T.ownedList, { names: mine.map((p) => p.name).join('、') })));
-      const go = el('button', 'btn pet-buy', fill(mine.length ? T.buyMore : T.buy, { price: b.price, coin }));
+      // 黑龍（2026-12-10）還要花寶石：「買（1000 歐巴幣＋200 黃金＋200 鑽石）」
+      const priceCoin = coin + (st.gemsText ? st.gemsText(b) : '');
+      const go = el('button', 'btn pet-buy', fill(mine.length ? T.buyMore : T.buy, { price: b.price, coin: priceCoin }));
       go.type = 'button';
       go.disabled = s.state !== 'ready';
       go.addEventListener('click', () => confirmBuy(st, b));
       act.append(go);
-      if (s.state === 'short') act.append(el('span', 'pet-short', fill(T.short, { n: s.short, coin })));
+      if (s.state === 'short') act.append(el('span', 'pet-short', Object.keys(s.shortGems || {}).length && st.shortText ? fill(T.shortGems, { list: st.shortText(s) }) : fill(T.short, { n: s.short, coin })));
       if (s.state === 'locked') act.append(el('span', 'pet-short', T.locked));
       if (s.state === 'full') act.append(el('span', 'pet-short', fill(T.full, { max: st.maxOwned })));
       row.append(pic, info, act);
@@ -374,7 +376,7 @@ export function createShop({ button, root, hud, text = {}, onOpen = () => {}, it
       breed: b,
       title: fill(T.confirmTitle, { breed: b.name }),
       body: [lead, el('p', 'pet-when', fill(T.confirmWhen, { coin }))],
-      chips: [fill(T.chipPrice, { price: b.price, coin }), fill(T.chipAfter, { have: st.coins, after: st.coins - b.price }), fill(T.chipFee, { fee })],
+      chips: [fill(T.chipPrice, { price: b.price, coin: coin + (st.gemsText ? st.gemsText(b) : '') }), fill(T.chipAfter, { have: st.coins, after: st.coins - b.price }), fill(T.chipFee, { fee })],
       max: st.nameMax,
       okText: T.ok,
       cancelText: T.cancel,

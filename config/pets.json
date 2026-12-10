@@ -1,5 +1,5 @@
 {
-  "_說明": "商店的寵物（2026-11-28 家長決定）。price 是買的價錢（只花歐巴幣）；每天的飼料和清潔費 = price × feeRate（四捨五入），買的隔天開始扣，錢不夠也照扣（歐巴幣變負的，寵物會肚子餓、不走動）。每種只能買一隻，最多買 maxOwned 隻（送的不算）；nameMax 是名字最多幾個字。look 是畫法（tudog 土狗、shepherd 狼犬、husky 哈士奇、lab 拉不拉多、cat 貓），colors 是顏色：body 身體、dark 深色的地方（貓的條紋）、light 淺色的地方（肚子、臉）、eye 眼睛。size 是 3D 大小倍率（2026-11-29 家長：狼犬、哈士奇是土狗的 1.5 倍，拉不拉多 2 倍）；speed 是跑多快的倍率（world.json 的 pets.speed × 這個；哈士奇 1.5、拉不拉多 0.7）。maxOwned 之外可以在商店買「增加寵物額度」（slots：第 n 個 = coins + step × (n − 1)），同一種可以買好幾隻。recolor 是改一次顏色花多少寶石；palettes 是可以換的顏色（dog 狗、cat 貓、sea 收服的海洋寵物，各 20 組，body／dark／light 和 colors 一樣，眼睛不換）。voice 是叫聲（tudog、shepherd、husky、lab、tabby），say 是叫的時候頭上跳出的字。改這裡就好，不用動程式。",
+  "_說明": "商店的寵物（2026-11-28 家長決定；2026-12-10 加黑龍：gems 是買的時候還要花的寶石（english 黃金、math 鑽石），fee 是固定每天扣多少（不照 feeRate 算），佔一個寵物名額、可以買好幾隻）。price 是買的價錢（只花歐巴幣）；每天的飼料和清潔費 = price × feeRate（四捨五入），買的隔天開始扣，錢不夠也照扣（歐巴幣變負的，寵物會肚子餓、不走動）。每種只能買一隻，最多買 maxOwned 隻（送的不算）；nameMax 是名字最多幾個字。look 是畫法（tudog 土狗、shepherd 狼犬、husky 哈士奇、lab 拉不拉多、cat 貓），colors 是顏色：body 身體、dark 深色的地方（貓的條紋）、light 淺色的地方（肚子、臉）、eye 眼睛。size 是 3D 大小倍率（2026-11-29 家長：狼犬、哈士奇是土狗的 1.5 倍，拉不拉多 2 倍）；speed 是跑多快的倍率（world.json 的 pets.speed × 這個；哈士奇 1.5、拉不拉多 0.7）。maxOwned 之外可以在商店買「增加寵物額度」（slots：第 n 個 = coins + step × (n − 1)），同一種可以買好幾隻。recolor 是改一次顏色花多少寶石；palettes 是可以換的顏色（dog 狗、cat 貓、sea 收服的海洋寵物，各 20 組，body／dark／light 和 colors 一樣，眼睛不換）。voice 是叫聲（tudog、shepherd、husky、lab、tabby），say 是叫的時候頭上跳出的字。改這裡就好，不用動程式。",
   "feeRate": 0.1,
   "nameMax": 16,
   "maxOwned": 3,
@@ -81,7 +81,35 @@
       { "name": "湖水綠", "body": "#7fd8d0", "dark": "#3fa79e", "light": "#e3f8f6" },
       { "name": "巧克力", "body": "#9a6b4f", "dark": "#6b4630", "light": "#ecdccf" },
       { "name": "星空", "body": "#474c88", "dark": "#282b58", "light": "#c6caf2" }
+    ],
+    "dragon": [
+      { "name": "原本的夜空", "body": "#2e2440", "dark": "#e8b84a", "light": "#b9a3e3", "eye": "#f2a93b" },
+      { "name": "午夜藍", "body": "#1f2a4a", "dark": "#e8c25a", "light": "#9fb4e8", "eye": "#f5c04a" },
+      { "name": "墨綠森林", "body": "#1f3a2e", "dark": "#d9b04a", "light": "#9fd6b4", "eye": "#f2a93b" },
+      { "name": "火山紅", "body": "#5a1f24", "dark": "#f2c04a", "light": "#f0a08a", "eye": "#ffd24a" },
+      { "name": "銀白", "body": "#d8dbe2", "dark": "#c9a24a", "light": "#ffffff", "eye": "#5aa9e6" },
+      { "name": "冰晶藍", "body": "#7fb4e0", "dark": "#e8f4ff", "light": "#d6ecfb", "eye": "#2f6fb0" },
+      { "name": "翡翠綠", "body": "#2f8a6a", "dark": "#f2d27a", "light": "#bfeedd", "eye": "#f5b03b" },
+      { "name": "紫水晶", "body": "#5a3a8a", "dark": "#f2d27a", "light": "#d6c2f5", "eye": "#ffcf4a" },
+      { "name": "玫瑰粉", "body": "#c76a8a", "dark": "#fbe3a0", "light": "#f8d0de", "eye": "#7a3a5a" },
+      { "name": "黃金", "body": "#c99a2e", "dark": "#fff1b0", "light": "#f6dc8a", "eye": "#b5321f" },
+      { "name": "可可棕", "body": "#5a3a2a", "dark": "#e8c27a", "light": "#d6b494", "eye": "#f2a93b" },
+      { "name": "石板灰", "body": "#4a4f5a", "dark": "#d9dde4", "light": "#a9b0bc", "eye": "#f25a4a" },
+      { "name": "暗夜紅眼", "body": "#1c1a22", "dark": "#b8b8c8", "light": "#5a5468", "eye": "#ff4a4a" },
+      { "name": "海洋", "body": "#1f5a7a", "dark": "#f2d27a", "light": "#9fe0e8", "eye": "#ffd24a" },
+      { "name": "薄荷", "body": "#7fd0b0", "dark": "#ffffff", "light": "#e3f8ef", "eye": "#2f7a5a" },
+      { "name": "天空", "body": "#8fc4f2", "dark": "#fff6c2", "light": "#e8f4fd", "eye": "#3a5aa0" },
+      { "name": "橘子", "body": "#e8843a", "dark": "#fff0b8", "light": "#ffd2a8", "eye": "#5a2a1a" },
+      { "name": "薰衣草", "body": "#a890d8", "dark": "#fff1b0", "light": "#ece4fb", "eye": "#5a3a8a" },
+      { "name": "櫻桃", "body": "#b52a3a", "dark": "#ffe08a", "light": "#f5b8c0", "eye": "#2a1a1e" },
+      { "name": "星空", "body": "#2b2e5c", "dark": "#ffe08a", "light": "#9aa0e8", "eye": "#7fe0ff" }
     ]
+  },
+  "dragon": {
+    "_說明": "黑龍怎麼飛（2026-12-10 家長決定）。fly：停下來時隨機「起飛」，在站的那座島上空繞一圈再飛回原地降落（height 飛多高（公尺）、speed 每秒飛幾公尺、out 繞的圈比島的邊緣再往外幾公尺，負的就在島的上面繞）。bell：搖鈴時不跑過來，飛到小公主頭上繞一圈、吼一聲再飛回去（height、radius 圈的半徑、speed）。edge：歐巴幣變負的（肚子餓）時，走到島邊、離邊緣這麼多公尺的地方趴著。黑龍的價錢、每天費用、大小在下面 breeds 的 dragon；顏色在 palettes.dragon（body 身體、dark 角和尾巴的星星、light 肚皮和翅膀的骨線、eye 眼睛）。",
+    "fly": { "height": 10, "speed": 7, "out": 2 },
+    "bell": { "height": 8, "radius": 7, "speed": 9 },
+    "edge": 3
   },
   "breeds": [
     { "code": "tudog", "name": "臺灣土狗", "price": 100, "look": "tudog", "blurb": "聰明又忠心，跑得很快。", "size": 0.9, "speed": 1, "voice": "tudog", "say": "汪汪！",
@@ -93,6 +121,8 @@
     { "code": "husky", "name": "哈士奇", "price": 500, "look": "husky", "blurb": "藍眼睛、毛茸茸，最愛到處跑。", "size": 1.35, "speed": 1.5, "voice": "husky", "say": "嗚嗚——",
       "colors": { "body": "#8d97a6", "dark": "#5d6675", "light": "#ffffff", "eye": "#5aa9e6" } },
     { "code": "lab", "name": "拉不拉多", "price": 600, "look": "lab", "blurb": "溫和又愛玩，耳朵軟軟垂下來，最喜歡游泳。", "size": 1.8, "speed": 0.7, "voice": "lab", "say": "汪嗚～",
-      "colors": { "body": "#f0cf8a", "dark": "#d9ae5f", "light": "#fbe8c0", "eye": "#3b2a30" } }
+      "colors": { "body": "#f0cf8a", "dark": "#d9ae5f", "light": "#fbe8c0", "eye": "#3b2a30" } },
+    { "code": "dragon", "name": "黑龍", "price": 1000, "gems": { "english": 200, "math": 200 }, "fee": 100, "look": "dragon", "blurb": "會飛的大黑龍，尾巴尖端有一顆金色星星。", "size": 5.4, "speed": 1, "voice": "dragon", "say": "吼～～！",
+      "colors": { "body": "#2e2440", "dark": "#e8b84a", "light": "#b9a3e3", "eye": "#f2a93b" } }
   ]
 }

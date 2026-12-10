@@ -14,8 +14,8 @@ import { localDate } from './lunar.js';
 
 export const PET_PREFIX = 'pet-';
 export const GIFT_SUFFIX = '-gift';
-const LOOKS = ['tudog', 'shepherd', 'husky', 'lab', 'cat'];
-const VOICES = ['tudog', 'shepherd', 'husky', 'lab', 'tabby'];
+const LOOKS = ['tudog', 'shepherd', 'husky', 'lab', 'cat', 'dragon'];
+const VOICES = ['tudog', 'shepherd', 'husky', 'lab', 'tabby', 'dragon'];
 const COLOR = /^#[0-9a-fA-F]{3,8}$/;
 
 /** 把 config/pets.json 讀成規則；數字不合理就用預設 */
@@ -34,13 +34,22 @@ export function petRules(raw = {}) {
     const col = (v, d) => (typeof v === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(v) ? v : d);
     const size = Number(b.size);
     const speed = Number(b.speed);
+    // 黑龍（2026-12-10）：價錢可以再加寶石（gems），每天的費用可以是固定的（fee，不照 feeRate 算）
+    const bGems = {};
+    for (const [k, v] of Object.entries(b.gems && typeof b.gems === 'object' ? b.gems : {})) {
+      const n = Math.round(Number(v));
+      if (/^[a-z0-9-]{1,30}$/.test(k) && n > 0 && n <= 100000) bGems[k] = n;
+    }
+    const fixedFee = Math.round(Number(b.fee));
     breeds.push({
       code: b.code,
       name: b.name.slice(0, 20),
       price,
+      gems: bGems,
+      fee: b.fee !== undefined && fixedFee >= 0 && fixedFee <= 100000 ? fixedFee : null,
       look: LOOKS.includes(b.look) ? b.look : 'tudog',
       blurb: typeof b.blurb === 'string' ? b.blurb.slice(0, 60) : '',
-      size: size >= 0.3 && size <= 3 ? size : 1,
+      size: size >= 0.3 && size <= 10 ? size : 1,
       speed: speed >= 0.2 && speed <= 5 ? speed : 1,
       voice: VOICES.includes(b.voice) ? b.voice : (LOOKS.includes(b.look) && b.look !== 'cat' ? b.look : b.look === 'cat' ? 'tabby' : 'tudog'),
       say: typeof b.say === 'string' ? b.say.slice(0, 12) : '',
@@ -64,14 +73,15 @@ export function petRules(raw = {}) {
   }
   const pal = r.palettes && typeof r.palettes === 'object' ? r.palettes : {};
   const palList = (list) => (Array.isArray(list) ? list : []).filter((c) => c && COLOR.test(c.body) && COLOR.test(c.dark) && COLOR.test(c.light))
-    .slice(0, 40).map((c) => ({ name: typeof c.name === 'string' ? c.name.slice(0, 12) : '', body: c.body, dark: c.dark, light: c.light }));
+    .slice(0, 40).map((c) => ({ name: typeof c.name === 'string' ? c.name.slice(0, 12) : '', body: c.body, dark: c.dark, light: c.light, ...(COLOR.test(c.eye) ? { eye: c.eye } : {}) }));
   return {
     feeRate: rate >= 0 && rate <= 1 ? rate : 0.1,
     nameMax: max >= 1 && max <= 40 ? max : 16,
     maxOwned: most >= 1 && most <= 50 ? most : 3,
     slots: { coins: slCoins >= 0 && slCoins <= 100000 ? slCoins : 500, step: slStep >= 0 && slStep <= 100000 ? slStep : 500 },
     recolor: { gems: Object.keys(rcGems).length ? rcGems : { math: 10 } },
-    palettes: { dog: palList(pal.dog), cat: palList(pal.cat), sea: palList(pal.sea) },
+    palettes: { dog: palList(pal.dog), cat: palList(pal.cat), sea: palList(pal.sea), dragon: palList(pal.dragon) },
+    dragon: dragonConf(r.dragon),
     gift: breeds.some((b) => b.code === giftCode) ? giftCode : '',
     sound: {
       volume: vol >= 0 && vol <= 1 ? vol : 0.6,
@@ -104,8 +114,28 @@ export function nextPetKey(code, builds) {
   return '';
 }
 
-/** 這一種用哪一套顏色：貓用 cat，收服的海洋寵物用 sea（2026-12-09），其他用 dog */
-export const paletteSet = (breed, rules) => (breed?.look === 'cat' ? rules?.palettes?.cat : breed?.look === 'sea' ? rules?.palettes?.sea : rules?.palettes?.dog) || [];
+/** 這一種用哪一套顏色：貓用 cat，收服的海洋寵物用 sea（2026-12-09），黑龍用 dragon（2026-12-10，連眼睛一起換），其他用 dog */
+export const paletteSet = (breed, rules) => (['cat', 'sea', 'dragon'].includes(breed?.look) ? rules?.palettes?.[breed.look] : rules?.palettes?.dog) || [];
+
+/** 是不是黑龍（會飛、不撿飛盤、不排隊、搖鈴時在頭上繞一圈） */
+export const isDragon = (look) => (look && typeof look === 'object' ? look.look : look) === 'dragon';
+
+/**
+ * config/pets.json 的 dragon（黑龍怎麼飛，2026-12-10）：數字不合理就用預設。
+ * fly：在島上空繞一圈（height 飛多高、speed 每秒幾公尺、out 繞的圈比島的邊緣再往外幾公尺）；
+ * bell：搖鈴時飛到小公主頭上繞一圈（height、radius 圈的半徑、speed）；edge：肚子餓時趴在離島邊緣幾公尺的地方。
+ */
+export function dragonConf(raw = {}) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const n = (v, d, lo, hi) => { const x = Number(v); return Number.isFinite(x) && x >= lo && x <= hi ? x : d; };
+  const f = r.fly && typeof r.fly === 'object' ? r.fly : {};
+  const b = r.bell && typeof r.bell === 'object' ? r.bell : {};
+  return {
+    fly: { height: n(f.height, 9, 1, 60), speed: n(f.speed, 7, 0.5, 60), out: n(f.out, 2, -20, 30) },
+    bell: { height: n(b.height, 7, 1, 60), radius: n(b.radius, 6, 1, 40), speed: n(b.speed, 8, 0.5, 60) },
+    edge: n(r.edge, 1, 0, 20),
+  };
+}
 
 /** 改顏色的 key：look-<時間（36 進位）>-<第幾組>-<寵物 key 去掉 pet->，例如 look-mf3k2a-7-husky-2 */
 export function lookKey(at, palette, pet) {
@@ -129,7 +159,7 @@ export function petPalettes(builds) {
 export function recolored(breed, palette, rules) {
   const c = palette > 0 ? paletteSet(breed, rules)[palette - 1] : null;
   if (!breed || !c) return breed;
-  return { ...breed, colors: { ...breed.colors, body: c.body, dark: c.dark, light: c.light } };
+  return { ...breed, colors: { ...breed.colors, body: c.body, dark: c.dark, light: c.light, ...(c.eye ? { eye: c.eye } : {}) } };
 }
 /** 改顏色的一筆（給建設本）：花 rules.recolor 的寶石 */
 export function lookRecord({ id, at, pet, palette, rules }) {
@@ -176,6 +206,8 @@ export function slotState({ kid, coins, builds, rules }) {
 
 /** 一隻寵物每天多少錢（四捨五入） */
 export const dailyFee = (price, rules) => Math.round(Math.max(0, Number(price) || 0) * (rules?.feeRate ?? 0.1));
+/** 這一種買了以後每天多少錢：有固定的 fee（黑龍）就用它，不然照價錢 × feeRate */
+export const breedFee = (breed, rules) => (breed?.fee != null ? breed.fee : dailyFee(breed?.price, rules));
 
 /** 某個時間是哪一天，換成「從 1970-01-01 起第幾天」（照 timeZone，預設台灣時間） */
 export function dayNumber(ms, timeZone = 'Asia/Taipei') {
@@ -198,8 +230,9 @@ export function ownedPets(builds, rules) {
     const breed = rules?.breeds?.find((x) => x.code === code) || null;
     // 送的沒花錢，每天的費用照那一種現在的價錢算；買的照買的時候花的算
     const feeBase = gift ? (breed?.price || 0) : b.coins;
+    // 黑龍：固定每天 fee（2026-12-10 家長：固定 100）
     const palette = pals.get(b.key) || 0;
-    out.push({ code, key: b.key, gift, name: b.name || '', breed: breed?.name || code, look: recolored(breed, palette, rules), palette, at: b.at, price: b.coins, fee: dailyFee(feeBase, rules), build: b });
+    out.push({ code, key: b.key, gift, name: b.name || '', breed: breed?.name || code, look: recolored(breed, palette, rules), palette, at: b.at, price: b.coins, fee: breed?.fee != null ? breed.fee : dailyFee(feeBase, rules), build: b });
   }
   return out;
 }
@@ -231,13 +264,16 @@ export function feeSpends(opts) {
  * 同一種可以再買（2026-11-29）。送的不算（不佔 max）。max 是 petMax()（maxOwned ＋ 買了的額度）。
  * 回傳 { state, short（還差幾枚）, mine（這一種已經有的，含送的） }
  */
-export function shopState(breed, { kid, coins, owned, max = 3 }) {
+export function shopState(breed, { kid, coins, gems = {}, owned, max = 3 }) {
   const bought = (owned || []).filter((p) => !p.gift);
   const mine = (owned || []).filter((p) => p.code === breed.code);
-  if (!kid) return { state: 'locked', short: 0, mine };
-  if (bought.length >= max) return { state: 'full', short: 0, mine };
+  if (!kid) return { state: 'locked', short: 0, shortGems: {}, mine };
+  if (bought.length >= max) return { state: 'full', short: 0, shortGems: {}, mine };
   const short = Math.max(0, breed.price - (Number(coins) || 0));
-  return { state: short ? 'short' : 'ready', short, mine };
+  // 要寶石的（黑龍）：每一種寶石還差幾顆（2026-12-10）
+  const shortGems = {};
+  for (const [k, n] of Object.entries(breed.gems || {})) { const lack = n - (Number(gems?.[k]) || 0); if (lack > 0) shortGems[k] = lack; }
+  return { state: short || Object.keys(shortGems).length ? 'short' : 'ready', short, shortGems, mine };
 }
 
 /** 新買的一筆（給建設本）：名字整理過、空的就不收（回傳 null）。builds 是現在的建設本（同一種第二隻用 'pet-husky-2'） */
@@ -246,7 +282,7 @@ export function petRecord({ id, at, breed, name, rules, builds = [] }) {
   if (!n || !breed) return null;
   const key = nextPetKey(breed.code, builds);
   if (!key) return null;
-  return { id, at, kind: 'pet', key, coins: breed.price, gems: {}, name: n };
+  return { id, at, kind: 'pet', key, coins: breed.price, gems: { ...(breed.gems || {}) }, name: n };
 }
 
 /** 送的寵物還沒領：config 有 gift、這個小孩的建設本裡還沒有 'pet-<種類>-gift'。回傳那一種（petRules 的一種）或 null */

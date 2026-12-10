@@ -109,7 +109,7 @@
     "range": 14,
     "footprints": { "stride": 0.2, "side": 0.07, "stay": 3, "fade": 1.5, "max": 60, "size": [0.05, 0.06], "color": "#9c7a48", "opacity": 0.8 },
     "tricks": {
-      "_說明": "寵物停下來休息時的隨機小動作（2026-12-09 家長決定）。每次跑到一個地方停下來，有 chance 的機會從自己那種動物的動作裡隨機挑一個來做（0.4 是四成；0 就不做）。dog 是狗狗（土狗、狼犬、哈士奇、拉不拉多），cat 是貓咪。spin 追尾巴轉圈：turns 轉幾圈（最少、最多），perTurn 轉一圈幾秒；stretch 伸懶腰、wag 快快搖尾巴、yawn 打哈欠：time 做幾秒（最少、最多）；dash 快速往前衝：dist 衝幾公尺（最少、最多），speed 是平常速度的幾倍，maxTime 最多衝幾秒。拿掉某一個動作，那種寵物就不會做。",
+      "_說明": "寵物停下來休息時的隨機小動作（2026-12-09 家長決定）。每次跑到一個地方停下來，有 chance 的機會從自己那種動物的動作裡隨機挑一個來做（0.4 是四成；0 就不做）。dog 是狗狗（土狗、狼犬、哈士奇、拉不拉多），cat 是貓咪，dragon 是黑龍（2026-12-10：fly 起飛繞島一圈，怎麼飛在 config/pets.json 的 dragon；wag 搖尾巴；flap 拍動翅膀）。spin 追尾巴轉圈：turns 轉幾圈（最少、最多），perTurn 轉一圈幾秒；stretch 伸懶腰、wag 快快搖尾巴、yawn 打哈欠：time 做幾秒（最少、最多）；dash 快速往前衝：dist 衝幾公尺（最少、最多），speed 是平常速度的幾倍，maxTime 最多衝幾秒。拿掉某一個動作，那種寵物就不會做。",
       "chance": 0.4,
       "dog": {
         "spin": { "turns": [3, 5], "perTurn": 0.7 },
@@ -120,6 +120,11 @@
         "yawn": { "time": [1.8, 2.3] },
         "stretch": { "time": [1.8, 2.4] },
         "dash": { "dist": [4, 6], "speed": 3, "maxTime": 3 }
+      },
+      "dragon": {
+        "fly": { "time": [1, 1] },
+        "wag": { "time": [2.2, 2.8] },
+        "flap": { "time": [2, 2.6] }
       }
     }
   },

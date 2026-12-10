@@ -20,13 +20,15 @@ import { clockText, msToNextMinute } from './clock.js';
 import { createCalendar } from './calendar.js';
 import { createPhoneUi } from './phone.js';
 import { milestones } from '../engine/diary.js';
-import { petRules, ownedPets, petFees, feeSpends, shopState, petRecord, dailyFee, isHungry, pendingGift, giftRecord, petMax, slotState, slotRecord, recolorState, lookRecord, paletteSet, recolored, petPalettes } from '../engine/pets.js';
+import { petRules, ownedPets, petFees, feeSpends, shopState, petRecord, dailyFee, isHungry, pendingGift, giftRecord, petMax, slotState, slotRecord, recolorState, lookRecord, paletteSet, recolored, petPalettes, isDragon, breedFee } from '../engine/pets.js';
 import { loginRules, loginSummary, loginRecord, loginKey, nextReward, loginStatus, waitRecord, waitKey } from '../engine/login.js';
 import { newsRules, parseUpdates, readSeen, newsToShow, historyPage } from '../engine/news.js';
 import { createNews } from './news.js';
 import { createWalletUI } from './wallet-ui.js';
 import { makePet } from '../avatar/pet.js';
 import { createPetBrain } from '../avatar/pet-walk.js';
+import { groundsOf } from '../avatar/walk.js';
+import { islandFlight, bellFlight, flightAt, islandOf as dragonIslandOf, edgeSpot } from '../engine/dragon.js'; // 黑龍（2026-12-10；islandOf 改名，main.js 已經有同名的函式）
 import { trickKind, trickMods } from '../avatar/pet-tricks.js';
 import { createShop } from './shop.js';
 import { createPetPreviewer } from './pet-preview.js';
@@ -828,7 +830,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
    */
   function petAreaWith(p, pa) {
     const extra = [{ x: walker.x, z: walker.z, r: Number(av.body) || 0.35, soft: true }];
-    for (const q of petViews.values()) if (q !== p && q.placed && q.model.group.visible) extra.push({ x: q.walker.x, z: q.walker.z, r: petBody(q.look) * 0.8, soft: true });
+    for (const q of petViews.values()) if (q !== p && q.placed && q.model.group.visible && !q.dragon?.flight) extra.push({ x: q.walker.x, z: q.walker.z, r: petBody(q.look) * 0.8, soft: true });
     return { ...pa, obstacles: (pa.obstacles || []).concat(extra) };
   }
   /** 搖鈴後跑過來的寵物：跑到小公主旁邊、坐一下、再回去亂跑（回傳 true 表示這一格已經處理了） */
@@ -886,7 +888,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       return;
     }
     const PR = vendConf.parade;
-    const mine = [...petViews.values()].filter((p) => !p.visit && p.placed);
+    const mine = [...petViews.values()].filter((p) => !p.visit && p.placed && !isDragon(p.look)); // 黑龍不排隊（2026-12-10）
     if (!parade || parade.kid !== kid || parade.at !== a.at) {
       for (const p of petViews.values()) if (p.gather?.parade) p.gather = null;
       parade = { kid, at: a.at, trail: createTrail(PR, PR.first + PR.gap * (mine.length + 2) + 6) };
@@ -947,6 +949,77 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     }
     return true;
   }
+  // ---------- 黑龍（2026-12-10 家長決定；engine/dragon.js）----------
+  const dragonConf = petConf.dragon;
+  /** 這個區域的島（圓），給黑龍找繞哪一座島、島邊在哪裡 */
+  const islandCircles = (pa) => groundsOf(pa).filter((g) => g.type !== 'strip');
+  function dragonState(p) {
+    if (!p.dragon) p.dragon = { flight: null, ft: 0, baseY: 0, roared: false, edge: null, edgeT: 0 };
+    return p.dragon;
+  }
+  /** 開始飛：plan 是 engine/dragon.js 的一趟飛行 */
+  function dragonTakeOff(p, plan) {
+    const D = dragonState(p);
+    if (p.brain.trick) p.brain.cancelTrick();
+    if (p.walker.target) p.walker.stop();
+    D.flight = plan;
+    D.ft = 0;
+    D.roared = false;
+    D.baseY = p.model.group.position.y;
+  }
+  /** 搖鈴：飛到小公主頭上繞一圈（正在飛的就不再飛一次） */
+  function dragonBell(p) {
+    const D = dragonState(p);
+    if (D.flight || !p.placed) return false;
+    dragonTakeOff(p, bellFlight(p.walker, walker, dragonConf.bell));
+    return true;
+  }
+  /** 停下來時的動作「起飛」：在站的那座島上空繞一圈 */
+  function dragonIslandFlight(p, pa) {
+    const isl = dragonIslandOf(islandCircles(pa), p.walker);
+    if (!isl) return false;
+    dragonTakeOff(p, islandFlight(p.walker, isl, dragonConf.fly));
+    return true;
+  }
+  /** 黑龍每一格：在飛就照飛行路線；肚子餓走到島邊趴著；不然照寵物的腦袋在島上走、做小動作 */
+  function stepDragon(p, dt, pa, ph) {
+    const D = dragonState(p);
+    const g = p.model.group;
+    if (D.flight) {
+      D.ft += dt;
+      const f = flightAt(D.flight, D.ft);
+      if (D.flight.kind === 'bell' && !D.roared && D.ft >= D.flight.roarAt) { D.roared = true; bark(p, 1); }
+      g.position.set(f.x, D.baseY + f.y, f.z);
+      g.rotation.y = f.heading;
+      p.model.setFlight?.(f.done ? null : f.lift);
+      if (f.done) { D.flight = null; p.walker.place({ x: f.x, z: f.z, heading: f.heading }); }
+      p.model.animate(dt, 0, false, null);
+      return;
+    }
+    p.model.setFlight?.(null);
+    const ea = petAreaWith(p, pa);
+    let hungryPose = false;
+    if (ph) {
+      // 肚子餓：走到最近的島邊（最多走 20 秒），到了就趴著
+      if (p.brain.trick) p.brain.cancelTrick();
+      if (!D.edge) { D.edge = edgeSpot(islandCircles(pa), p.walker, dragonConf.edge); D.edgeT = 0; p.walker.goTo(D.edge, ea); }
+      D.edgeT += dt;
+      if (p.walker.target && D.edgeT > 20) p.walker.stop();
+      p.walker.update(dt, null, ea);
+      hungryPose = !p.walker.target;
+    } else {
+      D.edge = null;
+      p.brain.update(dt, ea, false);
+      if (p.brain.trick?.name === 'fly') { p.brain.cancelTrick(); if (dragonIslandFlight(p, pa)) { p.model.animate(dt, 0, false, null); return; } }
+    }
+    const ground = surfaceAt(p.walker, pa, area.top);
+    const y = g.position.y;
+    g.position.set(p.walker.x, Math.abs(y - ground.y) > 0.6 ? ground.y : y + (ground.y - y) * Math.min(1, dt * 12), p.walker.z);
+    g.rotation.y = p.walker.heading;
+    p.prints.step(p.walker, p.walker.heading, ground.beach && p.walker.moving > 0.2, ground.y);
+    const mods = !ph && p.brain.trick ? trickMods(p.brain.trick) : null;
+    p.model.animate(dt, p.walker.moving, hungryPose, mods);
+  }
   /** 每一格：狗狗亂跑（肚子餓就坐著）、留腳印；正在追飛盤、咬回來的（busy）照 world/frisbee.js 給的目標走 */
   function stepPets(dt, t) {
     let i = 0;
@@ -965,6 +1038,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const ph = p.sea ? seaTired : hungry && !p.visit;
       // 海洋寵物在海裡：自己游（stepSea 回傳 true）；上岸以後照貓狗的方法走
       if (p.sea && stepSea(p, dt, pa, ph)) { petTail(p, ph); continue; }
+      // 黑龍（2026-12-10）：自己走、會起飛繞島、肚子餓去島邊趴著（stepDragon）
+      if (isDragon(p.look) && p.placed && !growing) { stepDragon(p, dt, pa, ph); petTail(p, ph); continue; }
       if (!p.placed) {
         // 出現在出生點旁邊（自己的狗在小公主的出生點、姐妹的狗在她的數學島），每隻錯開一點
         const a = i * 2.1;
@@ -1164,7 +1239,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const out = [];
     for (const p of petViews.values()) {
       const pa = p.visit ? area?.visitPets : area?.pets;
-      if (!pa || !p.placed || !p.model.group.visible || p.sea || p.gather?.parade) continue; // 海洋寵物不玩飛盤；蘇打餅乾排隊中的不去撿（2026-12-10）
+      if (!pa || !p.placed || !p.model.group.visible || p.sea || p.gather?.parade || isDragon(p.look)) continue; // 海洋寵物、黑龍不玩飛盤；蘇打餅乾排隊中的不去撿（2026-12-10）
       const sz = (p.look.size || 1) * (Number(pw.scale) || 1);
       out.push({ id: p.id, view: p, walker: p.walker, group: p.model.group, area: pa, cat: p.look.look === 'cat', hungry: hungry && !p.visit, mouth: { y: 0.55 * sz, z: 0.64 * sz } });
     }
@@ -1315,19 +1390,23 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (!able.length) { hud.flash((hungry ? T.bellHungry : MON().seaBellTired) || '', 5000); return true; }
     const pa = area?.pets;
     if (!pa || !canReach(pa)) { hud.flash(T.bellFar || '', 5000); return true; }
-    const come = able.filter((p) => !p.busy);
+    // 黑龍（2026-12-10）：不跑過來，飛到小公主頭上繞一圈、吼一聲再飛回去
+    const dragons = able.filter((p) => isDragon(p.look));
+    for (const p of dragons) dragonBell(p);
+    const come = able.filter((p) => !p.busy && !isDragon(p.look));
     // 在海裡的海洋寵物：先游到小公主那座島的岸邊（phase 'swim'，stepSea 管），上岸以後再跑過來
     for (const p of come) p.gather = { phase: p.sea && p.sea.mode === 'swim' ? 'swim' : 'run', t: 0, center: { x: walker.x, z: walker.z } };
     // 旁邊的先排在前面，比較不會擠成一團
     regather();
-    hud.flash(fill(T.bellCome, { n: come.length }), 4000);
+    if (come.length) hud.flash(fill(T.bellCome, { n: come.length }), 4000);
+    else hud.flash(fill(ST().dragonBell, { names: dragons.map((p) => p.pet.name).join('、') }), 4000);
     return true;
   }
   // ---------- 溜滑梯：狗狗跑到底下等（2026-11-29 第 3 段）----------
   /** 自己的狗（貓、肚子餓的、正在玩飛盤的不來）在 dogRange 公尺內的，跑到滑梯底下 point 旁邊等 */
   function dogsWait(point, heading) {
     if (hungry || onVisit) return [];
-    const near = [...petViews.values()].filter((p) => !p.visit && p.placed && p.look.look !== 'cat' && !p.sea && !p.busy && !p.gather?.fixed && !p.gather?.parade
+    const near = [...petViews.values()].filter((p) => !p.visit && p.placed && p.look.look !== 'cat' && !p.sea && !isDragon(p.look) && !p.busy && !p.gather?.fixed && !p.gather?.parade
       && Math.hypot(p.walker.x - point.x, p.walker.z - point.z) <= playConf.slide.dogRange);
     if (!near.length) return [];
     const all = [...petViews.values()].filter((p) => p.gather?.fixed).concat(near);
@@ -1565,8 +1644,11 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       maxOwned: max,
       hungry,
       totalFee: owned.reduce((n, p) => n + p.fee, 0),
-      fee: (b) => dailyFee(b.price, petConf),
-      shopState: (b) => shopState(b, { kid, coins: w.coins, owned, max }),
+      fee: (b) => breedFee(b, petConf),
+      shopState: (b) => shopState(b, { kid, coins: w.coins, gems: w.gems || {}, owned, max }),
+      // 黑龍（2026-12-10）：價錢後面加寶石「＋200 黃金＋200 鑽石」、還差多少
+      gemsText: (b) => Object.entries(b.gems || {}).map(([k, n]) => fill(ST().gemsPlus, { n, gem: gemInfo(k).name })).join(''),
+      shortText: (st) => [st.short ? st.short + ' ' + (econ.currencyName || '歐巴幣') : '', ...Object.entries(st.shortGems || {}).map(([k, n]) => n + ' ' + gemInfo(k).name)].filter(Boolean).join('、'),
       onBuy: (b, name) => buyPet(b.code, name),
       // 增加寵物額度：買滿了才出現
       slot: slotState({ kid, coins: w.coins, builds: list, rules: petConf }),
@@ -1739,7 +1821,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function buyPet(code, name) {
     const b = petConf.breeds.find((x) => x.code === code);
     if (!kid || !b) return false;
-    if (shopState(b, { kid, coins: walletOf(kid).coins, owned: ownedPets(builds.effective(kid), petConf), max: petMax(builds.effective(kid), petConf) }).state !== 'ready') { openShop(); return false; }
+    if (shopState(b, { kid, coins: walletOf(kid).coins, gems: walletOf(kid).gems || {}, owned: ownedPets(builds.effective(kid), petConf), max: petMax(builds.effective(kid), petConf) }).state !== 'ready') { openShop(); return false; }
     const rec = petRecord({ id: newEntryId(), at: Date.now(), breed: b, name, rules: petConf, builds: builds.effective(kid) });
     if (!rec || !builds.add(kid, rec)) { openShop(); return false; }
     try { hooks.onBuild?.(kid, { ...rec }); } catch (err) { console.error(err); }
@@ -4287,6 +4369,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       pets: () => [...petViews.values()].map((p) => ({ key: p.pet.key, name: p.pet.name, gift: !!p.pet.gift, look: p.look.look, voice: p.look.voice, x: p.walker.x, z: p.walker.z, moving: p.walker.moving, tag: p.tagText, target: !!p.walker.target, size: p.look.size, speed: p.look.speed, body: petBody(p.look), palette: p.pet.palette || 0, color: p.look.colors.body, gather: p.gather?.phase || '', wait: !!p.gather?.fixed, parade: !!p.gather?.parade, slot: p.gather?.parade ? p.gather.slot ?? -1 : -1, cat: p.look.look === 'cat', trick: p.brain.trick ? { name: p.brain.trick.name, t: p.brain.trick.t, dur: p.brain.trick.dur } : null, rotY: p.model.group.rotation.y, heading: p.walker.heading, boost: p.walker.boost })),
       seaPets: () => [...petViews.values()].filter((p) => p.sea).map((p) => ({ key: p.pet.key, name: p.pet.name, species: p.look.species, mode: p.sea.mode, x: p.sea.x, z: p.sea.z, gather: p.gather?.phase || '', wx: p.walker.x, wz: p.walker.z, color: p.look.colors.body, palette: p.pet.palette || 0, y: p.model.group.position.y })),
       seaTired: () => seaTiredNow(), seaFee: () => seaFeeOf(kid), waiting: () => subjects.islands.map((d) => ({ island: d.code, list: waitingOf(d).map((w) => w.code) })), openCatch, startLearned, catchSea, releaseSea,
+      dragons: () => [...petViews.values()].filter((p) => isDragon(p.look)).map((p) => ({ key: p.pet.key, name: p.pet.name, flight: p.dragon?.flight?.kind || '', ft: p.dragon?.ft || 0, dur: p.dragon?.flight?.duration || 0, roared: !!p.dragon?.roared, y: p.model.group.position.y, x: p.model.group.position.x, z: p.model.group.position.z, edge: p.dragon?.edge || null, wx: p.walker.x, wz: p.walker.z, target: !!p.walker.target, trick: p.brain.trick?.name || '', gather: p.gather?.phase || '', size: p.look.size, color: p.look.colors.body, eye: p.look.colors.eye })),
+      dragonFly: (key) => { const p = [...petViews.values()].find((q) => q.pet.key === key && isDragon(q.look)); return !!p && !p.dragon?.flight && dragonIslandFlight(p, area?.pets); },
       petTrick: (key, name) => { const p = [...petViews.values()].find((q) => q.pet.key === key && !q.visit); return !!p && p.brain.forceTrick(name, petAreaWith(p, area?.pets)); },
       bell: () => ({ held: bell.held, ringing: bell.ringing, played: bell.played }), ringBell, putShown: () => putShown, ringShown: () => ringShown, princessAt: () => ({ x: walker.x, z: walker.z, heading: walker.heading }),
       petGroup: (key) => [...petViews.values()].find((p) => p.pet.key === key)?.model.group || null,
