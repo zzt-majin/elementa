@@ -51,8 +51,28 @@ function fruitShapes(code, c, cx, cy, s = 1) {
   ];
 }
 
+/** 蘇打餅乾的圖（藍色包裝、白標籤、上面疊兩片有小洞的餅乾；viewBox 0 0 40 80） */
+function crackerPicture(drink, h = 72) {
+  const c = { biscuit: '#f3cf8a', edge: '#d9a55a', hole: '#b9813f', pack: '#4aa3df', packDark: '#2f7fb8', label: '#ffffff', ...(drink?.colors || {}) };
+  const biscuit = (x, y, rot) => {
+    const out = [['rect', { x, y, width: 22, height: 22, rx: 2.5, fill: c.biscuit, stroke: c.edge, 'stroke-width': 2, transform: `rotate(${rot} ${x + 11} ${y + 11})` }]];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) out.push(['circle', { cx: x + 5 + i * 6, cy: y + 5 + j * 6, r: 1.2, fill: c.hole, transform: `rotate(${rot} ${x + 11} ${y + 11})` }]);
+    return out;
+  };
+  const shapes = [
+    ['rect', { x: 5, y: 30, width: 30, height: 46, rx: 4, fill: c.pack, stroke: INK, 'stroke-width': 2.2 }],
+    ['rect', { x: 5, y: 30, width: 30, height: 7, rx: 3, fill: c.packDark, stroke: INK, 'stroke-width': 1.6 }],
+    ['rect', { x: 9, y: 44, width: 22, height: 20, rx: 3, fill: c.label, stroke: INK, 'stroke-width': 1.2 }],
+    ['circle', { cx: 20, cy: 54, r: 6, fill: c.biscuit, stroke: c.edge, 'stroke-width': 1.4 }],
+    ...biscuit(6, 8, -12),
+    ...biscuit(13, 4, 10),
+  ];
+  return svgOf('0 0 40 80', Math.round(h / 2), h, shapes, drink?.name || '');
+}
+
 /** 一瓶飲料的圖（viewBox 0 0 40 80） */
 export function bottlePicture(drink, h = 72) {
+  if (drink?.effect === 'parade') return crackerPicture(drink, h); // 蘇打餅乾（2026-12-10）
   const c = { bottle: '#ff8fb1', cap: '#e2557a', label: '#ffffff', fruit: '#e53950', leaf: '#43a047', ...(drink?.colors || {}) };
   const shapes = [
     ['rect', { x: 14, y: 2, width: 12, height: 9, rx: 2, fill: c.cap, stroke: INK, 'stroke-width': 2 }],

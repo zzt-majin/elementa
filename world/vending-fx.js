@@ -31,7 +31,7 @@ export function createVendingFx(ctx) {
   root.append(timer);
   let shownTimer = '';
 
-  const effectText = (d) => (d.effect === 'fast' ? fill(T().effectFast, { times: d.times }) : d.effect === 'float' ? T().effectFloat : T().effectWings) || '';
+  const effectText = (d) => (d.effect === 'fast' ? fill(T().effectFast, { times: d.times }) : d.effect === 'float' ? T().effectFloat : d.effect === 'parade' ? T().effectParade : T().effectWings) || '';
 
   // ---------- 天使翅膀 ----------
   let wings = null;

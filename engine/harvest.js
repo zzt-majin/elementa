@@ -29,6 +29,7 @@ export function harvestRules(raw = {}) {
     hitSeconds: num(h.hitSeconds, 0.45, 0.1, 3), // 一下多久
     wood: Math.round(num(h.wood, 10, 1, 1000)),
     stone: Math.round(num(h.stone, 10, 1, 1000)),
+    cap: Math.round(num(h.cap, 2000, 0, 1000000)), // 木材、石材各自的上限（0 = 不限）
     stonesPerIsland: Math.round(num(h.stonesPerIsland, 6, 0, 30)),
     reach: num(h.reach, 1.4, 0.3, 5), // 離樹（石頭）邊緣多近會跳「砍樹」
     treeEvery: num(h.treeEvery, 120, 5, 86400), // 每玩幾秒長回一棵樹
@@ -40,6 +41,17 @@ export function harvestRules(raw = {}) {
     flushCount: Math.round(num(h.flushCount, 10, 1, 200)),
     flushSeconds: num(h.flushSeconds, 120, 5, 3600),
   };
+}
+
+/**
+ * 木材（kind 'tree'）或石材（kind 'stone'）是不是已經到上限，不能再砍、再撿了（2026-12-10）。
+ * mats：materialsOf 的 { wood, stone }（現在有的，含袋子、扣過海洋寵物的飯）。cap 0 = 不限。
+ */
+export function harvestFull(mats, kind, rules) {
+  const cap = Number(rules?.cap) || 0;
+  if (cap <= 0) return false;
+  const mat = kind === 'tree' || kind === 'wood' ? 'wood' : 'stone';
+  return (Number(mats?.[mat]) || 0) >= cap;
 }
 
 /** 撿到的木材石材：建設本的一筆（數字都是 0 就回傳 null） */

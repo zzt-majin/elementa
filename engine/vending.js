@@ -5,6 +5,7 @@
 //   買了馬上放在自己的島上（和魔杖蓋建築一樣：方向鍵移動、R 轉向、空白鍵確定），之後可以用「調整位置」移動。
 // 買飲料：走到販賣機前按「買飲料」，一瓶 30 歐巴幣，沒有每天上限。效果 20 分鐘，一次只有一種，效果還在不能再買。
 //   草莓：走路快 3 倍；葡萄：漂浮在空中移動（過海時女神阻止，還是要走橋）；蘋果：長出會擺動的天使翅膀（只有外觀）。
+//   蘇打餅乾（2026-12-10，一樣 30 幣、20 分鐘、算一種效果）：寵物隨機排成一直線跟在小公主後面走（engine/parade.js）。
 //
 // 紀錄（建設本，不用換 Apps Script）：
 //   販賣機：kind 'item'，key 'item-vending'，coins 100，gems { english: 100 }。
@@ -12,11 +13,12 @@
 //     和魔杖蓋的建築一樣，同一台有好幾筆就用最晚的那一筆（調整位置也是記這個）。
 //   每一瓶：kind 'item'，key 'drink-<s|g|a>-<買的時間（毫秒，36 進位）>'，coins 30。效果從這一筆的時間算 20 分鐘。
 import { effectiveBuilds } from './build.js';
+import { paradeRules } from './parade.js';
 
 export const VENDING_CODE = 'vending';
 export const VENDING_KEY = 'item-vending';
 export const DRINK_PREFIX = 'drink-';
-const EFFECTS = ['fast', 'float', 'wings'];
+const EFFECTS = ['fast', 'float', 'wings', 'parade']; // parade：蘇打餅乾，寵物排隊跟著走（2026-12-10）
 
 const num = (v, def, min, max) => {
   const n = Number(v);
@@ -62,6 +64,7 @@ export function vendingRules(raw = {}) {
     sea: { look: num(r.sea?.look, 0.8, 0.1, 5), talkSeconds: num(r.sea?.talkSeconds, 2.6, 0.5, 20), cooldown: num(r.sea?.cooldown, 6, 0, 120) },
     wings: { flap: num(r.wings?.flap, 3.2, 0.1, 20), size: num(r.wings?.size, 1, 0.2, 3) },
     fireworks: Math.round(num(r.fireworks, 6, 0, 30)),
+    parade: paradeRules(r.parade),
     colors: isObj(r.colors) ? { ...r.colors } : {},
     drinks,
   };

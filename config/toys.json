@@ -74,6 +74,8 @@
     "hitSeconds": 0.45,
     "wood": 10,
     "stone": 10,
+    "cap": 2000,
+    "_cap說明": "木材、石材各自的上限（2026-12-10 家長定）：現在有的到了 cap（或稍微超過）就不能再砍樹（撿石頭），按下去只跳「你已經有很多木材了！」（石材一樣）；蓋建築、餵海洋寵物用掉，降到 cap 以下就能再砍。0 = 不限。",
     "stonesPerIsland": 6,
     "reach": 1.4,
     "treeEvery": 120,
@@ -119,8 +121,11 @@
     "drinks": [
       { "code": "s", "name": "草莓飲料", "flavor": "草莓", "icon": "🍓", "effect": "fast", "times": 3, "colors": { "bottle": "#ff8fb1", "cap": "#e2557a", "label": "#ffffff", "fruit": "#e53950", "leaf": "#43a047", "button": "#e53935" } },
       { "code": "g", "name": "葡萄飲料", "flavor": "葡萄", "icon": "🍇", "effect": "float", "colors": { "bottle": "#9c6ade", "cap": "#6a3fb0", "label": "#ffffff", "fruit": "#7b3fbf", "leaf": "#43a047", "button": "#8e44ad" } },
-      { "code": "a", "name": "蘋果飲料", "flavor": "蘋果", "icon": "🍎", "effect": "wings", "colors": { "bottle": "#8bd36b", "cap": "#43a047", "label": "#ffffff", "fruit": "#e53935", "leaf": "#2e7d32", "button": "#43a047" } }
+      { "code": "a", "name": "蘋果飲料", "flavor": "蘋果", "icon": "🍎", "effect": "wings", "colors": { "bottle": "#8bd36b", "cap": "#43a047", "label": "#ffffff", "fruit": "#e53935", "leaf": "#2e7d32", "button": "#43a047" } },
+      { "code": "c", "name": "蘇打餅乾", "flavor": "蘇打", "icon": "🍪", "effect": "parade", "colors": { "biscuit": "#f3cf8a", "edge": "#d9a55a", "hole": "#b9813f", "pack": "#4aa3df", "packDark": "#2f7fb8", "label": "#ffffff", "button": "#4aa3df" } }
     ],
+    "parade": { "first": 1.3, "gap": 1.1, "step": 0.2, "jump": 4, "catchUp": 1.15, "resit": 0.5, "sit": 0.35 },
+    "_parade說明": "蘇打餅乾（2026-12-10 家長定）：吃了以後，自己的寵物（狗狗、貓咪、收服的海洋寵物）隨機排好順序，排成一直線跟在小公主後面走 minutes 分鐘；這段時間不能搖鈴，丟飛盤寵物也不會去撿；小公主停下來或去玩遊樂設施時，隊伍原地坐好等她。first 第一隻離小公主幾公尺、gap 後面每隻再隔幾公尺、step 小公主走過的路每隔幾公尺記一點、jump 一下子移動超過幾公尺（溜索）路重新開始、catchUp 落後時最快跑到小公主速度的幾倍、resit 目標移動超過幾公尺才重新走過去、sit 離自己的位置幾公尺內就坐好。規則在 engine/parade.js。",
     "colors": { "wing": "#ffffff", "wingEdge": "#ffd6e5", "spark": "#ffd166", "fireworks": ["#ff5c8a", "#ffd166", "#6ec6ff", "#9c6ade", "#7ddc6b"] }
   },
   "play": {

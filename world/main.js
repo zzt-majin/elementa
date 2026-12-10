@@ -32,12 +32,13 @@ import { createShop } from './shop.js';
 import { createPetPreviewer } from './pet-preview.js';
 import { toyRules, itemRecord, ownedItems, chestStates, chestSpot, shopItems, itemShopState, gatherSpots, isFrisbee } from '../engine/toys.js';
 import { rpsRules, challengeOf } from '../engine/rps.js';
-import { harvestRules, harvestRecord, materialsOf, toolsReady, cleanBag, addToBag, bagDue, cleanNature, cutOne, tickNature, isActive, pickTapHarvest, NOT_MONEY } from '../engine/harvest.js';
+import { harvestRules, harvestRecord, harvestFull, materialsOf, toolsReady, cleanBag, addToBag, bagDue, cleanNature, cutOne, tickNature, isActive, pickTapHarvest, NOT_MONEY } from '../engine/harvest.js';
 import { createHarvestView } from './harvest.js';
 import { createToolSfx } from './sfx.js';
 import { createHandTools } from './tools.js';
 import { craftRules, layoutOf, sizeOf, dims, rectOf, turnOf, ziplineRects, toLocal, craftRecord, ziplineRecord, placeRecord, lackOf, seqOf, ORIGINALS } from '../engine/craft.js';
 import { makeCable, ZIP_TOP, setVendingDrinks } from './crafts.js';
+import { paradeOrder, createTrail, paradeDist } from '../engine/parade.js'; // 蘇打餅乾排隊（2026-12-10）
 import { vendingRules, vendingRecord, vendingTarget, vendingShopState, drinkRecord, activeDrink, drinkState, formatLeft } from '../engine/vending.js';
 import { createVendingFx } from './vending-fx.js';
 import { drinkPanel } from './vending-ui.js';
@@ -813,6 +814,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (!g) return false;
     const end = () => { p.gather = null; p.walker.boost = 1; p.walker.stop(); };
     if (hungryNow || p.busy) { end(); return false; }
+    if (g.parade) return stepParadePet(p, dt, pa); // 蘇打餅乾排隊（2026-12-10）
     g.t += dt;
     if (g.phase === 'run') {
       if (g.t > toyConf.bell.giveUp) { end(); return false; }
@@ -838,6 +840,90 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (g.t > (g.stay ?? toyConf.bell.stay)) end();
     return true;
   }
+  // ---------- 蘇打餅乾：寵物排成一直線跟在小公主後面走（2026-12-10；engine/parade.js）----------
+  // 用鈴鐺的 gather 來做（gather.parade = true）：海洋寵物一樣先游到岸邊上岸（stepSea 的 'swim'）。
+  let parade = null; // { kid, at（買的時間，也是隨機順序的種子）, trail（小公主走過的路） }
+  let paradeKeys = '';
+  let paradeOrderIds = [];
+  /** 現在有沒有蘇打餅乾的效果（在遊戲世界、拜訪時不算） */
+  function paradeNow() {
+    if (!kid || inGameWorld || onVisit) return null;
+    const a = drinkNow();
+    return a && a.drink.effect === 'parade' ? a : null;
+  }
+  const petBaseSpeed = (p) => (Number(pw.speed) || 2.6) * (p.look.speed || 1);
+  /** 每一格（stepPets 最前面）：記小公主走過的路、排好順序、還沒排隊的寵物叫過來 */
+  function stepParade() {
+    const a = paradeNow();
+    if (!a) {
+      if (parade) {
+        parade = null;
+        for (const p of petViews.values()) if (p.gather?.parade) { p.gather = null; p.walker.boost = 1; p.walker.stop(); }
+      }
+      return;
+    }
+    const PR = vendConf.parade;
+    const mine = [...petViews.values()].filter((p) => !p.visit && p.placed);
+    if (!parade || parade.kid !== kid || parade.at !== a.at) {
+      for (const p of petViews.values()) if (p.gather?.parade) p.gather = null;
+      parade = { kid, at: a.at, trail: createTrail(PR, PR.first + PR.gap * (mine.length + 2) + 6) };
+      parade.trail.reset(walker.x, walker.z, walker.heading);
+      paradeKeys = '';
+    }
+    // 小公主在玩盪鞦韆、溜滑梯、溜索：隊伍原地等，不記路（玩完跳很遠的話，路會重新開始）
+    if (!playMode?.active()) parade.trail.push(walker.x, walker.z, walker.heading);
+    // 隨機順序（用寵物的 key，換顏色也不變）
+    const keys = mine.map((p) => p.pet.key).sort().join('|');
+    if (keys !== paradeKeys) { paradeKeys = keys; paradeOrderIds = paradeOrder(keys ? keys.split('|') : [], a.at); }
+    const tiredSea = seaTired;
+    let slot = 0;
+    for (const key of paradeOrderIds) {
+      const p = mine.find((x) => x.pet.key === key);
+      if (!p) continue;
+      const able = !(p.sea ? tiredSea : hungry) && !p.busy; // 肚子餓、沒力氣的不排隊
+      if (!able) { if (p.gather?.parade) { p.gather = null; p.walker.boost = 1; p.walker.stop(); } continue; }
+      if (!p.gather?.parade) {
+        if (p.brain?.trick) p.brain.cancelTrick();
+        p.gather = { parade: true, phase: p.sea && p.sea.mode === 'swim' ? 'swim' : 'run', t: 0, center: { x: walker.x, z: walker.z }, spot: null };
+      }
+      if (p.gather.phase === 'swim') continue; // 還在海裡游過來：先不佔位置
+      p.gather.slot = slot++;
+    }
+  }
+  /** 排隊中的一隻寵物：走到小火車上自己的位置；到了就坐好，面向小公主那一邊 */
+  function stepParadePet(p, dt, pa) {
+    const g = p.gather;
+    const PR = vendConf.parade;
+    const spot = parade?.trail.behind(paradeDist(g.slot || 0, PR));
+    if (!spot) { p.walker.update(dt, null, pa); return true; }
+    const d = Math.hypot(spot.x - p.walker.x, spot.z - p.walker.z);
+    const waiting = !!playMode?.active();
+    const moved = !g.spot || Math.hypot(spot.x - g.spot.x, spot.z - g.spot.z) > PR.resit;
+    // 被建築擋住、走不到自己的位置（4 秒都沒有更靠近）：先坐著等，小公主走開了再試
+    if (moved) { g.best = d; g.stuckT = 0; }
+    else if (d < (g.best ?? Infinity) - 0.3) { g.best = d; g.stuckT = 0; }
+    else g.stuckT = (g.stuckT || 0) + dt;
+    const giveUp = (g.stuckT || 0) > 4;
+    if (!waiting && d > PR.sit && !giveUp) {
+      if (moved || !p.walker.target) {
+        p.walker.goTo(spot, area?.pets);
+        g.spot = { x: spot.x, z: spot.z };
+      }
+      // 落後就跑快一點，跟得上小公主
+      const want = (Number(av.speed) || 4.2) * PR.catchUp;
+      p.walker.boost = d > 0.8 ? Math.max(1, Math.min(6, want / petBaseSpeed(p))) : 1;
+      g.phase = 'run';
+    } else if (p.walker.target && (waiting || d <= PR.sit || giveUp)) {
+      p.walker.stop();
+      p.walker.boost = 1;
+    }
+    p.walker.update(dt, null, pa);
+    if (!p.walker.target) {
+      g.phase = 'sit';
+      p.model.group.rotation.y = spot.heading;
+    }
+    return true;
+  }
   /** 每一格：狗狗亂跑（肚子餓就坐著）、留腳印；正在追飛盤、咬回來的（busy）照 world/frisbee.js 給的目標走 */
   function stepPets(dt, t) {
     let i = 0;
@@ -847,6 +933,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const tired = seaTiredNow();
       if (tired !== seaTired) { seaTired = tired; for (const p of petViews.values()) if (p.sea) setPetTag(p); }
     }
+    stepParade(); // 蘇打餅乾排隊（2026-12-10）
     for (const p of petViews.values()) {
       i += 1;
       const pa = p.visit ? area?.visitPets : area?.pets;
@@ -981,6 +1068,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (!t || harvestView.isCut(id)) return false;
     const kind = t.kind;
     if ((kind === 'tree' && held !== 'axe') || (kind === 'stone' && held !== 'shovel')) return false;
+    // 木材、石材到上限（2026-12-10）：不砍，只跳訊息，用掉以後才能再砍
+    if (harvestFull(materialsNow(), kind, harvestConf)) {
+      pendingHarvest = null;
+      hud.flash((kind === 'tree' ? TY().fullWood : TY().fullStone) || '', 3000);
+      return false;
+    }
     pendingHarvest = null;
     walker.stop();
     walker.place({ x: walker.x, z: walker.z, heading: Math.atan2(t.x - walker.x, t.z - walker.z) });
@@ -1048,7 +1141,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const out = [];
     for (const p of petViews.values()) {
       const pa = p.visit ? area?.visitPets : area?.pets;
-      if (!pa || !p.placed || !p.model.group.visible || p.sea) continue; // 海洋寵物不玩飛盤
+      if (!pa || !p.placed || !p.model.group.visible || p.sea || p.gather?.parade) continue; // 海洋寵物不玩飛盤；蘇打餅乾排隊中的不去撿（2026-12-10）
       const sz = (p.look.size || 1) * (Number(pw.scale) || 1);
       out.push({ id: p.id, view: p, walker: p.walker, group: p.model.group, area: pa, cat: p.look.look === 'cat', hungry: hungry && !p.visit, mouth: { y: 0.55 * sz, z: 0.64 * sz } });
     }
@@ -1174,7 +1267,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 搖鈴後，排好每隻要站哪裡（小公主走開了也叫這個重排） */
   function regather() {
-    const list = [...petViews.values()].filter((p) => p.gather && p.gather.phase === 'run' && !p.gather.fixed);
+    const list = [...petViews.values()].filter((p) => p.gather && p.gather.phase === 'run' && !p.gather.fixed && !p.gather.parade);
     const spots = gatherSpots(walker, walker.heading, list.map((p) => ({ id: p.id, body: petBody(p.look) })), toyConf);
     for (const p of list) {
       const sp = spots.get(p.id);
@@ -1187,6 +1280,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** R：搖鈴。肚子餓的、正在玩飛盤的不來；拜訪時自己的寵物在自己的島上，聽不到 */
   function ringBell() {
+    if (canThrow() && paradeNow()) { hud.flash(VT().paradeBell || '', 4000); return true; } // 蘇打餅乾排隊中不能搖鈴（2026-12-10）
     if (!canThrow() || !bell.ring()) return false;
     markActive();
     const T = TY();
@@ -1210,7 +1304,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 自己的狗（貓、肚子餓的、正在玩飛盤的不來）在 dogRange 公尺內的，跑到滑梯底下 point 旁邊等 */
   function dogsWait(point, heading) {
     if (hungry || onVisit) return [];
-    const near = [...petViews.values()].filter((p) => !p.visit && p.placed && p.look.look !== 'cat' && !p.sea && !p.busy && !p.gather?.fixed
+    const near = [...petViews.values()].filter((p) => !p.visit && p.placed && p.look.look !== 'cat' && !p.sea && !p.busy && !p.gather?.fixed && !p.gather?.parade
       && Math.hypot(p.walker.x - point.x, p.walker.z - point.z) <= playConf.slide.dogRange);
     if (!near.length) return [];
     const all = [...petViews.values()].filter((p) => p.gather?.fixed).concat(near);
@@ -1568,8 +1662,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (!vendCache || vendCache.kid !== kid || now - vendCache.at > 1000) vendCache = { kid, at: now, list: builds.effective(kid) };
     return activeDrink(vendCache.list, now, vendConf);
   }
-  const blurbOf = (d) => fill(d.effect === 'fast' ? VT().blurbFast : d.effect === 'float' ? VT().blurbFloat : VT().blurbWings, { times: d.times });
-  const effectOf = (d) => fill(d.effect === 'fast' ? VT().effectFast : d.effect === 'float' ? VT().effectFloat : VT().effectWings, { times: d.times });
+  const blurbOf = (d) => fill(d.effect === 'fast' ? VT().blurbFast : d.effect === 'float' ? VT().blurbFloat : d.effect === 'parade' ? VT().blurbParade : VT().blurbWings, { times: d.times });
+  const effectOf = (d) => fill(d.effect === 'fast' ? VT().effectFast : d.effect === 'float' ? VT().effectFloat : d.effect === 'parade' ? VT().effectParade : VT().effectWings, { times: d.times });
   /** 走到販賣機前按「買飲料」：三種口味的面板 */
   function openVending() {
     if (!kid || paused) return false;
@@ -4164,7 +4258,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     /** 檢查用（自動測試讀小公主在哪、走得到哪些島）；網站本身不用 */
     debug: { monsters: () => monView.debug(), battle: () => (lastMonLv ? lastMonLv.questions.map((q) => (q.type === '選擇' ? { pick: q.options.findIndex((o) => o.correct) } : { ans: (q.answers || [])[0] ?? '' , tiles: Array.isArray(q.tiles) })) : null), monsterList, startMonster, refreshMonsters: () => { monRefreshAt = 0; }, focusNow, news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory,
       footprints: () => footprints.count(), walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,
-      pets: () => [...petViews.values()].map((p) => ({ key: p.pet.key, name: p.pet.name, gift: !!p.pet.gift, look: p.look.look, voice: p.look.voice, x: p.walker.x, z: p.walker.z, moving: p.walker.moving, tag: p.tagText, target: !!p.walker.target, size: p.look.size, speed: p.look.speed, body: petBody(p.look), palette: p.pet.palette || 0, color: p.look.colors.body, gather: p.gather?.phase || '', wait: !!p.gather?.fixed, cat: p.look.look === 'cat', trick: p.brain.trick ? { name: p.brain.trick.name, t: p.brain.trick.t, dur: p.brain.trick.dur } : null, rotY: p.model.group.rotation.y, heading: p.walker.heading, boost: p.walker.boost })),
+      pets: () => [...petViews.values()].map((p) => ({ key: p.pet.key, name: p.pet.name, gift: !!p.pet.gift, look: p.look.look, voice: p.look.voice, x: p.walker.x, z: p.walker.z, moving: p.walker.moving, tag: p.tagText, target: !!p.walker.target, size: p.look.size, speed: p.look.speed, body: petBody(p.look), palette: p.pet.palette || 0, color: p.look.colors.body, gather: p.gather?.phase || '', wait: !!p.gather?.fixed, parade: !!p.gather?.parade, slot: p.gather?.parade ? p.gather.slot ?? -1 : -1, cat: p.look.look === 'cat', trick: p.brain.trick ? { name: p.brain.trick.name, t: p.brain.trick.t, dur: p.brain.trick.dur } : null, rotY: p.model.group.rotation.y, heading: p.walker.heading, boost: p.walker.boost })),
       seaPets: () => [...petViews.values()].filter((p) => p.sea).map((p) => ({ key: p.pet.key, name: p.pet.name, species: p.look.species, mode: p.sea.mode, x: p.sea.x, z: p.sea.z, gather: p.gather?.phase || '', wx: p.walker.x, wz: p.walker.z, color: p.look.colors.body, palette: p.pet.palette || 0, y: p.model.group.position.y })),
       seaTired: () => seaTiredNow(), seaFee: () => seaFeeOf(kid), waiting: () => subjects.islands.map((d) => ({ island: d.code, list: waitingOf(d).map((w) => w.code) })), openCatch, startLearned, catchSea, releaseSea,
       petTrick: (key, name) => { const p = [...petViews.values()].find((q) => q.pet.key === key && !q.visit); return !!p && p.brain.forceTrick(name, petAreaWith(p, area?.pets)); },

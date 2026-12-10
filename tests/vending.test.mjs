@@ -26,11 +26,11 @@ ok(econRaw.gems.english && /黃金/.test(econRaw.gems.english.name), '黃金是�
 ok(V.drinkCoins === 30, '一瓶 30 歐巴幣');
 ok(V.minutes === 20, '效果 20 分鐘');
 ok(V.drinkSeconds === 3, '喝飲料約 3 秒');
-ok(V.drinks.map((d) => d.code + d.effect).join() === 'sfast,gfloat,awings', '草莓快、葡萄漂浮、蘋果翅膀');
+ok(V.drinks.map((d) => d.code + d.effect).join() === 'sfast,gfloat,awings,cparade', '草莓快、葡萄漂浮、蘋果翅膀、蘇打餅乾排隊（2026-12-10）');
 ok(V.drinks[0].times === 3, '草莓走路快 3 倍');
 for (const d of V.drinks) {
   ok(d.name && d.flavor && d.icon, '飲料有名字、口味、圖示：' + d.code);
-  ok(d.colors.bottle && d.colors.fruit && d.colors.button, '飲料有瓶身、水果、按鈕顏色：' + d.code);
+  ok(d.effect === 'parade' ? d.colors.biscuit && d.colors.pack && d.colors.button : d.colors.bottle && d.colors.fruit && d.colors.button, '飲料有瓶身、水果、按鈕顏色：' + d.code);
 }
 ok(V.drinks[0].colors.bottle === '#ff8fb1' && V.drinks[1].colors.bottle === '#9c6ade' && V.drinks[2].colors.bottle === '#8bd36b', '粉紅瓶、紫色瓶、綠色瓶');
 const D = vendingRules({});

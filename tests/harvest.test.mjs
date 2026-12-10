@@ -2,7 +2,7 @@
 // 第 2～4 座橋的寶箱（斧頭、鏟子、魔杖）、砍樹撿石頭、木材石材、樹和石頭長回來（engine/harvest.js、engine/toys.js）。
 import { readFileSync } from 'node:fs';
 import { toyRules, chestStates, itemRecord, ownedItems } from '../engine/toys.js';
-import { harvestRules, harvestRecord, materialsOf, toolsReady, wandReadyAt, cleanBag, addToBag, bagDue, cleanNature, cutOne, tickNature, isActive, stoneSpots, pickTapHarvest, NOT_MONEY } from '../engine/harvest.js';
+import { harvestRules, harvestRecord, harvestFull, materialsOf, toolsReady, wandReadyAt, cleanBag, addToBag, bagDue, cleanNature, cutOne, tickNature, isActive, stoneSpots, pickTapHarvest, NOT_MONEY } from '../engine/harvest.js';
 import { createToolSfx, SFX_TYPES } from '../world/sfx.js';
 import { effectiveBuilds, cleanBuild } from '../engine/build.js';
 import { milestones } from '../engine/diary.js';
@@ -127,6 +127,19 @@ ok(sp.every((a, i) => sp.every((b, j) => i === j || Math.hypot(a.x - b.x, a.z - 
 
 // ---- 文字 ----
 ok(text.toys.chopDoor === '砍樹' && text.toys.digDoor === '撿石頭' && text.toys.gotWood.includes('{n}'), '砍樹、撿石頭的文字');
+
+// ---- 木材、石材上限（2026-12-10）----
+{
+  const R = harvestRules(raw.harvest);
+  ok(R.cap === 2000, 'config 上限 2000');
+  ok(!harvestFull({ wood: 1990, stone: 0 }, 'tree', R), '1990 木材還可以砍');
+  ok(harvestFull({ wood: 2000, stone: 0 }, 'tree', R) && harvestFull({ wood: 2009, stone: 0 }, 'tree', R), '2000、稍微超過就不能砍');
+  ok(!harvestFull({ wood: 2500, stone: 10 }, 'stone', R) && harvestFull({ wood: 0, stone: 2000 }, 'stone', R), '木材、石材各算各的');
+  ok(!harvestFull({ wood: 1500, stone: 0 }, 'tree', R), '用掉降到上限以下又能砍');
+  ok(!harvestFull({ wood: 99999 }, 'tree', harvestRules({ cap: 0 })), 'cap 0 = 不限');
+  ok(harvestRules({ cap: -5 }).cap === 2000, '不合理的數字用預設');
+  ok(text.toys.fullWood === '你已經有很多木材了！' && text.toys.fullStone === '你已經有很多石材了！', '到上限的文字');
+}
 
 // ---- 平板點擊自動砍樹／挖石頭（2026-12-03）----
 const mockTargets = [

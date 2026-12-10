@@ -43,7 +43,8 @@ function makeFruit(code, c, s = 1) {
 /**
  * 一瓶飲料（高約 0.24 公尺，底部在原點，瓶口朝 +y，標籤朝 +z）。drink：vending.drinks 的一種
  */
-export function makeBottle(drink, scale = 1) {
+export function makeBottle(drink, scale = 1, opts = {}) {
+  if (drink?.effect === 'parade') return makeCracker(drink, scale, opts); // 蘇打餅乾（2026-12-10）
   const c = drink?.colors || {};
   const g = new THREE.Group();
   const glass = smoothMat(c.bottle || '#ff8fb1', { roughness: 0.25, metalness: 0.05 });
@@ -56,6 +57,48 @@ export function makeBottle(drink, scale = 1) {
   g.add(f);
   // 瓶身亮光
   g.add(mesh(new THREE.BoxGeometry(0.008, 0.1, 0.004), smoothMat('#ffffff', { transparent: true, opacity: 0.6 }), -0.03, 0.1, 0.05, false));
+  g.scale.setScalar(scale);
+  g.traverse((o) => { o.raycast = () => {}; });
+  return g;
+}
+
+/**
+ * 蘇打餅乾（2026-12-10）：淡黃色方形餅乾、上面一排排小洞（底部在原點、朝 +y 立著、正面朝 +z，和飲料瓶一樣）。
+ * opts.pack：販賣機窗戶裡的藍色包裝（中間白色標籤上畫一片餅乾）。
+ */
+export function makeCracker(drink, scale = 1, opts = {}) {
+  const c = drink?.colors || {};
+  const g = new THREE.Group();
+  const biscuit = smoothMat(c.biscuit || '#f3cf8a', { roughness: 0.85 });
+  const edge = smoothMat(c.edge || '#d9a55a', { roughness: 0.85 });
+  const hole = smoothMat(c.hole || '#b9813f', { roughness: 0.9 });
+  const cracker = (s, z) => {
+    const k = new THREE.Group();
+    k.add(mesh(new THREE.BoxGeometry(0.12 * s, 0.12 * s, 0.016 * s), biscuit, 0, 0, 0, false));
+    // 一圈深一點的邊（四條細長方塊）
+    for (const [w, h, x, y] of [[0.124, 0.012, 0, 0.056], [0.124, 0.012, 0, -0.056], [0.012, 0.124, 0.056, 0], [0.012, 0.124, -0.056, 0]]) k.add(mesh(new THREE.BoxGeometry(w * s, h * s, 0.018 * s), edge, x * s, y * s, 0, false));
+    const geo = new THREE.CylinderGeometry(0.0055 * s, 0.0055 * s, 0.004 * s, 8);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const d = mesh(geo, hole, i * 0.032 * s, j * 0.032 * s, 0.008 * s, false);
+      d.rotation.x = Math.PI / 2;
+      k.add(d);
+    }
+    k.position.z = z;
+    return k;
+  };
+  if (opts.pack) {
+    const pack = smoothMat(c.pack || '#4aa3df', { roughness: 0.4 });
+    g.add(mesh(new THREE.BoxGeometry(0.15, 0.2, 0.05), pack, 0, 0.1, 0, false));
+    g.add(mesh(new THREE.BoxGeometry(0.155, 0.02, 0.055), smoothMat(c.packDark || '#2f7fb8', { roughness: 0.5 }), 0, 0.19, 0, false)); // 上面封口
+    g.add(mesh(new THREE.BoxGeometry(0.12, 0.1, 0.004), smoothMat(c.label || '#ffffff', { roughness: 0.6 }), 0, 0.09, 0.026, false));
+    const k = cracker(0.7, 0.03);
+    k.position.y = 0.09;
+    g.add(k);
+  } else {
+    const k = cracker(1, 0);
+    k.position.y = 0.06;
+    g.add(k);
+  }
   g.scale.setScalar(scale);
   g.traverse((o) => { o.raycast = () => {}; });
   return g;
@@ -104,17 +147,18 @@ export function makeVending(c = {}, size = { w: 2, d: 2 }, drinks = []) {
     const y = winY0 + 0.06 + row * 0.46;
     g.add(mesh(new THREE.BoxGeometry(winW - 0.06, 0.02, 0.12), trim, winX, y - 0.01, fz + 0.04, false)); // 架子
     for (let i = 0; i < 3; i++) {
-      const b = makeBottle(list[i % list.length], 1.25);
+      const b = makeBottle(list[(row * 3 + i) % list.length], 1.25, { pack: true });
       b.position.set(winX + (i - 1) * (winW / 3.2), y, fz + 0.05);
       g.add(b);
     }
   }
-  // 右邊：投幣孔＋三顆口味按鈕（紅、紫、綠）
+  // 右邊：投幣孔＋口味按鈕（紅、紫、綠；2026-12-10 多一顆藍色蘇打餅乾）
   const px = W / 2 - W * 0.17;
   g.add(mesh(new THREE.BoxGeometry(W * 0.24, 1.0, 0.03), trim, px, 1.25, fz + 0.005));
   g.add(mesh(new THREE.BoxGeometry(0.05, 0.14, 0.03), dark, px, 1.6, fz + 0.022, false));
-  list.slice(0, 3).forEach((d, i) => {
-    const btn = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 16), smoothMat(d.colors?.button || ['#e53935', '#8e44ad', '#43a047'][i], { roughness: 0.35 }), px, 1.38 - i * 0.2, fz + 0.03, false);
+  const nBtn = Math.min(4, list.length);
+  list.slice(0, nBtn).forEach((d, i) => {
+    const btn = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 16), smoothMat(d.colors?.button || ['#e53935', '#8e44ad', '#43a047', '#4aa3df'][i], { roughness: 0.35 }), px, 1.4 - i * (nBtn > 3 ? 0.16 : 0.2), fz + 0.03, false);
     btn.rotation.x = Math.PI / 2;
     btn.name = 'vend-btn-' + (d.code || i);
     g.add(btn);
