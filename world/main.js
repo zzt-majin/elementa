@@ -3389,6 +3389,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       written: islandLevels.filter((l) => !isNew(l)).length,
       total: islandLevels.length,
       target,
+      // 按鈕寫清楚要去哪一關；重點科目在別的島時寫島名（2026-12-10：國語島按下去跳出英語題目，小孩看不懂）
+      targetName: target?.meta.name || '',
+      targetIsland: target && target.meta.subject !== def.subject ? (subjects.islands.find((i) => i.subject === target.meta.subject)?.name || target.meta.subject) : '',
     };
   }
 

@@ -1223,7 +1223,7 @@ body.test-mode .salon-back { padding-bottom: 62px; }
 .ex-task-body { margin: 2px 0 8px; font-size: 13px; }
 .ex-task-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ex-task-count { font-weight: 700; font-size: 13px; }
-.ex-go { min-height: 40px; }
+.ex-go { min-height: 40px; max-width: 100%; white-space: normal; }
 .ex-h { margin: 14px 0 6px; }
 .new-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #ff6b8b; color: #fff; font-size: 12px; font-weight: 800; white-space: nowrap; animation: exPulse 2.2s ease-in-out infinite; }
 @keyframes exPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }

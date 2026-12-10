@@ -202,7 +202,7 @@ export function createHud(root, text) {
       b.append(f);
       r.append(b, el('span', 'ex-task-count', fill(T.taskCount, { n: X.task, max: X.taskMax })));
       if (X.target) {
-        const go = el('button', 'btn small ex-go', T.taskGo);
+        const go = el('button', 'btn small ex-go', X.targetName ? fill(X.targetIsland ? T.taskGoTo : T.taskGoHere, { island: X.targetIsland, name: X.targetName }) : T.taskGo);
         go.type = 'button';
         go.addEventListener('click', () => extra.onStart(X.target));
         r.append(go);

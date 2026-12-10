@@ -581,4 +581,12 @@ test('搶答賽（2026-12-07 模組 E）：答對不到一半沒有歐巴幣、�
   assert.equal(cleanEntry({ ...lv(1, 2, D2, 'x', 'retry'), skills: { 'dec-div': [1, 0] } }).skills, undefined);
 });
 
+test('出發探險按鈕寫清楚要去哪一關（2026-12-10）', () => {
+  const T = JSON.parse(readFileSync(new URL('../config/text.json', import.meta.url), 'utf8')).explore;
+  assert.ok(T.taskGoTo.includes('{island}') && T.taskGoTo.includes('{name}'), '去別的島：寫島名和關卡名');
+  assert.ok(T.taskGoHere.includes('{name}') && !T.taskGoHere.includes('{island}'), '這座島：只寫關卡名');
+  const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+  assert.equal(fill(T.taskGoTo, { island: '英語島', name: '水果聽寫' }), '出發探險：英語島「水果聽寫」→');
+});
+
 console.log(passed + ' 項通過' + (process.exitCode ? '，有失敗' : ''));

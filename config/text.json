@@ -1051,6 +1051,8 @@
     "taskBody": "每完成 1 關 +{coins} {coin}（五座島都算，每一題都要寫完喔）",
     "taskCount": "{n} / {max}",
     "taskGo": "出發探險 →",
+    "taskGoHere": "出發探險：「{name}」→",
+    "taskGoTo": "出發探險：{island}「{name}」→",
     "taskDone": "🎉 今天的探險任務完成了！明天還有新任務。",
     "taskNone": "🎉 每一關都寫過了，也沒有不熟的關，好厲害！",
     "taskTitleMonster": "🚩 今日探險任務：寫完 {n} 關新關卡＋打敗 1 隻錯題小怪",
