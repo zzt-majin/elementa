@@ -1196,18 +1196,30 @@ body.test-mode .salon-back { padding-bottom: 62px; }
 @media (max-width: 820px) {
   .salon-back { padding: 8px; }
   .salon-modal { max-height: 96vh; border-radius: 18px; }
+  /* 手機、平板直放（2026-12-10 修）：上下排、整個一起捲動。以前用 grid 兩列，下面選造型那一區被擠成 0 高，疊到上面的按鈕上 */
   .salon-body {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
+    display: flex;
+    flex-direction: column;
     padding: 10px 12px;
     gap: 10px;
     overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
   }
+  .salon-stage-col, .salon-picker-col { flex: none; min-height: auto; min-width: 0; }
   .salon-stage-col { flex-direction: row; justify-content: center; flex-wrap: wrap; }
   .salon-stage-wrap { width: 196px; max-width: 196px; }
   .salon-stage-tools { width: 170px; max-width: 170px; grid-template-columns: 1fr; }
   .salon-picker-col { overflow: visible; }
   .salon-grid { max-height: 38vh; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+}
+@media (max-width: 520px), (max-height: 700px) and (max-width: 820px) {
+  /* 手機：四個按鈕排在人物下面兩欄，不要疊成很高的一長條 */
+  .salon-stage-tools { width: 100%; max-width: 320px; grid-template-columns: repeat(2, 1fr); }
+  /* 手機（字放大時更明顯）：整個視窗一起捲，標題跟著捲上去，付錢的那一條固定在最下面 */
+  .salon-modal { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .salon-body { flex: none; overflow: visible; }
+  .salon-footer { position: sticky; bottom: 0; z-index: 2; }
 }
 
 /* 探險新關卡（2026-12-04）：測驗塔的探險進度、今日探險任務、新關卡標籤、收起來的熟練精通 */
