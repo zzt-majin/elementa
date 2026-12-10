@@ -92,44 +92,125 @@ export function createNews({ dialog, text = {} }) {
   }
 
   /**
-   * 每日登入領獎：一輪 7 格（第 1～7 天各給多少），今天那一格發亮、這一輪領過的打勾。
-   * 按「領取 +10 歐巴幣」（或 Esc）才記下今天有來、才加錢（onClaim）。
-   * 2026-12-01：右上角叉叉「先不領」（onSkip）：今天照算登入，錢先存著；一輪的最後一天（st.forced）沒有叉叉。
-   * 前面有沒領的（st.before）：寫「前面還有 … 沒領，這次一起給你」，按鈕寫全部加起來（st.claim）。
+   * 各科學習進度（2026-12-10）：每一科一個按鈕（科目名字）＋一條進度條（精通、熟練、練習中、不熟、還沒寫），右邊「熟練以上／全部」。
+   * progress：{ rows: [{ code, subject, counts, total, good }], total, good, ranks: { names, icons } }；onPick(code)：按科目按鈕
    */
-  function login(st, coin, onClaim, onSkip) {
+  function progressBox(progress, onPick) {
+    const T = L();
+    const box = el('div', 'login-prog');
+    if (!progress || !progress.rows?.length) return box;
+    const head = el('div', 'login-prog-head');
+    head.append(el('b', 'login-prog-title', T.progressTitle || ''), el('span', 'login-prog-sum', fill(T.progressSum, { good: progress.good, total: progress.total })));
+    box.append(head);
+    const order = ['master', 'good', 'learning', 'weak', 'none'];
+    const names = progress.ranks?.names || {};
+    const icons = progress.ranks?.icons || {};
+    for (const r of progress.rows) {
+      const row = el('div', 'login-prog-row');
+      const b = el('button', 'login-prog-sub', r.subject);
+      b.type = 'button';
+      b.dataset.code = r.code;
+      b.setAttribute('aria-label', fill(T.progressGo, { subject: r.subject }));
+      b.title = fill(T.progressGo, { subject: r.subject });
+      if (onPick) b.addEventListener('click', () => onPick(r.code));
+      const bar = el('div', 'login-prog-bar');
+      bar.setAttribute('role', 'img');
+      bar.setAttribute('aria-label', order.filter((k) => r.counts[k]).map((k) => (names[k] || k) + ' ' + r.counts[k]).join('、'));
+      for (const k of order) {
+        if (!r.counts[k]) continue;
+        const seg = el('span', 'login-prog-seg ' + k);
+        seg.style.width = ((r.counts[k] / r.total) * 100).toFixed(2) + '%';
+        bar.append(seg);
+      }
+      row.append(b, bar, el('span', 'login-prog-num', fill(T.progressRow, { good: r.good, total: r.total })));
+      box.append(row);
+    }
+    const legend = el('div', 'login-prog-legend');
+    for (const k of order) {
+      const it = el('span', 'login-prog-key');
+      it.append(el('i', 'login-prog-seg ' + k), document.createTextNode((icons[k] ? icons[k] + ' ' : '') + (names[k] || k)));
+      legend.append(it);
+    }
+    box.append(legend, el('p', 'login-prog-hint', T.progressHint || ''));
+    return box;
+  }
+
+  /** 7 格天數（第 1～7 天各給多少），今天那一格發亮、這一輪領過的打勾；mark 是今天那一格下面的字 */
+  function dayCells(st, todayN, mark) {
     const T = L();
     const days = el('div', 'login-days');
     st.cycle.forEach((c, i) => {
       const n = i + 1;
-      const state = n < st.today.n ? 'done' : n === st.today.n ? 'now' : 'later';
+      const state = n < todayN ? 'done' : n === todayN ? 'now' : 'later';
       const cell = el('div', 'login-day ' + state);
-      cell.append(el('span', 'login-day-n', fill(T.dayN, { n })), el('b', 'login-day-coins', '+' + c), el('span', 'login-day-mark', state === 'done' ? '✓' : state === 'now' ? (T.todayMark || '') : ''));
+      cell.append(el('span', 'login-day-n', fill(T.dayN, { n })), el('b', 'login-day-coins', '+' + c), el('span', 'login-day-mark', state === 'done' ? '✓' : state === 'now' ? mark : ''));
       days.append(cell);
     });
+    return days;
+  }
+
+  /** 右上角叉叉 */
+  function addX(box, label, onClick) {
+    const x = el('button', 'login-skip', '×');
+    x.type = 'button';
+    x.title = label;
+    x.setAttribute('aria-label', label);
+    x.addEventListener('click', onClick);
+    box?.prepend(x);
+  }
+
+  /**
+   * 每日登入領獎：一輪 7 格，按「領取 +10 歐巴幣」（或 Esc）才記下今天有來、才加錢（onClaim）。
+   * 2026-12-01：右上角叉叉「先不領」（onSkip）：今天照算登入，錢先存著。
+   * 2026-12-10：第 7 天也有叉叉（明天從第 1 天重新算）；視窗變小，下面加各科學習進度（progress），
+   *   按科目按鈕：先領取，再到那座島的測驗塔（progress.onPick）。
+   * 前面有沒領的（st.before）：寫「前面還有 … 沒領，這次一起給你」，按鈕寫全部加起來（st.claim）。
+   */
+  function login(st, coin, onClaim, onSkip, progress = null) {
+    const T = L();
     const nodes = [
       el('p', 'login-kicker', T.kicker || ''),
       el('h2', 'login-title', fill(T.title, { n: st.today.n })),
-      days,
+      dayCells(st, st.today.n, T.todayMark || ''),
       el('p', 'login-note', fill(T.note, { count: st.countAfter ?? st.count + 1, next: st.today.next, coin })),
     ];
     if (st.today.n === 1 && st.count > 0 && st.streak === 0) nodes.push(el('p', 'muted login-reset', T.reset || ''));
     if (st.before > 0) nodes.push(el('p', 'login-before', fill(T.before, { p: st.before, coin })));
-    if (st.forced && onSkip) nodes.push(el('p', 'login-forced', fill(T.forced, { n: st.today.n })));
+    if (st.lastDay && onSkip) nodes.push(el('p', 'login-forced', fill(T.lastSkipNote, { n: st.today.n })));
     let skipped = false;
+    let picked = '';
+    const box0 = progressBox(progress, (code) => { picked = code; document.querySelector('.cal-dialog.login-gift .login-claim')?.click(); });
     const total = Number.isFinite(st.claim) && st.claim > 0 ? st.claim : st.today.coins;
-    dialog(nodes, fill(T.title, { n: st.today.n }), { cls: 'login-gift', closeLabel: fill(T.claim, { coins: total, coin }), closeCls: 'btn login-claim', modal: true, onClose: () => (skipped ? onSkip() : onClaim()) });
-    if (!st.forced && onSkip) {
-      // 右上角叉叉：先不領，繼續玩
-      const box = document.querySelector('.cal-dialog.login-gift');
-      const x = el('button', 'login-skip', '×');
-      x.type = 'button';
-      x.title = T.skip || '';
-      x.setAttribute('aria-label', T.skip || '');
-      x.addEventListener('click', () => { skipped = true; box?.querySelector('.login-claim')?.click(); });
-      box?.prepend(x);
-    }
+    // 領取按鈕放在進度上面（日曆的小視窗把關閉鈕放最後，這裡搬上來）
+    dialog([...nodes, box0], fill(T.title, { n: st.today.n }), { cls: 'login-gift', closeLabel: fill(T.claim, { coins: total, coin }), closeCls: 'btn login-claim', modal: true, onClose: () => {
+      if (skipped) onSkip(); else onClaim();
+      if (picked) progress?.onPick?.(picked);
+    } });
+    const box = document.querySelector('.cal-dialog.login-gift');
+    const claimBtn = box?.querySelector('.login-claim');
+    if (claimBtn && box0.parentNode === box) box.insertBefore(claimBtn, box0);
+    if (onSkip) addX(box, T.skip || '', () => { skipped = true; claimBtn?.click(); });
   }
 
-  return { latest, history, login };
+  /**
+   * 從日曆的「每日登入」打開（今天已經領過了）：累計、連續天數、這一輪的 7 格，加上各科學習進度（2026-12-10）。
+   * 按科目按鈕：關掉視窗，到那座島的測驗塔。
+   */
+  function loginInfo(st, coin, progress = null) {
+    const T = L();
+    const n = st.streak || st.today.n;
+    let picked = '';
+    const nodes = [
+      el('p', 'login-kicker', T.infoKicker || ''),
+      el('h2', 'login-title small', fill(T.infoTitle, { count: st.count, n })),
+      dayCells(st, n, '✓'),
+      el('p', 'login-note', fill(T.infoClaimed, { next: st.today.next, coin })),
+      progressBox(progress, (code) => { picked = code; document.querySelector('.cal-dialog.login-gift .login-close')?.click(); }),
+    ];
+    dialog(nodes, T.infoKicker || '', { cls: 'login-gift login-info', closeLabel: T.infoClose || '', closeCls: 'btn ghost login-close', onClose: () => { if (picked) progress?.onPick?.(picked); } });
+    const box = document.querySelector('.cal-dialog.login-gift');
+    addX(box, T.infoClose || '', () => box?.querySelector('.login-close')?.click());
+  }
+
+  return { latest, history, login, loginInfo };
 }

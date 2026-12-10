@@ -194,3 +194,21 @@ export function towerSections(items, recList = []) {
   const folded = rest.filter((x) => x.b === 8).map((x) => x.item);
   return { rec, others, folded };
 }
+
+/**
+ * 各科學習進度（2026-12-10 家長要的，每日登入視窗下面的進度條）。
+ * subjects：[{ code, subject }]（照島的順序）；items：[{ subject, rank }]（每一關現在的熟練度，rank 照 masteryOf）。
+ * 回傳 { rows: [{ code, subject, counts: { master, good, learning, weak, none }, total, good（熟練以上） }], total, good }
+ * 沒有關卡的科目不列。
+ */
+export function subjectProgress(subjects = [], items = []) {
+  const rows = [];
+  for (const s of Array.isArray(subjects) ? subjects : []) {
+    const mine = (Array.isArray(items) ? items : []).filter((x) => x && x.subject === s.subject);
+    if (!mine.length) continue;
+    const counts = { master: 0, good: 0, learning: 0, weak: 0, none: 0 };
+    for (const x of mine) counts[RANKS.includes(x.rank) ? x.rank : 'none'] += 1;
+    rows.push({ code: s.code, subject: s.subject, counts, total: mine.length, good: counts.master + counts.good });
+  }
+  return { rows, total: rows.reduce((a, r) => a + r.total, 0), good: rows.reduce((a, r) => a + r.good, 0) };
+}

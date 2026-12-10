@@ -293,7 +293,7 @@
     "drink": "買飲料・{name}"
   },
   "dailyLogin": {
-    "_說明": "每日登入獎勵（數字在 config/economy.json 的 login）。2026-11-30 起：每天登入跳出領獎視窗，按「領取」才記下今天有來、才加錢。{n} 是這一輪第幾天、{coins} 這次拿幾枚、{next} 明天再來拿幾枚、{count} 領了以後累計幾天。累計登入 50、100…天的祝賀和日記在 calendar.login 開頭的。 2026-12-01：右上角叉叉「先不領」（skip），那天照算登入、錢先存著，之後一起領；一輪最後一天（第 7 天）沒有叉叉（forced）。before：前面還沒領的，{p} 是幾枚；skipFlash：按叉叉後下方的提示。",
+    "_說明": "每日登入獎勵（數字在 config/economy.json 的 login）。2026-11-30 起：每天登入跳出領獎視窗，按「領取」才記下今天有來、才加錢。{n} 是這一輪第幾天、{coins} 這次拿幾枚、{next} 明天再來拿幾枚、{count} 領了以後累計幾天。累計登入 50、100…天的祝賀和日記在 calendar.login 開頭的。 2026-12-01：右上角叉叉「先不領」（skip），那天照算登入、錢先存著，之後一起領；2026-12-10：第 7 天也有叉叉，lastSkipNote 提醒明天從第 1 天重新算（forced 不再用）。progress 開頭的是視窗下面的各科學習進度（{good} 熟練以上幾關、{total} 全部幾關、{subject} 科目）；info 開頭的是從日曆「每日登入」打開、今天已經領過時的視窗。before：前面還沒領的，{p} 是幾枚；skipFlash：按叉叉後下方的提示。",
     "flash": "每日登入第 {n} 天，+{coins} {coin}！明天再來 +{next}",
     "kicker": "每日登入獎勵",
     "title": "每日登入第 {n} 天！",
@@ -305,6 +305,16 @@
     "skip": "先不領",
     "before": "前面還有 {p} {coin}沒領，這次一起給你！",
     "forced": "第 {n} 天的大獎，今天一定要領喔！",
+    "lastSkipNote": "按右上角 × 先不領：錢會存著，可以在日曆領；明天從第 1 天重新算喔！",
+    "progressTitle": "📊 我的學習進度",
+    "progressSum": "熟練以上 {good} / {total} 關",
+    "progressRow": "{good}/{total}",
+    "progressGo": "到{subject}島的測驗塔",
+    "progressHint": "👆 點科目按鈕，就會到那座島的測驗塔！",
+    "infoKicker": "每日登入・學習進度",
+    "infoTitle": "累計登入 {count} 天・連續第 {n} 天",
+    "infoClaimed": "今天已經領過了，明天再來 +{next} {coin}！",
+    "infoClose": "關閉",
     "skipFlash": "先不領也算今天有來！還有 {p} {coin}，可以在日曆按「領獎勵」領。"
   },
   "walk": {
@@ -448,6 +458,7 @@
     "loginStreak": "連續第 {n} 天",
     "loginNoStreak": "今天還沒領",
     "loginClaim": "領獎勵",
+    "loginOpen": "📊 看獎勵和學習進度",
     "loginWaiting": "還有 {p} {coin}沒領",
     "prizeTitle": "猜拳贏了海邊女神！",
     "prizeBody": "女神送你{item}！已經放進右上角的「裝備」，按「使用」就能拿出來玩。",

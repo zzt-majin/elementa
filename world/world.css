@@ -599,6 +599,45 @@ button.shop-tab.on { background: var(--main); color: #fff; }
 .login-skip:hover, .login-skip:focus-visible { background: rgba(0, 0, 0, .12); color: #333; }
 .login-before { margin: 6px 0 0; font-weight: 700; color: #a8790a; }
 .login-forced { margin: 6px 0 0; font-weight: 700; color: #d14d72; }
+/* 2026-12-10：每日登入視窗變小，下面加各科學習進度（科目是按鈕，點了到那座島的測驗塔） */
+.cal-dialog.login-gift { width: min(440px, 100%); padding: 16px 18px 14px; gap: 8px; }
+.cal-dialog.login-gift .login-title { font-size: 24px; }
+.cal-dialog.login-gift .login-title.small { font-size: 20px; }
+.login-gift .login-kicker { font-size: 12px; }
+.login-gift .login-day { padding: 5px 1px 4px; border-radius: 10px; }
+.login-gift .login-day-n { font-size: 11px; }
+.login-gift .login-day-coins { font-size: 14px; }
+.login-gift .login-day-mark { min-height: 14px; font-size: 11px; }
+.login-gift .login-day.now { transform: scale(1.04); }
+.login-gift .login-note { font-size: 13px; }
+.login-gift .login-before, .login-gift .login-forced { margin: 0; font-size: 13px; }
+.login-gift .login-claim { min-height: 44px; padding: 0 28px; font-size: 17px; }
+.login-gift .login-close { min-height: 40px; padding: 0 28px; font-size: 15px; }
+.login-gift .login-skip { width: 34px; height: 34px; font-size: 21px; top: 6px; right: 6px; }
+.login-prog { width: 100%; border-top: 2px dashed #f0d5b0; padding-top: 8px; text-align: left; }
+.login-prog:empty { display: none; }
+.login-prog-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin-bottom: 4px; }
+.login-prog-title { font-size: 15px; color: #8c2d52; }
+.login-prog-sum { padding: 2px 8px; border-radius: 999px; background: #fff3c4; color: #7a4b12; font-size: 12px; font-weight: 700; }
+.login-prog-row { display: grid; grid-template-columns: 62px minmax(0, 1fr) 42px; align-items: center; gap: 8px; margin: 5px 0; }
+.login-prog-sub { min-height: 34px; padding: 0 6px; border: 2px solid #f4b6cb; border-radius: 12px; background: #fff; color: #a3335c; font: 800 14px "Noto Sans TC", sans-serif; cursor: pointer; box-shadow: 0 2px 0 #f4b6cb; }
+.login-prog-sub::after { content: ' ›'; }
+.login-prog-sub:hover, .login-prog-sub:focus-visible { background: #ffe3ee; border-color: #e25c86; }
+.login-prog-sub:active { transform: translateY(2px); box-shadow: none; }
+.login-prog-bar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: #eee8dd; }
+.login-prog-seg { display: block; height: 100%; }
+.login-prog-seg.master { background: #f5b82e; }
+.login-prog-seg.good { background: #2f9e6a; }
+.login-prog-seg.learning { background: #8fd3a8; }
+.login-prog-seg.weak { background: #f08a8a; }
+.login-prog-seg.none { background: #d8d2c6; }
+.login-prog-num { font-size: 13px; font-weight: 700; color: #6b5d62; text-align: right; }
+.login-prog-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 12px; color: #6b5d62; }
+.login-prog-key { display: inline-flex; align-items: center; gap: 4px; }
+.login-prog-key i { width: 10px; height: 10px; border-radius: 3px; }
+.login-prog-hint { margin: 6px 0 0; font-size: 12px; font-weight: 700; color: #a3335c; }
+.cal-login-open { min-height: 24px; padding: 0 10px; border: 1.5px solid #e0b25a; border-radius: 999px; background: #fff; color: #7a4b12; font: 800 11px "Noto Sans TC", sans-serif; cursor: pointer; }
+.cal-login-open:hover, .cal-login-open:focus-visible { background: #fff3c4; }
 .cal-login-wait { margin: 4px 0 0; font-size: 13px; font-weight: 700; color: #a8790a; }
 
 /* ---------- 歐巴幣和寶石收支明細視窗（2026-12-01） ---------- */

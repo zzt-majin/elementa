@@ -146,7 +146,7 @@ function smallIcon(paths) {
  * root：日曆放在哪（#calendar）；host：小視窗放在哪（#hud）；text：config/text.json 的 calendar；
  * config：config/calendar.json；fetchText(url) → 檔案文字或 null（沒有檔案）
  */
-export function createCalendar(root, host, { text = {}, config = {}, fetchText, now = () => Date.now(), onDayChange, onNews = null, onClaim = null } = {}) {
+export function createCalendar(root, host, { text = {}, config = {}, fetchText, now = () => Date.now(), onDayChange, onNews = null, onClaim = null, onLoginInfo = null } = {}) {
   const T = text;
   const tz = config.timeZone || 'Asia/Taipei';
   const folder = typeof config.folder === 'string' && /^[\w./-]*$/.test(config.folder) ? config.folder : 'content/calendar/';
@@ -258,6 +258,13 @@ export function createCalendar(root, host, { text = {}, config = {}, fetchText, 
     const len = (login.cycle || []).length || 7;
     for (let i = 1; i <= len; i++) dots.append(el('span', 'cal-login-dot' + (i <= login.streak ? ' on' : '')));
     box.append(line, dots);
+    if (onLoginInfo) {
+      // 2026-12-10：每日登入的地方可以打開「獎勵和學習進度」
+      const o = el('button', 'cal-login-open', T.loginOpen || '');
+      o.type = 'button';
+      o.addEventListener('click', () => onLoginInfo());
+      box.append(o);
+    }
     if (!login.claimed && login.waited && login.claim > 0) box.append(el('p', 'cal-login-wait', fill(T.loginWaiting, { p: login.claim, coin: T.coin || '歐巴幣' })));
     if (!login.claimed && onClaim) {
       const b = el('button', 'cal-login-claim', T.loginClaim || '領獎勵');

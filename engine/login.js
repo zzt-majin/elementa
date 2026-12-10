@@ -177,7 +177,9 @@ export function loginStatus({ builds = [], rules, now = Date.now(), timeZone = '
     today: { n: t.n, coins: t.coins, next: nextReward(t.n, r) },
     claim,
     before: Math.max(0, claim - todayAll),
-    forced: t.n === r.cycle.length, // 一輪的最後一天：一定要領，沒有叉叉
+    // 2026-12-10 家長改：最後一天（第 7 天）也有叉叉可以先不領（錢存著），明天照樣從第 1 天開始（本來就是一輪 7 天）
+    forced: false,
+    lastDay: t.n === r.cycle.length, // 一輪的最後一天：畫面提醒「明天從第 1 天重新算」
     cycle: r.cycle.slice(),
     milestone: ms ? { days: ms.days, coins: ms.coins } : null,
   };

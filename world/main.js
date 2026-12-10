@@ -69,7 +69,7 @@ import { createRaceUI } from '../games/quiz-race/race-ui.js';
 import { fetchRetry } from '../engine/fetch-retry.js';
 import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry, exploreStatus, raceLowAccuracy, focusSubjects, exploreOrder } from '../engine/economy.js';
 import { localDate } from '../engine/lunar.js';
-import { masteryOf, masteryUps, recommend, sortTowerLevels, towerSections, needsBonus } from '../engine/mastery.js';
+import { masteryOf, masteryUps, recommend, sortTowerLevels, towerSections, needsBonus, subjectProgress } from '../engine/mastery.js';
 import { createParentPin, createPendingStore } from '../engine/chinese.js';
 import { ensureZhuyinFont } from './zhuyin.js';
 import {
@@ -210,6 +210,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     onDayChange: () => { refreshDiary(); showWallet(); setTimeout(checkCelebrate, 800); }, // 過了半夜：日記換一天、寵物的費用多扣一天、新的一天跳領獎
     onNews: () => openHistory(), // 日曆下面的「更新公告」
     onClaim: () => { if (!calendar.isOpen()) checkLogin(true); }, // 日曆上的「領獎勵」
+    onLoginInfo: () => openLoginInfo(), // 日曆上的「看獎勵和學習進度」（2026-12-10）
   }) : { isOpen: () => false, close() {}, setDiary() {}, setLogin() {}, dialog: null, celebrate(m, done) { done?.(); }, today: () => null };
   // 版本更新公告（content/updates.md）和每日登入領獎的小視窗（world/news.js）
   const newsConf = newsRules(updatesConfig);
@@ -412,7 +413,29 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       loginOpen = false;
       if (who === kid) skipLogin();
       setTimeout(checkCelebrate, 400);
-    });
+    }, progressNow());
+    return true;
+  }
+  /**
+   * 各科學習進度（2026-12-10，每日登入視窗下面）：每一科每一關現在的熟練度（和測驗塔一樣算），
+   * 按科目按鈕到那座島的測驗塔。
+   */
+  function progressNow() {
+    if (!kid) return null;
+    const byLevel = entriesByLevel();
+    const now = Date.now();
+    const items = kidLevels().map((l) => ({ subject: l.meta.subject, rank: mOf(l, byLevel, now).rank }));
+    const p = subjectProgress(subjects.islands.map((i) => ({ code: i.code, subject: i.subject })), items);
+    return { ...p, ranks: { names: MT().names || {}, icons: MT().icons || {} }, onPick: (code) => setTimeout(() => { if (kid && !calendar.isOpen()) openBuilding(code, 'tower'); }, 450) };
+  }
+  /** 日曆按「每日登入」（2026-12-10）：今天還沒領就跳領獎視窗；領過了打開累計天數＋學習進度 */
+  function openLoginInfo() {
+    if (!kid || calendar.isOpen() || loginOpen) return false;
+    const st = loginNow();
+    if (!st.claimed) return checkLogin(true);
+    if (!news) return false;
+    walker.stop();
+    news.loginInfo(st, econ.currencyName || '歐巴幣', progressNow());
     return true;
   }
   /** 領獎視窗按叉叉「先不領」：今天照算登入（連續不斷），錢先存著（2026-12-01） */
@@ -4259,7 +4282,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   return {
     ...api, openIsland, openBuilding, backToAll, setMode, resetView, mode: () => mode, quiz, cards: cardsUI, race: raceUI, bigTwo: bigTwoUI, boardUI, openBoard, openGameWorldPortal, enterGameWorld, exitGameWorld, openGameWorldRecords, enterTestMode, exitTestMode, testMode: () => testMode, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
     /** 檢查用（自動測試讀小公主在哪、走得到哪些島）；網站本身不用 */
-    debug: { monsters: () => monView.debug(), battle: () => (lastMonLv ? lastMonLv.questions.map((q) => (q.type === '選擇' ? { pick: q.options.findIndex((o) => o.correct) } : { ans: (q.answers || [])[0] ?? '' , tiles: Array.isArray(q.tiles) })) : null), monsterList, startMonster, refreshMonsters: () => { monRefreshAt = 0; }, focusNow, news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory,
+    debug: { monsters: () => monView.debug(), battle: () => (lastMonLv ? lastMonLv.questions.map((q) => (q.type === '選擇' ? { pick: q.options.findIndex((o) => o.correct) } : { ans: (q.answers || [])[0] ?? '' , tiles: Array.isArray(q.tiles) })) : null), monsterList, startMonster, refreshMonsters: () => { monRefreshAt = 0; }, focusNow, news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory, openLoginInfo, progressNow,
       footprints: () => footprints.count(), walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,
       pets: () => [...petViews.values()].map((p) => ({ key: p.pet.key, name: p.pet.name, gift: !!p.pet.gift, look: p.look.look, voice: p.look.voice, x: p.walker.x, z: p.walker.z, moving: p.walker.moving, tag: p.tagText, target: !!p.walker.target, size: p.look.size, speed: p.look.speed, body: petBody(p.look), palette: p.pet.palette || 0, color: p.look.colors.body, gather: p.gather?.phase || '', wait: !!p.gather?.fixed, parade: !!p.gather?.parade, slot: p.gather?.parade ? p.gather.slot ?? -1 : -1, cat: p.look.look === 'cat', trick: p.brain.trick ? { name: p.brain.trick.name, t: p.brain.trick.t, dur: p.brain.trick.dur } : null, rotY: p.model.group.rotation.y, heading: p.walker.heading, boost: p.walker.boost })),
       seaPets: () => [...petViews.values()].filter((p) => p.sea).map((p) => ({ key: p.pet.key, name: p.pet.name, species: p.look.species, mode: p.sea.mode, x: p.sea.x, z: p.sea.z, gather: p.gather?.phase || '', wx: p.walker.x, wz: p.walker.z, color: p.look.colors.body, palette: p.pet.palette || 0, y: p.model.group.position.y })),

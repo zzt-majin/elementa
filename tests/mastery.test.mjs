@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { economyRules, computeWallet, repeatInfo, previewEarn, isMixId } from '../engine/economy.js';
-import { masteryRules, masteryOf, recommend, sortTowerLevels, masteryUps, needsBonus, MASTERY_DEFAULTS, rankIndex } from '../engine/mastery.js';
+import { masteryRules, masteryOf, recommend, sortTowerLevels, masteryUps, needsBonus, MASTERY_DEFAULTS, rankIndex, subjectProgress } from '../engine/mastery.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -195,6 +195,21 @@ test('測驗塔關卡排序：今天推薦 → 練習中 → 還沒做 → 不�
   );
   // 不更動原陣列
   assert.equal(items[0].id, 'm1');
+});
+
+test('各科學習進度（2026-12-10 每日登入視窗）', () => {
+  const subs = [{ code: 'math', subject: '數學' }, { code: 'english', subject: '英語' }, { code: 'chinese', subject: '國語' }];
+  const items = [
+    { subject: '數學', rank: 'master' }, { subject: '數學', rank: 'good' }, { subject: '數學', rank: 'weak' }, { subject: '數學', rank: 'none' },
+    { subject: '英語', rank: 'learning' }, { subject: '英語', rank: 'xx' },
+  ];
+  const p = subjectProgress(subs, items);
+  assert.equal(p.rows.length, 2, '沒有關卡的國語不列');
+  assert.deepEqual(p.rows[0], { code: 'math', subject: '數學', counts: { master: 1, good: 1, learning: 0, weak: 1, none: 1 }, total: 4, good: 2 });
+  assert.equal(p.rows[1].counts.none, 1, '看不懂的等級算還沒寫');
+  assert.equal(p.total, 6);
+  assert.equal(p.good, 2);
+  assert.deepEqual(subjectProgress(null, null), { rows: [], total: 0, good: 0 });
 });
 
 console.log(passed + ' 項通過' + (process.exitCode ? '，有失敗' : ''));

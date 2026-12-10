@@ -133,9 +133,14 @@ ok(text.dailyLogin?.flash.includes('{n}') && text.dailyLogin.flash.includes('{ne
   // 第 4 天還沒來：claim = 前面 20 ＋ 今天 10，before = 20
   st = loginStatus({ builds: [rec(0), wait(1), wait(2)], rules, now: t0 + 3 * DAY });
   ok(!st.waited && st.claim === 30 && st.before === 20 && st.today.n === 4 && !st.forced && st.countAfter === 4, '第 4 天：一起給 30（前面 20）');
-  // 連續第 7 天：forced，沒有叉叉
+  // 連續第 7 天（2026-12-10 改）：也有叉叉，不再一定要領；前面沒領的一起給
   st = loginStatus({ builds: [rec(0), wait(1), wait(2), wait(3), wait(4), wait(5)], rules, now: t0 + 6 * DAY });
-  ok(st.forced && st.today.n === 7 && st.claim === 10 * 4 + 50 + 100 && st.before === 90, '第 7 天一定要領，前面沒領的一起給：' + st.claim);
+  ok(!st.forced && st.lastDay && st.today.n === 7 && st.claim === 10 * 4 + 50 + 100 && st.before === 90, '第 7 天可以先不領，前面沒領的一起給：' + st.claim);
+  // 第 7 天也按叉叉：錢存著；第 8 天從第 1 天開始，按領取一起給
+  st = loginStatus({ builds: [rec(0), wait(1), wait(2), wait(3), wait(4), wait(5), wait(6)], rules, now: t0 + 6 * DAY + 5000 });
+  ok(st.waited && !st.claimed && st.claim === 10 * 4 + 50 + 100, '第 7 天按叉叉：190 存著：' + st.claim);
+  st = loginStatus({ builds: [rec(0), wait(1), wait(2), wait(3), wait(4), wait(5), wait(6)], rules, now: t0 + 7 * DAY });
+  ok(st.today.n === 1 && !st.lastDay && st.claim === 10 * 4 + 50 + 100 + 10 && st.before === 190, '隔天從第 1 天重新算，前面沒領的一起給：' + st.claim);
   // 先不領的天數也算累計成就；成就的錢也是領了才給
   const fifty = Array.from({ length: 50 }, (_, i) => (i < 49 ? rec(i * 2) : wait(i * 2))); // 隔天來，連續都是第 1 天
   w = loginSummary({ builds: fifty, rules });
