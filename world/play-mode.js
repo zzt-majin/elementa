@@ -335,7 +335,7 @@ export function createPlayMode(ctx) {
     const across = 0.5;
     const panAt = (k) => { const e = Math.min(1, Math.max(0, k)); cam.yaw = face + Math.PI - Math.PI * (e * e * (3 - 2 * e)); };
     const k1 = Z.closeAt;
-    const k2 = Math.min(0.95, Z.closeAt + Z.closeSpan);
+    const k2 = Math.min(0.95, Z.closeAt + Z.closeMeters / Math.max(1, z.len)); // 揮手這段只溜 closeMeters 公尺，溜得慢、鏡頭跟得上（2026-12-12）
     const closeYaw = rideFace + Math.PI / 2; // 從側面拍，小公主轉過來面對鏡頭
     const arriveYaw = rideFace + Z.arriveTurn; // 對面高台斜前方，看得到她溜過來、跳起來
     const landAt = toWorld(B, 0, deckY, geo.edge);
@@ -368,7 +368,7 @@ export function createPlayMode(ctx) {
         st.phase = 'wave';
         st.waveT = 0;
         status.textContent = T().playZipWave || '';
-        ctx.slideCam?.({ ...Z.close, yaw: closeYaw, snap: true });
+        ctx.slideCam?.({ ...Z.close, yaw: closeYaw, snap: true, lock: true }); // 鎖住：鏡頭正中央一直是小公主的臉
       }),
       ride(k2, 1, Math.max(Z.arriveMin, secs * (1 - k2)), rideFace, () => {
         if (st.phase === 'arrive') return;

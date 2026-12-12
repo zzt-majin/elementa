@@ -142,7 +142,8 @@ ok(typeof T.playWave === 'string' && T.playWave.length > 0, '溜滑梯揮手的�
 // 溜索的鏡頭和動作（2026-12-12 家長試玩意見）
 {
   const Zr = playRules({}).zipline;
-  ok(Zr.closeSec === 1.5 && Zr.closeAt === 0.4 && Zr.close.distance === 2.4, '溜索：溜到一半拉近 1.5 秒');
+  ok(Zr.closeSec === 1.5 && Zr.closeAt === 0.4 && Zr.close.distance === 2.6 && Zr.close.lookHeight === 1.7, '溜索：溜到一半拉近 1.5 秒、看臉的高度');
+  ok(Zr.closeMeters === 2 && playRules({ zipline: { closeMeters: 99 } }).zipline.closeMeters === 2 && playRules({ zipline: { closeMeters: 3.5 } }).zipline.closeMeters === 3.5 && playRules({ zipline: { closeMeters: 'x' } }).zipline.closeMeters === 2, '溜索：揮手這段只溜 2 公尺（亂填、太大都用預設）');
   ok(Zr.camBack.distance > 0 && Zr.camFront.distance > 0 && Zr.pan > 0, '溜索：爬樓梯、上高台的特寫（和溜滑梯一樣）');
   ok(Zr.jump > 0 && Zr.jumpSec > 0 && Zr.arriveMin > 0, '溜索：抵達對面馬力歐跳');
   const Zb = playRules({ zipline: { closeSec: -1, closeAt: 5, arrive: 'x' } }).zipline;

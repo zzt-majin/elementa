@@ -86,7 +86,7 @@ export function createCameraRig(camera, dom, cfg) {
   function update(dt) {
     if (mode === 'follow' && followPoint) {
       const p = followPoint();
-      const k = 1 - Math.exp(-fc.smooth * dt);
+      const k = followOpt.lock ? 1 : 1 - Math.exp(-fc.smooth * dt); // lock：不慢慢追，直接對準（溜索揮手特寫）
       target.x += (p.x - target.x) * k;
       target.y += (p.y + followOpt.lookHeight - target.y) * k;
       target.z += (p.z - target.z) * k;
@@ -118,8 +118,8 @@ export function createCameraRig(camera, dom, cfg) {
     overview(at = null) { const c = at || { x: center[0], z: center[1] }; flyTo(new THREE.Vector3(c.x, 0, c.z), cfg.overviewDistance, cfg.overviewHeight); },
     /** 地圖模式點一座島：飛過去（scale 是島的 size） */
     focus(point, scale = 1) { flyTo(new THREE.Vector3(point.x, 1.5, point.z), cfg.focusDistance * scale, cfg.focusHeight * scale); },
-    /** 跟著小公主。可傳自訂 distance/height/lookHeight/yaw/freeTurn（如旋轉木馬近距離視角）；snap = true 時直接跳過去 */
-    follow(getPoint, { snap = false, distance, height, lookHeight, yaw = null, freeTurn = false } = {}) {
+    /** 跟著小公主。可傳自訂 distance/height/lookHeight/yaw/freeTurn（如旋轉木馬近距離視角）；snap = true 時直接跳過去；lock = true 時每一格都直接對準、不慢慢追（移動很快時才不會落後） */
+    follow(getPoint, { snap = false, lock = false, distance, height, lookHeight, yaw = null, freeTurn = false } = {}) {
       mode = 'follow';
       fly = null;
       followPoint = getPoint;
@@ -129,6 +129,7 @@ export function createCameraRig(camera, dom, cfg) {
         lookHeight: Number.isFinite(lookHeight) ? lookHeight : fc.lookHeight,
         yaw,
         freeTurn: !!freeTurn,
+        lock: !!lock,
       };
       turn = 0;
       state.zoom = 1;
