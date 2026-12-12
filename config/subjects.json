@@ -2,10 +2,10 @@
   "_說明": "群島上有哪些島。subject 要和關卡檔的 subject 欄位一字不差；position 是島中心在海上的位置 [x, z]（公尺，x 往東、z 往南）；size 是島的大小倍率（半徑 = world.json 的 island.radius × size）。島和島之間至少留 15 公尺的海，之後才放得下橋。要加科目就在這裡加一筆。",
   "islands": [
     { "code": "math", "subject": "數學", "name": "數學島", "position": [0, 0], "size": 1.15, "accent": "#ffb7c5" },
-    { "code": "chinese", "subject": "國語", "name": "國語島", "position": [-62, -30], "size": 1.0, "accent": "#ffd98a" },
-    { "code": "english", "subject": "英語", "name": "英語島", "position": [62, -30], "size": 1.0, "accent": "#a8d8ff" },
-    { "code": "science", "subject": "自然", "name": "自然島", "position": [-42, 55], "size": 0.95, "accent": "#b5e8a0" },
-    { "code": "social", "subject": "社會", "name": "社會島", "position": [42, 55], "size": 0.95, "accent": "#d7c2ff" }
+    { "code": "chinese", "subject": "國語", "name": "國語島", "position": [-88, -42], "size": 1.0, "accent": "#ffd98a" },
+    { "code": "english", "subject": "英語", "name": "英語島", "position": [88, -42], "size": 1.0, "accent": "#a8d8ff" },
+    { "code": "science", "subject": "自然", "name": "自然島", "position": [-59, 78], "size": 0.95, "accent": "#b5e8a0" },
+    { "code": "social", "subject": "社會", "name": "社會島", "position": [59, 78], "size": 0.95, "accent": "#d7c2ff" }
   ],
   "_bridges說明": "可以蓋哪些橋：from、to 是上面島的 code。小公主從 world.json 的 avatar.homeIsland 出發，要有一頭已經走得到才能蓋（現在每座都從數學島出發，價格一樣）。不寫 bridges 就是家到每一座島各一座。",
   "bridges": [

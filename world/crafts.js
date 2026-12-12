@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { smoothMat, shadeHex, mixHex, latheGeo, torusGeo, strutMesh, makeBuntingGarland } from './buildings.js';
 import { makeVending } from './vending3d.js';
+import { edgeK, maxK } from '../engine/island-shape.js'; // 島的形狀（2026-12-12）
 
 function mesh(geo, material, x = 0, y = 0, z = 0, shadow = true) {
   const m = new THREE.Mesh(geo, material);
@@ -642,20 +643,41 @@ export function makeMarker(ghost = {}) {
   };
 }
 
-/** 島上的格子：半徑 radius 公尺的圓裡，每 cell 公尺一條細線（島自己的座標，原點在島中心） */
-export function makeGrid(radius, cell, ghost = {}) {
+/**
+ * 島上的格子：草地裡每 cell 公尺一條細線（島自己的座標，原點在島中心）。
+ * shape：島的形狀（2026-12-12，engine/island-shape.js）；草地邊緣 = radius × k，線只畫在草地裡的那幾段（海灣會斷開）。
+ */
+export function makeGrid(radius, cell, ghost = {}, shape = null) {
   const g = new THREE.Group();
   const m = new THREE.MeshBasicMaterial({ color: ghost.grid || '#ffffff', transparent: true, opacity: ghost.gridOpacity ?? 0.45, depthWrite: false });
-  const n = Math.floor(radius / cell);
+  const far = radius * maxK(shape);
+  const n = Math.floor(far / cell);
+  const inGrass = (x, z) => Math.hypot(x, z) <= radius * edgeK(shape, x, z);
+  const stepLen = 0.25;
   for (let i = -n; i <= n; i++) {
     const t = i * cell;
-    const half = Math.sqrt(Math.max(0, radius * radius - t * t));
-    if (half < 0.5) continue;
-    const a = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, half * 2), m);
-    a.position.set(t, 0.93, 0);
-    const b = new THREE.Mesh(new THREE.BoxGeometry(half * 2, 0.02, 0.05), m);
-    b.position.set(0, 0.93, t);
-    g.add(a, b);
+    for (const vertical of [true, false]) {
+      // 沿著這條線走，連續在草地裡的一段畫成一根細條
+      let start = null;
+      for (let u = -far; u <= far + stepLen; u += stepLen) {
+        const x = vertical ? t : u;
+        const z = vertical ? u : t;
+        const ok = u <= far && inGrass(x, z);
+        if (ok && start === null) start = u;
+        if (!ok && start !== null) {
+          const len = u - stepLen - start;
+          if (len >= 0.5) {
+            const mid = start + len / 2;
+            const bar = vertical
+              ? new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, len), m)
+              : new THREE.Mesh(new THREE.BoxGeometry(len, 0.02, 0.05), m);
+            if (vertical) bar.position.set(t, 0.93, mid); else bar.position.set(mid, 0.93, t);
+            g.add(bar);
+          }
+          start = null;
+        }
+      }
+    }
   }
   g.traverse((o) => { o.raycast = () => {}; });
   g.userData.grid = true;

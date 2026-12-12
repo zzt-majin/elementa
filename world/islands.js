@@ -16,6 +16,7 @@ import {
 import { stoneSpots } from '../engine/harvest.js';
 import { rectHitsCircle, rectCircles } from '../engine/craft.js';
 import { makeCraft } from './crafts.js';
+import { shapeFor, edgeK, warpPositions } from '../engine/island-shape.js'; // 島的形狀（2026-12-12）
 
 const MAKERS = { tower: makeTower, house: makeHouse, tent: makeTent };
 // 每種建築在 scale = 1 時的碰撞範圍與門口距離（模型面向 +z；2026-12-03 配合真實比例建築與旋轉長方形碰撞更新）
@@ -323,7 +324,7 @@ function makeShell(rand) {
 }
 
 /** 村莊石板步道：從中央廣場串連到三棟建築門口、出生點與橋口 */
-function buildVillagePaths(g, colors, walk, paths, grassR) {
+function buildVillagePaths(g, colors, walk, paths, grassR, shape = null) {
   const geo = sharedGeos();
   const stoneCols = [
     mixHex(colors.rock, '#fff8ec', 0.42),
@@ -333,7 +334,7 @@ function buildVillagePaths(g, colors, walk, paths, grassR) {
   const hub = { x: 0, z: 1.35 };
   const placed = [];
   const blocked = (x, z) => {
-    if (Math.hypot(x, z) > grassR - 0.65) return true;
+    if (Math.hypot(x, z) > grassR * edgeK(shape, x, z) - 0.65) return true;
     if (walk.rects.some((rc) => rectHitsCircle(rc, { x, z, r: 0.28 }))) return true;
     return placed.some((p) => Math.hypot(p.x - x, p.z - z) < 0.72);
   };
@@ -386,7 +387,8 @@ function buildVillagePaths(g, colors, walk, paths, grassR) {
   if (walk.spawn) layLine(hub, walk.spawn, 1.15, 0.25);
   // 連向各座橋口（停在橋頭伸入草地的重疊區外側，避免石板與橋板重疊閃爍）
   for (const p of paths || []) {
-    const edge = { x: p.x * (grassR - 2.2), z: p.z * (grassR - 2.2) };
+    const er = grassR * edgeK(shape, p.x, p.z) - 2.2;
+    const edge = { x: p.x * er, z: p.z * er };
     layLine(hub, edge, 1.35, 0.35);
   }
 }
@@ -408,6 +410,9 @@ export function buildIsland(def, colors, opts) {
   const seg = Math.max(32, isl.segments || 24);
   const g = new THREE.Group();
   const grassR = r * 0.84;
+  // 島的形狀（2026-12-12 家長看示意圖決定）：草地、沙灘、走路範圍都照方向乘上 k（engine/island-shape.js）
+  const shape = shapeFor(isl, def.code);
+  const kOf = (x, z) => edgeK(shape, x, z);
   // 小公主可以走到沙灘上（草地邊緣往下一個小坡到沙灘），海浪那邊停住
   const beach = isl.beachWalk ?? 0.95;
   const walk = {
@@ -423,8 +428,9 @@ export function buildIsland(def, colors, opts) {
     buried: [],
     spawn: { ...(vil.spawn || { x: 0, z: r * 0.4 }) },
     top: TOP,
+    shape,
   };
-  g.userData = { island: def.code, radius: r, walk };
+  g.userData = { island: def.code, radius: r, walk, shape };
   g.position.set(def.position[0], 0, def.position[1]);
 
   // 1. 沙灘底座（由下往上排的平滑旋轉體：斜坡入水、乾沙→濕沙帶→湖水藍淺灘漸層）
@@ -432,7 +438,7 @@ export function buildIsland(def, colors, opts) {
   const beachMat = beachTex
     ? smoothMat('#ffffff', { map: beachTex, roughness: 0.84 })
     : smoothMat(colors.sand, { roughness: 0.84 });
-  const beachGeo = applyPlanarUV(latheGeo([
+  const beachGeo = warpPositions(applyPlanarUV(latheGeo([
     [r * 0.86, -1.35],
     [r * 1.15, -0.42],
     [r * 1.095, -0.02],
@@ -442,7 +448,7 @@ export function buildIsland(def, colors, opts) {
     [r * 0.955, SAND_TOP],
     [r * 0.78, SAND_TOP],
     [0.005, SAND_TOP],
-  ], seg), r * 2.36);
+  ], seg), r * 2.36), shape); // 貼圖照圓算好再推成島的形狀（乾沙→濕沙的顏色帶才會跟著岸邊）
   g.add(part(beachGeo, beachMat, 0, 'island'));
 
   // 透亮湖水藍淺灘漸層水環（柔邊浮於淺灘水面，不擋點擊）
@@ -452,6 +458,7 @@ export function buildIsland(def, colors, opts) {
     const shallowGeo = new THREE.RingGeometry(r * 0.96, outerR, Math.max(48, seg));
     shallowGeo.rotateX(-Math.PI / 2);
     applyPlanarUV(shallowGeo, outerR * 2);
+    warpPositions(shallowGeo, shape);
     const shallowMesh = new THREE.Mesh(
       shallowGeo,
       new THREE.MeshBasicMaterial({ map: shallowTex, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide })
@@ -467,7 +474,7 @@ export function buildIsland(def, colors, opts) {
   const grassMat = grassTex
     ? smoothMat('#ffffff', { map: grassTex, roughness: 0.84 })
     : smoothMat(colors.grass, { roughness: 0.84 });
-  const grassGeo = applyPlanarUV(latheGeo([
+  const grassGeo = warpPositions(applyPlanarUV(latheGeo([
     [r * 0.885, SAND_TOP - 0.03],
     [r * 0.876, 0.68],
     [r * 0.862, 0.80],
@@ -475,15 +482,15 @@ export function buildIsland(def, colors, opts) {
     [grassR, TOP],
     [grassR * 0.5, TOP],
     [0.005, TOP],
-  ], seg), grassR * 0.72);
+  ], seg), grassR * 0.72), shape);
   g.add(part(grassGeo, grassMat, 0, 'island'));
 
   // 3. 水下礁石（平滑圓錐底座）
-  const rockGeo = latheGeo([
+  const rockGeo = warpPositions(latheGeo([
     [0.02, -3.7 - r * 0.1],
     [r * 0.45, -2.5 - r * 0.06],
     [r * 0.88, -1.1],
-  ], Math.max(12, Math.round(seg / 2)));
+  ], Math.max(12, Math.round(seg / 2))), shape);
   g.add(part(rockGeo, smoothMat(colors.rock, { roughness: 0.92 }), 0, 'island'));
 
   const s = vil.buildingScale || 1; // 建築維持原本大小，不跟著島放大
@@ -594,14 +601,14 @@ export function buildIsland(def, colors, opts) {
   });
 
   // 村莊石板步道（僅有關卡的島，純裝飾、不擋路）
-  if (opts.levelCount > 0) buildVillagePaths(g, colors, walk, paths, grassR);
+  if (opts.levelCount > 0) buildVillagePaths(g, colors, walk, paths, grassR, shape);
 
   // 樹：種在島邊一圈
   const trees = isl.trees ?? 5;
   const treeObs = []; // 全部的樹（包含被蓋住的），粉紅石頭照這個避開，位置才不會變
   for (let i = 0; i < trees; i++) {
     const a = (i / trees) * Math.PI * 2 + 0.35 + def.code.length * 0.2;
-    const d = grassR * (0.72 + 0.12 * ((i * 7) % 3) / 2);
+    const d = grassR * (0.72 + 0.12 * ((i * 7) % 3) / 2) * kOf(Math.sin(a), Math.cos(a));
     const k = (0.8 + 0.3 * ((i * 5) % 4) / 3) * s;
     const x = Math.sin(a) * d;
     const z = Math.cos(a) * d;
@@ -624,7 +631,7 @@ export function buildIsland(def, colors, opts) {
   // 粉紅色的石頭（升級為半光澤粉紅水晶簇，拿鏟子可以撿；opts.stones = { count, colors }）
   const sc = opts.stones?.count ?? 0;
   if (sc > 0) {
-    const spots = stoneSpots({ code: def.code, grassR, count: sc, village: 6 * s, avoid: [...defaultObs, ...treeObs], paths });
+    const spots = stoneSpots({ code: def.code, grassR, shape, count: sc, village: 6 * s, avoid: [...defaultObs, ...treeObs], paths });
     spots.forEach((p, j) => {
       const st = makePinkStone(opts.stones.colors || {}, p.k);
       st.position.set(p.x, TOP, p.z);
@@ -648,7 +655,7 @@ export function buildIsland(def, colors, opts) {
   const flowerPalette = [def.accent || colors.main, '#ffffff', '#ffe07d', colors.soft || '#ffd3e0', '#b8e8ff'];
   for (let i = 0; i < flowers; i++) {
     const a = i * 2.39996 + def.code.length * 0.7;
-    const d = grassR * (0.26 + 0.68 * (((i * 37) % 23) / 23));
+    const d = grassR * (0.26 + 0.68 * (((i * 37) % 23) / 23)) * kOf(Math.sin(a), Math.cos(a));
     const x = Math.sin(a) * d;
     const z = Math.cos(a) * d;
     if (hitsRect(x, z, 0.45)) continue;
@@ -663,7 +670,7 @@ export function buildIsland(def, colors, opts) {
   const tuftCount = Math.max(12, Math.round(grassR * 1.35));
   for (let i = 0; i < tuftCount; i++) {
     const a = rand() * Math.PI * 2;
-    const d = grassR * (0.35 + rand() * 0.61);
+    const d = grassR * (0.35 + rand() * 0.61) * kOf(Math.sin(a), Math.cos(a));
     const x = Math.sin(a) * d;
     const z = Math.cos(a) * d;
     if (hitsRect(x, z, 0.5) || onBridgePath(x, z, 0.6)) continue;
@@ -677,7 +684,7 @@ export function buildIsland(def, colors, opts) {
   const shellCount = Math.max(10, Math.round(r * 0.75));
   for (let i = 0; i < shellCount; i++) {
     const a = rand() * Math.PI * 2;
-    const d = r * (0.895 + rand() * 0.068);
+    const d = r * (0.895 + rand() * 0.068) * kOf(Math.sin(a), Math.cos(a));
     const x = Math.sin(a) * d;
     const z = Math.cos(a) * d;
     if (onBridgePath(x, z, 1.1)) continue;
@@ -692,13 +699,14 @@ export function buildIsland(def, colors, opts) {
   for (let i = 0; i < pebbleCount; i++) {
     const a = rand() * Math.PI * 2;
     const onSlope = i % 2 === 0;
-    const d = onSlope ? r * (0.878 + rand() * 0.018) : r * (0.962 + rand() * 0.036);
+    const ka = kOf(Math.sin(a), Math.cos(a));
+    const d = (onSlope ? r * (0.878 + rand() * 0.018) : r * (0.962 + rand() * 0.036)) * ka;
     const x = Math.sin(a) * d;
     const z = Math.cos(a) * d;
     if (onBridgePath(x, z, 1.2)) continue;
     const peb = makePebbleCluster(colors.rock, colors.sand, rand);
     // 沿著草坡腳或入水緩坡貼合高度
-    const py = onSlope ? SAND_TOP + 0.01 : SAND_TOP - Math.max(0, (d - r * 0.955) / (r * 0.055)) * 0.24;
+    const py = onSlope ? SAND_TOP + 0.01 : SAND_TOP - Math.max(0, (d - r * ka * 0.955) / (r * ka * 0.055)) * 0.24;
     peb.position.set(x, py, z);
     g.add(peb);
   }
@@ -753,6 +761,7 @@ export function walkAreaOf(group) {
     grassR: w.grassR,
     slopeR: w.slopeR,
     sandTop: w.sandTop,
+    shape: w.shape || null,
     obstacles: w.obstacles.map((o) => {
       const base = o.type === 'rect'
         ? { type: 'rect', x: o.x + ox, z: o.z + oz, hw: o.hw, hh: o.hh, a: o.a || 0, r: o.r }

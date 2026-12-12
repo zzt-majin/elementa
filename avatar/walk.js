@@ -6,11 +6,13 @@
 //   一座島：{ cx, cz, radius, obstacles: [{ x, z, r }] }
 //   好幾塊地（島＋橋）：{ grounds: [{ type: 'circle', cx, cz, r } | { type: 'strip', ax, az, bx, bz, half }], obstacles }
 //   strip 是橋：從 (ax, az) 到 (bx, bz) 的長條，寬度是 half × 2。兩頭要伸進島裡一點，才接得起來。
+//   圓可以帶 shape（島的形狀，2026-12-12）：邊緣離中心 = r × k（k 照方向變，engine/island-shape.js）；grassR、slopeR 也一樣乘 k。
+import { edgeR } from '../engine/island-shape.js';
 
 /** 可以走的地（圓和長條）的清單 */
 export function groundsOf(area) {
   if (Array.isArray(area.grounds)) return area.grounds;
-  return [{ type: 'circle', cx: area.cx, cz: area.cz, r: area.radius }];
+  return [{ type: 'circle', cx: area.cx, cz: area.cz, r: area.radius, shape: area.shape || null }];
 }
 
 /** p 在不在這塊地上（離邊至少 body） */
@@ -19,7 +21,7 @@ function onGround(p, g, body) {
     const q = stripLocal(p, g);
     return q.t >= 0 && q.t <= q.len && Math.abs(q.side) <= Math.max(0, g.half - body);
   }
-  return Math.hypot(p.x - g.cx, p.z - g.cz) <= Math.max(0, g.r - body);
+  return Math.hypot(p.x - g.cx, p.z - g.cz) <= Math.max(0, edgeR(g, p.x, p.z) - body);
 }
 
 /** 這塊地上離 p 最近的點 */
@@ -31,7 +33,7 @@ function clampOnto(p, g, body) {
     const side = Math.max(-m, Math.min(m, q.side));
     return { x: g.ax + q.ux * t - q.uz * side, z: g.az + q.uz * t + q.ux * side };
   }
-  const max = Math.max(0, g.r - body);
+  const max = Math.max(0, edgeR(g, p.x, p.z) - body);
   const dx = p.x - g.cx;
   const dz = p.z - g.cz;
   const d = Math.hypot(dx, dz);
@@ -146,7 +148,7 @@ export function routeVia(from, to, area) {
   const circles = grounds.filter((g) => g.type === 'circle');
   const strips = grounds.filter((g) => g.type === 'strip');
   if (!strips.length) return [];
-  const inCircle = (x, z) => circles.find((c) => Math.hypot(x - c.cx, z - c.cz) <= c.r);
+  const inCircle = (x, z) => circles.find((c) => Math.hypot(x - c.cx, z - c.cz) <= edgeR(c, x, z));
   const startG = groundAt(from, area);
   const endG = groundAt(to, area);
   const start = startG?.type === 'strip' ? null : startG;
@@ -192,7 +194,7 @@ export function surfaceAt(p, area, top = 0.9) {
     const side = Math.abs(-dx * (g.bz - g.az) + dz * (g.bx - g.ax)) / len;
     if (t >= 0 && t <= len && side <= g.half + 1e-6) {
       // 橋頭還在草地上的那一段照草地算；離開草地以後是橋面
-      const c = grounds.find((x) => x.type === 'circle' && x.grassR && Math.hypot(p.x - x.cx, p.z - x.cz) <= x.grassR);
+      const c = grounds.find((x) => x.type === 'circle' && x.grassR && Math.hypot(p.x - x.cx, p.z - x.cz) <= edgeR(x, p.x, p.z, 'grassR'));
       if (!c) return { y: top, beach: false };
     }
   }
@@ -201,14 +203,17 @@ export function surfaceAt(p, area, top = 0.9) {
   for (const g of grounds) {
     if (g.type !== 'circle') continue;
     const d = Math.hypot(p.x - g.cx, p.z - g.cz);
-    if (d - g.r < bestD) { bestD = d - g.r; best = { g, d }; }
+    const out = d - edgeR(g, p.x, p.z);
+    if (out < bestD) { bestD = out; best = { g, d }; }
   }
   if (!best || !best.g.grassR) return { y: top, beach: false };
   const { g, d } = best;
   const sand = g.sandTop ?? top;
-  if (d <= g.grassR) return { y: top, beach: false };
-  if (d >= g.slopeR) return { y: sand, beach: true };
-  const k = (d - g.grassR) / Math.max(1e-6, g.slopeR - g.grassR);
+  const gr = edgeR(g, p.x, p.z, 'grassR');
+  const sr = g.slopeR ? edgeR(g, p.x, p.z, 'slopeR') : gr;
+  if (d <= gr) return { y: top, beach: false };
+  if (d >= sr) return { y: sand, beach: true };
+  const k = (d - gr) / Math.max(1e-6, sr - gr);
   return { y: top + (sand - top) * k, beach: k > 0.5 };
 }
 
@@ -223,7 +228,7 @@ export function speedFactor(p, area) {
     if (g.type !== 'strip' || !(g.fast > 1)) continue;
     const q = stripLocal(p, g);
     if (q.t < 0 || q.t > q.len || Math.abs(q.side) > g.half + 1e-6) continue;
-    if (grounds.some((c) => c.type === 'circle' && Math.hypot(p.x - c.cx, p.z - c.cz) <= (c.grassR ?? c.r))) continue;
+    if (grounds.some((c) => c.type === 'circle' && Math.hypot(p.x - c.cx, p.z - c.cz) <= edgeR(c, p.x, p.z, c.grassR ? 'grassR' : 'r'))) continue;
     k = Math.max(k, g.fast);
   }
   return k;

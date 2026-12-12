@@ -4,6 +4,7 @@
 // area 和小公主的一樣（avatar/walk.js），但只放自己走得到的島和蓋好的橋，不放公路和姐妹的群島，
 // 所以狗狗走到公路口就過不去，會轉回來。
 import { groundsOf } from './walk.js';
+import { edgeR } from '../engine/island-shape.js'; // 島的形狀（2026-12-12）
 import { pickTrick } from './pet-tricks.js';
 
 /** 這個點在不在地上（島的圓裡，或橋上） */
@@ -14,7 +15,7 @@ function onLand(p, grounds, margin) {
       const t = ((p.x - g.ax) * (g.bx - g.ax) + (p.z - g.az) * (g.bz - g.az)) / len;
       const side = Math.abs(-(p.x - g.ax) * (g.bz - g.az) + (p.z - g.az) * (g.bx - g.ax)) / len;
       if (t >= 0 && t <= len && side <= g.half - margin) return true;
-    } else if (Math.hypot(p.x - g.cx, p.z - g.cz) <= g.r - margin) return true;
+    } else if (Math.hypot(p.x - g.cx, p.z - g.cz) <= edgeR(g, p.x, p.z) - margin) return true;
   }
   return false;
 }
@@ -30,7 +31,7 @@ export function pickSpot(area, from, { range = 14, hop = 0.2, margin = 0.6, rand
   if (circles.length > 1 && rand() < hop) {
     const c = circles[Math.floor(rand() * circles.length) % circles.length];
     const a = rand() * Math.PI * 2;
-    const d = Math.sqrt(rand()) * (c.r - margin) * 0.9;
+    const d = Math.sqrt(rand()) * (edgeR(c, c.cx + Math.cos(a), c.cz + Math.sin(a)) - margin) * 0.9;
     return { x: c.cx + Math.cos(a) * d, z: c.cz + Math.sin(a) * d };
   }
   for (let i = 0; i < 10; i++) {

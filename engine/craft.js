@@ -14,6 +14,7 @@
 //     哪一棟：原本的建築是 '<島>-tower'（-house、-tent），魔杖蓋的是 craft key 去掉開頭的 'craft-'。
 //     同一棟有好幾筆就用最晚的那一筆。溜索不能移。
 // 木材石材怎麼扣：engine/harvest.js 的 materialsOf 會減掉 craft 的 wood、stone（其他欄位不算）。
+import { edgeK } from './island-shape.js'; // 島的形狀（2026-12-12）
 
 export const CRAFT_TYPES = ['swing', 'slide', 'zipline'];
 /** 也能擺放、調整位置的（不是魔杖蓋的）：商店買的販賣機（2026-12-05，engine/vending.js） */
@@ -94,6 +95,23 @@ export function sizeOf(type, r, rules) {
 export function rectOf(ci, cj, w, h, cell) {
   return { cx: (ci + w / 2) * cell, cz: (cj + h / 2) * cell, hw: (w * cell) / 2, hh: (h * cell) / 2, a: 0 };
 }
+/**
+ * 以前擺好的建築，島改了形狀（2026-12-12）以後剛好落在海灣裡：一格一格往島中間挪，挪到整個在草地上為止。
+ * 回傳 { ci, cj, moved }（moved：有沒有挪）。挪 60 格還不行就放棄，回傳原本的位置。
+ */
+export function fitCell(ci, cj, w, h, cell, grassR, shape = null, edge = 0) {
+  let i = ci;
+  let j = cj;
+  for (let n = 0; n <= 60; n++) {
+    if (insideGrass(rectOf(i, j, w, h, cell), grassR, edge, shape)) return { ci: i, cj: j, moved: n > 0 };
+    const cx = i + w / 2;
+    const cz = j + h / 2;
+    if (Math.abs(cx) >= Math.abs(cz) && Math.abs(cx) > 0.5) i += cx > 0 ? -1 : 1;
+    else if (Math.abs(cz) > 0.5) j += cz > 0 ? -1 : 1;
+    else break;
+  }
+  return { ci, cj, moved: false };
+}
 /** 想把 w×h 的建築放在 (x, z) 附近：左上角那一格 */
 export function cellNear(x, z, w, h, cell) {
   return { ci: Math.round(x / cell - w / 2), cj: Math.round(z / cell - h / 2) };
@@ -138,9 +156,11 @@ export function rectHitsCircle(rc, c, pad = 0) {
   const qz = Math.max(-rc.hh, Math.min(rc.hh, lz));
   return Math.hypot(lx - qx, lz - qz) < (Number(c.r) || 0) + pad;
 }
-/** 方塊整個在草地上（四個角都離邊緣 edge 公尺以上） */
-export function insideGrass(rc, grassR, edge = 0) {
-  return corners(rc).every((c) => Math.hypot(c.x, c.z) <= grassR - edge);
+/** 方塊整個在草地上（四個角和四邊中間都離邊緣 edge 公尺以上；shape 是島的形狀，2026-12-12，沒有就是圓） */
+export function insideGrass(rc, grassR, edge = 0, shape = null) {
+  const cs = corners(rc);
+  const pts = [...cs, ...cs.map((c, i) => { const d = cs[(i + 1) % cs.length]; return { x: (c.x + d.x) / 2, z: (c.z + d.z) / 2 }; })];
+  return pts.every((c) => Math.hypot(c.x, c.z) <= grassR * edgeK(shape, c.x, c.z) - edge);
 }
 /** 方塊蓋到橋頭、公路口那一段路了沒（paths：[{ x, z, half }]，方向長度 1，和 world/islands.js 一樣） */
 export function onPath(rc, paths, grassR, rules) {
@@ -161,10 +181,10 @@ export function onPath(rc, paths, grassR, rules) {
 /**
  * 這個方塊能不能放：回傳 ''（可以）或原因代號
  *   'sea' 超出草地、'path' 橋頭或公路口、'building' 別的建築、'tree' 樹、'stone' 粉紅石頭、'chest' 寶箱、'princess' 小公主站在那裡
- * spot：{ rect, grassR, rects: [{ cx, cz, hw, hh, a }]（別的建築）, circles: [{ x, z, r, kind }], paths }
+ * spot：{ rect, grassR, shape（島的形狀，可以不寫）, rects: [{ cx, cz, hw, hh, a }]（別的建築）, circles: [{ x, z, r, kind }], paths }
  */
-export function checkSpot({ rect, grassR, rects = [], circles = [], paths = [] }, rules) {
-  if (!insideGrass(rect, grassR, rules.edge)) return 'sea';
+export function checkSpot({ rect, grassR, shape = null, rects = [], circles = [], paths = [] }, rules) {
+  if (!insideGrass(rect, grassR, rules.edge, shape)) return 'sea';
   if (onPath(rect, paths, grassR, rules)) return 'path';
   if (rects.some((o) => rectsOverlap(rect, o, rules.pad))) return 'building';
   for (const c of circles) {

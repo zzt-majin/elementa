@@ -5,6 +5,7 @@
 //   - 肚子餓：走到最近的島邊趴著（edgeSpot）。
 // 一趟飛行（plan）是一串點（x, y 是離起飛地面多高, z），用固定速度沿著點飛；flightAt 算第幾秒在哪裡。
 // 方向和 avatar/walk.js 一樣：往前是 (sin heading, cos heading)。數字在 config/pets.json 的 dragon。
+import { edgeR, toEdge, maxK } from './island-shape.js';
 
 const TAU = Math.PI * 2;
 
@@ -49,7 +50,7 @@ function loopPoints(from, center, radius, height, steps = 36) {
  */
 export function islandFlight(from, island, conf = {}) {
   const center = { x: island.cx, z: island.cz };
-  const radius = Math.max(3, (island.r || 0) + (Number(conf.out) || 0));
+  const radius = Math.max(3, (island.r || 0) * maxK(island.shape) + (Number(conf.out) || 0)); // 島的形狀（2026-12-12）：照最凸出去的地方繞
   const { points } = loopPoints(from, center, radius, Number(conf.height) || 9);
   return { ...makePlan(points, Number(conf.speed) || 7), kind: 'island' };
 }
@@ -99,8 +100,9 @@ export function islandOf(circles, p) {
   let bestD = Infinity;
   for (const c of circles || []) {
     const d = Math.hypot(p.x - c.cx, p.z - c.cz);
-    if (d <= c.r) return c;
-    if (d - c.r < bestD) { bestD = d - c.r; best = c; }
+    const e = edgeR(c, p.x, p.z); // 島的形狀（2026-12-12）
+    if (d <= e) return c;
+    if (d - e < bestD) { bestD = d - e; best = c; }
   }
   return best;
 }
@@ -109,9 +111,5 @@ export function islandOf(circles, p) {
 export function edgeSpot(circles, p, inset = 1) {
   const c = islandOf(circles, p);
   if (!c) return { x: p.x, z: p.z };
-  let dx = p.x - c.cx, dz = p.z - c.cz;
-  const d = Math.hypot(dx, dz);
-  if (d < 1e-6) { dx = 0; dz = 1; } else { dx /= d; dz /= d; }
-  const r = Math.max(0, c.r - inset);
-  return { x: c.cx + dx * r, z: c.cz + dz * r };
+  return toEdge(c, p.x, p.z, -inset); // 島的形狀（2026-12-12）：照那個方向的岸邊
 }

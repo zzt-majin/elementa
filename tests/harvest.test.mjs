@@ -47,7 +47,7 @@ ok(ms[ms.length - 1].id === 'wand-ready', '「可以蓋建築了」排在拿到�
 ok(!milestones({ builds: all.slice(0, 7), text: text.calendar }).some((m) => m.id === 'wand-ready'), '還沒拿到魔杖：沒有這一筆');
 
 // ---- 木材石材 ----
-ok(H.wood === 10 && H.stone === 10 && H.hits === 3 && H.stonesPerIsland === 6, '一棵 10 木材、一顆 10 石材、砍三下、每島 6 顆');
+ok(H.wood === 10 && H.stone === 10 && H.hits === 3 && H.stonesPerIsland === 12, '一棵 10 木材、一顆 10 石材、砍三下、每島 12 顆（2026-12-12 島變大）');
 const h1 = harvestRecord({ id: 'h1', at: 1, wood: 30, stone: 10 });
 ok(h1.kind === 'harvest' && h1.key === 'harvest-h1' && h1.gems.wood === 30 && h1.coins === 0, '撿到的記成一筆 harvest');
 ok(cleanBuild(h1) && cleanBuild(h1).gems.stone === 10, '建設本收得下');

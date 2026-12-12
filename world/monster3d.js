@@ -7,6 +7,9 @@
 import * as THREE from 'three';
 import { smoothMat, textTexture, torusGeo, shadeHex } from './buildings.js';
 import { makeSeaCreature } from '../avatar/sea-creatures.js';
+import { kAt } from '../engine/island-shape.js'; // 島的形狀（2026-12-12）
+/** 從島中心往角度 a（x = cos、z = sin）那邊，草地邊緣是 grassR 的幾倍 */
+const kOf = (def, a) => kAt(def.shape || null, a);
 
 const TAU = Math.PI * 2;
 
@@ -33,7 +36,7 @@ function makeSign(name, days, need, color, sub = '') {
 /**
  * scene：要放進去的場景；look：config/monsters.json 的 look。
  * 回傳 { group, sync(list), update(dt, t), doors(), pickOf(object), flee(key), debug() }
- *   list：[{ key, code, island, name, days, need, scale, color, species, waiting, waitSign, door, cx, cz, grassR, top, obstacles, reachable }]
+ *   list：[{ key, code, island, name, days, need, scale, color, species, waiting, waitSign, door, cx, cz, grassR, shape（島的形狀，2026-12-12）, top, obstacles, reachable }]
  */
 export function createMonsterView({ scene, look = {} }) {
   const group = new THREE.Group();
@@ -55,24 +58,26 @@ export function createMonsterView({ scene, look = {} }) {
   function spot(def, angle) {
     for (let t = 0; t < 24; t++) {
       const a = angle + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * 0.35;
-      const r = def.grassR * (ring[0] + (ring[1] - ring[0]) * ((t * 0.37 + hash01(def.key + t)) % 1));
+      const r = def.grassR * kOf(def, a) * (ring[0] + (ring[1] - ring[0]) * ((t * 0.37 + hash01(def.key + t)) % 1));
       const x = def.cx + Math.cos(a) * r;
       const z = def.cz + Math.sin(a) * r;
       if (clear(def, x, z)) return { x, z };
     }
-    return { x: def.cx + Math.cos(angle) * def.grassR * ring[1], z: def.cz + Math.sin(angle) * def.grassR * ring[1] };
+    const rr = def.grassR * kOf(def, angle) * ring[1];
+    return { x: def.cx + Math.cos(angle) * rr, z: def.cz + Math.sin(angle) * rr };
   }
 
   /** 岸邊（草地外緣的沙灘）找一個點：等著被收服的小怪站這裡 */
   function shoreSpot(def, angle) {
     for (let t = 0; t < 24; t++) {
       const a = angle + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * 0.3;
-      const r = def.grassR * (0.92 + 0.05 * hash01(def.key + 's' + t));
+      const r = def.grassR * kOf(def, a) * (0.92 + 0.05 * hash01(def.key + 's' + t));
       const x = def.cx + Math.cos(a) * r;
       const z = def.cz + Math.sin(a) * r;
       if (clear(def, x, z)) return { x, z };
     }
-    return { x: def.cx + Math.cos(angle) * def.grassR * 0.95, z: def.cz + Math.sin(angle) * def.grassR * 0.95 };
+    const rr = def.grassR * kOf(def, angle) * 0.95;
+    return { x: def.cx + Math.cos(angle) * rr, z: def.cz + Math.sin(angle) * rr };
   }
 
   function build(def) {
@@ -203,7 +208,7 @@ export function createMonsterView({ scene, look = {} }) {
       const a = Math.atan2(v.z - v.def.cz, v.x - v.def.cx);
       const ox = Math.cos(a);
       const oz = Math.sin(a);
-      const edge = v.def.grassR * 1.08;
+      const edge = v.def.grassR * kOf(v.def, a) * 1.08;
       v.flee = { t: 0, x0: v.x, z0: v.z, x1: v.def.cx + ox * edge, z1: v.def.cz + oz * edge, ox, oz, done, splash: null };
       v.face = Math.atan2(ox, oz);
       v.body.rotation.y = v.face;

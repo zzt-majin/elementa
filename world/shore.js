@@ -4,6 +4,7 @@
 //   海浪：柔邊蕾絲泡沫波紋浪花（取代硬邊純白環），推進拍岸再緩緩退回消散，搭配淺海陽光水面小閃光。
 //   足跡：小公主與寵物走在沙灘上，每走一小步留下一個腳印（左右交替），停留幾秒後慢慢消失（維持原規則）。
 import * as THREE from 'three';
+import { shapeFor, edgeK, warpPositions } from '../engine/island-shape.js'; // 島的形狀（2026-12-12）
 
 export const SHORE_DEFAULTS = { rings: 3, period: 3.6, push: 0.09, width: 0.9, opacity: 0.6, color: '#ffffff', height: 0.22, segments: 72 };
 export const FOOTPRINT_DEFAULTS = { stride: 0.55, side: 0.13, stay: 3, fade: 1.5, max: 70, size: [0.12, 0.2], color: '#c9a66b', opacity: 0.75 };
@@ -171,13 +172,14 @@ export function createShoreWaves(scene, raw) {
 
       for (const def of islands || []) {
         const r = base * (def.size || 1);
+        const shape = shapeFor(island, def.code); // 島的形狀（2026-12-12）
         const innerR = r * 0.96;
         // 寬度稍微加寬讓柔邊蕾絲泡沫有足夠舒展空間
         const outerR = innerR + Math.max(cfg.width * 2.1, r * 0.11);
         const innerFrac = innerR / outerR;
 
         for (let i = 0; i < cfg.rings; i++) {
-          const geo = applyRingPlanarUV(new THREE.RingGeometry(innerR, outerR, cfg.segments), outerR);
+          const geo = warpPositions(applyRingPlanarUV(new THREE.RingGeometry(innerR, outerR, Math.max(144, cfg.segments || 0)), outerR), shape, true); // 貼圖照圓算好再推成島的形狀，浪花才會跟著岸邊彎
           const foamTex = makeFoamRingTexture(innerFrac, i % 2);
           const mat = new THREE.MeshBasicMaterial({
             color: cfg.color,
@@ -189,14 +191,14 @@ export function createShoreWaves(scene, raw) {
           });
           const m = new THREE.Mesh(geo, mat);
           m.rotation.x = -Math.PI / 2;
-          const rot0 = i * 1.15 + def.position[0] * 0.03;
+          const rot0 = shape ? 0 : i * 1.15 + def.position[0] * 0.03; // 不是圓的島：浪花不能轉，才會貼著岸邊
           m.rotation.z = rot0;
           m.position.set(def.position[0], cfg.height + i * 0.004, def.position[1]);
           m.raycast = () => {}; // 不擋點擊
           m.renderOrder = 2;
           group.add(m);
           // 每一圈錯開時間，每座島也錯開，自然不死板
-          rings.push({ m, mat, rot0, phase: i / cfg.rings + (def.position[0] * 0.013 + def.position[1] * 0.007) });
+          rings.push({ m, mat, rot0, wobble: shape ? 0 : 0.05, phase: i / cfg.rings + (def.position[0] * 0.013 + def.position[1] * 0.007) });
         }
 
         // 淺海陽光水面小閃光（圍繞每座島的淺水帶輕輕眨亮）
@@ -204,7 +206,7 @@ export function createShoreWaves(scene, raw) {
           const count = Math.max(12, Math.round(r * 0.85));
           for (let j = 0; j < count; j++) {
             const a = (j / count) * Math.PI * 2 + (def.position[0] * 0.02 + (j % 3) * 0.11);
-            const dist = r * (1.06 + ((j * 37) % 19) / 19 * 0.30);
+            const dist = r * (1.06 + ((j * 37) % 19) / 19 * 0.30) * edgeK(shape, Math.sin(a), Math.cos(a));
             const sm = new THREE.MeshBasicMaterial({
               color: '#ffffff',
               map: sparkleTex,
@@ -248,7 +250,7 @@ export function createShoreWaves(scene, raw) {
           op = cfg.opacity * 0.92 * (1 - u) * (1 - u * 0.35);
         }
         w.m.scale.set(s, s, 1);
-        w.m.rotation.z = w.rot0 + Math.sin(t * 0.35 + w.phase * 6.28) * 0.05;
+        w.m.rotation.z = w.rot0 + Math.sin(t * 0.35 + w.phase * 6.28) * w.wobble;
         w.mat.opacity = Math.max(0, Math.min(1, op));
       }
 

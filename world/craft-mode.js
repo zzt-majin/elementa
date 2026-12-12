@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { lackOf, sizeOf, dims, rectOf, cellNear, turnOf, checkSpot, ziplineRects, toLocal, ZIP_SPOTS, ORIGINALS } from '../engine/craft.js';
 import { makeCraft, makeGhost, makeMarker, makeGrid, makeBridgeGlow } from './crafts.js';
+import { edgeK } from '../engine/island-shape.js'; // 島的形狀（2026-12-12）
 
 const TOP = 0.9;
 const fill = (s, vals) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String(vals[k] ?? ''));
@@ -151,7 +152,7 @@ export function createCraftMode(ctx) {
     for (const code of ctx.ownCodes()) {
       const g = ctx.groupOf(code);
       if (!g) continue;
-      const grid = makeGrid(ctx.grassR(code), cell, gconf);
+      const grid = makeGrid(ctx.grassR(code), cell, gconf, ctx.shapeOf?.(code) || null);
       g.add(grid);
       grids.push(grid);
     }
@@ -458,7 +459,7 @@ export function createCraftMode(ctx) {
 
   // ---------- 滑鼠、手指 ----------
   let down = null;
-  const islandAtPoint = (p) => ctx.ownCodes().find((code) => { const o = ctx.islandPos(code); return Math.hypot(p.x - o.x, p.z - o.z) < ctx.grassR(code); }) || '';
+  const islandAtPoint = (p) => ctx.ownCodes().find((code) => { const o = ctx.islandPos(code); return Math.hypot(p.x - o.x, p.z - o.z) < ctx.grassR(code) * edgeK(ctx.shapeOf?.(code) || null, p.x - o.x, p.z - o.z); }) || '';
   /** 放的時候：建築移到指的地方（指到別座自己的島就換過去） */
   function aimAt(e) {
     const p = ctx.groundPoint(e);

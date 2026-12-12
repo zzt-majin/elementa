@@ -2,6 +2,7 @@
 // 丟飛盤的規則：飛盤落在哪裡（要掉進海裡就停在沙灘邊）、海邊女神出現在哪、哪些狗狗會去追。
 // 純計算，不用 three.js，可以用 node 測試。area 和小公主的一樣（avatar/walk.js）。
 import { groundsOf, resolve } from './walk.js';
+import { edgeR } from '../engine/island-shape.js'; // 島的形狀（2026-12-12）
 
 /** 這個點在不在地上（島的圓裡，或橋、公路上），離邊至少 margin */
 export function onLand(p, area, margin = 0) {
@@ -12,7 +13,7 @@ export function onLand(p, area, margin = 0) {
       const t = ((p.x - g.ax) * (g.bx - g.ax) + (p.z - g.az) * (g.bz - g.az)) / len;
       const side = Math.abs(-(p.x - g.ax) * (g.bz - g.az) + (p.z - g.az) * (g.bx - g.ax)) / len;
       if (t >= 0 && t <= len && side <= g.half - margin) return true;
-    } else if (Math.hypot(p.x - g.cx, p.z - g.cz) <= g.r - margin) return true;
+    } else if (Math.hypot(p.x - g.cx, p.z - g.cz) <= edgeR(g, p.x, p.z) - margin) return true;
   }
   return false;
 }
@@ -56,7 +57,7 @@ export function goddessSpot(spot, area, heading, out = 3.2) {
   let bestD = Infinity;
   for (const g of area ? groundsOf(area) : []) {
     if (g.type === 'strip') continue;
-    const d = Math.abs(Math.hypot(spot.x - g.cx, spot.z - g.cz) - g.r);
+    const d = Math.abs(Math.hypot(spot.x - g.cx, spot.z - g.cz) - edgeR(g, spot.x, spot.z));
     if (d < bestD) { bestD = d; best = g; }
   }
   if (best && bestD < 3) {

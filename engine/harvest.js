@@ -9,6 +9,7 @@
 //
 // 樹和石頭哪些被砍掉了、玩了多久，只記在這台裝置（nature 狀態），不上傳：換裝置的話樹都在。
 // 「有在玩」= 網頁在最前面，而且最近 activeWindow 秒內有按鍵盤、滑鼠或觸控（掛著不動、切到別的分頁、拜訪對方都不算）。
+import { edgeK } from './island-shape.js';
 
 export const MATERIALS = ['wood', 'stone'];
 export const NOT_MONEY = new Set(['harvest', 'craft', 'place']); // 這幾種不算歐巴幣和寶石
@@ -180,17 +181,17 @@ export const isActive = ({ visible, now, lastInput, rules }) => !!visible && now
 
 /**
  * 粉紅石頭放哪裡（島自己的座標）：散在草地上，不放在小村子裡、不擋橋要接過來的路、不和樹疊在一起。
- * 照島的代號算，每次都一樣。avoid：[{ x, z, r }]；paths：[{ x, z, half }]（和 world/islands.js 一樣）
+ * 照島的代號算，每次都一樣。shape：島的形狀（engine/island-shape.js，沒有就是圓）。avoid：[{ x, z, r }]；paths：[{ x, z, half }]（和 world/islands.js 一樣）
  * 回傳 [{ x, z, k（大小） }]
  */
-export function stoneSpots({ code, grassR, count, village = 6, avoid = [], paths = [] }) {
+export function stoneSpots({ code, grassR, shape = null, count, village = 6, avoid = [], paths = [] }) {
   const out = [];
   let seed = 7;
   for (const ch of String(code)) seed = (seed * 31 + ch.charCodeAt(0)) % 100003;
   const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   for (let tries = 0; out.length < count && tries < 400; tries++) {
     const a = rand() * Math.PI * 2;
-    const d = grassR * (0.3 + 0.5 * rand());
+    const d = grassR * (0.3 + 0.5 * rand()) * edgeK(shape, Math.sin(a), Math.cos(a)); // 島的形狀（2026-12-12）
     const x = Math.sin(a) * d;
     const z = Math.cos(a) * d;
     if (Math.hypot(x, z) < village) continue;

@@ -6,6 +6,7 @@
 // 數字都從 config/world.json 的 bridge / road 來；顏色從 theme 的場景色＋公主色來；相容 fake-three。
 import * as THREE from 'three';
 import { smoothMat, shadeHex, mixHex, torusGeo, strutMesh, textTexture } from './buildings.js';
+import { shapeFor, edgeK, warpPositions } from '../engine/island-shape.js'; // 島的形狀（2026-12-12）
 
 const TOP = 0.9; // 草地表面的高度（和 islands.js 一樣）
 const DECK_LIFT = 0.05; // 2026-12-03：橋面略高於草地 5 公分，避免橋頭伸進草地時與草地重疊產生 Z-fighting 破圖閃爍
@@ -46,12 +47,15 @@ export function bridgeLine(from, to, island, cfg) {
   const [x2, z2] = to.position;
   const d = Math.hypot(x2 - x1, z2 - z1) || 1;
   const u = { x: (x2 - x1) / d, z: (z2 - z1) / d };
-  const eA = rA * 0.84 - cfg.overlap; // 草地半徑 = 島半徑 × 0.84（islands.js）
-  const eB = rB * 0.84 - cfg.overlap;
+  // 島的形狀（2026-12-12）：往橋的方向，邊緣是半徑 × k
+  const kA = edgeK(shapeFor(island, from.code), u.x, u.z);
+  const kB = edgeK(shapeFor(island, to.code), -u.x, -u.z);
+  const eA = rA * 0.84 * kA - cfg.overlap; // 草地半徑 = 島半徑 × 0.84（islands.js）
+  const eB = rB * 0.84 * kB - cfg.overlap;
   const a = { x: x1 + u.x * eA, z: z1 + u.z * eA };
   const b = { x: x2 - u.x * eB, z: z2 - u.z * eB };
   const len = Math.hypot(b.x - a.x, b.z - a.z);
-  return { a, b, u, len, half: cfg.width / 2, seaFrom: rA - eA, seaTo: d - rB - eA, mid: { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 } };
+  return { a, b, u, len, half: cfg.width / 2, seaFrom: rA * kA - eA, seaTo: d - rB * kB - eA, mid: { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 } };
 }
 
 /** 走路用的長條地（avatar/walk.js 的 strip） */
@@ -402,7 +406,7 @@ export function makeMist(def, island, cfg) {
   const r = (island?.radius || 5.2) * (def.size || 1) * m.extra;
   const tex = mistTexture();
   const material = new THREE.MeshBasicMaterial({ color: m.color, map: tex, transparent: true, opacity: m.opacity, depthWrite: false, side: THREE.DoubleSide, fog: true });
-  const wall = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.04, m.height, 48, 1, true), material);
+  const wall = new THREE.Mesh(warpPositions(new THREE.CylinderGeometry(r, r * 1.04, m.height, 144, 1, true), shapeFor(island, def.code)), material);
   wall.position.set(def.position[0], m.height / 2 - 0.6, def.position[1]);
   wall.raycast = () => {}; // 不擋住點擊島和建築
   wall.renderOrder = 5;

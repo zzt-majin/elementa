@@ -28,7 +28,8 @@ import { createWalletUI } from './wallet-ui.js';
 import { makePet } from '../avatar/pet.js';
 import { createPetBrain } from '../avatar/pet-walk.js';
 import { groundsOf } from '../avatar/walk.js';
-import { islandFlight, bellFlight, flightAt, islandOf as dragonIslandOf, edgeSpot } from '../engine/dragon.js'; // 黑龍（2026-12-10；islandOf 改名，main.js 已經有同名的函式）
+import { islandFlight, bellFlight, flightAt, islandOf as dragonIslandOf, edgeSpot } from '../engine/dragon.js';
+import { shapeFor, edgeK, edgeR, toEdge, outside as shapeOutside } from '../engine/island-shape.js'; // 島的形狀（2026-12-12） // 黑龍（2026-12-10；islandOf 改名，main.js 已經有同名的函式）
 import { trickKind, trickMods } from '../avatar/pet-tricks.js';
 import { createShop } from './shop.js';
 import { createPetPreviewer } from './pet-preview.js';
@@ -38,7 +39,7 @@ import { harvestRules, harvestRecord, harvestFull, materialsOf, toolsReady, clea
 import { createHarvestView } from './harvest.js';
 import { createToolSfx } from './sfx.js';
 import { createHandTools } from './tools.js';
-import { craftRules, layoutOf, sizeOf, dims, rectOf, turnOf, ziplineRects, toLocal, craftRecord, ziplineRecord, placeRecord, lackOf, seqOf, ORIGINALS } from '../engine/craft.js';
+import { craftRules, layoutOf, sizeOf, dims, rectOf, fitCell, turnOf, ziplineRects, toLocal, craftRecord, ziplineRecord, placeRecord, lackOf, seqOf, ORIGINALS } from '../engine/craft.js';
 import { makeCable, ZIP_TOP, setVendingDrinks } from './crafts.js';
 import { paradeOrder, createTrail, paradeDist } from '../engine/parade.js'; // 蘇打餅乾排隊（2026-12-10）
 import { vendingRules, vendingRecord, vendingTarget, vendingShopState, drinkRecord, activeDrink, drinkState, formatLeft } from '../engine/vending.js';
@@ -2009,7 +2010,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function portalWorldPos() {
     const homeDef = isl(homeCode) || subjects.islands[0];
     const baseR = (world.island?.radius || 23.4) * (homeDef?.size || 1);
-    const grassR = baseR * 0.84;
+    const grassR = baseR * 0.84 * edgeK(shapeFor(world.island, homeDef?.code), 0, 1); // 島的形狀（2026-12-12）：南岸那個方向的草地邊緣
     return {
       x: homeDef?.position?.[0] || 0,
       z: (homeDef?.position?.[1] || 0) + grassR - gwConf.portal.offsetFromEdge,
@@ -2307,7 +2308,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (!groups.length) return null;
     const parts = groups.map((g) => walkAreaOf(g));
     const home = parts.find((p) => p.island === homeCode) || parts[0];
-    const grounds = parts.map((p) => ({ type: 'circle', cx: p.cx, cz: p.cz, r: p.radius, grassR: p.grassR, slopeR: p.slopeR, sandTop: p.sandTop, island: p.island }));
+    const grounds = parts.map((p) => ({ type: 'circle', cx: p.cx, cz: p.cz, r: p.radius, grassR: p.grassR, slopeR: p.slopeR, sandTop: p.sandTop, island: p.island, shape: p.shape || null }));
     const doors = parts.flatMap((p) => p.doors.map((d) => ({ ...d, id: d.island + ':' + (d.target ? d.target + ':' + (d.end || '') + (d.side ? ':' + d.side : '') : d.kind) })));
     for (const [key, v] of bridgeViews) {
       if (v.kind === 'built' && growing?.key !== key) grounds.push({ ...bridgeStrip(v.line), bridge: key });
@@ -2463,23 +2464,31 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function islandLayout(code, lay, zips = []) {
     const cell = craftConf.cell;
     const spots = {};
+    // 島改了形狀、變大（2026-12-12）：以前擺好的剛好落在海灣裡的，往島中間挪到草地上（建設本裡的位置不改）
+    const idef = isl(code);
+    const gR = (world.island?.radius || 23.4) * (idef?.size || 1) * 0.84;
+    const shp = shapeFor(world.island, code);
+    const fit = (p, w, h) => fitCell(p.ci, p.cj, w, h, cell, gR, shp, craftConf.edge || 0);
     for (const kind of ORIGINALS) {
       const p = lay.originals[code + '-' + kind];
       if (!p) continue;
       const d = sizeOf(kind, p.r, craftConf);
-      const rc = rectOf(p.ci, p.cj, d.w, d.h, cell);
+      const f = fit(p, d.w, d.h);
+      const rc = rectOf(f.ci, f.cj, d.w, d.h, cell);
       spots[kind] = { x: rc.cx, z: rc.cz, ry: turnOf(p.r) };
     }
     const bp = lay.originals[code + '-board'];
     if (bp) {
       const bd = sizeOf('board', bp.r, craftConf);
-      const brc = rectOf(bp.ci, bp.cj, bd.w, bd.h, cell);
+      const bf = fit(bp, bd.w, bd.h);
+      const brc = rectOf(bf.ci, bf.cj, bd.w, bd.h, cell);
       spots.board = { x: brc.cx, z: brc.cz, ry: turnOf(bp.r) };
     }
     const crafts = lay.crafts.filter((c) => c.island === code && craftConf.types[c.type]).map((c) => {
       const t = craftConf.types[c.type];
       const d = dims(t.w, t.h, c.r);
-      const rc = rectOf(c.ci, c.cj, d.w, d.h, cell);
+      const cf = fit(c, d.w, d.h);
+      const rc = rectOf(cf.ci, cf.cj, d.w, d.h, cell);
       return { target: c.target, type: c.type, x: rc.cx, z: rc.cz, ry: turnOf(c.r), rect: { cx: rc.cx, cz: rc.cz, hw: (t.w * cell) / 2, hh: (t.h * cell) / 2, a: turnOf(c.r) }, size: { w: t.w * cell, d: t.h * cell }, colors: t.colors, name: t.name };
     });
     return { spots, half: (craftConf.originals.w * cell) / 2, crafts, zips };
@@ -3018,7 +3027,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         out.push({
           key: def.code + '|' + m.code, code: m.code, island: def.code, name: skillName(m.code, skillR, monBanks()),
           days: m.days, need: m.need, scale: m.scale, color: colors[def.code] || '#8fd4f5', species: speciesOf(m.code, seaR).code,
-          cx: wa.cx, cz: wa.cz, grassR: wa.grassR, top: wa.top,
+          cx: wa.cx, cz: wa.cz, grassR: wa.grassR, shape: wa.shape || null, top: wa.top,
           obstacles: [...wa.obstacles, ...wa.trees, ...wa.stones], reachable: reach.has(def.code),
         });
       }
@@ -3029,7 +3038,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
           key: def.code + '|' + w.code + '|w', code: w.code, island: def.code, name, waiting: true,
           waitSign: MON().waitSign || '', door: fill(MON().waitDoor || '', { name, species: w.species.name }),
           days: skillR.learnDays, need: 0, scale: monR.scales[monR.scales.length - 1], color: colors[def.code] || '#8fd4f5', species: w.species.code,
-          cx: wa.cx, cz: wa.cz, grassR: wa.grassR, top: wa.top,
+          cx: wa.cx, cz: wa.cz, grassR: wa.grassR, shape: wa.shape || null, top: wa.top,
           obstacles: [...wa.obstacles, ...wa.trees, ...wa.stones], reachable: true,
         });
       }
@@ -3312,16 +3321,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function circleNear(pa, pt) {
     let best = null;
     let bd = Infinity;
-    for (const c of seaCircles(pa)) { const d = Math.hypot(pt.x - c.cx, pt.z - c.cz) - c.r; if (d < bd) { bd = d; best = c; } }
+    for (const c of seaCircles(pa)) { const d = shapeOutside(c, pt.x, pt.z); if (d < bd) { bd = d; best = c; } }
     return best;
   }
   /** 從島中間往 from 的方向，離岸邊 off 公尺的點（off 負的是陸地上、正的是海裡） */
   function shorePoint(c, from, off) {
-    let dx = from.x - c.cx;
-    let dz = from.z - c.cz;
-    let d = Math.hypot(dx, dz);
-    if (d < 1e-6) { dx = 1; dz = 0; d = 1; }
-    return { x: c.cx + (dx / d) * (c.r + off), z: c.cz + (dz / d) * (c.r + off) };
+    return toEdge(c, from.x, from.z, off); // 島的形狀（2026-12-12）：照那個方向的岸邊
   }
   /** 下一個要游去的地方：在自己那座島外面 swim 公尺的海裡、繞著島走一小段；不會游進別的島 */
   function seaTarget(p, pa, first = false) {
@@ -3332,10 +3337,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const a0 = first ? Math.random() * Math.PI * 2 : Math.atan2(p.sea.z - home.cz, p.sea.x - home.cx);
     for (let i = 0; i < 12; i++) {
       const a = a0 + (first ? i * 0.5 : (Math.random() - 0.5) * 1.1);
-      const R = home.r + d0 + (d1 - d0) * Math.random();
+      const R = edgeR(home, home.cx + Math.cos(a), home.cz + Math.sin(a)) + d0 + (d1 - d0) * Math.random();
       const x = home.cx + Math.cos(a) * R;
       const z = home.cz + Math.sin(a) * R;
-      if (cs.every((c) => Math.hypot(x - c.cx, z - c.cz) > c.r + 1)) return { x, z };
+      if (cs.every((c) => shapeOutside(c, x, z) > 1)) return { x, z };
     }
     return null;
   }
@@ -3968,7 +3973,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 這座島上蓋建築會擋到的東西（島自己的座標）：別的建築、沒砍的樹、沒撿的石頭、寶箱、小公主、橋頭和公路口 */
   function blockersOf(code, except = new Set()) {
     const g = islandsGroup.children.find((x) => x.userData.island === code);
-    if (!g) return { grassR: 0, rects: [], circles: [], paths: [] };
+    if (!g) return { grassR: 0, shape: null, rects: [], circles: [], paths: [] };
     const w = g.userData.walk;
     const ox = g.position.x;
     const oz = g.position.z;
@@ -3977,7 +3982,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     for (const t of w.stones) if (!harvestView.isCut(t.id)) circles.push({ x: t.x, z: t.z, r: t.r, kind: 'stone' });
     for (const v of chestViews.values()) { const o = v.shown ? v.obstacle() : null; if (o) circles.push({ x: o.x - ox, z: o.z - oz, r: o.r, kind: 'chest' }); }
     circles.push({ x: walker.x - ox, z: walker.z - oz, r: Number(av.body) || 0.35, kind: 'princess' });
-    return { grassR: w.grassR, rects: w.rects.filter((r) => !except.has(r.target)), circles, paths: pathsFor(code) };
+    return { grassR: w.grassR, shape: w.shape || null, rects: w.rects.filter((r) => !except.has(r.target)), circles, paths: pathsFor(code) };
   }
   const craftName = (type, code) => (craftConf.types[type]?.name || '') + (code ? '（' + (islandNames[code] || code) + '）' : '');
   /** 按「蓋在這裡」：扣材料（記到建設本、送到試算表），重畫島，跳祝賀、寫日記 */
@@ -4050,6 +4055,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     groupOf: (code) => islandsGroup.children.find((g) => g.userData.island === code) || null,
     islandPos: (code) => { const d = isl(code); return { x: d.position[0], z: d.position[1] }; },
     grassR: (code) => islandsGroup.children.find((g) => g.userData.island === code)?.userData.walk.grassR || 0,
+    shapeOf: (code) => islandsGroup.children.find((g) => g.userData.island === code)?.userData.shape || null, // 島的形狀（2026-12-12）
     blockers: blockersOf,
     bridges: () => {
       const built = kid ? builds.built(kid) : new Set();
