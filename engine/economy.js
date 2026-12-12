@@ -55,6 +55,8 @@ export const DEFAULTS = {
   quizGameWeakBonus: 1,
   monsterWin: 8,
   monsterLearnedWin: 1,
+  monsterDailyFull: 5,
+  monsterExtraWin: 1,
   gemPerCorrect: 1,
   gemFirstPerfectBonus: 5,
   gemGameEvery: 5,
@@ -89,6 +91,8 @@ export function economyRules(raw = {}) {
     quizGameWeakBonus: n(earn.quizGameWeakBonus, 0, 100, D.quizGameWeakBonus),
     monsterWin: n(earn.monsterWin, 0, 1000, D.monsterWin),
     monsterLearnedWin: n(earn.monsterLearnedWin, 0, 1000, D.monsterLearnedWin),
+    monsterDailyFull: n(earn.monsterDailyFull, 0, 100, D.monsterDailyFull),
+    monsterExtraWin: n(earn.monsterExtraWin, 0, 1000, D.monsterExtraWin),
     gemPerCorrect: n(gem.perCorrect, 0, 100, D.gemPerCorrect),
     gemFirstPerfectBonus: n(gem.firstPerfectBonus, 0, 1000, D.gemFirstPerfectBonus),
     gemGameEvery: n(gem.gameEveryCorrect, 0, 100, D.gemGameEvery), // 0 表示搶答賽不給寶石
@@ -130,6 +134,9 @@ export function economyRules(raw = {}) {
   // 錯題小怪、每日任務 1 關＋1 小怪（2026-12-07 模組 B＋D）；沒寫時間就一直不開
   const monFrom = typeof raw.monsterRulesFrom === 'string' && raw.monsterRulesFrom ? Date.parse(raw.monsterRulesFrom) : NaN;
   rules.monsterFrom = Number.isFinite(monFrom) ? monFrom : Infinity;
+  // 2026-12-12 家長改：小怪不綁題型、連勝 3 次收服；打贏每天前 monsterDailyFull 次 +monsterWin，之後每次 +monsterExtraWin
+  const stFrom = typeof raw.monsterStreakFrom === 'string' && raw.monsterStreakFrom ? Date.parse(raw.monsterStreakFrom) : NaN;
+  rules.monsterStreakFrom = Number.isFinite(stFrom) ? stFrom : Infinity;
   // 探險新關卡（2026-12-04）；沒寫時間就一直不開
   const exFrom = typeof raw.exploreRulesFrom === 'string' && raw.exploreRulesFrom ? Date.parse(raw.exploreRulesFrom) : NaN;
   rules.exploreFrom = Number.isFinite(exFrom) ? exFrom : Infinity;
@@ -279,6 +286,8 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
   const monFrom = Number.isFinite(r.monsterFrom) ? r.monsterFrom : Infinity;
   const skillSt = new Map(); // 題型 → { wrongAt, days: Set, learned }
   const monPaid = new Set(); // 題型|日期：打贏小怪的歐巴幣已經給過
+  const stFrom = Number.isFinite(r.monsterStreakFrom) ? r.monsterStreakFrom : Infinity;
+  const monWins = new Map(); // 日期 → 今天打贏幾次（2026-12-12 新規則）
   /** 有沒有弱點題型今天還沒答對過（＝島上有小怪） */
   const fightable = (day) => {
     for (const x of skillSt.values()) if (x.wrongAt && !x.learned && !x.days.has(day)) return true;
@@ -297,7 +306,7 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
   const levelTaskOk = (xd, e, day) => {
     if (xd.task >= X.taskDaily) return false;
     if (!SR || e.at < monFrom || xd.monTask) return true;
-    return !(xd.task >= X.taskDaily - 1 && fightable(day));
+    return !(xd.task >= X.taskDaily - 1 && (e.at >= stFrom || fightable(day))); // 新規則：島上一直有小怪
   };
 
   for (const e of list) {
@@ -306,6 +315,24 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
     let coins = 0;
     let gems = 0;
     const coinsCount = e.at >= reset; // 歸零以前的作答不算歐巴幣
+    if (e.kind === 'monster' && e.at >= stFrom) {
+      // 2026-12-12 新規則：3 題全對，每天前 monsterDailyFull 次 +monsterWin，之後每次 +monsterExtraWin；探險任務的小怪那一格照舊
+      let mp = null;
+      if (e.score >= e.total && e.total > 0) {
+        const nWin = (monWins.get(day) || 0) + 1;
+        monWins.set(day, nWin);
+        const c = nWin <= r.monsterDailyFull ? r.monsterWin : r.monsterExtraWin;
+        if (coinsCount && c > 0) { coins += c; mp = nWin <= r.monsterDailyFull ? { monster: c } : { learned: c }; }
+        const xd = exDay(day);
+        if (coinsCount && X.taskPerLevel > 0 && !xd.monTask && xd.task < X.taskDaily) {
+          xd.monTask = 1; xd.task += 1; coins += X.taskPerLevel; mp = { ...mp, task: X.taskPerLevel };
+        }
+      }
+      trackSkills(e, day);
+      earned.coins += coins;
+      events.push(mp ? { id: e.id, coins, gems: {}, parts: mp } : { id: e.id, coins, gems: {} });
+      continue;
+    }
     if (e.kind === 'monster') {
       // 錯題小怪（模組 B）：3 題全對 +monsterWin（同一種題型一天一次），探險任務的小怪那一格 +taskPerLevel
       let mp = null;

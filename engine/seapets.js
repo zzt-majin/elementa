@@ -59,6 +59,9 @@ function hashCode(s) {
 /** 這種題型是哪一種動物：回傳 { code, name } */
 export function speciesOf(code, rules = seaRules({})) {
   const list = rules.species;
+  // 2026-12-12 起收服的是「哪一種小怪」（連勝 3 次），代號就是動物代號
+  const own = list.find((x) => x.code === code);
+  if (own) return own;
   return list[hashCode(code) % list.length];
 }
 
@@ -119,7 +122,9 @@ export function catchRecord({ id, at, code, name, builds = [], rules = seaRules(
   if (!CODE.test(String(code || ''))) return null;
   const nm = cleanName(name).slice(0, rules.nameMax);
   if (!nm) return null;
-  if (seaPets(builds, rules).active.some((p) => p.code === code)) return null;
+  // 舊的（照題型）同一種題型只能養一隻；2026-12-12 起照動物收服，同一種可以收服好幾隻
+  const bySpecies = rules.species.some((x) => x.code === code);
+  if (!bySpecies && seaPets(builds, rules).active.some((p) => p.code === code)) return null;
   const key = seaKey(nextSeaN(code, builds), code);
   if (key.length > 60) return null;
   return { id, at, kind: 'pet', key, coins: 0, gems: {}, name: nm };

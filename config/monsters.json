@@ -1,5 +1,8 @@
 {
   "_說明": "錯題小怪（2026-12-07 家長定案，模組 B）。每一種弱點題型在它那座島上冒一隻八爪章魚，一座島最多 maxPerIsland 隻；今天已經答對過這種題型的章魚回到海裡，明天再上岸。挑戰 questions 題同一種題型（數學換數字、其他換題目），全對才算打贏。scales 是章魚的大小：答對 0 天、1 天、2 天…（越來越小）。tries 是出題最多試幾次（湊不到 questions 題不同的題目，這種題型就不冒小怪）。歐巴幣在 economy.json 的 earn.monsterWin，開始時間是 monsterRulesFrom。",
+  "_streak說明": "2026-12-12 家長改：小怪不綁題型。群島上同時有 5 隻（species 每種 1 隻），每一隻上岸前照 weights 抽一個科目（英語、數學為主，國語、社會、自然為輔；數字是權重，加起來 100 就是百分比），站到那座島；打完一場（贏或輸）游回海裡，同一種重新抽。出題：那一科 questions 題，有弱點題型先出。同一種小怪連續打贏 streak 次（一天最多算 1 次，答錯歸零）就可以收服。下面的 maxPerIsland、scales 是舊規則，現在只用 scales 的第一個當大小。",
+  "streak": 3,
+  "weights": { "english": 30, "math": 30, "chinese": 14, "social": 13, "science": 13 },
   "maxPerIsland": 5,
   "questions": 3,
   "tries": 80,

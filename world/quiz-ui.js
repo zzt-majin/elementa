@@ -161,7 +161,7 @@ export function createQuizUI(root, {
     }
     // 上方右邊：重新開始、離開、交卷，最右邊是計時
     const tools = el('div', 'quiz-tools');
-    if (BT) tools.append(button(BT.text?.leave || T.leave, 'btn ghost small', () => ask('leave', () => { hide(); BT.onBack?.(); })));
+    if (BT) tools.append(button(BT.text?.leave || T.leave, 'btn ghost small', () => ask('leave', () => { const st = { left: true, hits: [...(session?.battle?.hits || [])] }; hide(); BT.onBack?.(st); })));
     else tools.append(
       button(T.restart, 'btn ghost small', () => ask('restart', () => start(level, { only: session.retry ? session.order : null, skipNotice: true }))),
       button(T.leave, 'btn ghost small', () => ask('leave', () => { hide(); onClose?.(); })),

@@ -330,6 +330,7 @@ export function makeZipPlatform(c = {}, { w = 6, d = 8 } = {}) {
   g.add(makeSafetyPad(w - 0.1, d - 0.1, c.base || '#f48fb1'));
 
   const H = 4.2;
+  const lift = ZIP_LIFT; // 屋頂、立柱、鋼索升高（2026-12-12 家長：小公主頭會穿過屋頂）
   const tz = d / 2 - 1.8; // 高台中心（和 ZIP_GEO 一致）
   const frameCol = c.frame || '#8d6e63';
   const deckCol = c.deck || '#d9a86c';
@@ -349,7 +350,7 @@ export function makeZipPlatform(c = {}, { w = 6, d = 8 } = {}) {
 
   // 1. 四根探險木塔立柱＋厚實石柱腳（由下往上排）
   const colR = 1.12;
-  const colH = H + 1.32;
+  const colH = H + 1.32 + lift;
   const footGeo = latheGeo([
     [0.34, 0.0],
     [0.30, 0.28],
@@ -378,6 +379,12 @@ export function makeZipPlatform(c = {}, { w = 6, d = 8 } = {}) {
   g.add(strutMesh({ x: -colR, y: 0.55, z: tz + colR }, { x: colR, y: midY, z: tz + colR }, 0.052, timberDark, 8));
   g.add(strutMesh({ x: colR, y: 0.55, z: tz + colR }, { x: -colR, y: midY, z: tz + colR }, 0.052, timberDark, 8));
 
+  // 升高以後屋簷下面加一圈上橫樑，四根立柱才不會看起來空空的（2026-12-12）
+  const ringY = H + 1.15 + lift;
+  for (const [x1, z1, x2, z2] of [[-colR, tz - colR, colR, tz - colR], [-colR, tz + colR, colR, tz + colR], [-colR, tz - colR, -colR, tz + colR], [colR, tz - colR, colR, tz + colR]]) {
+    g.add(strutMesh({ x: x1, y: ringY, z: z1 }, { x: x2, y: ringY, z: z2 }, 0.062, timberDark, 8));
+  }
+
   // 3. 平台木甲板＋護欄（左右＋後方梯口兩側）
   g.add(mesh(new THREE.BoxGeometry(2.74, 0.22, 2.74), deckM, 0, H, tz));
   g.add(mesh(new THREE.BoxGeometry(2.84, 0.08, 2.84), deckTrim, 0, H - 0.09, tz));
@@ -391,17 +398,17 @@ export function makeZipPlatform(c = {}, { w = 6, d = 8 } = {}) {
     [2.32, 0.0],
     [1.68, 0.34],
     [1.06, 0.64],
-  ], 4), roofM, 0, H + 1.22, tz);
+  ], 4), roofM, 0, H + 1.22 + lift, tz);
   lowRoof.rotation.y = Math.PI / 4;
   g.add(lowRoof);
   // 下層簷口淺木框邊
   const lowHalf = 2.32 * Math.SQRT1_2;
   for (const s of [-1, 1]) {
-    g.add(mesh(new THREE.BoxGeometry(lowHalf * 2 + 0.08, 0.08, 0.09), roofTrim, 0, H + 1.23, tz + s * lowHalf));
-    g.add(mesh(new THREE.BoxGeometry(0.09, 0.08, lowHalf * 2 + 0.08), roofTrim, s * lowHalf, H + 1.23, tz));
+    g.add(mesh(new THREE.BoxGeometry(lowHalf * 2 + 0.08, 0.08, 0.09), roofTrim, 0, H + 1.23 + lift, tz + s * lowHalf));
+    g.add(mesh(new THREE.BoxGeometry(0.09, 0.08, lowHalf * 2 + 0.08), roofTrim, s * lowHalf, H + 1.23 + lift, tz));
   }
   // 閣樓通風小柱層
-  const clerY = H + 1.84;
+  const clerY = H + 1.84 + lift;
   g.add(mesh(new THREE.BoxGeometry(1.36, 0.32, 1.36), timberDark, 0, clerY + 0.14, tz));
   for (const sx of [-0.66, 0.66]) {
     for (const sz of [-0.66, 0.66]) {
@@ -454,8 +461,8 @@ export function makeZipPlatform(c = {}, { w = 6, d = 8 } = {}) {
     g.add(mesh(new THREE.SphereGeometry(0.072, 10, 8), goldM, sx, H + 0.82, sz0));
   }
 
-  // 6. 前側鋼索承重橫樑＋金屬滑輪座（zipTop 精準維持在 (0, H + 0.95, tz + 1.1)！）
-  const anchorY = H + 0.95;
+  // 6. 前側鋼索承重橫樑＋金屬滑輪座（zipTop 在 (0, H + 0.95 + lift, tz + 1.1)，和 ZIP_TOP 一致！）
+  const anchorY = H + 0.95 + lift;
   const anchorZ = tz + 1.1;
   const top = new THREE.Group();
   top.name = 'zipTop';
@@ -535,7 +542,9 @@ export function makeDust() {
 }
 
 /** 溜索高台上綁鋼索的地方，在模型自己的座標（給 world/main.js 算世界座標） */
-export const ZIP_TOP = (d = 8) => ({ y: 4.2 + 0.95, z: d / 2 - 1.8 + 1.1 });
+/** 溜索高台的屋頂、立柱、鋼索升高幾公尺（2026-12-12）：小公主抓著把手時腳剛好在平台上，頭不會穿過屋頂 */
+export const ZIP_LIFT = 1.56;
+export const ZIP_TOP = (d = 8) => ({ y: 4.2 + 0.95 + ZIP_LIFT, z: d / 2 - 1.8 + 1.1 });
 
 /** 鋼索：從 p 到 q（世界座標 {x, y, z}），中間掛一個精緻雙輪金屬滑輪座與防滑握把 */
 export function makeCable(p, q, c = {}) {

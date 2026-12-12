@@ -310,7 +310,9 @@ export function createPlayMode(ctx) {
     const geo = ZIP_GEO(z.size.d);
     const sc = P().group.scale.x || 1;
     const far = spot(z.door);
-    state = { kind: 'zipline', door, z, geo, phase: 'up', moving: 0, heading: 0, exit: { ...spot(door), heading: door.face } };
+    const Z = rules.zipline;
+    state = { kind: 'zipline', door, z, geo, phase: 'up', moving: 0, heading: 0, waveT: 0, exit: { ...spot(door), heading: door.face } };
+    const st = state;
     enterUI('zipline');
     ctx.setHint(L('playZipHint'));
     setButtons([]);
@@ -321,17 +323,70 @@ export function createPlayMode(ctx) {
     const face = A.a || 0;
     const hang = 0.72 + 1.68 * sc; // 把手下面的橫桿到小公主腳底
     const secs = zipSeconds(z.len, ctx.speed(), rules);
-    const ride = { to: { x: z.end.x, y: z.end.y - hang, z: z.end.z }, dur: secs, face: Math.atan2(z.end.x - z.start.x, z.end.z - z.start.z) };
-    ride.each = (e) => { z.setHandle(e); state.hang = true; };
+    const rideFace = Math.atan2(z.end.x - z.start.x, z.end.z - z.start.z);
+    const p0 = { x: z.start.x, y: z.start.y - hang, z: z.start.z };
+    const p1 = { x: z.end.x, y: z.end.y - hang, z: z.end.z };
+    const at = (k) => ({ x: lerp(p0.x, p1.x, k), y: lerp(p0.y, p1.y, k), z: lerp(p0.z, p1.z, k) });
+    // 鏡頭（2026-12-12 家長試玩意見）：爬樓梯從背後拉近照 → 上了高台繞到前面特寫（和溜滑梯一樣）→
+    // 溜到一半鏡頭拉近、小公主面對鏡頭一手抓溜索一手揮手，鏡頭跟著移動 closeSec 秒 → 鏡頭轉向對面高台 → 抵達後馬力歐跳
+    const cam = { yaw: face + Math.PI };
+    st.cam = cam;
+    const yaw = () => cam.yaw;
+    const across = 0.5;
+    const panAt = (k) => { const e = Math.min(1, Math.max(0, k)); cam.yaw = face + Math.PI - Math.PI * (e * e * (3 - 2 * e)); };
+    const k1 = Z.closeAt;
+    const k2 = Math.min(0.95, Z.closeAt + Z.closeSpan);
+    const closeYaw = rideFace + Math.PI / 2; // 從側面拍，小公主轉過來面對鏡頭
+    const arriveYaw = rideFace + Z.arriveTurn; // 對面高台斜前方，看得到她溜過來、跳起來
+    const landAt = toWorld(B, 0, deckY, geo.edge);
+    const ride = (ka, kb, dur, faceTo, first) => ({
+      to: at(kb), dur, face: faceTo,
+      each: (e) => { z.setHandle(ka + (kb - ka) * e); st.hang = true; first?.(); },
+    });
     run([
       ...walkSteps([toWorld(A, 0, 0, geo.stairBottom - 0.2)], ctx.speed(), here()),
-      { to: toWorld(A, 0, deckY, geo.stairTop + 0.15), dur: rules.zipline.climb, walk: true, face },
-      { to: toWorld(A, 0, deckY, geo.edge), dur: 0.5, walk: true, face, then: () => { ctx.onFirst('zipline'); status.textContent = T().playZipGo || ''; state.phase = 'ride'; z.setHandle(0); } },
-      { to: { x: z.start.x, y: z.start.y - hang, z: z.start.z }, dur: 0.3, face: ride.face, each: () => { state.hang = true; } },
-      { ...ride, then: () => { state.hang = false; state.phase = 'down'; status.textContent = T().playZipDown || ''; state.exit = { x: far.x, z: far.z, heading: (B.a || 0) + Math.PI }; } },
-      { to: toWorld(B, 0, deckY, geo.edge), dur: 0.35, face: (B.a || 0) + Math.PI },
+      {
+        to: toWorld(A, 0, deckY, geo.stairTop + 0.15), dur: Z.climb, walk: true, face,
+        each: () => { if (st.phase !== 'climb') { st.phase = 'climb'; cam.yaw = face + Math.PI; ctx.slideCam?.({ ...Z.camBack, yaw }); } },
+      },
+      {
+        to: toWorld(A, 0, deckY, geo.edge), dur: across, walk: true, face,
+        each: (e) => {
+          if (st.phase !== 'top') { st.phase = 'top'; ctx.slideCam?.({ ...Z.camFront, yaw }); }
+          panAt((e * across) / (across + Z.pan));
+        },
+      },
+      { to: toWorld(A, 0, deckY, geo.edge), dur: Z.pan, face, each: (e) => panAt((across + e * Z.pan) / (across + Z.pan)) },
+      {
+        to: p0, dur: 0.3, face: rideFace,
+        each: () => { st.hang = true; },
+        then: () => { ctx.onFirst('zipline'); status.textContent = T().playZipGo || ''; st.phase = 'ride'; z.setHandle(0); ctx.followPrincess(); },
+      },
+      ride(0, k1, Math.max(0.4, secs * k1), rideFace),
+      ride(k1, k2, Z.closeSec, closeYaw, () => {
+        if (st.phase === 'wave') return;
+        st.phase = 'wave';
+        st.waveT = 0;
+        status.textContent = T().playZipWave || '';
+        ctx.slideCam?.({ ...Z.close, yaw: closeYaw, snap: true });
+      }),
+      ride(k2, 1, Math.max(Z.arriveMin, secs * (1 - k2)), rideFace, () => {
+        if (st.phase === 'arrive') return;
+        st.phase = 'arrive';
+        status.textContent = T().playZipGo || '';
+        ctx.zipCam?.(() => landAt, { ...Z.arrive, yaw: arriveYaw });
+      }),
+      {
+        to: landAt, dur: 0.35, face: arriveYaw,
+        then: () => { st.hang = false; st.phase = 'jump'; status.textContent = T().playZipJump || ''; st.exit = { x: far.x, z: far.z, heading: (B.a || 0) + Math.PI }; },
+      },
+      { to: landAt, dur: Z.jumpSec, face: arriveYaw, hop: Z.jump },
+      {
+        to: landAt, dur: 0.4, face: arriveYaw,
+        then: () => { st.phase = 'down'; status.textContent = T().playZipDown || ''; ctx.followPrincess(); },
+      },
       { to: toWorld(B, 0, deckY, geo.stairTop + 0.15), dur: 0.5, walk: true, face: (B.a || 0) + Math.PI },
-      { to: toWorld(B, 0, 0, geo.stairBottom - 0.2), dur: rules.zipline.down, walk: true, face: (B.a || 0) + Math.PI },
+      { to: toWorld(B, 0, 0, geo.stairBottom - 0.2), dur: Z.down, walk: true, face: (B.a || 0) + Math.PI },
       ...walkSteps([far], ctx.speed(), toWorld(B, 0, 0, geo.stairBottom - 0.2)),
     ], () => {
       const toName = z.toName;
@@ -550,7 +605,7 @@ export function createPlayMode(ctx) {
       if (!state) return;
       if (noteUntil && performance.now() > noteUntil) { noteUntil = 0; note.className = 'play-note'; }
       if (state.wait > 0) state.wait -= dt;
-      if (state.kind === 'slide') state.waveT = (state.waveT || 0) + dt;
+      if (state.kind === 'slide' || state.kind === 'zipline') state.waveT = (state.waveT || 0) + dt;
       const moved = stepPath(dt);
       if (!moved && state.kind === 'swing') stepSwing(dt, t);
       if (!moved && (state.kind === 'carousel' || state.kind === 'ferris')) stepParkRide(dt);
@@ -636,6 +691,35 @@ export function createPlayMode(ctx) {
         p.armL.rotation.x = -2.45;
         p.armR.rotation.x = -2.45;
         if (p.elbowL && p.elbowR) { p.elbowL.rotation.x = -0.25; p.elbowR.rotation.x = -0.25; }
+      } else if (state.kind === 'zipline' && state.phase === 'jump') {
+        // 抵達對面高台：馬力歐跳，右手握拳往上舉、左手往下往後、右腳膝蓋縮起來（2026-12-12）
+        p.armR.rotation.x = -2.95;
+        p.armR.rotation.z = 0.18;
+        p.armL.rotation.x = 0.45;
+        p.armL.rotation.z = -0.35;
+        if (p.elbowL && p.elbowR) {
+          p.elbowR.rotation.x = -0.05; p.elbowR.rotation.z = 0;
+          p.elbowL.rotation.x = -0.35; p.elbowL.rotation.z = 0;
+        }
+        p.legR.rotation.x = -1.05;
+        p.legL.rotation.x = 0.2;
+        if (p.kneeL && p.kneeR) { p.kneeR.rotation.x = 1.25; p.kneeL.rotation.x = 0.15; }
+      } else if (state.kind === 'zipline' && state.hang && state.phase === 'wave') {
+        // 溜到一半面對鏡頭：左手抓著溜索、右手向螢幕揮手（2026-12-12）
+        const w = state.waveT || 0;
+        const up = Math.min(1, w / 0.25);
+        p.armL.rotation.x = Math.PI;
+        p.armL.rotation.z = 0;
+        p.armR.rotation.x = lerp(Math.PI, -2.5, up);
+        p.armR.rotation.z = (0.7 + Math.sin(w * 9) * 0.2) * up;
+        if (p.elbowL && p.elbowR) {
+          p.elbowL.rotation.x = -0.14; p.elbowL.rotation.z = 0;
+          p.elbowR.rotation.x = -0.3 * up;
+          p.elbowR.rotation.z = (0.15 + Math.sin(w * 9 - 0.55) * 0.3) * up;
+        }
+        p.legL.rotation.x = -0.35;
+        p.legR.rotation.x = -0.2;
+        if (p.kneeL && p.kneeR) { p.kneeL.rotation.x = 0.35; p.kneeR.rotation.x = 0.25; }
       } else if (state.kind === 'zipline' && state.hang) {
         p.armL.rotation.x = Math.PI;
         p.armR.rotation.x = Math.PI;
@@ -654,7 +738,7 @@ export function createPlayMode(ctx) {
       if (state.kind === 'swing') return { ...base, amp: state.s.amp, angle: swingAngle(state.s), top: state.s.top, best: state.best, ring: ring.visible, cycle: state.s.cycle };
       if (state.kind === 'slide') return { ...base, n: state.n, wait: state.wait || 0, camYaw: state.cam?.yaw ?? null, face: state.info.rect.a || 0 };
       if (state.kind === 'carousel' || state.kind === 'ferris') return { ...base, seatIdx: state.seatIdx, wide: !!state.wide, speed: state.ride?.speedMult?.() || 1 };
-      return { ...base, hang: !!state.hang, len: state.z.len, to: state.z.toName };
+      return { ...base, hang: !!state.hang, len: state.z.len, to: state.z.toName, camYaw: state.cam?.yaw ?? null };
     },
     /** 檢查用：把盪鞦韆轉到後面最高點前 sec 秒（負的是過了） */
     seek(sec) {

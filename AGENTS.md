@@ -23,7 +23,7 @@
 - **引擎純計算**：新規則先寫進 `engine/`（不碰 DOM、不碰 three.js），補 Node 單元測試後再接 `world/`；所有動態文字一律 `textContent` 防 XSS。
 - **相對路徑**：網站掛在 `/elementa/` 子路徑下，所有資源路徑必須為相對路徑。
 - **免改 Apps Script 原則**：優先借用 `backend/Code.gs` 既有的 10 種建設本 `kind` 與 `key`（`^[a-z0-9-]{1,60}$`），既有前綴表見 `docs/交接_給接手開發者.md` 第 3.1 節。
-- **必跑全套測試（目前 47 支，Node 22 免安裝，全部必過）**：
+- **必跑全套測試（目前 48 支，Node 22 免安裝，全部必過）**：
   - PowerShell 5.1（Windows）：
     ```powershell
     Get-ChildItem tests\*.test.mjs | Sort-Object Name | ForEach-Object { $out = node $_.FullName 2>&1; Write-Output "$($_.Name) [exit=$LASTEXITCODE]: $($out | Select-Object -Last 1)" }

@@ -143,3 +143,116 @@ export function monsterCatches(history, skillRules) {
   }
   return out;
 }
+
+// ---------- 2026-12-12 家長改：小怪不綁題型、五種隨機分到科目、同一種連勝 3 次收服 ----------
+//   群島上同時有 5 隻（每種 1 隻）。每一隻上岸前照 weights 抽一個科目（英語、數學為主；國語、社會、自然為輔），站到那座島。
+//   出題：那一科的 questions 題；這一科有弱點題型就先出弱點題型，不夠再出別的題型。
+//   連勝：同一種小怪 3 題全對 +1，答錯（打輸）歸零；同一種一天最多算 1 次（今天算過以後再打，不加也不歸零）。
+//   連勝到 streak（3）就可以收服（之前的連勝在收服那一刻歸零）。
+export const STREAK_DEFAULTS = Object.freeze({ streak: 3, weights: { english: 30, math: 30, chinese: 14, social: 13, science: 13 } });
+
+/** 連勝規則：{ streak, weights }（config/monsters.json 的 streak、weights） */
+export function streakRules(raw = {}) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const n = Number(r.streak);
+  const weights = {};
+  const w = r.weights && typeof r.weights === 'object' ? r.weights : null;
+  if (w) for (const [k, v] of Object.entries(w)) if (/^[a-z]{1,20}$/.test(k) && Number(v) > 0 && Number(v) <= 1000) weights[k] = Number(v);
+  return {
+    streak: Number.isInteger(n) && n >= 1 && n <= 10 ? n : STREAK_DEFAULTS.streak,
+    weights: Object.keys(weights).length ? weights : { ...STREAK_DEFAULTS.weights },
+  };
+}
+
+/**
+ * 抽一個科目。subjects：這個小孩出得了題目的科目；weights：{ 科目: 權重 }；rnd：0～1。
+ * 沒寫權重的科目不抽（全部都沒寫就平均抽）。出不了題目的科目不在 subjects 裡，機率自然照比例分給別科。
+ */
+export function pickSubject(subjects, weights, rnd = Math.random()) {
+  const all = (subjects || []).filter((s) => typeof s === 'string' && s);
+  const withW = all.filter((s) => Number(weights?.[s]) > 0);
+  const use = withW.length ? withW : all;
+  if (!use.length) return null;
+  const ws = use.map((s) => (withW.length ? Number(weights[s]) : 1));
+  const sum = ws.reduce((a, b) => a + b, 0);
+  let x = Math.min(0.999999, Math.max(0, Number(rnd) || 0)) * sum;
+  for (let i = 0; i < use.length; i++) { x -= ws[i]; if (x < 0) return use[i]; }
+  return use[use.length - 1];
+}
+
+/** 新小怪的關卡代號：mon-<動物>-<科目> */
+export const speciesLevelId = (species, subject) => ('mon-' + String(species || '') + '-' + String(subject || '')).slice(0, 60);
+/** 作答紀錄是哪一種小怪（舊的「mon-題型」回傳 null） */
+export function speciesOfLevel(id, speciesCodes = []) {
+  const m = /^mon-([a-z]{1,12})-[a-z]{1,20}$/.exec(String(id || ''));
+  return m && speciesCodes.includes(m[1]) ? m[1] : null;
+}
+
+/**
+ * 每一種小怪的連勝。history：作答紀錄；species：動物代號；from：新規則開始的時間；
+ * catches：[{ species, at }] 收服的時間（收服以前的不算）；need：幾連勝可以收服；dayOf：時間 → 日期字串。
+ * 回傳 { 動物: { n, ready, today } }：n 連勝幾次、ready 可以收服了、today 今天已經算過連勝。
+ */
+export function monsterStreaks(history, { species = [], from = 0, catches = [], need = 3, dayOf = localDay, now = Date.now() } = {}) {
+  const out = {};
+  for (const s of species) {
+    const since = (catches || []).filter((c) => c && c.species === s).reduce((m, c) => Math.max(m, Number(c.at) || 0), 0);
+    out[s] = { n: 0, ready: false, today: false, lastDay: null, since };
+  }
+  const list = (history || []).filter((e) => e && e.kind === 'monster' && Number(e.at) >= from).slice().sort((a, b) => a.at - b.at);
+  for (const e of list) {
+    const sp = speciesOfLevel(e.level, species);
+    const x = sp ? out[sp] : null;
+    if (!x || e.at <= x.since || x.ready) continue;
+    const day = dayOf(e.at);
+    if (x.lastDay === day) continue; // 今天已經算過：再打不加也不歸零
+    if (monsterWon(e)) { x.n += 1; x.lastDay = day; if (x.n >= need) x.ready = true; } else x.n = 0;
+  }
+  const today = dayOf(now);
+  const res = {};
+  for (const [s, x] of Object.entries(out)) res[s] = { n: Math.min(x.n, need), ready: x.ready, today: x.lastDay === today };
+  return res;
+}
+
+/**
+ * 出一場小怪的題目（不綁題型）：prefer（弱點題型）先出，不夠再出這一科別的題型；彼此不一樣。
+ * sources：monsterSources()；make(source) 出一題；mayBe(source, codes)：這個出題程式可能出這些題型嗎。
+ * 湊不到 rules.questions 題回傳 null。
+ */
+export function buildMixedBattle(sources, { make, keyOf = (q) => JSON.stringify([q.text, q.options]), mayBe = () => true, prefer = [], skillRules, rules = monsterRules({}) } = {}) {
+  const all = sources || [];
+  if (!all.length || typeof make !== 'function') return null;
+  const want = new Set(prefer || []);
+  const out = [];
+  const keys = new Set();
+  const take = (list, ok, tries) => {
+    for (let t = 0; t < tries && out.length < rules.questions && list.length; t++) {
+      const s = list[t % list.length];
+      let q = null;
+      try { q = make(s); } catch { q = null; }
+      if (!q || !ok(q)) continue;
+      const k = keyOf(q);
+      if (keys.has(k)) continue;
+      keys.add(k);
+      out.push(q);
+    }
+  };
+  if (want.size) {
+    const pre = all.filter((s) => { try { return !!mayBe(s, want); } catch { return false; } });
+    take(pre, (q) => want.has(skillOf(q, skillRules)), rules.tries);
+  }
+  take(all, () => true, rules.tries);
+  if (out.length < rules.questions) return null;
+  return out.map((q, i) => ({ ...q, no: String(i + 1) }));
+}
+
+/** 這一場每一種題型答對、答錯幾題（打贏才記，給作答紀錄的 skills） */
+export function battleSkills(questions, skillRules) {
+  const out = {};
+  for (const q of questions || []) {
+    const c = skillOf(q, skillRules);
+    if (!c || !CODE.test(c)) continue;
+    out[c] = [(out[c]?.[0] || 0) + 1, 0];
+  }
+  return Object.keys(out).length ? out : null;
+}

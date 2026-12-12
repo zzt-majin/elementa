@@ -139,5 +139,16 @@ ok(T.playNewBest.includes('{cm}') && T.playZipDone.includes('{to}') && T.playDog
 ok(!('playSoon' in T), '「下一次就做好囉」拿掉了');
 ok(typeof T.playWave === 'string' && T.playWave.length > 0, '溜滑梯揮手的字');
 
+// 溜索的鏡頭和動作（2026-12-12 家長試玩意見）
+{
+  const Zr = playRules({}).zipline;
+  ok(Zr.closeSec === 1.5 && Zr.closeAt === 0.4 && Zr.close.distance === 2.4, '溜索：溜到一半拉近 1.5 秒');
+  ok(Zr.camBack.distance > 0 && Zr.camFront.distance > 0 && Zr.pan > 0, '溜索：爬樓梯、上高台的特寫（和溜滑梯一樣）');
+  ok(Zr.jump > 0 && Zr.jumpSec > 0 && Zr.arriveMin > 0, '溜索：抵達對面馬力歐跳');
+  const Zb = playRules({ zipline: { closeSec: -1, closeAt: 5, arrive: 'x' } }).zipline;
+  ok(Zb.closeSec === 1.5 && Zb.closeAt === 0.4 && Zb.arrive.distance === 5.5, '溜索鏡頭亂填用預設');
+  ok(typeof T.playZipWave === 'string' && T.playZipWave && typeof T.playZipJump === 'string' && T.playZipJump, '溜索揮手、跳起來的字');
+}
+
 console.log(`playground: ${pass} 項通過` + (fail.length ? `，${fail.length} 項失敗：\n  ` + fail.join('\n  ') : ''));
 if (fail.length) process.exit(1);

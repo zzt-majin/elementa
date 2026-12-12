@@ -58,9 +58,9 @@ import { createQuizUI } from './quiz-ui.js';
 import { createCardsUI } from './cards-ui.js';
 import { cardSettings, ruleFor, cardState } from '../engine/cards.js';
 import { materialize, mixLevel, levelCfg, generateQuestion, questionKey } from '../engine/generate.js';
-import { monsterRules, islandMonsters, monsterSources, buildBattle, monsterWon, monsterCatches, monsterLevelId } from '../engine/monsters.js'; // 錯題小怪（2026-12-07 模組 B）
+import { monsterRules, monsterSources, monsterWon, monsterCatches, streakRules, pickSubject, speciesLevelId, speciesOfLevel, monsterStreaks, buildMixedBattle, battleSkills } from '../engine/monsters.js'; // 錯題小怪（2026-12-07 模組 B）
 import { createMonsterView } from './monster3d.js';
-import { seaRules, speciesOf, seaPets, catchRecord, releaseRecord, seaFees, seaHungry, catchState, waitingSea } from '../engine/seapets.js'; // 收服小怪當海洋寵物（2026-12-09）
+import { seaRules, speciesOf, seaPets, catchRecord, releaseRecord, seaFees, seaHungry, catchState } from '../engine/seapets.js'; // 收服小怪當海洋寵物（2026-12-09）
 import { battleHead } from './monster-ui.js';
 import { skillRules, tallySkills, skillStatus, skillName, skillOf, genMayBe } from '../engine/skills.js';
 import { buildRetryLevel } from '../engine/retry.js';
@@ -272,6 +272,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   view.scene.add(islandsGroup);
   // 錯題小怪的 3D 八爪章魚（2026-12-07 模組 B，world/monster3d.js）；哪些要出現在下面「錯題小怪」那一段算
   const monR = monsterRules(monstersConfig);
+  const stR = streakRules(monstersConfig); // 2026-12-12：連勝幾次收服、科目的機率
+  const seaIslandOf = new Map(); // 剛收服的海洋寵物 key → 在哪座島收服的（顏色照那座島）
+  const monSpawn = new Map(); // 小孩 → { 動物: 島代號 }（打完一場就重新抽，2026-12-12）
   const seaR = seaRules(monstersConfig); // 收服的海洋寵物（2026-12-09）：五種動物、每天的木材石材、速度
   let seaTired = false; // 木材或石材是負的：海洋寵物沒力氣（stepPets 每 2 秒更新）
   let seaTiredAt = 0;
@@ -2985,100 +2988,140 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const info = levelsFor(levels, { kid: who, subject: def.subject });
     return (info.groups || []).flatMap((g) => g.items);
   }
-  /** 出一場小怪挑戰的 3 題（同一種題型；數學換數字、其他換題目）；出不了回傳 null */
-  function battleQuestions(def, code) {
-    const sources = monsterSources(islandLevelsFor(def));
-    const rng = createRng(newSeed());
-    const codes = new Set([code]);
-    return buildBattle(sources, code, {
-      rules: monR,
-      skillRules: skillR,
-      keyOf: questionKey,
-      mayBe: (src) => genMayBe(src.type, codes, skillR),
-      make: (src) => generateQuestion(src.type, rng.fork(), { ...levelCfg({ meta: { bank: src.bank } }, genCfg[src.subject] || {}), _batch: {}, _batchCount: 1 }),
-    });
-  }
-  function canFight(def, code) {
-    const k = kid + '|' + def.code + '|' + code;
+  // ---------- 2026-12-12 家長改：小怪不綁題型，五種各 1 隻、隨機分到科目（英語、數學為主），同一種連勝 3 次收服 ----------
+  // 用 function（會提早準備好）：開站時日記、海洋寵物（seaMilestones、seaOwned）比這幾行早就要用到
+  function speciesCodes() { return seaR.species.map((x) => x.code); }
+  function speciesInfo(c) { return seaR.species.find((x) => x.code === c) || { code: c, name: c }; }
+  /** 這座島出得了小怪的題目嗎（出一次就記住） */
+  function canFightIsland(def) {
+    const k = kid + '|' + def.code;
     if (!monFightCache.has(k)) {
       let ok = false;
-      try { ok = !!battleQuestions(def, code); } catch (err) { console.error(err); }
+      try { ok = !!battleQuestions(def); } catch (err) { console.error(err); }
       monFightCache.set(k, ok);
     }
     return monFightCache.get(k);
   }
-  /** 這座島現在上岸的小怪 */
+  /** 抽一座島給這種小怪：照科目的機率（config/monsters.json 的 weights），出不了題目的島不抽 */
+  function rollIsland(species) {
+    const defs = subjects.islands.filter((d) => canFightIsland(d));
+    // 科目用島的代號（english、math…，和 weights 一樣）
+    const subj = pickSubject([...new Set(defs.map((d) => d.code))], stR.weights, Math.random());
+    const pick = defs.filter((d) => d.code === subj);
+    const def = pick[Math.floor(Math.random() * pick.length)] || null;
+    let m = monSpawn.get(kid);
+    if (!m) { m = {}; monSpawn.set(kid, m); }
+    m[species] = def ? def.code : '';
+    return m[species];
+  }
+  function spawnIsland(species) {
+    const m = monSpawn.get(kid);
+    return m && species in m ? m[species] : rollIsland(species);
+  }
+  /** 收服過的（照動物收服的）：[{ species, at }]，連勝從收服以後重新算 */
+  function speciesCatches() {
+    const { active, released } = seaPets(builds.effective(kid), seaR);
+    const codes = speciesCodes();
+    return [...active, ...released].filter((p) => codes.includes(p.code)).map((p) => ({ species: p.code, at: p.at }));
+  }
+  /** 每一種小怪的連勝：{ 動物: { n, ready, today } } */
+  function streaksNow() {
+    const history = ledger.history(kid).map(cleanEntry).filter(Boolean);
+    return monsterStreaks(history, { species: speciesCodes(), from: econ.monsterStreakFrom, catches: speciesCatches(), need: stR.streak, now: Date.now() });
+  }
+  /** 出一場小怪的 3 題：這座島（科目）的題目，有弱點題型先出弱點題型；出不了回傳 null */
+  function battleQuestions(def) {
+    const sources = monsterSources(islandLevelsFor(def));
+    if (!sources.length) return null;
+    const rng = createRng(newSeed());
+    let prefer = [];
+    try {
+      const history = ledger.history(kid).map(cleanEntry).filter(Boolean);
+      prefer = skillStatus(history, { rules: skillR, island: def.code }).weak.map((w) => w.code);
+    } catch (err) { console.error(err); }
+    return buildMixedBattle(sources, {
+      rules: monR,
+      skillRules: skillR,
+      keyOf: questionKey,
+      prefer,
+      mayBe: (src, codes) => genMayBe(src.type, codes, skillR),
+      make: (src) => generateQuestion(src.type, rng.fork(), { ...levelCfg({ meta: { bank: src.bank } }, genCfg[src.subject] || {}), _batch: {}, _batchCount: 1 }),
+    });
+  }
+  /** 這座島現在上岸的小怪：[{ code: 動物, species, n, ready, today }] */
   function monstersOf(def) {
     if (!monsterOn() || !def) return [];
-    const history = ledger.history(kid).map(cleanEntry).filter(Boolean);
-    const st = skillStatus(history, { rules: skillR, island: def.code });
-    return islandMonsters(st, { rules: monR, canFight: (c) => canFight(def, c) });
+    const st = streaksNow();
+    const out = [];
+    for (const c of speciesCodes()) {
+      if (spawnIsland(c) !== def.code) continue;
+      const s = st[c] || { n: 0, ready: false, today: false };
+      out.push({ code: c, species: speciesInfo(c), ...s });
+    }
+    return out;
   }
   /** 全部島上的小怪，給 3D 畫（位置、草地大小從島來） */
   function monsterList() {
     if (!monsterOn() || inGameWorld) return [];
     const out = [];
     const colors = monstersConfig?.look?.colors || {};
+    const T = MON();
     for (const def of subjects.islands) {
       const g = islandsGroup.children.find((x) => x.userData.island === def.code);
       if (!g) continue;
       const wa = walkAreaOf(g);
       for (const m of monstersOf(def)) {
+        const vals = { species: m.species.name, n: m.n, need: stR.streak };
         out.push({
-          key: def.code + '|' + m.code, code: m.code, island: def.code, name: skillName(m.code, skillR, monBanks()),
-          days: m.days, need: m.need, scale: m.scale, color: colors[def.code] || '#8fd4f5', species: speciesOf(m.code, seaR).code,
+          key: def.code + '|' + m.code, code: m.code, island: def.code, name: m.species.name, waiting: m.ready,
+          waitSign: T.readySign || '', door: fill(m.ready ? T.readyDoor : T.streakDoor, vals),
+          days: m.n, need: Math.max(0, stR.streak - m.n), scale: monR.scales[0], color: colors[def.code] || '#8fd4f5', species: m.code,
           cx: wa.cx, cz: wa.cz, grassR: wa.grassR, shape: wa.shape || null, top: wa.top,
           obstacles: [...wa.obstacles, ...wa.trees, ...wa.stones], reachable: reach.has(def.code),
-        });
-      }
-      // 學會了、在岸邊等著被收服的（2026-12-09）
-      for (const w of waitingOf(def)) {
-        const name = skillName(w.code, skillR, monBanks());
-        out.push({
-          key: def.code + '|' + w.code + '|w', code: w.code, island: def.code, name, waiting: true,
-          waitSign: MON().waitSign || '', door: fill(MON().waitDoor || '', { name, species: w.species.name }),
-          days: skillR.learnDays, need: 0, scale: monR.scales[monR.scales.length - 1], color: colors[def.code] || '#8fd4f5', species: w.species.code,
-          cx: wa.cx, cz: wa.cz, grassR: wa.grassR, shape: wa.shape || null, top: wa.top,
-          obstacles: [...wa.obstacles, ...wa.trees, ...wa.stones], reachable: true,
         });
       }
     }
     return out;
   }
-  /** 重算島上的小怪（剛打贏、正在跳回海裡的時候先不動） */
+  /** 重算島上的小怪（剛打完、正在跳回海裡的時候先不動） */
   function refreshMonsters() {
     monView.group.visible = !inGameWorld;
     if (pendingFlee) return;
     try { monView.sync(monsterList()); } catch (err) { console.error(err); }
   }
-  /** 這一場挑戰（給 world/quiz-ui.js 的戰鬥模式） */
-  function monsterLevel(def, m, learned = false) {
-    const qs = battleQuestions(def, m.code);
+  /** 這一場挑戰（給 world/quiz-ui.js 的戰鬥模式）。m：monstersOf 的一隻 */
+  function monsterLevel(def, m) {
+    const qs = battleQuestions(def);
     if (!qs) return null;
-    const name = skillName(m.code, skillR, monBanks());
+    const name = m.species.name;
     const color = monstersConfig?.look?.colors?.[def.code] || '#8fd4f5';
     const T0 = MON();
-    const T = learned ? { ...T0, start: T0.learnedStart || T0.start } : T0; // 學會了的小怪（2026-12-09）：開場說打贏可以收服
+    const vals = { species: name, n: m.n, need: stR.streak, left: Math.max(0, stR.streak - m.n) };
+    const T = { ...T0, start: fill(m.today ? T0.streakStartToday : T0.streakStart, vals) };
     lastMonLv = {
       meta: {
-        id: monsterLevelId(m.code), kid, grade: islandLevelsFor(def)[0]?.meta.grade || '', subject: def.subject, source: T.source || '',
-        name: fill(T.title, { name }),
+        id: speciesLevelId(m.code, def.code), kid, grade: islandLevelsFor(def)[0]?.meta.grade || '', subject: def.subject, source: T.source || '',
+        name: fill(T.streakTitle || T.title, { ...vals, name }),
         battle: {
-          code: m.code, island: def.code, key: def.code + '|' + m.code + (learned ? '|w' : ''), name, days: m.days, need: m.need, text: T, learned,
+          code: m.code, island: def.code, key: def.code + '|' + m.code, name, n: m.n, today: m.today, text: T,
+          skills: battleSkills(qs, skillR),
           head: (state) => battleHead({ name, color, state, T, fill }),
-          onBack: () => monsterBack(),
+          // 打到一半按「離開」：已經答錯 1 題就算打輸（連勝歸零），一題都沒錯就不算（2026-12-12）
+          onBack: (st) => { if (st?.left && Array.isArray(st.hits) && st.hits.includes(false)) monsterLeaveLoss(lv, st.hits); monsterBack(); },
         },
       },
       questions: qs,
     };
+    const lv = lastMonLv;
     return lastMonLv;
   }
-  /** 走到小怪旁邊按「挑戰」、或點小怪 */
+  /** 走到小怪旁邊按「挑戰」、或點小怪（連勝滿了直接問要不要收服） */
   function startMonster(island, code) {
     if (!monsterOn() || quiz.open) return false;
     const def = subjects.islands.find((i) => i.code === island);
     const m = def ? monstersOf(def).find((x) => x.code === code) : null;
     if (!m) { hud.flash(MON().gone || '', 3000); monRefreshAt = 0; return false; }
+    if (m.ready) return openCatch(island, code);
     const lv = monsterLevel(def, m);
     if (!lv) { hud.flash(MON().noQuestions || '', 3000); return false; }
     walker.stop();
@@ -3087,77 +3130,68 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     quiz.start(lv);
     return true;
   }
-  /** 點岸邊學會了的小怪：先打 3 題（打贏 +1，不限次數），打贏才問要不要收服（2026-12-09 家長試玩意見） */
-  function startLearned(island, code) {
-    if (!monsterOn() || quiz.open || !kid) return false;
-    const def = subjects.islands.find((i) => i.code === island);
-    const w = def ? waitingOf(def).find((x) => x.code === code) : null;
-    if (!w) { hud.flash(MON().gone || '', 3000); monRefreshAt = 0; return false; }
-    let lv = null;
-    try { lv = monsterLevel(def, { code, days: skillR.learnDays, need: 0 }, true); } catch (err) { console.error(err); }
-    if (!lv) return openCatch(island, code); // 出不了題目：直接問要不要收服
-    walker.stop();
-    if (hud.isOpen()) backToAll();
-    lastBuilding = null;
-    quiz.start(lv);
-    return true;
-  }
-  /** 一場挑戰結束：記作答紀錄（打贏才記題型對錯）、算歐巴幣、收服了沒、交卷畫面的字 */
+  /** 舊的「岸邊學會了的小怪」已經拿掉（2026-12-12），留著名字給舊的按鈕 */
+  function startLearned(island, code) { return startMonster(island, code); }
+  /** 一場挑戰結束：記作答紀錄（打贏才記題型對錯）、算歐巴幣、連勝、交卷畫面的字 */
   function monsterDone(result, level) {
     const b = level.meta.battle;
     const T = MON();
     const coin = coinName();
     const win = monsterWon(result);
     const summary = { ...resultSummary(result, level), id: newEntryId(), kind: 'monster', score: Math.floor(result.score) };
-    if (win) summary.skills = { [b.code]: [summary.total, 0] };
+    if (win && b.skills) summary.skills = b.skills;
     const rewardText = earn(summary.kid, summary, 'monster');
     try { hooks.onResult?.(summary, null); } catch (err) { console.error(err); }
-    const def = subjects.islands.find((i) => i.code === b.island);
     const backLabel = T.back || '';
+    const now = streaksNow()[b.code] || { n: 0, ready: false };
+    const vals = { species: b.name, n: now.n, need: stR.streak, left: Math.max(0, stR.streak - now.n), stars: '★'.repeat(now.n) + '☆'.repeat(Math.max(0, stR.streak - now.n)) };
+    pendingFlee = b.key;
     if (!win) {
+      const lines = [b.today ? fill(T.streakLoseToday, vals) : (b.n > 0 ? fill(T.streakReset, vals) : ''), T.loseBody].filter(Boolean);
       return {
         battle: {
-          title: fill(T.loseTitle, { name: b.name }),
+          title: fill(T.streakLoseTitle, vals),
           stamp: fill(T.loseStamp, { n: summary.score, t: summary.total }),
-          lines: [T.loseBody].filter(Boolean),
-          againLabel: T.again,
-          again: () => monsterLevel(def, { code: b.code, days: b.days, need: b.need }, !!b.learned),
+          lines,
           backLabel,
         },
       };
     }
-    if (b.learned) {
-      // 已經學會的題型：+1（不限次數），回到島上問要不要收服（2026-12-09）
-      const got = walletOf(summary.kid).events.find((x) => x.id === summary.id)?.coins || 0;
-      const ll = [got ? fill(T.learnedWin, { n: got, coin }) : fill(T.learnedWinNoCoin, { coin }), T.learnedCatchHint];
-      if (testMode) ll.push(TM().noRecord || '');
-      pendingCatch = { island: b.island, code: b.code };
-      return { battle: { title: fill(T.learnedWinTitle, { name: b.name }), stamp: T.winStamp, lines: ll.filter(Boolean), backLabel } };
-    }
-    const at = Date.parse(summary.at) || 0;
-    const history = ledger.history(kid).map(cleanEntry).filter(Boolean);
-    const caught = monsterCatches(history, skillR).some((c) => c.code === b.code && c.at === at);
-    const now = skillStatus(history, { rules: skillR, island: b.island }).weak.find((x) => x.code === b.code);
     const lines = [rewardText || fill(T.winNoCoin, { coin })];
-    if (caught) lines.push(fill(T.caught, { name: b.name }));
-    else if (now) lines.push(fill(T.winDays, { dots: '●'.repeat(now.days) + '○'.repeat(now.need), n: now.need }));
+    if (now.ready) { lines.push(fill(T.streakReady, vals)); pendingCatch = { island: b.island, code: b.code }; }
+    else if (b.today) lines.push(fill(T.streakToday, vals));
+    else lines.push(fill(T.streakWin, vals));
     if (testMode) lines.push(TM().noRecord || '');
-    pendingFlee = b.key;
-    return { battle: { title: fill(caught ? T.caughtTitle : T.winTitle, { name: b.name }), stamp: T.winStamp, lines: lines.filter(Boolean), backLabel } };
+    return { battle: { title: fill(now.ready ? T.streakReadyTitle : T.streakWinTitle, vals), stamp: T.winStamp, lines: lines.filter(Boolean), backLabel } };
   }
-  /** 從戰鬥畫面回到島上：剛打贏的小怪爬到岸邊跳回海裡，跳完再重算、跳祝賀（收服） */
+  /** 打到一半離開、已經答錯過：記一筆打輸（連勝歸零、不給歐巴幣），小怪游走換一座島 */
+  function monsterLeaveLoss(level, hits) {
+    try {
+      const b = level.meta.battle;
+      const right = hits.filter(Boolean).length;
+      const result = { at: new Date().toISOString(), score: right, total: level.questions.length, used: 0, limit: 0, timeUp: false, retry: false, items: [] };
+      const summary = { ...resultSummary(result, level), id: newEntryId(), kind: 'monster', score: right };
+      earn(summary.kid, summary, 'monster');
+      try { hooks.onResult?.(summary, null); } catch (err) { console.error(err); }
+      pendingFlee = b.key;
+    } catch (err) { console.error(err); }
+  }
+  /** 從戰鬥畫面回到島上：小怪跳回海裡，同一種重新抽一座島上岸；連勝滿了問要不要收服 */
   function monsterBack() {
-    if (pendingCatch) {
-      const c = pendingCatch;
-      pendingCatch = null;
-      monRefreshAt = 0;
-      setTimeout(() => openCatch(c.island, c.code), 300);
-      return;
-    }
     const key = pendingFlee;
+    const c = pendingCatch;
+    pendingCatch = null;
+    const code = key ? key.split('|')[1] : '';
+    const after = () => {
+      pendingFlee = null;
+      if (code && !c) rollIsland(code);
+      monRefreshAt = 0;
+      if (c) setTimeout(() => openCatch(c.island, c.code), 300);
+      else setTimeout(checkCelebrate, 300);
+    };
+    if (c) { after(); return; }
     if (!key) { monRefreshAt = 0; setTimeout(checkCelebrate, 300); return; }
-    const done = () => { pendingFlee = null; monRefreshAt = 0; setTimeout(checkCelebrate, 300); };
-    if (!monView.flee(key, done)) done();
+    if (!monView.flee(key, after)) after();
     else hud.flash(MON().fleeFlash || '', 3000);
   }
   /** 收服的日記和祝賀：「收服了『修辭』小怪！」 */
@@ -3166,7 +3200,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const T = MON();
     if (!T.catchTitle) return [];
     const history = ledger.history(kid).map(cleanEntry).filter(Boolean);
-    return monsterCatches(history, skillR).filter((c) => c.at >= econ.monsterFrom).map((c) => {
+    return monsterCatches(history, skillR).filter((c) => c.at >= econ.monsterFrom && c.at < econ.monsterStreakFrom).map((c) => { // 2026-12-12 以後不再用「學會了收服」
       const d = localDate(c.at, calTz);
       const vals = { m: d.month, d: d.day, name: skillName(c.code, skillR, monBanks()), island: islandNames[c.island] || '' };
       return { id: c.id, at: c.at, day: d.year + '-' + String(d.month).padStart(2, '0') + '-' + String(d.day).padStart(2, '0'), art: 'login', title: fill(T.catchTitle, vals), body: fill(T.catchBody, vals), line: fill(T.catchDiary, vals) };
@@ -3196,6 +3230,16 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     for (let i = history.length - 1; i >= 0; i--) { const e = history[i]; if (e?.skills && e.skills[code] && e.island) return e.island; }
     return homeCode;
   }
+  /** 海洋寵物是在哪座島收服的：照動物收服的看收服前最後一場那種小怪在哪座島；舊的照題型 */
+  function islandOfSea(history, p) {
+    if (seaIslandOf.has(p.key)) return seaIslandOf.get(p.key);
+    if (!speciesCodes().includes(p.code)) return islandOfSkill(history, p.code);
+    let best = null;
+    for (const e of history) {
+      if (e?.kind === 'monster' && e.island && Number(e.at) <= p.at && speciesOfLevel(e.level, speciesCodes()) === p.code && (!best || e.at > best.at)) best = e;
+    }
+    return best ? best.island : homeCode;
+  }
   /** 海洋寵物的樣子（給 avatar/pet.js 的 makePet：look 'sea'）。顏色照那座島 */
   function seaLook(species, island) {
     const body = monstersConfig?.look?.colors?.[island] || '#8fd4f5';
@@ -3213,7 +3257,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const pals = petPalettes(list);
     const hist = ledger.history(kid);
     return seaPets(list, seaR).active.map((p) => {
-      const island = islandOfSkill(hist, p.code);
+      const island = islandOfSea(hist, p);
       const base = seaLook(p.species, island);
       const palette = pals.get(p.key) || 0;
       return { code: p.code, key: p.key, name: p.name, breed: p.species.name, species: p.species, at: p.at, palette, base, look: recolored(base, palette, petConf), sea: true, island };
@@ -3223,57 +3267,49 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 按過「下次再說」的題型：{ 題型: 'YYYY-M-D' }（這台裝置；隔天就再來） */
   const seaLaterMap = () => { const m = readJSON(seaLaterKey()); return m && typeof m === 'object' ? m : {}; };
   const todayStr = () => { const d = localDate(Date.now(), calTz); return d.year + '-' + d.month + '-' + d.day; };
-  /** 這座島學會了、在岸邊等著被收服的小怪 */
-  function waitingOf(def) {
-    if (!monsterOn() || !def) return [];
-    const history = ledger.history(kid).map(cleanEntry).filter(Boolean);
-    const st = skillStatus(history, { rules: skillR, island: def.code });
-    const later = seaLaterMap();
-    const today = todayStr();
-    return waitingSea(st, { builds: builds.effective(kid), rules: seaR, from: econ.monsterFrom, later: (c) => later[c] === today, max: monR.maxPerIsland });
-  }
-  /** 點岸邊學會了的小怪：問要不要收服（取名字）；「下次再說」今天回海裡、明天再來 */
+  /** 舊的「學會了在岸邊等」已經拿掉（2026-12-12）：連勝滿了的小怪直接在 monstersOf 裡（ready） */
+  function waitingOf() { return []; }
+  /** 連勝滿了：問要不要收服（取名字）；「下次再說」連勝留著，小怪游回海裡、換一座島上岸 */
   function openCatch(island, code) {
     if (!monsterOn() || quiz.open || !kid) return false;
     const T = MON();
     const def = subjects.islands.find((i) => i.code === island);
-    const w = def ? waitingOf(def).find((x) => x.code === code) : null;
-    if (!w) { hud.flash(T.gone || '', 3000); monRefreshAt = 0; return false; }
+    const m = def ? monstersOf(def).find((x) => x.code === code && x.ready) : null;
+    if (!m) { hud.flash(T.gone || '', 3000); monRefreshAt = 0; return false; }
     walker.stop();
     if (hud.isOpen()) backToAll();
-    const name = skillName(code, skillR, monBanks());
-    const vals = { name, species: w.species.name, wood: seaR.fee.wood, stone: seaR.fee.stone };
+    const vals = { name: m.species.name, species: m.species.name, wood: seaR.fee.wood, stone: seaR.fee.stone, need: stR.streak };
     if (catchState(ownedItems(builds.effective(kid)), seaR) !== 'ready') { hud.flash(fill(T.catchNeedTools, vals), 6000); return false; }
     const n = seaPets(builds.effective(kid), seaR).active.length;
     Object.assign(vals, { n, tw: (n + 1) * seaR.fee.wood, ts: (n + 1) * seaR.fee.stone });
     const who = kid;
-    const key = island + '|' + code + '|w';
+    const key = island + '|' + code;
     shop.showCatch({
-      look: { ...seaLook(w.species, island), size: 1 },
-      title: fill(T.catchAsk, vals),
-      lines: [fill(T.catchLead, vals), fill(T.catchFee, vals), n ? fill(T.catchTotal, vals) : '', T.catchLaterNote || ''].filter(Boolean),
+      look: { ...seaLook(m.species, island), size: 1 },
+      title: fill(T.streakCatchAsk, vals),
+      lines: [fill(T.streakCatchLead, vals), fill(T.catchFee, vals), n ? fill(T.catchTotal, vals) : '', T.streakLaterNote || ''].filter(Boolean),
       chips: [fill(T.catchChip, vals)],
       max: seaR.nameMax,
       okText: T.catchOk || '收服！',
       cancelText: T.catchLater || '下次再說',
     }, (nm) => { if (who === kid) catchSea(island, code, nm); }, () => {
       if (who !== kid) return;
-      const m = seaLaterMap();
-      m[code] = todayStr();
-      store.set(seaLaterKey(), JSON.stringify(m));
-      if (monView.flee(key, () => { monRefreshAt = 0; })) hud.flash(fill(T.catchLaterFlash, vals), 3500);
-      else monRefreshAt = 0;
+      const done = () => { rollIsland(code); monRefreshAt = 0; };
+      if (monView.flee(key, done)) hud.flash(fill(T.streakLaterFlash, vals), 3500);
+      else done();
     });
     return true;
   }
-  /** 收服：記到建設本（寵物，不花錢），小怪跳回海裡，變成海洋寵物在海裡游 */
+  /** 收服：記到建設本（寵物，不花錢），小怪跳回海裡，變成海洋寵物在海裡游；連勝歸零 */
   function catchSea(island, code, name) {
     if (!kid) return false;
     const rec = catchRecord({ id: newEntryId(), at: Date.now(), code, name, builds: builds.effective(kid), rules: seaR });
     if (!rec || !builds.add(kid, rec)) { hud.flash(MON().gone || '', 3000); monRefreshAt = 0; return false; }
     try { hooks.onBuild?.(kid, { ...rec }); } catch (err) { console.error(err); }
+    seaIslandOf.set(rec.key, island);
     const sp = speciesOf(code, seaR);
-    if (!monView.flee(island + '|' + code + '|w', () => { monRefreshAt = 0; })) monRefreshAt = 0;
+    const done = () => { rollIsland(code); monRefreshAt = 0; };
+    if (!monView.flee(island + '|' + code, done)) done();
     syncPets();
     showWallet();
     refreshDiary();
@@ -3309,8 +3345,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       return { id, at, day: d.year + '-' + String(d.month).padStart(2, '0') + '-' + String(d.day).padStart(2, '0'), art: 'login', title: fill(title, v), body: fill(body, v), line: fill(line, v) };
     };
     for (const p of [...active, ...released]) {
-      const vals = { name: p.name, skill: skillName(p.code, skillR, monBanks()), species: p.species.name };
-      out.push(mk(p.key, p.at, T.seaCatchTitle, T.seaCatchBody, T.seaCatchDiary, vals));
+      const bySp = speciesCodes().includes(p.code); // 2026-12-12 起照動物收服（連勝 3 次）
+      const vals = { name: p.name, skill: bySp ? '' : skillName(p.code, skillR, monBanks()), species: p.species.name, need: stR.streak };
+      out.push(bySp ? mk(p.key, p.at, T.streakCatchTitle, T.streakCatchBody, T.streakCatchDiary, vals) : mk(p.key, p.at, T.seaCatchTitle, T.seaCatchBody, T.seaCatchDiary, vals));
       if (p.offAt) out.push(mk(p.key.replace('pet-sea-', 'pet-seaoff-'), p.offAt, T.seaOffTitle, T.seaOffBody, T.seaOffDiary, vals));
     }
     return out;
@@ -3779,7 +3816,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     else if (door.kind === 'play') { if (playMode.start(door)) { door = null; hud.setEnter(null); } } // 盪鞦韆、溜滑梯、溜索（第 3 段）
     else if (door.kind === 'board') openBoard();
     else if (door.kind === 'vending') openVending(); // 販賣機：買飲料（2026-12-05）
-    else if (door.kind === 'monster') { if (door.waiting) startLearned(door.island, door.code); else startMonster(door.island, door.code); } // 錯題小怪（2026-12-07）；學會了的在岸邊等收服（2026-12-09）
+    else if (door.kind === 'monster') { startMonster(door.island, door.code); } // 錯題小怪（2026-12-07）；學會了的在岸邊等收服（2026-12-09）
     else openBuilding(door.island, door.kind, !!door.visit);
   }
 
@@ -3901,7 +3938,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     // 點到寵物：叫一聲（走路模式和地圖模式都一樣），不走過去
     if (!inGameWorld && (!hud.isOpen() || mode === 'walk')) { const p = petAt(e); if (p) { bark(p); return; } }
     // 點到錯題小怪：直接開始挑戰（走路、地圖模式都一樣，還沒蓋橋的島也可以）
-    if (!inGameWorld && (!hud.isOpen() || mode === 'walk')) { const m = monsterAt(e); if (m) { if (m.waiting) startLearned(m.island, m.code); else startMonster(m.island, m.code); return; } }
+    if (!inGameWorld && (!hud.isOpen() || mode === 'walk')) { const m = monsterAt(e); if (m) { startMonster(m.island, m.code); return; } }
     if (mode === 'walk') { tapWalk(e); return; }
     const w = hitAt(e);
     if (!w) return;
@@ -4186,6 +4223,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     putAway: () => (heldItem() ? putAway() !== false : false),
     /** 溜滑梯的特寫鏡頭（2026-12-05）：{ distance, height, lookHeight, yaw } */
     slideCam: (o) => { if (mode === 'walk') rig.follow(playerPoint, o); },
+    zipCam: (getPoint, o) => { if (mode === 'walk') rig.follow(getPoint, o); }, // 溜索快到對面：鏡頭轉向對面高台（2026-12-12）
     setHint: (t) => hud.setHint(t),
     restoreHint: () => hud.setHint(mode === 'map' ? (W.hintMap || text.hint) : touch ? (W.hintTouch || text.hint) : text.hint),
     finish(exit) {
@@ -4351,7 +4389,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       } else if (want?.kind === 'vending') {
         label = VT().door || null;
       } else if (want?.kind === 'monster') {
-        label = (want.waiting ? want.label : fill(MON().door || '', { name: want.name || '' })) || null; // 錯題小怪（2026-12-07）；學會了：收服（2026-12-09）
+        label = want.label || null; // 錯題小怪（2026-12-07）；學會了：收服（2026-12-09）
       } else if (want?.kind === 'chop' || want?.kind === 'dig') {
         label = harvesting ? null : (want.kind === 'chop' ? TY().chopDoor : TY().digDoor) || null;
       } else if (want?.kind === 'bridge') {
@@ -4374,7 +4412,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       footprints: () => footprints.count(), walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,
       pets: () => [...petViews.values()].map((p) => ({ key: p.pet.key, name: p.pet.name, gift: !!p.pet.gift, look: p.look.look, voice: p.look.voice, x: p.walker.x, z: p.walker.z, moving: p.walker.moving, tag: p.tagText, target: !!p.walker.target, size: p.look.size, speed: p.look.speed, body: petBody(p.look), palette: p.pet.palette || 0, color: p.look.colors.body, gather: p.gather?.phase || '', wait: !!p.gather?.fixed, parade: !!p.gather?.parade, slot: p.gather?.parade ? p.gather.slot ?? -1 : -1, cat: p.look.look === 'cat', trick: p.brain.trick ? { name: p.brain.trick.name, t: p.brain.trick.t, dur: p.brain.trick.dur } : null, rotY: p.model.group.rotation.y, heading: p.walker.heading, boost: p.walker.boost })),
       seaPets: () => [...petViews.values()].filter((p) => p.sea).map((p) => ({ key: p.pet.key, name: p.pet.name, species: p.look.species, mode: p.sea.mode, x: p.sea.x, z: p.sea.z, gather: p.gather?.phase || '', wx: p.walker.x, wz: p.walker.z, color: p.look.colors.body, palette: p.pet.palette || 0, y: p.model.group.position.y })),
-      seaTired: () => seaTiredNow(), seaFee: () => seaFeeOf(kid), waiting: () => subjects.islands.map((d) => ({ island: d.code, list: waitingOf(d).map((w) => w.code) })), openCatch, startLearned, catchSea, releaseSea,
+      seaTired: () => seaTiredNow(), seaFee: () => seaFeeOf(kid), waiting: () => subjects.islands.map((d) => ({ island: d.code, list: waitingOf(d).map((w) => w.code) })), streaks: () => streaksNow(), spawn: () => ({ ...(monSpawn.get(kid) || {}) }), rollIsland, openCatch, startLearned, catchSea, releaseSea,
       dragons: () => [...petViews.values()].filter((p) => isDragon(p.look)).map((p) => ({ key: p.pet.key, name: p.pet.name, flight: p.dragon?.flight?.kind || '', ft: p.dragon?.ft || 0, dur: p.dragon?.flight?.duration || 0, roared: !!p.dragon?.roared, y: p.model.group.position.y, x: p.model.group.position.x, z: p.model.group.position.z, edge: p.dragon?.edge || null, wx: p.walker.x, wz: p.walker.z, target: !!p.walker.target, trick: p.brain.trick?.name || '', gather: p.gather?.phase || '', size: p.look.size, color: p.look.colors.body, eye: p.look.colors.eye })),
       dragonFly: (key) => { const p = [...petViews.values()].find((q) => q.pet.key === key && isDragon(q.look)); return !!p && !p.dragon?.flight && dragonIslandFlight(p, area?.pets); },
       petTrick: (key, name) => { const p = [...petViews.values()].find((q) => q.pet.key === key && !q.visit); return !!p && p.brain.forceTrick(name, petAreaWith(p, area?.pets)); },

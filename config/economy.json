@@ -13,6 +13,8 @@
   "_exploreRulesFrom說明": "探險新關卡的規則從這個時間開始（2026-12-04 家長定）。這個時間以前寫的照舊規則算（不影響以前的歐巴幣）；以後寫的照下面 explore 的數字。",
   "raceRulesFrom": "2026-12-08T00:00:00+08:00",
   "monsterRulesFrom": "2026-12-07T17:30:00+08:00",
+  "monsterStreakFrom": "2026-12-12T12:00:00+08:00",
+  "_monsterStreakFrom說明": "2026-12-12 家長改小怪規則：從這個時間開始，小怪不綁題型（五種隨機分到科目）、同一種連勝 3 次（一天最多算 1 次）可以收服；打贏每天前 earn.monsterDailyFull 次 +earn.monsterWin，之後每次 +earn.monsterExtraWin。",
   "_monsterRulesFrom說明": "錯題小怪和新的每日探險任務從這個時間開始（2026-12-07 家長定，模組 B＋D；家長改成 12-07 17:30，Push 是 12-07 下午）。這個時間以前不冒小怪、每日任務照舊 2 關；以後島上冒小怪（打贏 earn.monsterWin），有小怪可以打的日子，每日任務變成「1 關新關卡＋打敗 1 隻小怪」。要比 Push 上線的時間晚，以前那幾天的歐巴幣才不會被重新算。",
   "_raceRulesFrom說明": "搶答賽正確率門檻和弱點題型加給從這個時間開始（2026-12-07 家長定）。這個時間以前玩的照舊算（不影響以前的歐巴幣）；以後玩的照 earn.quizGameMinAccuracy、earn.quizGameWeakBonus，搶答賽也從這個時間起才出弱點題型。",
   "explore": {
@@ -65,6 +67,9 @@
     "quizGameWeakBonus": 1,
     "monsterWin": 8,
     "monsterLearnedWin": 1,
+    "monsterDailyFull": 5,
+    "monsterExtraWin": 1,
+    "_monsterDailyFull說明": "2026-12-12 起（monsterStreakFrom）：每天前 monsterDailyFull 次打贏小怪 +monsterWin，之後每次 +monsterExtraWin，不限次數（避免一直打小怪賺錢）。",
     "_monsterLearnedWin說明": "已經學會的題型（2026-12-09 家長定）：小怪在岸邊等收服，點牠要先打 3 題，打贏給幾枚，不限次數、不算探險任務；打贏以後才問要不要收服。",
     "_monsterWin說明": "錯題小怪（2026-12-07 家長定，monsterRulesFrom 以後才算）：3 題全對打贏小怪給幾枚，同一種題型一天一次；打輸 0 枚、不扣東西。不給寶石。",
     "_quizGame說明": "搶答賽（2026-12-07 家長定，raceRulesFrom 以後玩的才算）：quizGameMinAccuracy＝一場答對的比例不到這個數字（0.5 = 一半），這一場不給歐巴幣（打破紀錄也不給），寶石照給、最高紀錄照記；0 = 不管正確率。quizGameWeakBonus＝答對自己的弱點題型，每題再多給幾枚（算在 quizGameDailyCap 一天上限裡）。"

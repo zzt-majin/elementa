@@ -30,7 +30,16 @@ const DEFAULTS = {
     camBack: { distance: 3.6, height: 0.9, lookHeight: 1.1 },
     camFront: { distance: 2.6, height: 0.25, lookHeight: 1.5 },
   },
-  zipline: { times: 3, climb: 2.2, down: 1.6 },
+  zipline: {
+    times: 3, climb: 2.2, down: 1.6, pan: 1.0,
+    camBack: { distance: 3.6, height: 0.9, lookHeight: 1.1 },
+    camFront: { distance: 2.6, height: 0.25, lookHeight: 1.5 },
+    closeAt: 0.4, closeSpan: 0.2, closeSec: 1.5,
+    close: { distance: 2.4, height: 0.3, lookHeight: 1.3 },
+    arriveTurn: 2.3, arriveMin: 1.2,
+    arrive: { distance: 5.5, height: 1.6, lookHeight: 1.2 },
+    jump: 0.6, jumpSec: 0.55,
+  },
 };
 
 /** config/toys.json 的 play → 規則；數字不合理就用預設 */
@@ -73,6 +82,19 @@ export function playRules(raw = {}) {
       times: num(z.times, D.zipline.times, 1, 10),
       climb: num(z.climb, D.zipline.climb, 0.2, 10),
       down: num(z.down, D.zipline.down, 0.2, 10),
+      // 鏡頭和動作（2026-12-12 家長試玩意見）
+      pan: num(z.pan, D.zipline.pan, 0.2, 10),
+      camBack: camOf(z.camBack, D.zipline.camBack),
+      camFront: camOf(z.camFront, D.zipline.camFront),
+      closeAt: num(z.closeAt, D.zipline.closeAt, 0.05, 0.8),
+      closeSpan: num(z.closeSpan, D.zipline.closeSpan, 0.05, 0.6),
+      closeSec: num(z.closeSec, D.zipline.closeSec, 0.3, 6),
+      close: camOf(z.close, D.zipline.close),
+      arriveTurn: num(z.arriveTurn, D.zipline.arriveTurn, -Math.PI, Math.PI),
+      arriveMin: num(z.arriveMin, D.zipline.arriveMin, 0.3, 6),
+      arrive: camOf(z.arrive, D.zipline.arrive),
+      jump: num(z.jump, D.zipline.jump, 0, 3),
+      jumpSec: num(z.jumpSec, D.zipline.jumpSec, 0.2, 3),
     },
   };
 }
