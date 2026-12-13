@@ -50,6 +50,8 @@ import { createPlayMode } from './play-mode.js';
 import { createCraftMode } from './craft-mode.js';
 import { createBell } from './bell.js';
 import { createEquip, itemPicture } from './equip.js';
+import { createHotbar } from './hotbar-ui.js';
+import { hotbarRules, loadBar, assignSlot, slotOf, pressSlot, barView, wheelList, slotLabel } from '../engine/hotbar.js';
 import { createChestView } from './chest.js';
 import { createFrisbeePlay } from './frisbee.js';
 import { createRpsUI } from './rps-ui.js';
@@ -1463,6 +1465,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (putBtn && wantPut !== putShown) { putShown = wantPut; putBtn.hidden = !wantPut; }
     const wantRing = touch && heldItem() === 'bell' && ok;
     if (ringBtn && wantRing !== ringShown) { ringShown = wantRing; ringBtn.hidden = !wantRing; }
+    if (typeof syncHotbar === 'function') syncHotbar();
   }
   const equipBtn = hudRoot.querySelector('#equip');
   const equip = createEquip({ button: equipBtn, root: hudRoot, hud, text: TY(), onOpen: () => openEquip() });
@@ -1489,7 +1492,70 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       inHand: heldItem(),
       onUse: (code) => useItem(code),
       onPutAway: () => putAway(),
+      hot: (code) => {
+        const bar = barNow();
+        const at = slotOf(bar, code, toyConf.items);
+        const T = TY();
+        const n = at >= 0 ? slotLabel(at) : '';
+        return {
+          at,
+          labels: bar.map((_, i) => slotLabel(i)),
+          taken: bar.map((c) => !!c),
+          title: at >= 0 ? fill((touch && T.hotInTouch) || T.hotIn, { n }) : ((touch && T.hotTitleTouch) || T.hotTitle),
+          onSet: (i) => { saveBar(assignSlot(barNow(), i, code, toyConf.items)); openEquip(code); },
+        };
+      },
     };
+  }
+  var hotReady = false; // eslint-disable-line no-var -- 用 var：開站時比快捷列先被叫到也不會出錯
+  // ---------- 快捷列和道具輪盤（2026-12-13 家長定；規則 engine/hotbar.js、畫面 world/hotbar-ui.js）----------
+  // 排法只記在這台裝置（和「拿在手上」一樣）
+  const hbRules = hotbarRules(toysConfig?.hotbar, toyConf.items);
+  const hbKey = () => 'hotbar.' + kid;
+  const barNow = () => loadBar(kid ? store.get(hbKey()) : null, hbRules, toyConf.items);
+  function saveBar(b) { if (kid) store.set(hbKey(), JSON.stringify(b)); syncHotbar(true); }
+  const ownedNow = () => (kid ? ownedItems(builds.effective(kid)) : []);
+  const hotbar = createHotbar({
+    root: hudRoot, text: TY(), touch,
+    onSlot: (i) => pressHot(i),
+    onAll: () => openWheel(true),
+    onPick: (code) => { if (canThrow() && heldItem() !== code) useItem(code); syncHotbar(true); },
+  });
+  hotReady = true;
+  /** 按快捷列第 i 格（鍵盤數字或點格子） */
+  function pressHot(i) {
+    if (!kid || !canThrow()) return false;
+    const r = pressSlot(barNow()[i], { held: heldItem(), owned: ownedNow(), items: toyConf.items });
+    const T = TY();
+    if (r.act === 'use') useItem(r.code);
+    else if (r.act === 'putAway') putAway();
+    else if (r.why === 'notOwned') hud.flash(fill(T.hotbarNotOwned, { item: itemOf(barNow()[i])?.name || '' }), 3500);
+    else hud.flash(T.hotbarEmpty || '', 4500);
+    syncHotbar(true);
+    return true;
+  }
+  /** 道具輪盤：tap = 平板點「全部」（點一下選）；false = 按住 E */
+  function openWheel(tap) {
+    if (!kid || !canThrow()) return false;
+    const list = wheelList(ownedNow(), toyConf.items);
+    if (!list.length) { hud.flash(TY().hotbarNoItems || '', 4500); return true; }
+    walker.stop();
+    hotbar.openWheel(list, toyConf.items, heldItem(), tap);
+    return true;
+  }
+  let hotSig = '';
+  /** 快捷列：走路模式、沒有打開面板時才出現；有變化才重畫 */
+  function syncHotbar(force = false) {
+    if (!hotReady) return; // 開站時 syncPutAway 會先叫到這裡，那時快捷列還沒做好
+    const owned = ownedNow();
+    const on = !!kid && !inGameWorld && owned.length > 0 && canThrow();
+    const bar = on ? barNow() : [];
+    const held = heldItem();
+    const sig = JSON.stringify([on, bar, held, owned]);
+    if (!force && sig === hotSig) return;
+    hotSig = sig;
+    if (on) hotbar.render(barView(bar, { held, owned, items: toyConf.items }), toyConf.items);
+    hotbar.show(on);
   }
   function openEquip(pick = '') {
     if (paused || growing || inGameWorld) return;
@@ -3829,7 +3895,16 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     // R：拿著鈴鐺時搖鈴；Q：手上的東西收起來
     onRing: () => (heldItem() === 'bell' ? ringBell() : false),
     onPutAway: () => (heldItem() ? putAway() : false),
+    // 1～9、0：快捷列；按住 E：道具輪盤（2026-12-13）
+    onSlot: (i) => pressHot(i),
+    onWheel: (what) => {
+      if (what === 'open') return openWheel(false);
+      if (what === 'release') hotbar.releaseWheel();
+      else hotbar.closeWheel();
+      return true;
+    },
     onEscape() {
+      if (hotbar.wheelOpen()) { hotbar.closeWheel(); return; }
       if (paused || craft?.active() || playMode?.active()) return; // 玩遊樂設施時 world/play-mode.js 自己處理 Esc；作答、看卡時交給那個畫面自己處理；蓋建築、調整位置時 world/craft-mode.js 自己處理
       if (calendar.isOpen()) { calendar.close(); return; }
       if (hud.isOpen()) backToAll();

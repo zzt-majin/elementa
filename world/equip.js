@@ -146,6 +146,23 @@ export function createEquip({ button, root, hud, text = {}, onOpen = () => {} })
       go.type = 'button';
       go.addEventListener('click', () => (held ? st.onPutAway() : st.onUse(chosen)));
       box.append(go);
+      // 放到快捷列（2026-12-13）：按數字放進那一格，再按一次拿掉；別的道具占著的格子顏色淡一點（放進去會換掉）
+      if (st.hot) {
+        const hot = st.hot(chosen);
+        const wrap = el('div', 'equip-hot');
+        wrap.append(el('p', 'equip-hot-title', hot.title));
+        const row = el('div', 'equip-hot-row');
+        hot.labels.forEach((lab, i) => {
+          const nb = el('button', 'hot-num' + (i === hot.at ? ' on' : hot.taken[i] ? ' taken' : ''), lab);
+          nb.type = 'button';
+          nb.setAttribute('aria-pressed', String(i === hot.at));
+          nb.setAttribute('aria-label', fill(i === hot.at ? T.hotRemoveLabel : T.hotPutLabel, { n: lab }));
+          nb.addEventListener('click', () => hot.onSet(i));
+          row.append(nb);
+        });
+        wrap.append(row, el('p', 'equip-hot-tip', T.hotTip || ''));
+        box.append(wrap);
+      }
       nodes.push(box);
     }
     hud.showPanel(nodes, onBack);

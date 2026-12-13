@@ -1334,3 +1334,36 @@ body.test-mode .salon-back { padding-bottom: 62px; }
 .vend-buy:disabled { background: #d9cfd3; color: #7a6a70; }
 .vend-short { margin: 4px 0 8px; }
 @media (max-width: 640px) { .drink-timer { font-size: 14px; padding: 5px 12px; } .vend-buy { width: 100%; } }
+
+/* 快捷列和道具輪盤（2026-12-13，world/hotbar-ui.js） */
+.hotbar { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 3; display: flex; gap: 6px; padding: 6px; border-radius: 16px; background: rgba(255,255,255,.55); }
+.hotbar[hidden] { display: none; }
+.hot-slot { position: relative; width: 50px; height: 50px; display: grid; place-items: center; padding: 0; border-radius: 12px; border: 3px solid #e6dbe0; background: #fff; cursor: pointer; font: 700 13px "Noto Sans TC", sans-serif; color: var(--deep, #5a3d4f); }
+.hot-slot.empty { background: rgba(255,255,255,.6); border-style: dashed; }
+.hot-slot.locked { background: #f1edef; }
+.hot-slot.held { border-color: var(--main, #e2557a); background: #fff0f5; box-shadow: 0 0 0 3px rgba(226,85,122,.25); }
+.hot-key { position: absolute; left: 3px; top: 1px; font: 700 11px "Noto Sans TC", sans-serif; color: #8a7280; }
+.hot-lock { font-size: 20px; color: #b9aab2; }
+.hot-all { width: 56px; background: #fff8e1; border-color: #f0d58a; }
+.hot-all-text { font-size: 14px; }
+.hot-on .hint { bottom: 74px; }
+.hot-on .enter { bottom: 122px; }
+.hot-on .putaway-btn.low { bottom: 80px; }
+@media (pointer: coarse) {
+  .hotbar { left: 10px; transform: none; max-width: calc(100% - 140px); flex-wrap: wrap; }
+  .hot-slot { width: 46px; height: 46px; }
+}
+.hotwheel-back { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(60,30,50,.25); }
+.hotwheel { position: relative; width: min(440px, 88vw); aspect-ratio: 1; border-radius: 50%; background: rgba(255,255,255,.92); border: 4px solid #f3c6d6; }
+.hotwheel-mid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; gap: 4px; text-align: center; font: 500 13px "Noto Sans TC", sans-serif; color: #8a7280; width: 34%; }
+.hotwheel-mid b { font: 700 17px "LXGW WenKai TC", serif; color: var(--deep, #5a3d4f); }
+.hotwheel-item { position: absolute; transform: translate(-50%, -50%); width: 76px; display: grid; justify-items: center; gap: 2px; padding: 6px 2px; border-radius: 14px; border: 3px solid transparent; background: #fff; cursor: pointer; font: 700 13px "Noto Sans TC", sans-serif; color: var(--deep, #5a3d4f); }
+.hotwheel-item.held { border-color: #f3c6d6; }
+.hotwheel-item.hover, .hotwheel-item:focus-visible { border-color: var(--main, #e2557a); background: #fff0f5; }
+.hotwheel-name { white-space: nowrap; }
+.equip-hot { display: grid; gap: 6px; margin-top: 4px; }
+.equip-hot-title { font-weight: 700; color: var(--deep, #5a3d4f); }
+.equip-hot-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.equip-hot-row .hot-num { width: 40px; height: 40px; border-radius: 10px; border: 2px solid #b9dbf3; background: #fff; font: 700 16px "Noto Sans TC", sans-serif; color: #2f6f9f; cursor: pointer; }
+.equip-hot-row .hot-num.taken { background: #eef3f7; color: #8aa2b5; }
+.equip-hot-row .hot-num.on { background: #2f7fb8; border-color: #2f7fb8; color: #fff; }

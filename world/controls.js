@@ -2,7 +2,10 @@
 // 鍵盤：方向鍵和 WASD 走路（照畫面方向），空白鍵（或 Enter）＝畫面下方的「進入」按鈕，Esc 關掉面板。
 // T：拿著飛盤時按住蓄力、放開丟出去（onThrowDown／onThrowUp；視窗失去焦點時 onThrowUp(true) 取消）。
 // R：拿著寵物鈴鐺時搖鈴（onRing）；Q：手上的東西收起來（onPutAway）。
+// 1～9、0：快捷列第幾格（onSlot）；按住 E 打開道具輪盤、放開 E 選（onWheel('open'／'release'／'cancel')）（2026-12-13）。
 // enabled() 回傳 false 時（作答、看卡、面板打開、地圖模式）不攔鍵盤，方向鍵照常捲動頁面。
+import { keyToSlot } from '../engine/hotbar.js';
+
 const KEYS = {
   ArrowUp: [0, 1], KeyW: [0, 1],
   ArrowDown: [0, -1], KeyS: [0, -1],
@@ -10,7 +13,7 @@ const KEYS = {
   ArrowRight: [1, 0], KeyD: [1, 0],
 };
 
-export function createControls({ enabled = () => true, onAction = () => {}, onEscape = () => {}, onThrowDown = () => {}, onThrowUp = () => {}, onRing = () => false, onPutAway = () => false } = {}) {
+export function createControls({ enabled = () => true, onAction = () => {}, onEscape = () => {}, onThrowDown = () => {}, onThrowUp = () => {}, onRing = () => false, onPutAway = () => false, onSlot = () => false, onWheel = () => false } = {}) {
   const down = new Set();
   const typing = (e) => {
     const t = e.target;
@@ -26,6 +29,15 @@ export function createControls({ enabled = () => true, onAction = () => {}, onEs
     }
     if ((e.code === 'KeyR' || e.code === 'KeyQ') && !e.ctrlKey && !e.metaKey && !e.altKey) {
       if (!e.repeat && (e.code === 'KeyR' ? onRing() : onPutAway()) !== false) e.preventDefault();
+      return;
+    }
+    const slot = keyToSlot(e.code);
+    if (slot >= 0 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (!e.repeat && onSlot(slot) !== false) e.preventDefault();
+      return;
+    }
+    if (e.code === 'KeyE' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (!e.repeat && onWheel('open') !== false) e.preventDefault();
       return;
     }
     if (KEYS[e.code]) {
@@ -47,8 +59,9 @@ export function createControls({ enabled = () => true, onAction = () => {}, onEs
   window.addEventListener('keyup', (e) => {
     down.delete(e.code);
     if (e.code === 'KeyT') onThrowUp(false);
+    if (e.code === 'KeyE') onWheel('release');
   });
-  window.addEventListener('blur', () => { down.clear(); onThrowUp(true); });
+  window.addEventListener('blur', () => { down.clear(); onThrowUp(true); onWheel('cancel'); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { down.clear(); onThrowUp(true); } });
 
   return {
