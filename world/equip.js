@@ -30,6 +30,21 @@ function starPoints(cx, cy, R, r) {
 }
 
 /** 裝備的圖（自己畫的）：飛盤 = 外圈紅、內圈藍、正中央白色五角星；寵物鈴鐺 = 金色鐘形鈴鐺＋粉紅蝴蝶結；斧頭、鏟子、魔杖照示意圖 */
+/** 滑板的圖（側面斜斜的）：c = { deck, stripe, wheel }；造型室的顏色卡也用這個 */
+export function boardPicture(c = {}, size = 64) {
+  const svg = svgEl('svg', { viewBox: '0 0 64 64', width: size, height: size, 'aria-hidden': 'true', class: 'item-pic' });
+  const g = svgEl('g', { transform: 'rotate(-18 32 34)' });
+  g.append(
+    svgEl('rect', { x: 6, y: 26, width: 52, height: 12, rx: 6, fill: c.deck || '#ff8fb1', stroke: 'rgba(0,0,0,.25)', 'stroke-width': 1.5 }),
+    svgEl('rect', { x: 12, y: 30.5, width: 40, height: 3, rx: 1.5, fill: c.stripe || '#ffffff' }),
+    svgEl('rect', { x: 14, y: 38, width: 10, height: 3, fill: '#9aa6b2' }),
+    svgEl('rect', { x: 40, y: 38, width: 10, height: 3, fill: '#9aa6b2' }),
+    svgEl('circle', { cx: 19, cy: 45, r: 5, fill: c.wheel || '#ffd166', stroke: 'rgba(0,0,0,.3)', 'stroke-width': 1.5 }),
+    svgEl('circle', { cx: 45, cy: 45, r: 5, fill: c.wheel || '#ffd166', stroke: 'rgba(0,0,0,.3)', 'stroke-width': 1.5 }),
+  );
+  svg.append(g);
+  return svg;
+}
 export function itemPicture(item, size = 64) {
   const c = item?.colors || {};
   const svg = svgEl('svg', { viewBox: '0 0 64 64', width: size, height: size, 'aria-hidden': 'true', class: 'item-pic' });
@@ -44,6 +59,7 @@ export function itemPicture(item, size = 64) {
     );
     return svg;
   }
+  if (item?.code === 'skateboard') return boardPicture(c, size); // 滑板（2026-12-13）
   // 斧頭、鏟子、魔杖（2026-11-29，和示意圖一樣）
   if (item?.code === 'axe') {
     const g = svgEl('g', { transform: 'rotate(35 32 35)' });
@@ -127,11 +143,13 @@ export function createEquip({ button, root, hud, text = {}, onOpen = () => {} })
         grid.append(empty);
         continue;
       }
-      const b = el('button', 'equip-slot' + (code === chosen ? ' on' : '') + (code === st.inHand ? ' held' : ''));
+      const onFeet = item.type === 'board' && !!st.riding; // 滑板踩在腳下（2026-12-13）
+      const b = el('button', 'equip-slot' + (code === chosen ? ' on' : '') + (code === st.inHand || onFeet ? ' held' : ''));
       b.type = 'button';
       b.setAttribute('aria-pressed', String(code === chosen));
       b.append(itemPicture(item, 54), el('span', 'equip-name', item.name));
       if (code === st.inHand) b.append(el('span', 'equip-held', T.held));
+      else if (onFeet) b.append(el('span', 'equip-held', T.riding || T.held));
       b.addEventListener('click', () => show(st, onBack, code));
       grid.append(b);
     }
@@ -140,11 +158,12 @@ export function createEquip({ button, root, hud, text = {}, onOpen = () => {} })
     if (item && st.owned.includes(chosen)) {
       const box = el('section', 'equip-detail');
       box.append(el('b', 'equip-d-name', item.name), el('p', '', item.blurb));
-      const held = st.inHand === chosen;
-      if (held) box.append(el('p', 'equip-d-held', T.heldLine));
-      const go = el('button', 'btn ' + (held ? 'ghost equip-off' : 'equip-use'), held ? T.putAway : T.use);
+      const board = item.type === 'board';
+      const held = board ? !!st.riding : st.inHand === chosen;
+      if (held) box.append(el('p', 'equip-d-held', board ? T.ridingLine : T.heldLine));
+      const go = el('button', 'btn ' + (held ? 'ghost equip-off' : 'equip-use'), board ? (held ? T.rideStop : T.rideUse) : held ? T.putAway : T.use);
       go.type = 'button';
-      go.addEventListener('click', () => (held ? st.onPutAway() : st.onUse(chosen)));
+      go.addEventListener('click', () => (board ? st.onRide?.() : held ? st.onPutAway() : st.onUse(chosen)));
       box.append(go);
       // 放到快捷列（2026-12-13）：按數字放進那一格，再按一次拿掉；別的道具占著的格子顏色淡一點（放進去會換掉）
       if (st.hot) {

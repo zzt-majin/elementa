@@ -51,6 +51,10 @@ import { createCraftMode } from './craft-mode.js';
 import { createBell } from './bell.js';
 import { createEquip, itemPicture } from './equip.js';
 import { createHotbar } from './hotbar-ui.js';
+import { createMonsterArrows } from './monster-arrows-ui.js';
+import { arrowRules, arrowMarks } from '../engine/monster-arrows.js';
+import { skateRules, isBoard, rideBoost, currentBoard, boardState, boardRecord, hasRidden, firstRideRecord, createSkateState, skatePose } from '../engine/skateboard.js';
+import { createSkateboard } from './skateboard3d.js';
 import { hotbarRules, loadBar, assignSlot, slotOf, pressSlot, barView, wheelList, slotLabel } from '../engine/hotbar.js';
 import { createChestView } from './chest.js';
 import { createFrisbeePlay } from './frisbee.js';
@@ -1111,6 +1115,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
 
   // ---------- 寶箱、裝備、飛盤（config/toys.json；world/chest.js、world/equip.js、world/frisbee.js）----------
   const toyConf = toyRules(toysConfig);
+  const skR = skateRules(toysConfig?.skateboard); // 滑板（2026-12-13，engine/skateboard.js）
   const TY = () => text.toys || {};
   const itemOf = (code) => toyConf.items.find((x) => x.code === code) || null;
   const frisbeeItem = itemOf('frisbee') || { code: 'frisbee', name: '', colors: {} };
@@ -1172,6 +1177,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (!t || harvestView.isCut(id)) return false;
     const kind = t.kind;
     if ((kind === 'tree' && held !== 'axe') || (kind === 'stone' && held !== 'shovel')) return false;
+    // 溜滑板時不能砍樹、撿石頭（2026-12-13）：要先下來
+    if (riding()) { pendingHarvest = null; hud.flash(TY().rideNoHarvest || '', 3500); return false; }
     // 木材、石材到上限（2026-12-10）：不砍，只跳訊息，用掉以後才能再砍
     if (harvestFull(materialsNow(), kind, harvestConf)) {
       pendingHarvest = null;
@@ -1356,6 +1363,56 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const bell = createBell({ hand: rightHand, item: bellItem, rules: toyConf, volume: petSound.volume, muted: () => music.muted });
   /** 手上一次只拿一樣：飛盤、鈴鐺、斧頭、鏟子或魔杖 */
   const handTools = createHandTools({ hand: rightHand, items: toyConf.items });
+  // ---------- 滑板（2026-12-13 家長 ok；規則 engine/skateboard.js、模型 world/skateboard3d.js、文件 docs/滑板.md）----------
+  // 滑板踩在腳下、不佔手：踩著沒有記在建設本，只記在這台裝置（和「拿在手上」一樣）
+  const skateView = createSkateboard(skR.palettes[0]);
+  princessModel.group.add(skateView.group);
+  const skState = createSkateState();
+  let rideActive = false; // 這一格是不是真的站在滑板上（玩遊樂設施時先收起來）
+  let boardSig = '';
+  const rideKey = () => 'ride.' + kid;
+  /** 這個小孩是不是踩著滑板（有買、記著踩上去、不在遊戲世界） */
+  function riding() {
+    if (!kid || inGameWorld || store.get(rideKey()) !== '1') return false;
+    return ownedItems(builds.effective(kid)).includes(skR.code);
+  }
+  /** 板子的顏色照造型室最後一次換的（有變化才換） */
+  function syncBoardLook(force = false) {
+    const list = kid ? builds.effective(kid) : [];
+    const sig = kid + '|' + list.length;
+    if (!force && sig === boardSig) return;
+    boardSig = sig;
+    skateView.setColors(skR.palettes[currentBoard(list, skR)] || skR.palettes[0]);
+  }
+  /** 踩上滑板：第一次溜記一筆（日記「第一次溜滑板！」） */
+  function rideOn() {
+    if (!kid || inGameWorld || harvesting || !ownedItems(builds.effective(kid)).includes(skR.code)) return false;
+    store.set(rideKey(), '1');
+    syncBoardLook(true);
+    const list = builds.effective(kid);
+    if (!hasRidden(list)) {
+      const now = Date.now();
+      const rec = firstRideRecord({ id: newEntryId(now), at: now });
+      if (builds.add(kid, rec)) {
+        try { hooks.onBuild?.(kid, { ...rec, name: text.calendar?.skateTitle || '第一次溜滑板' }); } catch (err) { console.error(err); }
+      }
+    }
+    const T = TY();
+    const at = typeof barNow === 'function' ? slotOf(barNow(), skR.code, toyConf.items) : -1;
+    const msg = touch && at >= 0 ? T.rideOnTouch : at >= 0 ? T.rideOn : T.rideOnNoKey;
+    hud.flash(fill(msg, { times: skR.times, n: at >= 0 ? slotLabel(at) : '' }), 6000);
+    if (typeof syncHotbar === 'function') syncHotbar(true);
+    return true;
+  }
+  /** 下滑板（quiet：不跳訊息，例如進遊戲世界） */
+  function rideOff(quiet = false) {
+    if (!kid || store.get(rideKey()) !== '1') return false;
+    store.set(rideKey(), '');
+    if (!quiet) hud.flash(TY().rideOff || '', 2500);
+    if (typeof syncHotbar === 'function') syncHotbar(true);
+    return true;
+  }
+  const toggleRide = () => (riding() ? rideOff() : rideOn());
   const applyHeld = () => {
     const h = heldItem();
     play.setHeld(isFrisbee(toyConf, h) ? h : ''); // 飛盤、銀飛盤、金飛盤
@@ -1478,6 +1535,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 進入遊戲世界前自動解除手中裝備（2026-12-03 家長定） */
   function unequipForGameWorld() {
+    rideOff(true); // 滑板也先下來
     if (!heldItem()) return;
     store.set(heldKey(), '');
     applyHeld();
@@ -1490,6 +1548,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       owned: kid ? ownedItems(builds.effective(kid)) : [],
       slots: toyConf.slots,
       inHand: heldItem(),
+      riding: riding(),
+      onRide: () => { toggleRide(); backToAll(); },
       onUse: (code) => useItem(code),
       onPutAway: () => putAway(),
       hot: (code) => {
@@ -1507,6 +1567,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       },
     };
   }
+  var monArrowErr = false; // eslint-disable-line no-var
+  var monArrowView = null; // eslint-disable-line no-var -- 小怪箭頭：做好以前每一格都先跳過
   var hotReady = false; // eslint-disable-line no-var -- 用 var：開站時比快捷列先被叫到也不會出錯
   // ---------- 快捷列和道具輪盤（2026-12-13 家長定；規則 engine/hotbar.js、畫面 world/hotbar-ui.js）----------
   // 排法只記在這台裝置（和「拿在手上」一樣）
@@ -1519,15 +1581,41 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     root: hudRoot, text: TY(), touch,
     onSlot: (i) => pressHot(i),
     onAll: () => openWheel(true),
-    onPick: (code) => { if (canThrow() && heldItem() !== code) useItem(code); syncHotbar(true); },
+    onPick: (code) => { if (canThrow()) { if (isBoard(toyConf.items, code)) toggleRide(); else if (heldItem() !== code) useItem(code); } syncHotbar(true); },
   });
   hotReady = true;
+  // ---------- 小怪箭頭（2026-12-13 家長 ok；規則 engine/monster-arrows.js、畫面 world/monster-arrows-ui.js）----------
+  const monArrowR = arrowRules(monstersConfig?.arrows);
+  monArrowView = createMonsterArrows({ root: hudRoot, rules: monArrowR });
+  const monArrowV = new THREE.Vector3();
+  /** 每一格：走路模式、在自己的群島上才標；其他時候收起來 */
+  function stepMonArrows() {
+    if (!monArrowView) return;
+    if (!kid || inGameWorld || onVisit || !canThrow() || !monsterOn()) { monArrowView.hide(); return; }
+    const cam = view.camera;
+    cam.updateMatrixWorld();
+    const w = hudRoot.clientWidth || window.innerWidth;
+    const h = hudRoot.clientHeight || window.innerHeight;
+    const p = playerPoint();
+    const list = [];
+    for (const mk of monView.marks()) {
+      monArrowV.set(mk.x, mk.y, mk.z).applyMatrix4(cam.matrixWorldInverse);
+      const front = monArrowV.z < 0;
+      const dx = monArrowV.x;
+      const dy = -monArrowV.y;
+      monArrowV.set(mk.x, mk.y, mk.z).project(cam);
+      list.push({ ...mk, dist: Math.hypot(mk.x - p.x, mk.z - p.z), sx: (monArrowV.x + 1) / 2 * w, sy: (1 - monArrowV.y) / 2 * h, front, dx, dy });
+    }
+    monArrowView.show(arrowMarks(list, { w, h, hot: hudRoot.classList.contains('hot-on'), rules: monArrowR, label: MON().arrowLabel }));
+  }
   /** 按快捷列第 i 格（鍵盤數字或點格子） */
   function pressHot(i) {
     if (!kid || !canThrow()) return false;
-    const r = pressSlot(barNow()[i], { held: heldItem(), owned: ownedNow(), items: toyConf.items });
+    const r = pressSlot(barNow()[i], { held: heldItem(), owned: ownedNow(), items: toyConf.items, riding: riding() });
     const T = TY();
-    if (r.act === 'use') useItem(r.code);
+    if (r.act === 'ride') rideOn();
+    else if (r.act === 'getOff') rideOff();
+    else if (r.act === 'use') useItem(r.code);
     else if (r.act === 'putAway') putAway();
     else if (r.why === 'notOwned') hud.flash(fill(T.hotbarNotOwned, { item: itemOf(barNow()[i])?.name || '' }), 3500);
     else hud.flash(T.hotbarEmpty || '', 4500);
@@ -1551,10 +1639,11 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const on = !!kid && !inGameWorld && owned.length > 0 && canThrow();
     const bar = on ? barNow() : [];
     const held = heldItem();
-    const sig = JSON.stringify([on, bar, held, owned]);
+    const ride = riding();
+    const sig = JSON.stringify([on, bar, held, owned, ride]);
     if (!force && sig === hotSig) return;
     hotSig = sig;
-    if (on) hotbar.render(barView(bar, { held, owned, items: toyConf.items }), toyConf.items);
+    if (on) hotbar.render(barView(bar, { held, owned, items: toyConf.items, riding: ride }), toyConf.items);
     hotbar.show(on);
   }
   function openEquip(pick = '') {
@@ -1668,7 +1757,29 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       ...st,
       onApply: (draft) => applySalonStyle(draft),
       onSwitchShopTab: (t) => openShop(t),
+      board: boardNow(),
     };
+  }
+  /** 造型室「🛹 滑板」頁（2026-12-13）：換板面和輪子的顏色，價錢和換公主造型一樣 */
+  function boardNow() {
+    const list = kid ? builds.effective(kid) : [];
+    const w = kid ? walletOf(kid) : { coins: 0, gems: {} };
+    const owned = !!kid && ownedItems(list).includes(skR.code);
+    return { ...boardState({ kid, wallet: w, builds: list, salon: salonConf, owned }), owned, current: currentBoard(list, skR), palettes: skR.palettes, onApply: (i) => applyBoard(i) };
+  }
+  function applyBoard(i) {
+    if (!kid) return false;
+    const list = builds.effective(kid);
+    if (i === currentBoard(list, skR)) return false;
+    const st = boardState({ kid, wallet: walletOf(kid), builds: list, salon: salonConf, owned: ownedItems(list).includes(skR.code) });
+    if (st.state !== 'ready') return false;
+    const rec = boardRecord({ id: newEntryId(), at: Date.now(), palette: i, price: st.price, rules: skR, existing: list });
+    if (!rec || !builds.add(kid, rec)) return false;
+    try { hooks.onBuild?.(kid, { ...rec, name: SL().boardSheet || '換滑板顏色' }); } catch (err) { console.error(err); }
+    showWallet();
+    syncBoardLook(true);
+    hud.flash(testMode ? (SL().boardDoneTest || '') : (SL().boardDone || ''), 5000);
+    return true;
   }
   function openSalon() {
     if (paused || growing) return;
@@ -3140,7 +3251,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         const vals = { species: m.species.name, n: m.n, need: stR.streak };
         out.push({
           key: def.code + '|' + m.code, code: m.code, island: def.code, name: m.species.name, waiting: m.ready,
-          waitSign: T.readySign || '', door: fill(m.ready ? T.readyDoor : T.streakDoor, vals),
+          waitSign: T.readySign || '', today: !!m.today, door: fill(m.ready ? T.readyDoor : T.streakDoor, vals),
           days: m.n, need: Math.max(0, stR.streak - m.n), scale: monR.scales[0], color: colors[def.code] || '#8fd4f5', species: m.code,
           cx: wa.cx, cz: wa.cz, grassR: wa.grassR, shape: wa.shape || null, top: wa.top,
           obstacles: [...wa.obstacles, ...wa.trees, ...wa.stones], reachable: reach.has(def.code),
@@ -4156,8 +4267,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     ghost: toysConfig?.craft?.ghost || {},
     touch,
     text: TY,
-    canBuild: (o = {}) => !inGameWorld && !!kid && heldItem() === 'wand' && toolsReady(ownedItems(builds.effective(kid))) && !onVisit && mode === 'walk' && !paused && (o.panel || !hud.isOpen()) && !growing && !harvesting && !calendar.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !!area && !playMode?.active(),
+    canBuild: (o = {}) => !inGameWorld && !!kid && heldItem() === 'wand' && !riding() && toolsReady(ownedItems(builds.effective(kid))) && !onVisit && mode === 'walk' && !paused && (o.panel || !hud.isOpen()) && !growing && !harvesting && !calendar.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !!area && !playMode?.active(),
     hasKid: () => !!kid,
+    buildBlocked: () => { if (kid && riding() && heldItem() === 'wand') hud.flash(TY().rideNoBuild || '', 3500); }, // 溜滑板時按 B：提示先下來
     showAdjust: () => !inGameWorld && !!kid && mode === 'walk' && !paused && !growing && !boardUI?.isOpen() && !salonUI?.isOpen && !!area && !playMode?.active(),
     canAdjust: () => (inGameWorld || !kid || !area ? 'adjustBusy' : onVisit ? 'adjustNoVisit' : mode !== 'walk' || paused || growing || harvesting || calendar.isOpen() || boardUI?.isOpen() || salonUI?.isOpen || playMode?.active() ? 'adjustBusy' : ''),
     mats: () => materialsNow(),
@@ -4366,6 +4478,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     stepGrowing(dt);
     playMode?.update(dt, t);
     vendLift = vendFx.update(dt, { playing: !!playMode?.active() });
+    // 滑板：比走路快 skR.times 倍，喝草莓飲料時照快的（vendFx 每一格會先設好 boost）
+    rideActive = riding() && !playMode?.active();
+    if (rideActive) { walker.boost = rideBoost(walker.boost, skR.times); syncBoardLook(); }
+    skateView.show(rideActive);
     stepPrincess(dt);
     if (!inGameWorld) {
       // 錯題小怪：每 8 秒重算一次哪些要上岸（換小孩、換日、雲端合併紀錄都會跟上），每一格爬來爬去
@@ -4423,17 +4539,19 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const ground = surfaceAt(walker, area, area.top);
       // 走下沙灘時慢慢降下去，不會一下子掉下去；喝了葡萄飲料漂在空中（vendLift）
       const y = princessModel.group.position.y;
-      const gy = ground.y + vendLift;
+      const gy = ground.y + vendLift + (rideActive ? skR.lift * princessModel.group.scale.y : 0); // 踩著滑板高一點
       princessModel.group.position.set(walker.x, Math.abs(y - gy) > 0.8 ? gy : y + (gy - y) * Math.min(1, dt * 12), walker.z);
-      footprints.step(walker, walker.heading, !inGameWorld && ground.beach && walker.moving > 0.2 && !vendFx.floating(), ground.y);
+      footprints.step(walker, walker.heading, !inGameWorld && ground.beach && walker.moving > 0.2 && !vendFx.floating() && !rideActive, ground.y);
       princessModel.group.rotation.y = walker.heading;
       if (walker.moving > 0.2) markActive(); // 今天有來玩（一天只記一次）
     }
-    princessModel.animate(dt, walker.moving);
+    princessModel.animate(dt, walker.moving, rideActive ? skatePose(skState, dt, walker.moving, skR) : null);
+    if (rideActive) skateView.update(dt, walker.moving);
     play?.pose(walker.moving > 0.2);
     vendFx.pose(); // 喝飲料的手勢
     syncThrow();
     syncPutAway();
+    try { stepMonArrows(); } catch (err) { monArrowView?.hide(); if (!monArrowErr) { monArrowErr = true; console.error(err); } }
     craft?.sync();
     // 站在姐妹的群島上：上方中間「拜訪中・不記成績」
     const nowVisit = !!(area && roadInfo && groundUnder(walker, area)?.visit);
@@ -4483,7 +4601,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   return {
     ...api, openIsland, openBuilding, backToAll, setMode, resetView, mode: () => mode, quiz, cards: cardsUI, race: raceUI, bigTwo: bigTwoUI, boardUI, openBoard, openGameWorldPortal, enterGameWorld, exitGameWorld, openGameWorldRecords, enterTestMode, exitTestMode, testMode: () => testMode, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
     /** 檢查用（自動測試讀小公主在哪、走得到哪些島）；網站本身不用 */
-    debug: { monsters: () => monView.debug(), battle: () => (lastMonLv ? lastMonLv.questions.map((q) => (q.type === '選擇' ? { pick: q.options.findIndex((o) => o.correct) } : { ans: (q.answers || [])[0] ?? '' , tiles: Array.isArray(q.tiles) })) : null), monsterList, startMonster, refreshMonsters: () => { monRefreshAt = 0; }, focusNow, news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory, openLoginInfo, progressNow,
+    debug: { monsters: () => monView.debug(), arrows: () => monArrowView?.debug() || [], ride: () => ({ on: riding(), active: rideActive, boost: walker.boost, y: princessModel.group.position.y, board: skateView.group.visible }), rideOn, rideOff, battle: () => (lastMonLv ? lastMonLv.questions.map((q) => (q.type === '選擇' ? { pick: q.options.findIndex((o) => o.correct) } : { ans: (q.answers || [])[0] ?? '' , tiles: Array.isArray(q.tiles) })) : null), monsterList, startMonster, refreshMonsters: () => { monRefreshAt = 0; }, focusNow, news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory, openLoginInfo, progressNow,
       footprints: () => footprints.count(), walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,
       pets: () => [...petViews.values()].map((p) => ({ key: p.pet.key, name: p.pet.name, gift: !!p.pet.gift, look: p.look.look, voice: p.look.voice, x: p.walker.x, z: p.walker.z, moving: p.walker.moving, tag: p.tagText, target: !!p.walker.target, size: p.look.size, speed: p.look.speed, body: petBody(p.look), palette: p.pet.palette || 0, color: p.look.colors.body, gather: p.gather?.phase || '', wait: !!p.gather?.fixed, parade: !!p.gather?.parade, slot: p.gather?.parade ? p.gather.slot ?? -1 : -1, cat: p.look.look === 'cat', trick: p.brain.trick ? { name: p.brain.trick.name, t: p.brain.trick.t, dur: p.brain.trick.dur } : null, rotY: p.model.group.rotation.y, heading: p.walker.heading, boost: p.walker.boost })),
       seaPets: () => [...petViews.values()].filter((p) => p.sea).map((p) => ({ key: p.pet.key, name: p.pet.name, species: p.look.species, mode: p.sea.mode, x: p.sea.x, z: p.sea.z, gather: p.gather?.phase || '', wx: p.walker.x, wz: p.walker.z, color: p.look.colors.body, palette: p.pet.palette || 0, y: p.model.group.position.y })),

@@ -110,7 +110,7 @@ ok(/'裝備':\s*'item'/.test(gs), 'Apps Script 的建設類型有「裝備」');
 // 2026-11-29 寵物鈴鐺：商店「道具」賣 300 歐巴幣
 const bellIt = R.items.find((i) => i.code === 'bell');
 ok(bellIt && bellIt.price === 300 && bellIt.name === '寵物鈴鐺', '寵物鈴鐺 300 歐巴幣');
-ok(shopItems(R).map((i) => i.code).join() === 'bell' && R.items[0].price === 0, '商店只賣鈴鐺（飛盤是寶箱裡的）');
+ok(shopItems(R).map((i) => i.code).join() === 'bell,skateboard' && R.items[0].price === 0, '商店賣鈴鐺和滑板（飛盤是寶箱裡的）');
 ok(R.bell.stay === 10 && R.bell.radius > 0 && R.bell.hurry > 1, '鈴鐺：坐 10 秒、跑快一點');
 const bRec = itemRecord({ id: 'bell1', at: 5, code: 'bell', coins: 300 });
 ok(bRec.kind === 'item' && bRec.key === 'item-bell' && bRec.coins === 300 && cleanBuild(bRec)?.coins === 300, '買的那一筆 coins 是 300');

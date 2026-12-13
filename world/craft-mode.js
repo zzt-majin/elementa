@@ -438,7 +438,7 @@ export function createCraftMode(ctx) {
     if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (!state) {
-      if (e.code === 'KeyB' && !e.repeat && ctx.canBuild()) { if (openMenu()) e.preventDefault(); }
+      if (e.code === 'KeyB' && !e.repeat) { if (ctx.canBuild()) { if (openMenu()) e.preventDefault(); } else ctx.buildBlocked?.(); } // 溜滑板時：提示先下來（2026-12-13）
       return;
     }
     let used = true;

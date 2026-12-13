@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { makePrincess } from '../avatar/princess.js';
 import { drawFaceFeatureIcon } from '../avatar/face-draw.js';
 import { resolveColor } from '../avatar/wardrobe.js';
+import { boardPicture } from './equip.js';
 import {
   FACE_CATEGORIES,
   CLOTH_CATEGORIES,
@@ -385,7 +386,9 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
       bottom: saved.bottom > 0 ? saved.bottom : rules.defaults.bottom,
     };
 
-    let groupTab = 'face'; // 'face' | 'cloth'
+    let groupTab = 'face'; // 'face' | 'cloth' | 'board'（滑板顏色，2026-12-13）
+    let boardDraft = st.board ? st.board.current : 0;
+    let boardArmed = false;
     let activeCat = 'eye';
     let zoomMode = 'face';
     let armed = false;
@@ -519,6 +522,10 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
     btnFace.type = 'button';
     btnCloth.type = 'button';
     groupBar.append(btnFace, btnCloth);
+    // 🛹 滑板（2026-12-13）：買了滑板才有這一頁
+    const btnBoard = el('button', 'salon-group-btn', t.groupBoard || '🛹 滑板');
+    btnBoard.type = 'button';
+    if (st.board?.owned) groupBar.append(btnBoard);
 
     const subBar = el('div', 'salon-sub-bar');
     const noteLine = el('p', 'salon-note');
@@ -549,15 +556,24 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
       renderControls();
     }
 
+    btnBoard.addEventListener('click', () => {
+      groupTab = 'board';
+      boardDraft = getState().board?.current ?? 0;
+      boardArmed = false;
+      renderControls();
+      renderFooter();
+    });
     btnFace.addEventListener('click', () => {
       groupTab = 'face';
       if (!FACE_CATEGORIES.includes(activeCat)) selectCategory('eye');
       else renderControls();
+      renderFooter();
     });
     btnCloth.addEventListener('click', () => {
       groupTab = 'cloth';
       if (!CLOTH_CATEGORIES.includes(activeCat)) selectCategory('outfit');
       else renderControls();
+      renderFooter();
     });
 
     function onPick(category, value) {
@@ -572,9 +588,34 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
       renderFooter();
     }
 
+    /** 滑板顏色：12 組卡片（板面＋輪子） */
+    function renderBoard() {
+      const b = getState().board || { palettes: [], current: 0 };
+      subBar.replaceChildren();
+      colorBar.hidden = true;
+      noteLine.hidden = false;
+      noteLine.textContent = t.boardIntro || '';
+      grid.replaceChildren();
+      b.palettes.forEach((pal, i) => {
+        const on = i === boardDraft;
+        const card = el('button', 'salon-card board-card' + (on ? ' on' : ''));
+        card.type = 'button';
+        card.dataset.id = String(i);
+        card.setAttribute('aria-pressed', String(on));
+        const pic = el('div', 'salon-card-pic');
+        pic.append(boardPicture(pal, 64));
+        card.append(pic, el('span', 'salon-card-name', pal.name));
+        if (i === b.current) card.append(el('span', 'salon-card-now', t.boardNow || ''));
+        card.addEventListener('click', () => { boardDraft = i; boardArmed = false; renderBoard(); renderFooter(); });
+        grid.append(card);
+      });
+    }
+
     function renderControls() {
       btnFace.classList.toggle('on', groupTab === 'face');
       btnCloth.classList.toggle('on', groupTab === 'cloth');
+      btnBoard.classList.toggle('on', groupTab === 'board');
+      if (groupTab === 'board') { renderBoard(); return; }
 
       // 子分類頁籤
       const cats = groupTab === 'face' ? FACE_CATEGORIES : CLOTH_CATEGORIES;
@@ -675,8 +716,54 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
       }
     }
 
+    /** 滑板頁的結帳列：價錢和換公主造型一樣 */
+    function renderBoardFooter() {
+      const b = st.board;
+      const cn = coinName();
+      const gCode = b.price?.gemCode || 'math';
+      const gInfo = gemInfo(gCode);
+      const gCount = b.price?.gemCount || 0;
+      const priceText = gCount > 0 ? `${b.price.coins} ${cn} ＋ ${gCount} ${gInfo.name}` : `${b.price.coins} ${cn}`;
+      footer.replaceChildren();
+      const info = el('div', 'salon-foot-info');
+      const costRow = el('div', 'salon-cost-line');
+      costRow.append(el('strong', '', fill(t.boardCost || '{price}', { price: priceText })));
+      const haveRow = el('div', 'salon-have-line');
+      haveRow.textContent = fill(t.haveLine || '', { coins: st.wallet?.coins || 0, coin: cn, gemN: st.wallet?.gems?.[gCode] || 0, gem: gInfo.name });
+      info.append(costRow, haveRow);
+      const act = el('div', 'salon-foot-act');
+      const same = boardDraft === b.current;
+      if (b.state === 'locked' || b.state === 'notOwned') {
+        act.append(el('span', 'salon-warn', t.locked || ''));
+      } else if (same) {
+        act.append(el('span', 'salon-same', t.boardSame || ''));
+      } else if (b.state === 'short') {
+        const lacks = [];
+        if (b.short?.coins > 0) lacks.push(`${b.short.coins} ${cn}`);
+        for (const [k, v] of Object.entries(b.short?.gems || {})) if (v > 0) lacks.push(`${v} 顆${gemInfo(k).name}`);
+        const btn = el('button', 'btn salon-apply', fill(t.boardApply || '', { price: priceText }));
+        btn.type = 'button';
+        btn.disabled = true;
+        act.append(el('p', 'salon-warn', fill(t.shortPrompt || '', { short: lacks.join('、') })), btn);
+      } else {
+        const btn = el('button', 'btn salon-apply' + (boardArmed ? ' sure' : ''), boardArmed ? (t.applySure || '') : fill(t.boardApply || '', { price: priceText }));
+        btn.type = 'button';
+        btn.addEventListener('click', () => {
+          if (!boardArmed) { boardArmed = true; renderFooter(); return; }
+          btn.disabled = true;
+          b.onApply?.(boardDraft);
+          boardArmed = false;
+          renderControls();
+          renderFooter();
+        });
+        act.append(btn);
+      }
+      footer.append(info, act);
+    }
+
     function renderFooter() {
       st = getState();
+      if (groupTab === 'board' && st.board) { renderBoardFooter(); return; }
       const cn = coinName();
       const gCode = st.price?.gemCode || 'math';
       const gInfo = gemInfo(gCode);

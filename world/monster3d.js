@@ -36,7 +36,7 @@ function makeSign(name, days, need, color, sub = '') {
 /**
  * scene：要放進去的場景；look：config/monsters.json 的 look。
  * 回傳 { group, sync(list), update(dt, t), doors(), pickOf(object), flee(key), debug() }
- *   list：[{ key, code, island, name, days, need, scale, color, species, waiting, waitSign, door, cx, cz, grassR, shape（島的形狀，2026-12-12）, top, obstacles, reachable }]
+ *   list：[{ key, code, island, name, days, need, scale, color, species, waiting, waitSign, door, cx, cz, grassR, shape（島的形狀，2026-12-12）, top, obstacles, reachable, today（今天算過連勝，箭頭變淡） }]
  */
 export function createMonsterView({ scene, look = {} }) {
   const group = new THREE.Group();
@@ -213,6 +213,15 @@ export function createMonsterView({ scene, look = {} }) {
       v.face = Math.atan2(ox, oz);
       v.body.rotation.y = v.face;
       return true;
+    },
+    /** 小怪箭頭用：每一隻（正在跳海的不算）的位置，y 是牌子上面一點（世界座標） */
+    marks() {
+      const out = [];
+      for (const v of views.values()) {
+        if (v.flee) continue;
+        out.push({ key: v.def.key, name: v.def.name, color: v.def.color || '#8fd4f5', today: !!v.def.today, x: v.x, y: v.def.top + size * v.def.scale + signY + 0.75, z: v.z });
+      }
+      return out;
     },
     has(key) { return views.has(key); },
     debug() {

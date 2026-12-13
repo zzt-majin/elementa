@@ -1367,3 +1367,18 @@ body.test-mode .salon-back { padding-bottom: 62px; }
 .equip-hot-row .hot-num { width: 40px; height: 40px; border-radius: 10px; border: 2px solid #b9dbf3; background: #fff; font: 700 16px "Noto Sans TC", sans-serif; color: #2f6f9f; cursor: pointer; }
 .equip-hot-row .hot-num.taken { background: #eef3f7; color: #8aa2b5; }
 .equip-hot-row .hot-num.on { background: #2f7fb8; border-color: #2f7fb8; color: #fff; }
+
+/* 小怪箭頭（2026-12-13，world/monster-arrows-ui.js）：畫面外的小怪在邊緣畫箭頭，畫面裡的頭上畫上下跳的小三角形 */
+#hud > .mon-arrows { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+.mon-arrow { position: absolute; left: 0; top: 0; width: 0; height: 0; transition: opacity .3s; }
+.mon-arrow .tip { position: absolute; left: 0; top: 0; width: 0; height: 0; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 1px 3px rgba(0,0,0,.35)); }
+.mon-arrow.edge .tip { margin: -14px 0 0 -12px; border-top: 14px solid transparent; border-bottom: 14px solid transparent; border-left: 24px solid var(--c, #8fd4f5); transform-origin: 12px 14px; }
+.mon-arrow.head .tip { margin: -16px 0 0 -10px; border-left: 10px solid transparent; border-right: 10px solid transparent; border-top: 16px solid var(--c, #8fd4f5); animation: mon-bob .9s ease-in-out infinite alternate; }
+@keyframes mon-bob { from { transform: translateY(0); } to { transform: translateY(var(--bob, -6px)); } }
+.mon-arrow .lbl { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 15px; font-weight: 700; line-height: 1.2; padding: 3px 9px; border-radius: 12px; background: rgba(255, 248, 240, .93); color: #5a3d4f; border: 2px solid var(--c, #8fd4f5); box-shadow: 0 2px 6px rgba(0,0,0,.15); }
+.mon-arrow.head .lbl { display: none; }
+@media (max-width: 600px) { .mon-arrow .lbl { font-size: 13px; padding: 2px 7px; } }
+
+/* 造型室「🛹 滑板」頁（2026-12-13）：現在的顏色那一張卡片右上角的小牌子 */
+.salon-card.board-card { position: relative; }
+.salon-card-now { position: absolute; top: 4px; right: 4px; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 8px; background: #ff8fb1; color: #fff; }

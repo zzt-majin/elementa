@@ -746,8 +746,9 @@ export function makePrincess(colors, look = {}) {
       faceTexClosed?.dispose?.();
       disposeTree(group);
     },
-    /** speed：每秒走幾公尺（0 = 停著） */
-    animate(dt, speed) {
+    /** speed：每秒走幾公尺（0 = 停著）；pose：外面算好的姿勢（溜滑板，engine/skateboard.js 的 skatePose），有給就用它 */
+    animate(dt, speed, pose = null) {
+      if (pose) { stepPrincessPose(motion, dt, 0); applyPose(pose); return; }
       applyPose(stepPrincessPose(motion, dt, speed));
     },
   };

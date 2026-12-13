@@ -82,10 +82,16 @@ export function assignSlot(bar, idx, code, items = []) {
  *   { act: 'use', code }      拿出來（手上原本的自動收起來）
  *   { act: 'putAway' }        收起來
  *   { act: 'none', why }      why = 'empty'（空的格子）或 'notOwned'（還沒有這個道具）
+ *   { act: 'ride', code }     腳下的道具（type 'board'，滑板，2026-12-13）：踩上去（手上拿的不動）
+ *   { act: 'getOff' }         腳下的道具：已經踩著，下來
  */
-export function pressSlot(code, { held = '', owned = [], items = [] } = {}) {
+export function pressSlot(code, { held = '', owned = [], items = [], riding = false } = {}) {
   const c = slotCode(code, items);
   if (!c) return { act: 'none', why: 'empty' };
+  if (items.some((i) => i.code === c && i.type === 'board')) {
+    if (!owned.includes(c)) return { act: 'none', why: 'notOwned' };
+    return riding ? { act: 'getOff' } : { act: 'ride', code: c };
+  }
   const fr = frisbeeCodes(items);
   if (fr.includes(c)) {
     const mine = fr.filter((x) => owned.includes(x));
@@ -101,11 +107,13 @@ export function pressSlot(code, { held = '', owned = [], items = [] } = {}) {
 /**
  * 快捷列每一格畫什麼：{ code（格子存的）, show（要畫哪一個道具的圖）, owned, held }
  *   飛盤那一格：拿著哪一種就畫那一種，沒拿就畫第一種有的
+ *   滑板（腳下的道具）那一格：踩著的時候 held
  */
-export function barView(bar, { held = '', owned = [], items = [] } = {}) {
+export function barView(bar, { held = '', owned = [], items = [], riding = false } = {}) {
   const fr = frisbeeCodes(items);
   return bar.map((code) => {
     if (!code) return { code: '', show: '', owned: false, held: false };
+    if (items.some((i) => i.code === code && i.type === 'board')) return { code, show: code, owned: owned.includes(code), held: !!riding && owned.includes(code) };
     if (fr.includes(code)) {
       const mine = fr.filter((x) => owned.includes(x));
       const isHeld = fr.includes(held) && mine.includes(held);

@@ -8,6 +8,7 @@ import { loginSummary } from './login.js';
 import { wandReadyAt } from './harvest.js';
 import { parseCraft } from './craft.js';
 import { firstPlayType } from './playground.js';
+import { isFirstRide } from './skateboard.js';
 
 const NUM = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
 /** 1 → 一、12 → 十二 */
@@ -87,6 +88,14 @@ export function milestones({ builds = [], plan = [], names = {}, text = {}, time
       continue;
     }
     if (b.kind === 'place') {
+      // 第一次溜滑板（2026-12-13）：「12/13 第一次溜滑板！」
+      if (isFirstRide(b)) {
+        if (!text.skateTitle) continue;
+        const d = localDate(b.at, timeZone);
+        const vals = { m: d.month, d: d.day };
+        out.push({ id: b.key, day: dayOf(d), at: b.at, art: 'craft', title: fill(text.skateTitle, vals), body: fill(text.skateBody, vals), line: fill(text.skateDiary, vals) });
+        continue;
+      }
       // 第一次玩盪鞦韆（溜滑梯、溜索）（2026-11-29 第 3 段）：「11/29 第一次玩盪鞦韆！」；調整位置、最高紀錄不寫日記
       const type = firstPlayType(b);
       if (!type || !text.playTitle) continue;

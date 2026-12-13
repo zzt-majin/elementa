@@ -1,6 +1,28 @@
 {
   "_說明": "寶箱、裝備、飛盤和寵物鈴鐺（2026-11-28／11-29 家長決定；items 寫了 price 的放在商店「道具」賣，規則在 docs/寶箱和飛盤.md）。文字在 config/text.json 的 toys。改這裡就好，不用動程式。",
   "slots": 4,
+  "skateboard": {
+    "_說明": "滑板（2026-12-13 家長 ok；規則在 engine/skateboard.js、docs/滑板.md）。商店「道具」買（items 的 skateboard，price 300，只買一次）。times：比走路快幾倍（喝草莓飲料時照快的那個算，不疊加）。lift：踩上去小公主高幾公尺（板子的厚度加輪子）。pushEvery：滑行時每幾秒用腳往後蹬一下；pushTime：蹬一下幾秒。crouch：膝蓋彎多少（弧度）。palettes：造型室換顏色的 12 組（deck 板面、stripe 板面的條紋、wheel 輪子），價錢照 config/salon.json 的 price。",
+    "times": 2,
+    "lift": 0.13,
+    "pushEvery": 1.5,
+    "pushTime": 0.55,
+    "crouch": 0.32,
+    "palettes": [
+      { "name": "粉紅草莓", "deck": "#ff8fb1", "stripe": "#ffffff", "wheel": "#ffd166" },
+      { "name": "天空藍", "deck": "#6cb8ff", "stripe": "#ffffff", "wheel": "#ff8fb1" },
+      { "name": "檸檬黃", "deck": "#ffd84d", "stripe": "#ff7a59", "wheel": "#6cc6ff" },
+      { "name": "薄荷綠", "deck": "#6fd3a8", "stripe": "#ffffff", "wheel": "#ffb347" },
+      { "name": "葡萄紫", "deck": "#a77bd8", "stripe": "#ffe066", "wheel": "#ffffff" },
+      { "name": "橘子橘", "deck": "#ff9f43", "stripe": "#fff3c4", "wheel": "#4ab3f4" },
+      { "name": "彩虹白", "deck": "#fdfdfd", "stripe": "#ff6b9a", "wheel": "#7bd389" },
+      { "name": "夜空黑", "deck": "#2f3542", "stripe": "#ffd166", "wheel": "#ff6b9a" },
+      { "name": "西瓜紅", "deck": "#ff5e6c", "stripe": "#7bd389", "wheel": "#2f3542" },
+      { "name": "海洋青", "deck": "#2ec4c6", "stripe": "#ffffff", "wheel": "#ffe066" },
+      { "name": "巧克力", "deck": "#8b5a3c", "stripe": "#ffd7a8", "wheel": "#f4f4f4" },
+      { "name": "櫻花白", "deck": "#ffe3ec", "stripe": "#ff8fb1", "wheel": "#c9a7ff" }
+    ]
+  },
   "hotbar": {
     "_說明": "快捷列（2026-12-13 家長定）：畫面下方 10 格，鍵盤 1～9、0。按數字拿出那一格的道具、同一個數字再按一次收起來；飛盤、銀飛盤、金飛盤共用一格，拿著飛盤再按一次換下一種。按住 E（平板按「全部」）打開道具輪盤。defaults 是一開始的排法（第 1 格到第 10 格，空的寫 \"\"，還沒有的道具會先空著不顯示圖）；小孩可以在「裝備」裡換，排法只記在這台裝置。規則在 engine/hotbar.js。",
     "defaults": ["frisbee", "bell", "axe", "shovel", "wand", "skateboard", "", "", "", ""]
@@ -70,7 +92,8 @@
       "name": "魔杖",
       "blurb": "頂端有一顆粉紅星星的魔杖。斧頭、鏟子、魔杖都拿到以後，就能把木材和石材變成建築，蓋在島上！",
       "colors": { "stick": "#f5e6b8", "grip": "#c99a3a", "star": "#ff8fb1", "starEdge": "#e8608a", "spark": "#ffd166" }
-    }
+    },
+    { "code": "skateboard", "name": "滑板", "type": "board", "price": 300, "shopBlurb": "會跑很快的滑板！踩上去比走路快 2 倍，手上還能拿飛盤或鈴鐺喔！", "blurb": "四個輪子的滑板。按快捷列踩上去，比走路快 2 倍，再按一次就下來。溜滑板的時候不能砍樹、撿石頭、蓋東西，要先下來喔！到商店的「造型室」可以換板子和輪子的顏色。", "colors": { "deck": "#ff8fb1", "stripe": "#ffffff", "wheel": "#ffd166" } }
   ],
   "harvest": {
     "_說明": "砍樹、撿粉紅石頭（2026-11-29 家長決定）：拿斧頭走到樹邊（reach 公尺內）按「砍樹」，砍 hits 下（一下 hitSeconds 秒）樹倒、留樹樁，+wood 木材；拿鏟子撿一顆粉紅石頭 +stone 石材。每座島 stonesPerIsland 顆石頭。有在玩（網頁在最前面、最近 activeWindow 秒內有動作）每 treeEvery 秒長回一棵樹、每 stoneEvery 秒冒出一顆石頭，一天最多 treeDaily 棵、stoneDaily 顆；小樹苗 growSeconds 秒長大。撿到的先放在這台裝置，滿 flushCount 次或 flushSeconds 秒才記到試算表一筆。",
