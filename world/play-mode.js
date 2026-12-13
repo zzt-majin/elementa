@@ -363,13 +363,29 @@ export function createPlayMode(ctx) {
         then: () => { ctx.onFirst('zipline'); status.textContent = T().playZipGo || ''; st.phase = 'ride'; z.setHandle(0); ctx.followPrincess(); },
       },
       ride(0, k1, Math.max(0.4, secs * k1), rideFace),
-      ride(k1, k2, Z.closeSec, closeYaw, () => {
-        if (st.phase === 'wave') return;
-        st.phase = 'wave';
-        st.waveT = 0;
+      {
+        ...ride(k1, k2, Z.closeSec, closeYaw, () => {
+          if (st.phase === 'wave') return;
+          st.phase = 'wave';
+          st.waveT = 0;
         status.textContent = T().playZipWave || '';
-        ctx.slideCam?.({ ...Z.close, yaw: closeYaw, snap: true, lock: true }); // 鎖住：鏡頭正中央一直是小公主的臉
-      }),
+          ctx.slideCam?.({ ...Z.close, yaw: closeYaw, snap: true, lock: true }); // 鎖住：鏡頭正中央一直是小公主的臉
+        }),
+        // 轉過來面對鏡頭時，握把橫桿會從臉前後穿過去：身體往右邊移 closeSide 公尺，
+        // 橫桿在左邊頭的外側，左手斜斜往上抓住（2026-12-12 家長試玩意見：手變透明）
+        each: (e) => {
+          z.setHandle(k1 + (k2 - k1) * e);
+          st.hang = true;
+          const ramp = 0.25;
+          const f = Math.max(0, Math.min(1, (e * Z.closeSec) / ramp, ((1 - e) * Z.closeSec) / ramp));
+          st.zipSide = f;
+          const g = P().group;
+          const off = Z.closeSide * f * sc;
+          g.position.x += Math.cos(closeYaw) * off;
+          g.position.z -= Math.sin(closeYaw) * off;
+        },
+        then: () => { st.zipSide = 0; },
+      },
       ride(k2, 1, Math.max(Z.arriveMin, secs * (1 - k2)), rideFace, () => {
         if (st.phase === 'arrive') return;
         st.phase = 'arrive';
@@ -708,8 +724,11 @@ export function createPlayMode(ctx) {
         // 溜到一半面對鏡頭：左手抓著溜索、右手向螢幕揮手（2026-12-12）
         const w = state.waveT || 0;
         const up = Math.min(1, w / 0.25);
+        // 左手往外斜，抓住頭旁邊的橫桿（肩膀在 0.215、橫桿在 closeSide，高度差約 0.38 公尺）
+        const side = state.zipSide || 0;
+        const reach = Math.atan2(Math.max(0, (rules.zipline.closeSide || 0) - 0.215), 0.38);
         p.armL.rotation.x = Math.PI;
-        p.armL.rotation.z = 0;
+        p.armL.rotation.z = -reach * side;
         p.armR.rotation.x = lerp(Math.PI, -2.5, up);
         p.armR.rotation.z = (0.7 + Math.sin(w * 9) * 0.2) * up;
         if (p.elbowL && p.elbowR) {
