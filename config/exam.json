@@ -1,0 +1,25 @@
+{
+  "_說明": "期末考倒數和範圍（2026-12-14 家長 ok；規則在 engine/exam.js、docs/期末考.md）。dates：考試日期；lockFrom：從哪一天開始，範圍外的測驗塔關卡變灰、不能寫（學習卡不鎖），到最後一天考完為止，隔天自動恢復。kids：每個小孩每一科的範圍，label 是倒數卡上寫的範圍，levels 是範圍內的關卡代號開頭（關卡檔名去掉 -01.md 的部分；還沒做好的課也可以先寫，做好就自動算進去）。沒寫的科目（例如數學還不知道範圍）全部照常開放。schedule：哪一天考哪幾科（例如 \"2027-01-12\": \"國語、數學\"），知道了再寫。warnDays、urgentDays：剩幾天倒數卡變橘色、紅色。afterDays：考完幾天內跳一次「期末考辛苦了！」。下次考試改 id（例如 2027-spring-mid）、dates、範圍就好。",
+  "id": "2026-fall-final",
+  "name": "期末考",
+  "dates": ["2027-01-12", "2027-01-13"],
+  "lockFrom": "2026-12-14",
+  "warnDays": 7,
+  "urgentDays": 3,
+  "afterDays": 3,
+  "schedule": {},
+  "kids": {
+    "姐姐": {
+      "國語": { "label": "第 7～12 課", "levels": ["jie-6a-zh-l07", "jie-6a-zh-l08", "jie-6a-zh-l09", "jie-6a-zh-l10", "jie-6a-zh-l11", "jie-6a-zh-l12"] },
+      "英語": { "label": "Unit 3、Unit 4", "levels": ["jie-6a-en-u3", "jie-6a-en-u4"] },
+      "社會": { "label": "第三、四單元", "levels": ["jie-6a-soc-u3", "jie-6a-soc-u4"] },
+      "自然": { "label": "第三、四單元", "levels": ["jie-6a-sci-u3", "jie-6a-sci-u4"] }
+    },
+    "妹妹": {
+      "國語": { "label": "第 7～12 課", "levels": ["mei-4a-zh-l07", "mei-4a-zh-l08", "mei-4a-zh-l09", "mei-4a-zh-l10", "mei-4a-zh-l11", "mei-4a-zh-l12"] },
+      "英語": { "label": "Unit 3、Unit 4、Review 2", "levels": ["mei-4a-en-u3", "mei-4a-en-u4", "mei-4a-en-r2"] },
+      "社會": { "label": "第三、四單元", "levels": ["mei-4a-soc-u3", "mei-4a-soc-u4"] },
+      "自然": { "label": "第三、四單元", "levels": ["mei-4a-sci-u3", "mei-4a-sci-u4"] }
+    }
+  }
+}

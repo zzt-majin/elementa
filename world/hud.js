@@ -479,6 +479,8 @@ export function createHud(root, text) {
       if (kind === 'tent' && extra.tent) nodes.push(tentBlock(extra.tent));
       if (kind === 'house' && extra.house) nodes.push(el('p', 'rule-line muted', extra.house.ruleText));
       // 探險進度和今日探險任務放在最上面（2026-12-04），小孩一打開測驗塔就看得到
+      // 期末考（2026-12-14）：還有幾天、範圍，灰色的關考完再開放
+      if (kind === 'tower' && extra.exam) nodes.push(el('p', 'exam-note lv-' + extra.exam.level, extra.exam.note));
       if (kind === 'tower' && extra.mastery?.explore) nodes.push(...exploreHead(island, extra.mastery.explore, extra));
       if (kind === 'tower' && extra.towerReward) nodes.push(rewardBox(extra.towerReward.title, [], extra.towerReward.rule, ''));
       // 國語造詞／造句暫存待爸媽檢核通知條（2026-12-02）
@@ -505,8 +507,9 @@ export function createHud(root, text) {
       const before = nodes;
       if (M) nodes = levelNodes;
 
-      const buildLevelItem = (l, unitTitle = '') => {
+      const buildLevelItem = (l, unitTitle = '', locked = false) => {
         const li = el('li');
+        if (locked) li.classList.add('exam-locked');
         const r = M && l.questions.length ? M.recOf(l) : null;
         if (r) li.classList.add('rec-card');
         if (unitTitle) li.append(el('span', 'lv-unit', unitTitle));
@@ -515,13 +518,16 @@ export function createHud(root, text) {
         if (l.meta?.parentCheck === true || String(l.meta?.parentCheck) === 'true') {
           head.append(el('span', 'pcheck-pill', text.chinese?.badge || '👨‍👩‍👧 需爸媽檢核'));
         }
-        if (M && l.questions.length) {
+        if (!locked && extra.exam && extra.exam.state(l) === 'in') head.append(el('span', 'exam-pill', extra.exam.pill));
+        if (M && l.questions.length && !locked) {
           head.append(M.of(l).rank === 'none' && M.explore ? newBadge() : masteryBadge(M, l));
           if (r) head.append(el('span', 'rec-tag', recTagText(M, r, l)));
         }
         li.append(head);
         if (l.meta.why) li.append(el('p', 'why', l.meta.why));
-        if (kind === 'tower') {
+        if (kind === 'tower' && locked) {
+          li.append(el('p', 'lock exam-lock', extra.exam.offLock)); // 期末考範圍外：不能寫
+        } else if (kind === 'tower') {
           if (!l.questions.length) {
             li.append(el('p', 'tag', text.notReady));
           } else {
@@ -559,6 +565,12 @@ export function createHud(root, text) {
           if (M.explore?.on) fold.append(el('p', 'muted ex-fold-note', fill(XT.foldNote, M.explore.vals)));
           fold.append(list(S.folded));
           nodes.push(fold);
+        }
+        // 期末考範圍外的關（2026-12-14）：灰色、不能寫
+        if (extra.exam?.off?.length) {
+          const ul = el('ul', 'levels exam-off');
+          for (const row of extra.exam.off) ul.append(buildLevelItem(row.level, row.unit, true));
+          nodes.push(el('h3', 'ex-h exam-off-h', extra.exam.offTitle), ul);
         }
       } else if (M && Array.isArray(M.sorted)) {
         // 測驗塔（自己的島）：跨單元依「今天推薦 → 練習中 → 還沒做 → 不熟 → 熟練 → 精通」排列

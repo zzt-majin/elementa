@@ -212,5 +212,53 @@ export function createNews({ dialog, text = {} }) {
     addX(box, T.infoClose || '', () => box?.querySelector('.login-close')?.click());
   }
 
-  return { latest, history, login, loginInfo };
+  /**
+   * 期末考倒數（2026-12-14）：進故事島前跳出來。v 是 world/main.js 的 examView()：
+   * 還有幾天（越近顏色越醒目）、考試日期、今天考哪幾科、每一科的範圍和複習進度（按科目到那座島的測驗塔）。
+   */
+  function exam(v, onPick, onDone) {
+    let picked = '';
+    const nodes = [el('p', 'exam-kicker', v.kicker), el('h2', 'exam-big', v.big), el('p', 'exam-dates', v.dates)];
+    if (v.schedule) nodes.push(el('p', 'exam-sched', v.schedule));
+    if (v.rows.length) {
+      const box = el('div', 'login-prog exam-prog');
+      const order = ['master', 'good', 'learning', 'weak', 'none'];
+      for (const r of v.rows) {
+        const row = el('div', 'login-prog-row exam-row');
+        const b = el('button', 'login-prog-sub', r.subject);
+        b.type = 'button';
+        b.title = v.goLabel ? fill(v.goLabel, { subject: r.subject }) : r.subject;
+        b.setAttribute('aria-label', b.title);
+        b.addEventListener('click', () => { picked = r.code; document.querySelector('.cal-dialog.exam-card .exam-close')?.click(); });
+        const mid = el('div', 'exam-mid');
+        mid.append(el('span', 'exam-scope', r.label));
+        if (r.total) {
+          const bar = el('div', 'login-prog-bar');
+          for (const k of order) {
+            if (!r.counts[k]) continue;
+            const seg = el('span', 'login-prog-seg ' + k);
+            seg.style.width = ((r.counts[k] / r.total) * 100).toFixed(2) + '%';
+            bar.append(seg);
+          }
+          mid.append(bar);
+        }
+        row.append(b, mid, el('span', 'login-prog-num', r.total ? fill(v.rowText, { good: r.good, total: r.total }) : v.prep));
+        box.append(row);
+      }
+      const legend = el('div', 'login-prog-legend');
+      for (const k of order) {
+        const it = el('span', 'login-prog-key');
+        it.append(el('i', 'login-prog-seg ' + k), document.createTextNode((v.ranks.icons[k] ? v.ranks.icons[k] + ' ' : '') + (v.ranks.names[k] || k)));
+        legend.append(it);
+      }
+      box.append(legend);
+      nodes.push(box);
+    }
+    if (v.body) nodes.push(el('p', 'exam-body', v.body));
+    dialog(nodes, v.kicker, { cls: 'exam-card lv-' + v.level, closeLabel: v.close, closeCls: 'btn exam-close', modal: true, onClose: () => { onDone?.(); if (picked) onPick?.(picked); } });
+    const box = document.querySelector('.cal-dialog.exam-card');
+    addX(box, v.close, () => box?.querySelector('.exam-close')?.click());
+  }
+
+  return { latest, history, login, loginInfo, exam };
 }

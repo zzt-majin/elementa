@@ -1382,3 +1382,30 @@ body.test-mode .salon-back { padding-bottom: 62px; }
 /* 造型室「🛹 滑板」頁（2026-12-13）：現在的顏色那一張卡片右上角的小牌子 */
 .salon-card.board-card { position: relative; }
 .salon-card-now { position: absolute; top: 4px; right: 4px; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 8px; background: #ff8fb1; color: #fff; }
+
+/* 期末考倒數（2026-12-14，world/news.js 的 exam、world/hud.js 的測驗塔、world/main.js 的 exam-chip）：越接近考試顏色越醒目 */
+.cal-dialog.exam-card { --ex: #4a90d9; --ex-bg: #eef5fd; position: relative; width: min(520px, 100%); text-align: center; box-shadow: 0 8px 0 var(--ex), 0 24px 60px rgba(40, 25, 30, .35); }
+.cal-dialog.exam-card .login-skip { width: 34px; height: 34px; font-size: 21px; top: 6px; right: 6px; }
+.exam-card.lv-warn, .exam-note.lv-warn, .exam-chip[data-level="warn"] { --ex: #e8830c; --ex-bg: #fff4e5; }
+.exam-card.lv-urgent, .exam-note.lv-urgent, .exam-chip[data-level="urgent"],
+.exam-card.lv-today, .exam-note.lv-today, .exam-chip[data-level="today"] { --ex: #d93a49; --ex-bg: #fdecee; }
+.exam-card.lv-after { --ex: #2e9d6a; --ex-bg: #e9f7f0; }
+.exam-kicker { margin: 4px 40px 0; font-weight: 700; color: var(--ex); }
+.cal-dialog .exam-big { margin: 6px 0 2px; font-size: 40px; line-height: 1.15; color: var(--ex); }
+.exam-dates, .exam-sched { margin: 2px 0; font-weight: 700; }
+.exam-sched { color: var(--ex); }
+.exam-prog { text-align: left; margin-top: 10px; }
+.login-prog-row.exam-row { grid-template-columns: 62px minmax(0, 1fr) auto; align-items: center; }
+.exam-row .login-prog-num { white-space: nowrap; font-size: 13px; }
+.exam-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.exam-scope { font-size: 13px; color: #555; }
+.exam-body { margin: 10px 0 4px; padding: 8px 10px; border-radius: 12px; background: var(--ex-bg); color: #444; }
+.exam-chip { --ex: #4a90d9; --ex-bg: #eef5fd; position: absolute; z-index: 5; min-height: 40px; padding: 6px 14px; border: 2px solid var(--ex); border-radius: 999px; background: #fff; color: var(--ex); font: 700 15px "Noto Sans TC", sans-serif; box-shadow: 0 3px 8px rgba(0, 0, 0, .15); cursor: pointer; }
+.exam-chip[data-level="urgent"], .exam-chip[data-level="today"] { background: var(--ex); color: #fff; }
+.exam-note { --ex: #4a90d9; --ex-bg: #eef5fd; margin: 6px 0 10px; padding: 8px 12px; border-left: 5px solid var(--ex); border-radius: 0; background: var(--ex-bg); font-weight: 700; color: #333; }
+.exam-pill { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #fdecee; color: #c0303e; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.levels.exam-off > li.exam-locked { background: #ececec; color: #8a8a8a; filter: grayscale(1); opacity: .85; }
+.levels.exam-off > li.exam-locked strong { color: #777; }
+.exam-lock { color: #777; font-weight: 700; }
+.exam-off-h { color: #888; }
+@media (max-width: 640px) { .cal-dialog .exam-big { font-size: 32px; } .exam-chip { font-size: 13px; min-height: 36px; padding: 4px 10px; } }

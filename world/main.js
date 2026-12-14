@@ -53,6 +53,7 @@ import { createEquip, itemPicture } from './equip.js';
 import { createHotbar } from './hotbar-ui.js';
 import { createMonsterArrows } from './monster-arrows-ui.js';
 import { arrowRules, arrowMarks } from '../engine/monster-arrows.js';
+import { examRules, examPhase, levelExamState, scopeOf, examSubjects, examProgress, datesText, afterKey } from '../engine/exam.js'; // 期末考倒數（2026-12-14）
 import { skateRules, trackRules, isBoard, rideBoost, currentBoard, boardState, boardRecord, hasRidden, firstRideRecord, createSkateState, skatePose } from '../engine/skateboard.js';
 import { createSkateboard } from './skateboard3d.js';
 import { hotbarRules, loadBar, assignSlot, slotOf, pressSlot, barView, wheelList, slotLabel } from '../engine/hotbar.js';
@@ -166,7 +167,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     removeItem: (k) => { if (testMode && testMemStore) testMemStore.removeItem(k); else globalThis.localStorage?.removeItem?.(k); },
   };
 
-  const [subjects, theme, world, text, quizConfig, cardsConfig, mixConfig, gameConfig, economyConfig, familyConfig, musicLoaded, calendarConfig, petsConfig, speechConfig, toysConfig, updatesConfig, gameWorldConfig, salonConfig, skillsConfig, monstersConfig] = await Promise.all([
+  const [subjects, theme, world, text, quizConfig, cardsConfig, mixConfig, gameConfig, economyConfig, familyConfig, musicLoaded, calendarConfig, petsConfig, speechConfig, toysConfig, updatesConfig, gameWorldConfig, salonConfig, skillsConfig, monstersConfig, examConfig] = await Promise.all([
     ...['subjects', 'theme', 'world', 'text'].map((n) => getJSON(configPath + n + '.json')),
     getJSON(configPath + 'quiz.json').catch(() => ({})), // 沒有 quiz.json 就用引擎預設
     getJSON(configPath + 'cards.json').catch(() => ({})), // 沒有 cards.json 就用引擎預設
@@ -184,8 +185,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     getJSON(configPath + 'salon.json').catch(() => ({})), // 商店「造型室」（臉部與服裝各 20 種）
     getJSON(configPath + 'skills.json').catch(() => ({})), // 弱點題型（2026-12-07）：題型怎麼分、學會要幾天
     getJSON(configPath + 'monsters.json').catch(() => ({})), // 錯題小怪（2026-12-07 模組 B）：幾隻、幾題、章魚的樣子
+    getJSON(configPath + 'exam.json').catch(() => ({})), // 期末考倒數和範圍（2026-12-14）
   ]);
   const skillR = skillRules(skillsConfig);
+  var examR = examRules(examConfig); // 期末考（2026-12-14，engine/exam.js）
   // 錯題重練換數字（2026-12-07）：config/quiz.json 的 retryRemake
   const retryR = quizConfig?.retryRemake || {};
   const gwConf = gameWorldRules(gameWorldConfig);
@@ -2112,7 +2115,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function checkCelebrate() {
     if (testMode) return;
     if (!started || !kid || paused || growing || calendar.isOpen() || playMode?.active() || rpsUI.isOpen()) return; // 玩到一半不跳，玩完再跳（猜拳也是）
-    if (checkNews()) return; // 版本更新公告最先
+    if (checkExam()) return; // 期末考倒數最先（2026-12-14）
+    if (checkNews()) return; // 再來版本更新公告
     if (checkLogin()) return; // 再來每日登入領獎
     if (checkGift()) return; // 送的寵物先問，領了或關掉再跳祝賀
     const done = celebrated();
@@ -2790,10 +2794,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (!def || (visit && !otherKid())) return;
     markActive();
     const who = whose(visit);
-    const info = levelsFor(levels, { kid: who, subject: def.subject });
+    let info = levelsFor(levels, { kid: who, subject: def.subject });
     if (!info.count) { openIsland(code, visit); return; }
     focused = code;
     lastBuilding = { code, kind, visit };
+    const exam = !visit && kind === 'tower' ? examExtra(def, info) : null; // 期末考（2026-12-14）
+    if (!visit && kind !== 'house') info = examInfo(info); // 測驗塔、遊戲帳篷只用期末考範圍內的關（學習卡不鎖）
     const g = visit ? visitGroupOf(code) : groupOf(code);
     if (mode === 'map' && g) rig.focus(g.position, (def.size || 1) * 0.8);
     hud.showBuilding(shownDef(def, visit), kind, subjects.buildings[kind], info, {
@@ -2816,6 +2822,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       house: kind === 'house' && cardsUI ? houseExtra(code, visit, def.subject) : null,
       tent: kind === 'tent' && raceUI ? tentExtra(def, info, visit) : null,
       visitNote: visit ? visitNote() : '',
+      exam,
     }, () => (mode === 'walk' ? backToAll() : openIsland(code, visit))); // 走路模式按返回：回到小公主
   }
 
@@ -3032,6 +3039,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     try { return freshen(l); } catch (err) { console.error(err); hud.showErrors([{ file: l.meta.id, message: err.message }]); return null; }
   }
   function startQuiz(l, opts) {
+    // 期末考範圍外的關卡鎖起來（2026-12-14）：只擋關卡檔裡的關（綜合練習照勾的單元）
+    if (!visitActivity && levels.some((x) => x.meta.id === l?.meta?.id) && !examOpen(l)) { hud.flash(fill(EX().lockedFlash, { name: examR.name }), 5000); return; }
     const fresh = safeFresh(l);
     if (!fresh) return;
     if (visitActivity) { quiz.start(fresh, opts); return; }
@@ -3157,6 +3166,109 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const named = (x) => ({ ...x, name: skillName(x.code, skillR, banks) });
     return { learnDays: skillR.learnDays, showMax: skillR.showMax, weak: st.weak.map(named), learned: st.learned.map(named) };
   }
+  // ---------- 期末考倒數和範圍（2026-12-14 家長 ok；規則在 engine/exam.js，設定在 config/exam.json） ----------
+  // 用 function（會提早準備好）：開站時的學習進度、探險、小怪都會用到
+  function EX() { return text.exam || {}; }
+  function examNow() { return examPhase(Date.now(), examR, calendarConfig?.timeZone || 'Asia/Taipei'); } // 不用 calTz：開站很早就可能用到
+  /** 一關的期末考狀態：'in' 範圍內、'out' 範圍外（鎖起來）、'' 沒在鎖 */
+  function examState(l) { return levelExamState(l?.meta, examNow(), examR); }
+  function examOpen(l) { return examState(l) !== 'out'; }
+  /** 只留可以寫的關（期末考範圍外的拿掉） */
+  function examInfo(info) {
+    if (!examNow().lock) return info;
+    const groups = info.groups.map((g) => ({ ...g, items: g.items.filter(examOpen) })).filter((g) => g.items.length);
+    return { ...info, groups, count: groups.reduce((a, g) => a + g.items.length, 0) };
+  }
+  /** 測驗塔：上面的期末考說明、範圍內的小標籤、範圍外變灰的關 */
+  function examExtra(def, info) {
+    const ph = examNow();
+    if (!kid || !ph.lock) return null;
+    const sc = scopeOf(kid, def.subject, examR);
+    if (!sc) return null;
+    const T = EX();
+    const off = info.groups.flatMap((g) => g.items.filter((l) => examState(l) === 'out').map((level) => ({ level, unit: g.title })));
+    const inCount = info.groups.reduce((a, g) => a + g.items.filter((l) => examState(l) === 'in').length, 0);
+    const vals = { name: examR.name, n: ph.days, scope: sc.label };
+    return {
+      note: fill(ph.phase === 'during' ? T.towerNoteToday : T.towerNote, vals) + (inCount ? '' : ' ' + T.towerNoneYet),
+      level: ph.level,
+      pill: T.pill || '',
+      off,
+      offTitle: fill(T.offTitle, { n: off.length, name: examR.name }),
+      offLock: fill(T.offLock, { name: examR.name }),
+      state: examState,
+    };
+  }
+  /** 倒數卡上的內容 */
+  function examView() {
+    const ph = examNow();
+    const T = EX();
+    const vals = { name: examR.name, n: ph.days, dates: datesText(examR.dates) };
+    const byLevel = entriesByLevel();
+    const now = Date.now();
+    const items = levels.filter((l) => l.meta.kid === kid && l.questions.length).map((l) => ({ subject: l.meta.subject, id: l.meta.id, rank: mOf(l, byLevel, now).rank }));
+    const rows = examProgress(kid, subjects.islands.map((i) => ({ code: i.code, subject: i.subject })), items, examR);
+    const big = ph.phase === 'before' ? fill(T.daysLeft, vals) : ph.phase === 'during' ? (ph.last ? T.lastDay : ph.nth ? T.today : T.between) : T.afterTitle;
+    const sched = examR.schedule[ph.today] || '';
+    return {
+      level: ph.level,
+      phase: ph.phase,
+      kicker: fill(T.kicker, vals),
+      big,
+      dates: fill(T.datesLine, vals),
+      schedule: sched ? fill(T.scheduleToday, { subjects: sched }) : '',
+      body: ph.phase === 'after' ? fill(T.afterBody, vals) : ph.lock ? fill(T.lockHint, vals) : '',
+      rows: ph.phase === 'after' ? [] : rows,
+      ranks: { names: MT().names || {}, icons: MT().icons || {} },
+      rowText: T.rowText || '',
+      prep: T.preparing || '',
+      goLabel: T.go || '',
+      close: ph.phase === 'after' ? T.afterOk : T.later,
+    };
+  }
+  let examOpenNow = false;
+  const examSeen = new Set(); // 這次進故事島已經跳過倒數卡的小孩（每次進來都跳）
+  /** 進故事島先跳期末考倒數（排在版本公告前面）；考完 afterDays 天內跳一次「辛苦了」。回傳 true 表示跳出來了 */
+  function checkExam(force = false) {
+    if (testMode) return false;
+    if (examOpenNow) return true;
+    if (!news?.exam || !started || !kid || paused || growing || calendar.isOpen() || hudRoot.querySelector('.intro-back') || playMode?.active()) return false;
+    if (!force && hud.isOpen()) return false;
+    const ph = examNow();
+    if (ph.phase !== 'before' && ph.phase !== 'during' && ph.phase !== 'after') return false;
+    if (!examSubjects(kid, subjects.islands, examR).length) return false;
+    if (!force) {
+      if (examSeen.has(kid)) return false;
+      if (ph.phase === 'after' && store.get(afterKey(examR) + '.' + kid)) return false;
+    }
+    examSeen.add(kid);
+    if (ph.phase === 'after') store.set(afterKey(examR) + '.' + kid, '1');
+    examOpenNow = true;
+    walker.stop();
+    news.exam(examView(), (code) => setTimeout(() => { if (kid && !calendar.isOpen()) openBuilding(code, 'tower'); }, 450), () => { examOpenNow = false; setTimeout(checkCelebrate, 300); });
+    return true;
+  }
+  // 日曆下面的小牌子「📅 期末考 29 天」：點了再打開倒數卡
+  const examChip = document.createElement('button');
+  examChip.type = 'button';
+  examChip.className = 'exam-chip';
+  examChip.hidden = true;
+  examChip.addEventListener('click', () => { if (!examOpenNow) checkExam(true); });
+  hudRoot.append(examChip);
+  function syncExamChip() {
+    const ph = examNow();
+    const show = !!kid && !inGameWorld && !!calendarRoot && calendarRoot.offsetParent !== null && (ph.phase === 'before' || ph.phase === 'during') && examSubjects(kid, subjects.islands, examR).length > 0;
+    examChip.hidden = !show;
+    if (!show) return;
+    const T = EX();
+    const label = ph.phase === 'before' ? fill(T.chip, { name: examR.name, n: ph.days }) : fill(T.chipToday, { name: examR.name });
+    if (examChip.textContent !== label) examChip.textContent = label;
+    examChip.dataset.level = ph.level;
+    examChip.style.left = calendarRoot.offsetLeft + 'px';
+    examChip.style.top = (calendarRoot.offsetTop + calendarRoot.offsetHeight + 6) + 'px';
+  }
+  setInterval(() => { try { syncExamChip(); } catch (err) { console.error(err); } }, 1000);
+
   // ---------- 錯題小怪（2026-12-07 模組 B；規則在 engine/monsters.js，3D 在 world/monster3d.js，戰鬥畫面借 world/quiz-ui.js 的戰鬥模式） ----------
   function MON() { return text.monster || {}; }
   /** 錯題小怪開始了沒（economy.json 的 monsterRulesFrom） */
@@ -3166,7 +3278,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 這個小孩在這座島的全部關卡 */
   function islandLevelsFor(def, who = kid) {
     const info = levelsFor(levels, { kid: who, subject: def.subject });
-    return (info.groups || []).flatMap((g) => g.items);
+    return (info.groups || []).flatMap((g) => g.items).filter(examOpen); // 期末考範圍外的不出小怪題（2026-12-14）
   }
   // ---------- 2026-12-12 家長改：小怪不綁題型，五種各 1 隻、隨機分到科目（英語、數學為主），同一種連勝 3 次收服 ----------
   // 用 function（會提早準備好）：開站時日記、海洋寵物（seaMilestones、seaOwned）比這幾行早就要用到
@@ -3665,7 +3777,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const out = [];
     for (const isl of subjects.islands) {
       const info = levelsFor(levels, { kid: who, subject: isl.subject });
-      for (const g of info.groups || []) for (const l of g.items) if (l.questions.length) out.push(l);
+      for (const g of info.groups || []) for (const l of g.items) if (l.questions.length && examOpen(l)) out.push(l); // 期末考範圍外的不算（2026-12-14）
     }
     return out;
   }
