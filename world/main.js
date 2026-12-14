@@ -10,7 +10,7 @@ import { buildIsland, whatWasHit, walkAreaOf } from './islands.js';
 import { createControls } from './controls.js';
 import { makePrincess } from '../avatar/princess.js';
 import { createWalker, screenToGround, nearestDoor, surfaceAt, groundAt as groundUnder, resolve as resolveWalk, seaAhead } from '../avatar/walk.js';
-import { createShoreWaves, createFootprints } from './shore.js';
+import { createShoreWaves, createFootprints, createWheelTracks } from './shore.js';
 import { bridgeConfig, bridgeLine, bridgeStrip, makeBridge, makeBridgeSite, makeMist } from './bridges.js';
 import { bridgePlan, reachable, canStart, createBuildBook, bridgePrice, roadPrice, ROAD_KEY } from '../engine/build.js';
 import { textTexture } from './buildings.js';
@@ -53,7 +53,7 @@ import { createEquip, itemPicture } from './equip.js';
 import { createHotbar } from './hotbar-ui.js';
 import { createMonsterArrows } from './monster-arrows-ui.js';
 import { arrowRules, arrowMarks } from '../engine/monster-arrows.js';
-import { skateRules, isBoard, rideBoost, currentBoard, boardState, boardRecord, hasRidden, firstRideRecord, createSkateState, skatePose } from '../engine/skateboard.js';
+import { skateRules, trackRules, isBoard, rideBoost, currentBoard, boardState, boardRecord, hasRidden, firstRideRecord, createSkateState, skatePose } from '../engine/skateboard.js';
 import { createSkateboard } from './skateboard3d.js';
 import { hotbarRules, loadBar, assignSlot, slotOf, pressSlot, barView, wheelList, slotLabel } from '../engine/hotbar.js';
 import { createChestView } from './chest.js';
@@ -307,6 +307,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   // 沙灘邊的海浪（一圈一圈白色浪花往外推）和小公主在沙灘上的足跡（3 秒後慢慢消失）
   const waves = createShoreWaves(view.scene, world.shore);
   const footprints = createFootprints(view.scene, world.footprints);
+  var wheelTracks = createWheelTracks(view.scene, trackRules(toysConfig?.skateboard?.tracks)); // 滑板在沙灘上的輪子痕跡（2026-12-13）
   const bridgesGroup = new THREE.Group(); // 蓋好的橋、還沒蓋的虛線和浮標
   view.scene.add(bridgesGroup);
   const mistGroup = new THREE.Group(); // 還沒連上的島周圍的淡霧
@@ -757,6 +758,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (area) walker.place({ x: area.spawn.x, z: area.spawn.z, heading: 0 });
     princessModel.group.position.set(walker.x, area ? surfaceAt(walker, area, area.top).y : 0.9, walker.z);
     footprints.clear();
+    wheelTracks?.clear();
     princessModel.group.rotation.y = walker.heading;
     for (const p of petViews.values()) { p.placed = false; p.prints.clear(); p.busy = false; }
     door = null;
@@ -2362,6 +2364,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     view.setBackdrop?.('sky');
     waves.build([], world.island);
     footprints.clear();
+    wheelTracks?.clear();
     area = computeArea();
     walker.place(parkView.spawn);
     princessModel.group.position.set(walker.x, 0.9, walker.z);
@@ -4499,6 +4502,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     }
     if (!inGameWorld) waves.update(t);
     footprints.update(t);
+    wheelTracks?.update(t);
     rig.update(dt);
     view.update(t, rig.target);
     view.render();
@@ -4542,6 +4546,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const gy = ground.y + vendLift + (rideActive ? skR.lift * princessModel.group.scale.y : 0); // 踩著滑板高一點
       princessModel.group.position.set(walker.x, Math.abs(y - gy) > 0.8 ? gy : y + (gy - y) * Math.min(1, dt * 12), walker.z);
       footprints.step(walker, walker.heading, !inGameWorld && ground.beach && walker.moving > 0.2 && !vendFx.floating() && !rideActive, ground.y);
+      wheelTracks?.step(walker, walker.heading, !inGameWorld && ground.beach && walker.moving > 0.2 && !vendFx.floating() && rideActive, ground.y, princessModel.group.scale.x); // 滑板在沙灘上的輪子痕跡
       princessModel.group.rotation.y = walker.heading;
       if (walker.moving > 0.2) markActive(); // 今天有來玩（一天只記一次）
     }
@@ -4602,7 +4607,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     ...api, openIsland, openBuilding, backToAll, setMode, resetView, mode: () => mode, quiz, cards: cardsUI, race: raceUI, bigTwo: bigTwoUI, boardUI, openBoard, openGameWorldPortal, enterGameWorld, exitGameWorld, openGameWorldRecords, enterTestMode, exitTestMode, testMode: () => testMode, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
     /** 檢查用（自動測試讀小公主在哪、走得到哪些島）；網站本身不用 */
     debug: { monsters: () => monView.debug(), arrows: () => monArrowView?.debug() || [], ride: () => ({ on: riding(), active: rideActive, boost: walker.boost, y: princessModel.group.position.y, board: skateView.group.visible }), rideOn, rideOff, battle: () => (lastMonLv ? lastMonLv.questions.map((q) => (q.type === '選擇' ? { pick: q.options.findIndex((o) => o.correct) } : { ans: (q.answers || [])[0] ?? '' , tiles: Array.isArray(q.tiles) })) : null), monsterList, startMonster, refreshMonsters: () => { monRefreshAt = 0; }, focusNow, news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory, openLoginInfo, progressNow,
-      footprints: () => footprints.count(), walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,
+      footprints: () => footprints.count(), wheelTracks: () => wheelTracks?.count() || 0, walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,
       pets: () => [...petViews.values()].map((p) => ({ key: p.pet.key, name: p.pet.name, gift: !!p.pet.gift, look: p.look.look, voice: p.look.voice, x: p.walker.x, z: p.walker.z, moving: p.walker.moving, tag: p.tagText, target: !!p.walker.target, size: p.look.size, speed: p.look.speed, body: petBody(p.look), palette: p.pet.palette || 0, color: p.look.colors.body, gather: p.gather?.phase || '', wait: !!p.gather?.fixed, parade: !!p.gather?.parade, slot: p.gather?.parade ? p.gather.slot ?? -1 : -1, cat: p.look.look === 'cat', trick: p.brain.trick ? { name: p.brain.trick.name, t: p.brain.trick.t, dur: p.brain.trick.dur } : null, rotY: p.model.group.rotation.y, heading: p.walker.heading, boost: p.walker.boost })),
       seaPets: () => [...petViews.values()].filter((p) => p.sea).map((p) => ({ key: p.pet.key, name: p.pet.name, species: p.look.species, mode: p.sea.mode, x: p.sea.x, z: p.sea.z, gather: p.gather?.phase || '', wx: p.walker.x, wz: p.walker.z, color: p.look.colors.body, palette: p.pet.palette || 0, y: p.model.group.position.y })),
       seaTired: () => seaTiredNow(), seaFee: () => seaFeeOf(kid), waiting: () => subjects.islands.map((d) => ({ island: d.code, list: waitingOf(d).map((w) => w.code) })), streaks: () => streaksNow(), spawn: () => ({ ...(monSpawn.get(kid) || {}) }), rollIsland, openCatch, startLearned, catchSea, releaseSea,

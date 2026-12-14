@@ -1,6 +1,6 @@
 // tests/skateboard.test.mjs：滑板（engine/skateboard.js、engine/hotbar.js 的腳下道具、日記）
 import { readFileSync } from 'node:fs';
-import { skateRules, isBoard, rideBoost, boardPaletteOf, boardHistory, currentBoard, boardPrice, boardState, boardRecord, hasRidden, firstRideRecord, isFirstRide, createSkateState, skatePose, FIRST_RIDE_KEY } from '../engine/skateboard.js';
+import { skateRules, isBoard, rideBoost, boardPaletteOf, boardHistory, currentBoard, boardPrice, boardState, boardRecord, hasRidden, firstRideRecord, isFirstRide, createSkateState, skatePose, FIRST_RIDE_KEY, trackRules, trackStep } from '../engine/skateboard.js';
 import { pressSlot, barView, hotbarRules } from '../engine/hotbar.js';
 import { toyRules, shopItems, itemShopState } from '../engine/toys.js';
 import { salonRules, salonHistory } from '../engine/salon.js';
@@ -90,6 +90,21 @@ for (let i = 0; i < 300; i++) { p = skatePose(st2, 0.02, 0, R); if (p.pushing > 
 ok(still === 0, '停著的時候不蹬');
 const walk = stepPrincessPose(createMotionState(), 0.016, 0);
 ok(Object.keys(walk).every((k) => k in p), '姿勢欄位和走路的一樣（小公主模型可以直接套）');
+
+// 沙灘上的輪子痕跡（2026-12-13 家長試玩意見）
+const TR = trackRules(toys.skateboard.tracks);
+ok(TR.step > 0 && TR.gauge > 0 && TR.max >= 2 && /^#[0-9a-f]{6}$/i.test(TR.color), 'config/toys.json 有輪子痕跡的設定');
+ok(trackRules({ step: -1, color: 'red', max: 'x' }).step === 0.18 && trackRules({ color: 'red' }).color === '#b8915a', '輪子痕跡亂填用預設');
+let tk = trackStep(null, { x: 0, z: 0 }, 0, TR);
+ok(tk.segs.length === 0 && tk.last.x === 0, '剛開始只記位置');
+ok(trackStep(tk.last, { x: 0, z: TR.step / 2 }, 0, TR).segs.length === 0, '滑不到一段不留');
+tk = trackStep(tk.last, { x: 0, z: 0.4 }, 0, TR);
+ok(tk.segs.length === 2 && tk.last.z === 0.4, '滑一段留左右兩條');
+ok(Math.abs(tk.segs[0].x - TR.gauge) < 1e-9 && Math.abs(tk.segs[1].x + TR.gauge) < 1e-9 && tk.segs.every((g) => Math.abs(g.z - 0.2) < 1e-9 && Math.abs(g.len - 0.4) < 1e-9 && g.angle === 0), '往前滑：兩條線在左右、長度等於滑的距離');
+const tk2 = trackStep({ x: 0, z: 0 }, { x: 0.5, z: 0 }, Math.PI / 2, TR, 2);
+ok(Math.abs(tk2.segs[0].angle - Math.PI / 2) < 1e-9 && Math.abs(tk2.segs[0].z + TR.gauge * 2) < 1e-9 && Math.abs(tk2.segs[0].width - TR.width * 2) < 1e-9, '往右滑：線轉向、左右照小公主大小');
+const jumped = trackStep({ x: 0, z: 0 }, { x: 5, z: 0 }, 0, TR);
+ok(jumped.segs.length === 0 && jumped.last.x === 5, '一下跳太遠（傳送）不畫');
 
 // 文字
 const TY = text.toys;

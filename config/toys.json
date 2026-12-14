@@ -8,6 +8,8 @@
     "pushEvery": 1.5,
     "pushTime": 0.55,
     "crouch": 0.32,
+    "_tracks說明": "沙灘上的輪子痕跡（2026-12-13 家長試玩意見）：踩著滑板在沙灘上動，左右兩排輪子各留一條線。step 每滑幾公尺接一段；gauge 左右輪子離中間幾公尺；width 線多寬（公尺）；jump 一下移動超過幾公尺（例如傳送）就不畫；stay 停留幾秒，fade 幾秒內慢慢消失；max 最多同時幾段；color、opacity 是顏色和濃淡。",
+    "tracks": { "step": 0.18, "gauge": 0.108, "width": 0.035, "jump": 1.5, "stay": 3, "fade": 1.5, "max": 160, "color": "#b8915a", "opacity": 0.6 },
     "palettes": [
       { "name": "粉紅草莓", "deck": "#ff8fb1", "stripe": "#ffffff", "wheel": "#ffd166" },
       { "name": "天空藍", "deck": "#6cb8ff", "stripe": "#ffffff", "wheel": "#ff8fb1" },

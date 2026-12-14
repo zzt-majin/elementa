@@ -152,3 +152,49 @@ export function skatePose(state, dt, speed = 0, rules = skateRules({})) {
     pushing: k,
   };
 }
+
+// ── 沙灘上的輪子痕跡（2026-12-13 家長試玩意見） ──
+// 踩著滑板在沙灘上動，左右兩排輪子各留一條細細的線，停留 stay 秒後在 fade 秒內慢慢消失。數字在 config/toys.json 的 skateboard.tracks。
+export const TRACK_DEFAULTS = Object.freeze({ step: 0.18, gauge: 0.108, width: 0.035, jump: 1.5, stay: 3, fade: 1.5, max: 160, color: '#b8915a', opacity: 0.6 });
+
+/** config/toys.json 的 skateboard.tracks → 規則；亂填用預設 */
+export function trackRules(raw = {}) {
+  const r = isObj(raw) ? raw : {};
+  const d = TRACK_DEFAULTS;
+  return {
+    step: num(r.step, d.step, 0.05, 2),
+    gauge: num(r.gauge, d.gauge, 0, 1),
+    width: num(r.width, d.width, 0.005, 0.3),
+    jump: num(r.jump, d.jump, 0.2, 10),
+    stay: num(r.stay, d.stay, 0, 60),
+    fade: num(r.fade, d.fade, 0.1, 30),
+    max: Math.round(num(r.max, d.max, 2, 600)),
+    color: HEX.test(String(r.color)) ? r.color : d.color,
+    opacity: num(r.opacity, d.opacity, 0.05, 1),
+  };
+}
+
+/**
+ * 輪子痕跡的下一段。last：上一次留痕跡的位置 { x, z }（null = 剛開始）；p：現在的位置；heading：面向（往前是 (sin, cos)）；
+ * scale：小公主（和板子）的大小。走不到 step 公尺不留；一下跳太遠（jump，例如傳送）只記位置不畫。
+ * 回傳 { last（新的位置）, segs: [左、右兩段 { x, z（中點）, len, angle（Y 軸轉角，往前是 (sin, cos)）, width }] }
+ */
+export function trackStep(last, p, heading, rules = trackRules({}), scale = 1) {
+  const here = { x: Number(p?.x) || 0, z: Number(p?.z) || 0 };
+  if (!last) return { last: here, segs: [] };
+  const dx = here.x - last.x;
+  const dz = here.z - last.z;
+  const len = Math.hypot(dx, dz);
+  if (len < rules.step) return { last, segs: [] };
+  if (len > rules.jump) return { last: here, segs: [] };
+  const s = Number(scale) > 0 ? Number(scale) : 1;
+  const angle = Math.atan2(dx, dz);
+  const h = Number.isFinite(Number(heading)) ? Number(heading) : angle;
+  // 左右兩排輪子：往面向的左右各偏 gauge（和沙灘腳印一樣的左右方向）
+  const ox = Math.cos(h) * rules.gauge * s;
+  const oz = -Math.sin(h) * rules.gauge * s;
+  const mx = (here.x + last.x) / 2;
+  const mz = (here.z + last.z) / 2;
+  const w = rules.width * s;
+  return { last: here, segs: [ { x: mx + ox, z: mz + oz, len, angle, width: w }, { x: mx - ox, z: mz - oz, len, angle, width: w } ] };
+}

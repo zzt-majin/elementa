@@ -3,8 +3,10 @@
 // 2026-12-01 家長確認示意圖升級：
 //   海浪：柔邊蕾絲泡沫波紋浪花（取代硬邊純白環），推進拍岸再緩緩退回消散，搭配淺海陽光水面小閃光。
 //   足跡：小公主與寵物走在沙灘上，每走一小步留下一個腳印（左右交替），停留幾秒後慢慢消失（維持原規則）。
+//   輪子痕跡（2026-12-13）：踩著滑板在沙灘上溜，左右兩排輪子各留一條線（createWheelTracks）。
 import * as THREE from 'three';
 import { shapeFor, edgeK, warpPositions } from '../engine/island-shape.js'; // 島的形狀（2026-12-12）
+import { trackStep } from '../engine/skateboard.js'; // 滑板輪子痕跡（2026-12-13）
 
 export const SHORE_DEFAULTS = { rings: 3, period: 3.6, push: 0.09, width: 0.9, opacity: 0.6, color: '#ffffff', height: 0.22, segments: 72 };
 export const FOOTPRINT_DEFAULTS = { stride: 0.55, side: 0.13, stay: 3, fade: 1.5, max: 70, size: [0.12, 0.2], color: '#c9a66b', opacity: 0.75 };
@@ -318,6 +320,61 @@ export function createFootprints(scene, raw) {
     },
     clear() { for (const f of pool) { f.m.visible = false; f.born = -1; } last = null; },
     /** 檢查用：現在看得到幾個腳印 */
+    count: () => pool.filter((f) => f.born >= 0).length,
+  };
+}
+
+/**
+ * 滑板在沙灘上的輪子痕跡（2026-12-13 家長試玩意見）：step(位置, 面向, 在不在沙灘上溜, 地面高度, 小公主大小) 每一格呼叫；
+ * update(t) 讓舊的慢慢消失。每一段怎麼擺照 engine/skateboard.js 的 trackStep，數字在 config/toys.json 的 skateboard.tracks。
+ */
+export function createWheelTracks(scene, rules) {
+  const cfg = rules;
+  const group = new THREE.Group();
+  group.name = 'wheel-tracks';
+  scene.add(group);
+  const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); // 平躺在地上：寬是 x、長是 z
+  const pool = [];
+  let next = 0;
+  let now = 0;
+  let last = null;
+  for (let i = 0; i < cfg.max; i++) {
+    const mat = new THREE.MeshBasicMaterial({ color: cfg.color, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const m = new THREE.Mesh(geo, mat);
+    m.visible = false;
+    m.raycast = () => {};
+    group.add(m);
+    pool.push({ m, mat, born: -1 });
+  }
+  return {
+    step(p, heading, active, y, scale = 1) {
+      if (!active) { last = null; return; }
+      const r = trackStep(last, p, heading, cfg, scale);
+      last = r.last;
+      for (const sg of r.segs) {
+        const f = pool[next];
+        next = (next + 1) % pool.length;
+        f.m.position.set(sg.x, y + 0.011, sg.z);
+        f.m.rotation.y = sg.angle;
+        f.m.scale.set(sg.width, 1, sg.len + sg.width * 0.5); // 稍微長一點，接起來不會有縫
+        f.m.visible = true;
+        f.born = now;
+        f.mat.opacity = cfg.opacity;
+      }
+    },
+    update(t) {
+      now = t;
+      for (const f of pool) {
+        if (f.born < 0) continue;
+        const age = t - f.born;
+        if (age <= cfg.stay) continue;
+        const k = (age - cfg.stay) / cfg.fade;
+        if (k >= 1) { f.m.visible = false; f.born = -1; f.mat.opacity = 0; continue; }
+        f.mat.opacity = cfg.opacity * (1 - k);
+      }
+    },
+    clear() { for (const f of pool) { f.m.visible = false; f.born = -1; } last = null; },
+    /** 檢查用：現在看得到幾段 */
     count: () => pool.filter((f) => f.born >= 0).length,
   };
 }
