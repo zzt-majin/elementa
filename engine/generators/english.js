@@ -68,6 +68,23 @@ function vowelBlank(word, spell) {
   return (word.slice(0, i) + ' ' + spell.split('').map(() => '_').join(' ') + ' ' + word.slice(i + spell.length)).replace(/\s+/g, ' ').trim();
 }
 
+/** 量詞（教材檔 containers 段）：{ bowl: { sg: 'bowl', pl: 'bowls', zh: '碗', cue: '' }, … } */
+function containerMap(bank) {
+  const out = {};
+  for (const x of items(bank, 'containers')) out[x.cols[0]] = { sg: x.cols[0], pl: x.opts.pl || x.cols[0] + 's', zh: x.cols[1] || '', cue: x.opts.cue || '' };
+  return out;
+}
+/** 一份吃的或喝的：a bowl of soup／two glasses of juice（中文：一碗湯／兩杯果汁） */
+function qPhrase(cm, food, num) {
+  const ct = cm[food.opts.c];
+  if (!ct) throw new Error('教材檔 foods 的 ' + food.cols[0] + ' 量詞 c=' + food.opts.c + ' 不在 containers 段');
+  const many = Number(num.opts.n) > 1;
+  const c = many ? ct.pl : ct.sg;
+  return { en: num.cols[0] + ' ' + c + ' of ' + food.cols[0], zh: num.cols[1] + ct.zh + food.cols[1], n: num.cols[0], nZh: num.cols[1], c, cZh: ct.zh, food: food.cols[0], foodZh: food.cols[1], ct, many };
+}
+const listOpt = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
+const PRON_ZH = { he: '他', she: '她' };
+
 /** 飲料課／水果課／星期課／科目課／總複習：組出隨機飲料、水果、數量、星期、科目、人物與群組 */
 function foodScene(rng, bank) {
   const v = {};
@@ -110,6 +127,25 @@ function foodScene(rng, bank) {
     v.subject = s1.cols[0]; v.subjectZh = s1.cols[1];
     v.subject2 = s2?.cols[0] || s1.cols[0]; v.subject2Zh = s2?.cols[1] || s1.cols[1];
   }
+  if (has(bank, 'foods')) {
+    // 六上 Unit 3：吃的（{meal}）和喝的（{sip}）＋量詞，點字卡用拆開的 {n} {c} {food}
+    const cm = containerMap(bank);
+    const nums = items(bank, 'numbers');
+    const [e1, e2] = rng.shuffle(items(bank, 'foods', (x) => x.opts.kind === 'eat'));
+    const [d1, d2] = rng.shuffle(items(bank, 'foods', (x) => x.opts.kind === 'drink'));
+    const m1 = qPhrase(cm, e1, rng.pick(nums));
+    const m2 = qPhrase(cm, e2 || e1, rng.pick(nums));
+    const s1 = qPhrase(cm, d1, rng.pick(nums));
+    const s2 = qPhrase(cm, d2 || d1, rng.pick(nums));
+    Object.assign(v, {
+      meal: m1.en, mealZh: m1.zh, meal2: m2.en, meal2Zh: m2.zh, sip: s1.en, sipZh: s1.zh, sip2: s2.en, sip2Zh: s2.zh,
+      n: m1.n, nZh: m1.nZh, c: m1.c, cZh: m1.cZh, food: m1.food, foodZh: m1.foodZh,
+      sn: s1.n, snZh: s1.nZh, sc: s1.c, scZh: s1.cZh, sfood: s1.food, sfoodZh: s1.foodZh,
+    });
+    if (third) {
+      v.Pd = cap(third.opts.pron) + "'d"; v.Pd2 = third.opts.pron === 'he' ? "She'd" : "He'd"; v.pronZh = PRON_ZH[third.opts.pron] || '';
+    }
+  }
   if (third && has(bank, 'possess')) {
     // 是誰的：he → his、she → her（{Poss2} 是另一個，給錯選項用）
     const pm = possMap(bank);
@@ -122,7 +158,7 @@ function foodScene(rng, bank) {
 
 /** 一組隨機的人、地方、事情、時間，給句型和造句用 */
 function scene(rng, bank, { whoFilter } = {}) {
-  if ((has(bank, 'drinks') || has(bank, 'fruits') || has(bank, 'days') || has(bank, 'subjects')) && !has(bank, 'places')) return foodScene(rng, bank);
+  if ((has(bank, 'drinks') || has(bank, 'fruits') || has(bank, 'days') || has(bank, 'subjects') || has(bank, 'foods')) && !has(bank, 'places')) return foodScene(rng, bank);
   const places = items(bank, 'places');
   const acts = items(bank, 'activities');
   const people = items(bank, 'people', whoFilter);
@@ -175,9 +211,9 @@ function makeSentence(rng, bank) {
 const SENT_TIP = '整句要注意三件事：每個字拼對、第一個字大寫、句尾加句點（問句加問號）。';
 
 // 有圖的段：看圖拼字和看圖選字從這幾段抽
-const PIC_KEYS = ['places', 'activities', 'drinks', 'fruits', 'subjects'];
-const PIC_ASK = { places: '（這是什麼地方）', activities: '（做了什麼事，用過去式）', drinks: '（這是什麼飲料）', fruits: '（這是什麼水果，用複數）', subjects: '（這是什麼科目）' };
-const PIC_CHOOSE = { places: '看圖選出這是什麼地方：', activities: '看圖選出他們做了什麼事：', drinks: '看圖選出這是什麼飲料：', fruits: '看圖選出這是什麼水果：', subjects: '看圖選出這是什麼科目：' };
+const PIC_KEYS = ['places', 'activities', 'drinks', 'fruits', 'subjects', 'quantities'];
+const PIC_ASK = { places: '（這是什麼地方）', activities: '（做了什麼事，用過去式）', drinks: '（這是什麼飲料）', fruits: '（這是什麼水果，用複數）', subjects: '（這是什麼科目）', quantities: '（用 a ___ of ___ 說說看）' };
+const PIC_CHOOSE = { places: '看圖選出這是什麼地方：', activities: '看圖選出他們做了什麼事：', drinks: '看圖選出這是什麼飲料：', fruits: '看圖選出這是什麼水果：', subjects: '看圖選出這是什麼科目：', quantities: '看圖選出正確的量詞說法：' };
 
 /** he、she 和一個人的名字（一個別人）用 does、likes、needs；I、you、we、they 用 do、like、need */
 const DO_RULE = 'I、you、we、they 用 do；he、she 和一個人的名字用 does。';
@@ -189,6 +225,9 @@ const TILE_PAIRS = {
   is: "isn't", "isn't": 'is', "It's": 'Is', Is: "It's",
   'Yes,': 'No,', 'No,': 'Yes,',
   his: 'her', her: 'his', His: 'Her', Her: 'His', My: 'I', Their: 'They',
+  "I'd": 'I', "He'd": "She'd", "She'd": "He'd", "We'd": "They'd", "They'd": "We'd", eat: 'drink', drink: 'eat',
+  bag: 'bags', bags: 'bag', box: 'boxes', boxes: 'box', piece: 'pieces', pieces: 'piece', bowl: 'bowls', bowls: 'bowl',
+  plate: 'plates', plates: 'plate', cup: 'cups', cups: 'cup', glass: 'glasses', glasses: 'glass', bottle: 'bottles', bottles: 'bottle',
 };
 
 /** 長母音 i 的字挖空：b _ t _、p _ _、l _ _ _ t */
@@ -373,7 +412,7 @@ export const ENGLISH_TYPES = {
       };
     }
     const pool = [...sectionItems(bank, 'places'), ...sectionItems(bank, 'activities'), ...sectionItems(bank, 'drinks'),
-      ...sectionItems(bank, 'fruits'), ...sectionItems(bank, 'days'), ...sectionItems(bank, 'subjects'), ...sectionItems(bank, 'times').filter((x) => !x.opts.now)];
+      ...sectionItems(bank, 'fruits'), ...sectionItems(bank, 'days'), ...sectionItems(bank, 'subjects'), ...sectionItems(bank, 'quantities'), ...sectionItems(bank, 'times').filter((x) => !x.opts.now)];
     if (!pool.length) throw new Error('教材檔沒有可以聽寫的單字');
     const it = rng.pick(pool);
     return {
@@ -525,7 +564,9 @@ export const ENGLISH_TYPES = {
     const all = [...tiles, ...extra, punct, punct === '?' ? '.' : '?'];
     let shuffled = rng.shuffle(all);
     for (let i = 0; i < 5 && shuffled.slice(0, tiles.length).join(' ') === tiles.join(' '); i++) shuffled = rng.shuffle(all);
-    const verbHint = /\bfavorite\b|\bclass\b/.test(en)
+    const verbHint = /'d like|\bwould\b/.test(en)
+      ? "I'd／He'd／She'd／They'd 和量詞單複數（bowl／bowls）"
+      : /\bfavorite\b|\bclass\b/.test(en)
       ? 'my／your／his／her／their（是誰的）'
       : /\bneeds?\b/.test(en)
       ? 'do／does、need／needs 和單複數'
@@ -965,6 +1006,145 @@ export const ENGLISH_TYPES = {
       text: '「' + pron + '」（' + pm[pron].zh + '）的「' + pm[pron].possZh + '」要用哪一個字？\n例：___ favorite subject is ' + sub + '.',
       options: opts(pron, false),
       tip: rule,
+    };
+  },
+
+  /** P 量詞和單複數（六上 Unit 3）：three ___ of cake、什麼食物配什麼量詞、整個片語、餓了吃／渴了喝、看中文寫片語 */
+  'en-quantity'(rng, cfg) {
+    const bank = need(cfg);
+    const cm = containerMap(bank);
+    const nums = items(bank, 'numbers');
+    const food = rng.pick(items(bank, 'foods'));
+    const ct = cm[food.opts.c];
+    const no = listOpt(food.opts.no).filter((k) => cm[k]);
+    if (!ct || !no.length) throw new Error('教材檔 foods 的 ' + food.cols[0] + ' 要有 c= 和 no=');
+    const cue = (p) => p.zh + (p.ct.cue ? '，' + p.ct.cue : '');
+    const mode = rng.int(0, 4);
+    if (mode === 0) {
+      // 量詞變複數：I'd like three ___ of cake.
+      const num = rng.pick(nums.filter((x) => Number(x.opts.n) >= 2));
+      const p = qPhrase(cm, food, num);
+      const es = /es$/.test(ct.pl);
+      const wrongs = [ct.sg, ...(/x$/.test(ct.sg) ? [ct.sg + 's'] : []), ...rng.shuffle(no.map((k) => cm[k].pl))].slice(0, 3);
+      return {
+        type: '選擇', lang: 'en', speech: '',
+        text: '選出正確的字（' + cue(p) + '）：\nI\'d like ' + num.cols[0] + ' ___ of ' + food.cols[0] + '.',
+        options: rng.shuffle([{ text: ct.pl, correct: true }, ...wrongs.map((t) => ({ text: t, correct: false }))]),
+        tip: '兩個以上，量詞要變複數：' + ct.sg + ' → ' + ct.pl + (es ? '（字尾是 x、s，加 es）' : '（加 s）') + '。' + p.en + '（' + p.zh + '）',
+      };
+    }
+    if (mode === 1) {
+      // 什麼食物配什麼量詞：I'd like a ___ of soup.
+      return {
+        type: '選擇', lang: 'en', speech: '',
+        text: '選出合適的量詞（' + food.cols[1] + '）：\nI\'d like a ___ of ' + food.cols[0] + '.',
+        options: choice(rng, ct.sg, no, 4),
+        tip: food.cols[0] + '（' + food.cols[1] + '）常用 a ' + ct.sg + ' of（一' + ct.zh + '）：a ' + ct.sg + ' of ' + food.cols[0] + '。',
+      };
+    }
+    if (mode === 2) {
+      // 整個片語哪一個對：兩碗湯
+      const num = rng.pick(nums);
+      const p = qPhrase(cm, food, num);
+      const bad = cm[rng.pick(no)];
+      const wrongs = p.many
+        ? [num.cols[0] + ' ' + ct.sg + ' of ' + food.cols[0], 'a ' + ct.pl + ' of ' + food.cols[0], num.cols[0] + ' ' + bad.pl + ' of ' + food.cols[0]]
+        : ['a ' + ct.pl + ' of ' + food.cols[0], 'a ' + bad.sg + ' of ' + food.cols[0], ct.sg + ' of ' + food.cols[0]];
+      return {
+        type: '選擇', lang: 'en', speech: '',
+        text: '「' + cue(p) + '」英文怎麼說？',
+        options: choice(rng, p.en, wrongs),
+        tip: p.many ? '兩個以上，量詞加 s 或 es：' + p.en + '。' : '只有一個，前面用 a，量詞不加 s：' + p.en + '。',
+      };
+    }
+    if (mode === 3) {
+      // 餓了要吃、渴了要喝
+      const thirsty = rng.chance(0.5);
+      const pick = (kind) => qPhrase(cm, rng.pick(items(bank, 'foods', (x) => x.opts.kind === kind)), rng.pick(nums)).en;
+      const right = pick(thirsty ? 'drink' : 'eat');
+      const wrongs = [pick(thirsty ? 'eat' : 'drink'), pick(thirsty ? 'eat' : 'drink'), pick(thirsty ? 'eat' : 'drink'), pick(thirsty ? 'eat' : 'drink')];
+      const p = rng.pick(items(bank, 'people', isThird));
+      const who = p.opts.name ? p.cols[0] : cap(p.cols[0]);
+      return {
+        type: '選擇', lang: 'en', speech: '',
+        text: who + ' is ' + (thirsty ? 'thirsty' : 'hungry') + '. ' + cap(p.opts.pron) + '\'d like ___.',
+        options: choice(rng, right, wrongs),
+        tip: thirsty ? 'thirsty 是口渴，要選喝的東西：' + right + '。' : 'hungry 是肚子餓，要選吃的東西：' + right + '。',
+      };
+    }
+    // 看中文寫片語：兩杯果汁（玻璃杯）
+    const p = qPhrase(cm, food, rng.pick(nums));
+    return {
+      type: '填答', lang: 'en', speech: '',
+      text: '看中文寫英文（用 a ___ of ___ 的說法）：\n' + cue(p),
+      answers: [p.en],
+      tip: p.en + '。' + (p.many ? '兩個以上，量詞要變複數（' + ct.sg + ' → ' + ct.pl + '）。' : '一個用 a，量詞不加 s。'),
+    };
+  },
+
+  /** Q 不發音的字母（六上 Unit 3 kn-、-mb；Unit 4 gh、wr-；Review 2 混合） */
+  'en-silent'(rng, cfg) {
+    const bank = need(cfg);
+    const words = items(bank, 'silent');
+    const rules = Object.fromEntries(items(bank, 'silent-rules').map((x) => [x.cols[0], { text: x.cols[1] || '', alt: listOpt(x.opts.alt) }]));
+    const ruleOf = (sp) => rules[sp]?.text || '';
+    const pairs = sectionItems(bank, 'silent-pairs');
+    const mode = rng.int(0, pairs.length ? 3 : 2);
+    if (mode === 0) {
+      // 這個字的 kn／mb／wr／gh 裡，哪個字母不發音？
+      const w = rng.pick(words.filter((x) => listOpt(x.opts.sil).length === 1));
+      const sp = listOpt(w.opts.spell)[0];
+      const sil = w.opts.sil;
+      const other = sp.split('').filter((ch) => !sil.includes(ch));
+      const cons = [...new Set(w.cols[0].toLowerCase().split('').filter((ch) => /[bcdfgjklmnpqrstvxz]/.test(ch) && !sp.includes(ch)))];
+      const wrongs = [...new Set([...other, ...rng.shuffle(cons)])].slice(0, 2);
+      if (!wrongs.length) retry();
+      return {
+        type: '選擇', lang: 'en', speech: w.cols[0],
+        text: '按「🔊 聽」，' + w.cols[0] + '（' + w.cols[1] + '）裡哪一個字母不發音？',
+        options: rng.shuffle([{ text: sil, correct: true }, ...wrongs.map((t) => ({ text: t, correct: false }))]),
+        tip: ruleOf(sp) + '（' + w.cols[0] + ' 的 ' + sil + ' 不發音）',
+      };
+    }
+    if (mode === 1) {
+      // 填字母：la＿（小羊）→ mb
+      const w = rng.pick(words);
+      const sp = rng.pick(listOpt(w.opts.spell));
+      const i = w.cols[0].toLowerCase().indexOf(sp);
+      if (i < 0) retry();
+      const blank = w.cols[0].slice(0, i) + '＿' + w.cols[0].slice(i + sp.length);
+      const others = Object.keys(rules).filter((k) => k !== sp);
+      const wrongs = [...(rules[sp]?.alt || []), ...rng.shuffle(others)];
+      return {
+        type: '選擇', lang: 'en', speech: w.cols[0],
+        text: '按「🔊 聽」，空格要填什麼？\n' + blank + '（' + w.cols[1] + '）',
+        options: choice(rng, sp, wrongs),
+        tip: w.cols[0] + '（' + w.cols[1] + '）。' + ruleOf(sp),
+      };
+    }
+    if (mode === 2) {
+      // 哪一個字有不發音的 k？
+      const w = rng.pick(words.filter((x) => listOpt(x.opts.sil).length === 1));
+      const sp = listOpt(w.opts.spell)[0];
+      const plain = pairs.map((x) => x.cols[0]);
+      const otherWords = words.filter((x) => !listOpt(x.opts.spell).includes(sp)).map((x) => x.cols[0]);
+      const wrongs = [...rng.shuffle(plain), ...rng.shuffle(otherWords)].filter((x) => !x.toLowerCase().includes(sp));
+      return {
+        type: '選擇', lang: 'en', speech: '',
+        text: '哪一個字裡有不發音的「' + w.opts.sil + '」（' + sp + '）？',
+        options: choice(rng, w.cols[0], wrongs.slice(0, 6)),
+        tip: w.cols[0] + '（' + w.cols[1] + '）。' + ruleOf(sp),
+      };
+    }
+    // 聽音分辨：kit／knit
+    const pr = rng.pick(pairs);
+    const idx = rng.int(0, 1);
+    const said = pr.cols[idx];
+    return {
+      type: '選擇', lang: 'en', speech: said, speechOnly: true,
+      text: '按「🔊 聽」，選出你聽到的字：',
+      options: rng.shuffle([0, 1].map((k) => ({ text: pr.cols[k], correct: k === idx }))),
+      tip: '剛才唸的是 ' + said + '。' + (pr.cols[2] || ''),
     };
   },
 };

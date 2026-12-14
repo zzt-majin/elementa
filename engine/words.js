@@ -109,6 +109,12 @@ export function bankCards(bank, sections, { picPath = '' } = {}) {
       else if (key === 'subjects') card = { front: a, speech: a, answer: b, tip: (opts.tip ? opts.tip + '　' : '') + 'My favorite subject is ' + a + '.', image: pic(opts.pic) };
       else if (key === 'possess') card = { front: a + ' → ' + b, speech: a + ', ' + b, answer: (c || '') + ' → ' + (cols[3] || ''), tip: '例：' + cap1(b) + ' favorite subject is art.' };
       else if (key === 'sentences') card = { front: a, speech: a, answer: b, tip: c };
+      else if (key === 'quantities') card = { front: a, speech: a, answer: b, tip: (opts.tip ? opts.tip + '　' : '') + "I'd like " + a + '.', image: pic(opts.pic) };
+      else if (key === 'containers') card = { front: a + ' → ' + (opts.pl || a + 's'), speech: a + ', ' + (opts.pl || a + 's'), answer: '一' + b + ' → 兩' + b + (opts.cue ? '（' + opts.cue + '）' : ''), tip: 'a ' + a + ' of … → two ' + (opts.pl || a + 's') + ' of …（量詞變複數，後面的東西不用改）' };
+      else if (key === 'foods') card = { front: a, speech: a, answer: b, tip: 'a ' + (opts.c || '') + ' of ' + a };
+      else if (key === 'silent') card = { front: a, speech: a, answer: b, tip: '不發音的字母：' + String(opts.sil || '').replace(/,/g, '、') + '（' + String(opts.spell || '').replace(/,/g, '、') + '）' };
+      else if (key === 'silent-rules') card = { front: a, speech: a, answer: b, tip: '' };
+      else if (key === 'silent-pairs') card = { front: a + ' ／ ' + b, speech: a + ', ' + b, answer: c, tip: '按喇叭聽聽兩個字的差別！' };
       else if (key === 'soft-c') card = { front: a, speech: a, answer: b, tip: SOFT_TIP + (opts.hard ? '（' + a + ' 的第二個 c 唸 /k/）' : '') };
       else if (key === 'hard-c') card = { front: a, speech: a, answer: b, tip: HARD_TIP };
       else card = { front: a, speech: a, answer: b, tip: c };

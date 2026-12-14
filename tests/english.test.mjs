@@ -47,14 +47,14 @@ test('字數提示', () => {
 });
 
 const EN_ALL = typeNames().filter((t) => t.startsWith('en-'));
-test('英語題型有 21 種', () => eq(EN_ALL.length, 21));
+test('英語題型有 23 種', () => eq(EN_ALL.length, 23));
 // 姐姐六上 Unit 1 用的 8 種；妹妹四上 Unit 1 / Unit 2 / Review 1 / Unit 3 的另外測
 const MEI_TYPES = ['en-pic-spell', 'en-pic-choose', 'en-do-does', 'en-pattern-choose', 'en-long-e', 'en-dictation', 'en-tiles'];
 const EN = EN_ALL.filter((t) => ![
   'en-do-does', 'en-long-e', 'en-tiles',
   'en-how-many', 'en-long-i', 'en-vowel-mix', 'en-reading',
   'en-day-spell', 'en-day-choose', 'en-proper-noun', 'en-long-o',
-  'en-long-u', 'en-possessive',
+  'en-long-u', 'en-possessive', 'en-quantity', 'en-silent',
 ].includes(t));
 
 const N = 1500;
@@ -646,15 +646,91 @@ test('學習卡畫面用的卡：關卡有 cards 就用教材卡', () => {
   eq(buildCards({ meta: {}, questions: lv.questions }).length, 1);
 });
 
+// ---------- 姐姐六上 Unit 3 What Would You Like to Eat?（量詞、不發音的 kn／mb，2026-12-14） ----------
+const jieU3 = parseBank(await read(root + 'content/words/jie-6a-en-u3.md'));
+const jieU3Cfg = { ...enCfg, bank: jieU3 };
+test('姐姐 Unit 3 教材檔解析', () => {
+  eq(jieU3.meta.id, 'jie-6a-en-u3');
+  for (const [k, n] of [['quantities', 8], ['containers', 8], ['numbers', 5], ['foods', 21], ['people', 15], ['patterns', 13], ['make', 7], ['sentences', 8], ['silent', 13], ['silent-rules', 2], ['silent-pairs', 6], ['passages', 4], ['reading', 12]]) {
+    eq(jieU3.sections[k]?.items.length, n, 'U3 ' + k);
+  }
+  const cs = Object.fromEntries(jieU3.sections.containers.items.map((x) => [x.cols[0], x]));
+  for (const f of jieU3.sections.foods.items) {
+    ok(cs[f.opts.c], f.cols[0] + ' 的量詞 ' + f.opts.c);
+    for (const k of f.opts.no.split(',')) ok(cs[k.trim()] && k.trim() !== f.opts.c, f.cols[0] + ' no=' + k);
+  }
+});
+for (const it of jieU3.sections.quantities.items) {
+  const f = root + 'assets/pics/en/' + it.opts.pic + '.svg';
+  try { const svg = await read(f); ok(svg.includes('<svg') && !/<text/i.test(svg), it.opts.pic + ' 不是 SVG 或有字'); pass++; } catch (err) { fails.push('✗ 圖 ' + f + '\n  ' + err.message); }
+}
+for (const type of ['en-pic-spell', 'en-pic-choose', 'en-quantity', 'en-pattern-choose', 'en-silent', 'en-dictation', 'en-tiles', 'en-reading']) {
+  test('姐姐 U3 ' + type + '：' + N + ' 題都合格', () => {
+    const rng = createRng(6303);
+    const keys = new Set();
+    for (let i = 0; i < N; i++) {
+      const q = generateQuestion(type, rng, jieU3Cfg);
+      const bad = checkQuestion(q);
+      if (bad) throw new Error(bad + '：' + q.text);
+      const all = q.text + q.tip + (q.options || []).map((o) => o.text).join('') + q.answers.join('') + (q.tiles || []).join('');
+      if (/\{\w+\}|undefined|NaN/.test(all)) throw new Error('有沒換掉的字：' + q.text + ' / ' + all);
+      if (q.type === '填答') for (const a of q.answers) if (englishCredit(q, a).credit !== 1) throw new Error('標準答案自己不是滿分：' + a);
+      if (q.type === '選擇') {
+        eq(q.options.filter((o) => o.correct).length, 1, '正確答案只有一個：' + q.text);
+        eq(new Set(q.options.map((o) => o.text.toLowerCase())).size, q.options.length, '選項重複：' + q.text);
+        ok(q.options.length >= 2, '選項太少：' + q.text);
+      }
+      if (q.speechOnly && q.type === '填答' && q.text.toLowerCase().includes(q.answers[0].toLowerCase())) throw new Error('聽寫題目露出答案');
+      if (type === 'en-reading') ok(q.noRace === true, '閱讀題需標記 noRace');
+      keys.add(questionKey(q) + (q.tiles || []).join(' '));
+    }
+    if (keys.size < 7) throw new Error('題目太少種：' + keys.size);
+  });
+}
+test('量詞：答案的單複數和數量配得起來', () => {
+  const pl = Object.fromEntries(jieU3.sections.containers.items.map((x) => [x.cols[0], x.opts.pl]));
+  const rng = createRng(63);
+  for (let i = 0; i < 1500; i++) {
+    const q = generateQuestion('en-quantity', rng, jieU3Cfg);
+    const right = q.type === '選擇' ? q.options.find((o) => o.correct).text : q.answers[0];
+    const m = right.match(/^(a|two|three|four|five) (\w+) of /);
+    if (m) eq(m[1] === 'a' ? Object.keys(pl).includes(m[2]) : Object.values(pl).includes(m[2]), true, right);
+    if (/ ___ of /.test(q.text) && /like (two|three|four|five) ___/.test(q.text)) ok(Object.values(pl).includes(right), '要複數：' + right);
+    if (/like a ___ of/.test(q.text)) ok(Object.keys(pl).includes(right), '要單數：' + right);
+    if (/ is thirsty\./.test(q.text)) ok(jieU3.sections.foods.items.some((f) => f.opts.kind === 'drink' && right.endsWith(' of ' + f.cols[0])), '口渴要喝的：' + right);
+    if (/ is hungry\./.test(q.text)) ok(jieU3.sections.foods.items.some((f) => f.opts.kind === 'eat' && right.endsWith(' of ' + f.cols[0])), '餓了要吃的：' + right);
+  }
+});
+test('不發音的字母：填空還原成原來的字、選的字母真的在字裡', () => {
+  const words = new Map(jieU3.sections.silent.items.map((x) => [x.cols[0], x]));
+  const rng = createRng(64);
+  for (let i = 0; i < 1500; i++) {
+    const q = generateQuestion('en-silent', rng, jieU3Cfg);
+    const right = q.options.find((o) => o.correct).text;
+    if (q.text.includes('空格')) {
+      const blank = q.text.split('\n')[1].replace(/（.*$/, '');
+      eq(blank.replace('＿', right), q.speech, blank);
+    }
+    if (q.text.includes('哪一個字母不發音')) eq(words.get(q.speech).opts.sil, right, q.speech);
+    if (q.text.includes('哪一個字裡有不發音')) ok(words.has(right), right);
+  }
+});
+test('姐姐 Unit 3 學習卡', () => {
+  const cs = bankCards(jieU3, 'quantities, containers, foods, silent-rules, silent, silent-pairs, sentences, extras', enCfg);
+  ok(cs.length > 60, '卡片數 ' + cs.length);
+  ok(cs.every((x) => x.front && x.answer && x.speech), '每張都有正反面與朗讀');
+  ok(cs.filter((x) => x.image).length === 8, '量詞 8 張有圖');
+});
+
 // ---------- 關卡 ----------
 const { levels: raw } = await loadLevels(root + 'content/levels', read);
 const en = raw.filter((l) => l.meta.subject === '英語');
 const { banks, errors } = await loadBanks(en, root + 'content/words', read);
-test('英語關卡都讀得到教材檔（姐姐六關、妹妹三十四關）', () => {
-  eq(en.filter((l) => l.meta.kid === '姐姐').length, 6);
+test('英語關卡都讀得到教材檔（姐姐 13 關、妹妹 34 關）', () => {
+  eq(en.filter((l) => l.meta.kid === '姐姐').length, 13);
   eq(en.filter((l) => l.meta.kid === '妹妹').length, 34);
   eq(errors, []);
-  eq(Object.keys(banks).sort(), ['jie-6a-en-u1', 'mei-4a-en-r1', 'mei-4a-en-r2', 'mei-4a-en-u1', 'mei-4a-en-u2', 'mei-4a-en-u3', 'mei-4a-en-u4']);
+  eq(Object.keys(banks).sort(), ['jie-6a-en-u1', 'jie-6a-en-u3', 'mei-4a-en-r1', 'mei-4a-en-r2', 'mei-4a-en-u1', 'mei-4a-en-u2', 'mei-4a-en-u3', 'mei-4a-en-u4']);
 });
 const subjCfg = { ...enCfg, banks };
 test('每一關出題、學習卡都正常（含閱讀關同篇連答）', () => {
@@ -666,7 +742,7 @@ test('每一關出題、學習卡都正常（含閱讀關同篇連答）', () =>
       ok(m.cards?.length >= 6, l.meta.id + ' 學習卡');
       const keys = new Set(m.questions.map(questionKey));
       ok(keys.size === m.questions.length, l.meta.id + ' 同一關有重複題目');
-      if (['mei-4a-en-r1-04', 'mei-4a-en-u3-07', 'mei-4a-en-u4-07', 'mei-4a-en-r2-04'].includes(l.meta.id)) {
+      if (['mei-4a-en-r1-04', 'mei-4a-en-u3-07', 'mei-4a-en-u4-07', 'mei-4a-en-r2-04', 'jie-6a-en-u3-07'].includes(l.meta.id)) {
         const titles = m.questions.map((q) => q.text.split('\n')[0]);
         eq(titles[0], titles[1], '前 3 題同一篇'); eq(titles[1], titles[2], '前 3 題同一篇');
         eq(titles[3], titles[4], '後 3 題同一篇'); eq(titles[4], titles[5], '後 3 題同一篇');
@@ -700,7 +776,7 @@ test('搶答賽：只抽看題可答的選擇題（不抽純聽音與長短文�
   const lv = en.map((l, i) => materialize(l, { seed: i + 1, cfg: subjCfg }));
   const sources = lv.flatMap(choiceSources);
   eq([...new Set(sources.map((s) => s.type))].sort(), [
-    'en-c-sound', 'en-day-choose', 'en-do-does', 'en-how-many', 'en-long-e', 'en-long-i', 'en-long-o', 'en-long-u', 'en-pattern-choose', 'en-pic-choose', 'en-possessive', 'en-proper-noun', 'en-vowel-mix',
+    'en-c-sound', 'en-day-choose', 'en-do-does', 'en-how-many', 'en-long-e', 'en-long-i', 'en-long-o', 'en-long-u', 'en-pattern-choose', 'en-pic-choose', 'en-possessive', 'en-proper-noun', 'en-quantity', 'en-silent', 'en-vowel-mix',
   ]);
   const d = createDrawer(sources, { seed: 3, cfgOf: (subject, s) => levelCfg({ meta: { bank: s?.bank } }, subjCfg) });
   for (let i = 0; i < 200; i++) {
