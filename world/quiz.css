@@ -193,6 +193,8 @@
 .battle-say { margin: 0; font-size: 15px; color: #7a6070; }
 .battle-say.hit { color: #2f9e76; font-weight: 700; }
 .battle-say.miss { color: #c0567a; }
+.battle-coin { margin: 4px 0 0; font-size: 14px; color: #8a5a00; font-weight: 700; }
+.battle-learn { margin: 2px 0 0; font-size: 13px; color: #7a6070; }
 .battle-nav { justify-content: center; }
 .battle-nav .battle-ok { min-width: 160px; min-height: 44px; font-size: 17px; }
 .battle-line { margin: 4px 0; font-size: 16px; line-height: 1.6; }

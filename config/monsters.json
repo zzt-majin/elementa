@@ -3,7 +3,8 @@
   "_streak說明": "2026-12-12 家長改：小怪不綁題型。群島上同時有 5 隻（species 每種 1 隻），每一隻上岸前照 weights 抽一個科目（英語、數學為主，國語、社會、自然為輔；數字是權重，加起來 100 就是百分比），站到那座島；打完一場（贏或輸）游回海裡，同一種重新抽。出題：那一科 questions 題，有弱點題型先出。同一種小怪連續打贏 streak 次（一天最多算 1 次，答錯歸零）就可以收服。下面的 maxPerIsland、scales 是舊規則，現在只用 scales 的第一個當大小。",
   "streak": 3,
   "_arrows說明": "小怪箭頭（2026-12-13 家長 ok）：走路模式下，小怪在畫面外時畫面邊緣出現指向牠的箭頭＋名字和距離（公尺），走進畫面換成頭上上下跳的小三角形。max 最多標幾隻（最近的先）；side、top、bottom 是箭頭離畫面左右、上、下邊多少像素（bottomHot 是下面有快捷列時）；fade 是今天已經算過連勝的那一種有多淡（1 = 不淡）；bob 是小三角形上下跳幾像素。",
-  "arrows": { "max": 5, "side": 44, "top": 84, "bottom": 118, "bottomHot": 150, "fade": 0.4, "bob": 6 },
+  "arrows": { "max": 5, "side": 44, "top": 84, "bottom": 118, "bottomHot": 150, "fade": 0.4, "bob": 6, "gap": 46, "pad": 22, "step": 6 },
+  "_arrows說明": "小怪箭頭（2026-12-13；2026-12-15 改善方案 A、B、C）：max 最多標幾隻；side／top／bottom／bottomHot 邊框留白（像素，bottomHot 是下面有快捷列時）；gap 兩個邊緣標示至少隔多遠；pad 離按鈕、小公主多遠；step 找空位一次移幾像素；bob 頭上三角形跳多高。species 的 short 是小圓點裡的一個字。小孩可以在「裝備」關掉（只記在這台裝置）。",
   "weights": { "english": 30, "math": 30, "chinese": 14, "social": 13, "science": 13 },
   "maxPerIsland": 5,
   "questions": 3,
@@ -12,11 +13,11 @@
   "_look說明": "章魚的樣子：size 是最大那一隻的高度（公尺），speed 是走路速度，wander 是在草地的哪一圈走（草地半徑的幾倍），signY 是牌子在頭上多高。顏色照島：colors 的 key 是島的代號。",
   "_species說明": "五種小怪（2026-12-09 家長決定）：每一種題型固定是其中一種（照題型代號分配，同一種題型永遠是同一種動物），顏色照島。code 是程式用的代號（octopus 章魚、squid 烏賊、jelly 水母、star 海星、eel 海鰻），name 是畫面上的名字。",
   "species": [
-    { "code": "octopus", "name": "章魚" },
-    { "code": "squid", "name": "烏賊" },
-    { "code": "jelly", "name": "水母" },
-    { "code": "star", "name": "海星" },
-    { "code": "eel", "name": "海鰻" }
+    { "code": "octopus", "name": "章魚", "short": "章" },
+    { "code": "squid", "name": "烏賊", "short": "烏" },
+    { "code": "jelly", "name": "水母", "short": "水" },
+    { "code": "star", "name": "海星", "short": "星" },
+    { "code": "eel", "name": "海鰻", "short": "鰻" }
   ],
   "sea": {
     "_說明": "收服小怪當海洋寵物（2026-12-09 家長決定）。題型學會（不同 3 天答對）以後，小怪在岸邊等著，點牠可以收服（取名字）或「下次再說」（明天再回來）。需要先拿到 needItems 裡的道具（斧頭、鏟子）才能收服。每隻每天扣 fee 的木材和石材（收服的隔天開始，「放回大海」那天以後就不扣）；扣到負的，海洋寵物沒力氣，浮在海上不動、搖鈴也不上岸。nameMax 名字最多幾個字。size 是 3D 大小（公尺左右）。速度以臺灣土狗為 1：seaSpeed 在海裡、landSpeed 在陸地（家長定 0.5）。swim 是離島岸邊多遠的海裡游（最少、最多，公尺）。say 是點牠時頭上跳出的字，voice 是叫聲（bubble 冒泡泡）。換顏色的 20 組在 config/pets.json 的 palettes.sea，價錢同 recolor。",

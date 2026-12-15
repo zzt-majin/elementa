@@ -1377,10 +1377,16 @@ body.test-mode .salon-back { padding-bottom: 62px; }
 @keyframes mon-bob { from { transform: translateY(0); } to { transform: translateY(var(--bob, -6px)); } }
 .mon-arrow .lbl { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 15px; font-weight: 700; line-height: 1.2; padding: 3px 9px; border-radius: 12px; background: rgba(255, 248, 240, .93); color: #5a3d4f; border: 2px solid var(--c, #8fd4f5); box-shadow: 0 2px 6px rgba(0,0,0,.15); }
 .mon-arrow.head .lbl { display: none; }
+/* 2026-12-15 改善方案 A：其他畫面外的小怪是小圓點＋一個字＋小箭頭 */
+.mon-arrow.dot .tip { margin: -8px 0 0 -7px; border-top: 8px solid transparent; border-bottom: 8px solid transparent; border-left: 13px solid var(--c, #8fd4f5); transform-origin: 7px 8px; }
+.mon-arrow.dot .lbl { width: 26px; height: 26px; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: 14px; line-height: 1; }
 @media (max-width: 600px) { .mon-arrow .lbl { font-size: 13px; padding: 2px 7px; } }
 
 /* 造型室「🛹 滑板」頁（2026-12-13）：現在的顏色那一張卡片右上角的小牌子 */
 .salon-card.board-card { position: relative; }
+/* 裝備裡的「🧭 小怪提示」開關（2026-12-15） */
+.equip-montip { margin-top: 12px; padding: 10px 12px; border-radius: 14px; background: #f3f8ff; border: 2px dashed #b9d4f2; }
+.equip-montip p { margin: 4px 0 8px; }
 .salon-card-now { position: absolute; top: 4px; right: 4px; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 8px; background: #ff8fb1; color: #fff; }
 
 /* 期末考倒數（2026-12-14，world/news.js 的 exam、world/hud.js 的測驗塔、world/main.js 的 exam-chip）：越接近考試顏色越醒目 */

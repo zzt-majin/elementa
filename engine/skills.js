@@ -8,7 +8,7 @@
 //   弱點題型：答錯過的題型。
 //   學會：最後一次答錯以後，在 learnDays 個不同的日子都答對（同一天對很多次只算 1 天）。答錯就重新算。
 //   錯題重練不算（看完答案馬上再做，會做對不代表學會）。
-import { localDay, cleanSkills } from './economy.js';
+import { localDay, cleanSkills, knowTracker } from './economy.js';
 
 export const SKILL_DEFAULTS = { learnDays: 3, kinds: ['level'], showMax: 8 };
 const CODE = /^[a-z0-9-]{1,60}$/;
@@ -147,4 +147,15 @@ export function skillStatus(history, { rules, island = '', now = Date.now() } = 
   weak.sort((a, b) => a.need - b.need || b.lastWrongAt - a.lastWrongAt || a.code.localeCompare(b.code));
   learned.sort((a, b) => b.learnedAt - a.learnedAt || a.code.localeCompare(b.code));
   return { weak, learned };
+}
+
+/**
+ * 每一種題目學會了沒（2026-12-15，小怪的歐巴幣用；規則見 engine/economy.js 的 knowTracker）。
+ * history：作答紀錄（cleanEntry 的格式）。回傳 knowTracker（known(題型)、days(題型)）。
+ */
+export function skillKnow(history, { rules, now = Date.now() } = {}) {
+  const t = knowTracker(rules?.learnDays, rules?.kinds);
+  const list = (history || []).filter((e) => e && e.at <= now).sort((a, b) => a.at - b.at);
+  for (const e of list) t.add(e, localDay(e.at));
+  return t;
 }

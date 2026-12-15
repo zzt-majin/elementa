@@ -56,7 +56,7 @@ export function octopusSvg(color, mood = '', px = 92) {
 /**
  * 戰鬥畫面上方。name：題型名字；color：章魚顏色；state：{ hits, last, total }；T：text.monster；fill：文字替換。
  */
-export function battleHead({ name, color, state, T = {}, fill = (s) => s }) {
+export function battleHead({ name, color, state, T = {}, fill = (s) => s, coinLine = '', learnLine = '' }) {
   const hits = Array.isArray(state?.hits) ? state.hits : [];
   const total = Number(state?.total) || 3;
   const right = hits.filter(Boolean).length;
@@ -83,6 +83,14 @@ export function battleHead({ name, color, state, T = {}, fill = (s) => s }) {
   say.setAttribute('aria-live', 'polite');
   say.textContent = state?.last === 'hit' ? (T.hit || '') : state?.last === 'miss' ? (T.miss || '') : (T.start || '');
   info.append(title, hearts, say);
+  // 2026-12-15：打贏給幾個歐巴幣、什麼叫「學會」（一直留著，不會跟著答對答錯換掉）
+  for (const [cls, line] of [['battle-coin', coinLine], ['battle-learn', learnLine]]) {
+    if (!line) continue;
+    const p = document.createElement('p');
+    p.className = cls;
+    p.textContent = line;
+    info.append(p);
+  }
   box.append(info);
   return box;
 }

@@ -184,6 +184,17 @@ export function createEquip({ button, root, hud, text = {}, onOpen = () => {} })
       }
       nodes.push(box);
     }
+    // 2026-12-15 改善方案 C：小怪提示開關（有小怪的時候才有）
+    if (st.monTip) {
+      const tip = el('section', 'equip-montip');
+      tip.append(el('b', 'equip-d-name', T.monTipTitle || ''), el('p', '', st.monTip.on ? T.monTipOnNote || '' : T.monTipOffNote || ''));
+      const tb = el('button', 'btn small ' + (st.monTip.on ? 'ghost' : ''), st.monTip.on ? T.monTipTurnOff || '' : T.monTipTurnOn || '');
+      tb.type = 'button';
+      tb.setAttribute('aria-pressed', String(!!st.monTip.on));
+      tb.addEventListener('click', () => st.monTip.onToggle());
+      tip.append(tb);
+      nodes.push(tip);
+    }
     hud.showPanel(nodes, onBack);
     root.querySelector('#panel .equip-use, #panel .equip-off')?.focus();
   }

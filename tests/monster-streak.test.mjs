@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { streakRules, pickSubject, speciesLevelId, speciesOfLevel, monsterStreaks, buildMixedBattle, battleSkills, isMonsterLevel } from '../engine/monsters.js';
-import { economyRules, computeWallet } from '../engine/economy.js';
-import { skillRules } from '../engine/skills.js';
+import { economyRules, computeWallet, knowTracker, battleAllKnown } from '../engine/economy.js';
+import { skillRules, skillKnow } from '../engine/skills.js';
 import { seaRules, speciesOf, catchRecord, seaPets } from '../engine/seapets.js';
 
 let passed = 0;
@@ -136,6 +136,65 @@ test('畫面文字：跟小孩說明規則', () => {
   for (const k of ['streakDoor', 'readyDoor', 'readySign', 'streakStart', 'streakStartToday', 'streakWin', 'streakToday', 'streakReady', 'streakReset', 'streakCatchAsk', 'streakCatchLead', 'streakLaterNote', 'streakCatchTitle', 'streakCatchDiary']) assert.ok(T[k], k);
   assert.match(T.streakStart, /連續打贏/);
   assert.match(T.streakStart, /重新算/);
+});
+
+// 2026-12-15 家長改：學會了的題目 +1、還沒學會的照舊 +8（每天前 5 次）
+test('學會了 +1、沒學會 +8：3 題都是學會了的題目（不同 3 天答對）才只有 +1', () => {
+  const LF = Date.parse(econRaw.monsterLearnedFrom);
+  assert.ok(Number.isFinite(LF) && LF > FROM, 'monsterLearnedFrom 要在 12-12 以後');
+  const r = { ...economyRules({ ...econRaw, coinsResetAt: '' }), skillRules: SR };
+  assert.equal(r.monsterLearnedFrom, LF);
+  const t0 = LF + 3600000;
+  const lvl = (at, skills) => ({ id: 'l' + (++seq), at, level: 'jie-6a-en-u4-01', island: 'english', score: 1, total: 1, kind: 'level', blanks: 0, skills });
+  const win = (at, skills) => ({ ...fight('octopus', at), skills });
+  const h = [
+    lvl(t0 - 3 * D, { 'en-date': [1, 0] }), lvl(t0 - 2 * D, { 'en-date': [1, 0] }), lvl(t0 - 2 * D + 60000, { 'en-date': [1, 0] }), // 2 天（同一天算 1 天）
+  ];
+  const a = win(t0, { 'en-date': [3, 0] }); // 只對 2 天 → 還沒學會 → +8
+  const b = win(t0 + D, { 'en-date': [3, 0] }); // 加上剛剛那一天，已經 3 天 → 學會了 → +1
+  const c = win(t0 + D + 60000, { 'en-date': [2, 0], 'en-silent': [1, 0] }); // 有一題沒學會 → +8
+  const wrong = lvl(t0 + D + 120000, { 'en-date': [0, 1] }); // 又寫錯 → 重新算
+  const d = win(t0 + D + 180000, { 'en-date': [3, 0] }); // → +8
+  const old = win(FROM + 3600000, { 'en-date': [3, 0] }); // 12-15 以前：照舊 +8
+  const w = computeWallet({ history: [old, ...h, a, b, c, wrong, d], rules: r });
+  const ev = new Map(w.events.map((e) => [e.id, e]));
+  const got = (e) => ev.get(e.id).parts?.known ?? ev.get(e.id).parts?.monster ?? ev.get(e.id).parts?.learned;
+  assert.equal(got(old), 8, '以前的照舊');
+  assert.equal(got(a), 8, '只對 2 天還沒學會');
+  assert.equal(got(b), 1, '3 天都對，學會了');
+  assert.deepEqual(Object.keys(ev.get(b.id).parts).filter((k) => k !== 'task'), ['known']);
+  assert.equal(got(c), 8, '有一題還沒學會就給 8');
+  assert.equal(got(d), 8, '又寫錯就重新算');
+  // 學會了的那一場不佔「每天前 5 次」：同一天再打 5 場沒學會的，都還是 +8
+  const more = [1, 2, 3, 4, 5].map((k) => win(t0 + D + 200000 + k * 1000, { 'en-pic': [3, 0] }));
+  const w2 = computeWallet({ history: [...h, a, b, ...more], rules: r });
+  const ev2 = new Map(w2.events.map((e) => [e.id, e]));
+  assert.deepEqual(more.map((e) => ev2.get(e.id).parts.monster), [8, 8, 8, 8, 8]);
+  // 沒記到題型的一場當作還沒學會
+  assert.equal(battleAllKnown(null, knowTracker()), false);
+});
+
+test('什麼叫學會：knowTracker 和 skillKnow（畫面用）算出來一樣', () => {
+  const t = knowTracker(3, ['level', 'monster']);
+  t.add({ kind: 'level', skills: { x: [1, 0] } }, '2026-12-15');
+  t.add({ kind: 'retry', skills: { x: [1, 0] } }, '2026-12-16'); // 錯題重練不算
+  t.add({ kind: 'level', skills: { x: [1, 0] } }, '2026-12-17');
+  assert.equal(t.known('x'), false);
+  assert.equal(t.days('x'), 2);
+  t.add({ kind: 'monster', skills: { x: [3, 0] } }, '2026-12-18');
+  assert.equal(t.known('x'), true);
+  const hist = [1, 2, 3].map((k) => ({ id: 'k' + k, at: Date.parse('2026-12-2' + k + 'T10:00:00+08:00'), kind: 'level', skills: { y: [1, 0] } }));
+  assert.equal(skillKnow(hist, { rules: SR, now: Date.parse('2026-12-31') }).known('y'), true);
+  assert.equal(skillKnow(hist.slice(0, 2), { rules: SR, now: Date.parse('2026-12-31') }).known('y'), false);
+});
+
+test('畫面文字：學會 +1、沒學會 +8、什麼叫學會', () => {
+  const T = text.monster;
+  for (const k of ['coinFull', 'coinKnown', 'learnHow', 'knownWinNote']) assert.ok(T[k], k);
+  assert.match(T.learnHow, /不同的 \{d\} 天/);
+  assert.match(T.learnHow, /重新算/);
+  assert.match(T.coinFull, /\{full\}/);
+  assert.match(T.coinKnown, /\{known\}/);
 });
 
 console.log('monster-streak: ' + passed + ' 項通過');

@@ -47,9 +47,34 @@ const many = Array.from({ length: 8 }, (_, i) => m({ key: 'k' + i, dist: 80 - i 
 out = arrowMarks(many, { w: W, h: H, rules: R });
 ok(out.length === 5 && out[0].key === 'k7' && out[4].key === 'k3', '最多 5 個、最近的先');
 
-// 今天算過連勝：變淡
+// A（2026-12-15）：今天算過連勝的不顯示；最近一隻有完整牌子，其他畫面外的是小圓點（一個字）
 out = arrowMarks([m({ today: true, sx: 1500, dx: 1 })], { w: W, h: H, rules: R });
-ok(out[0].faded === true, '今天算過連勝的變淡');
+ok(out.length === 0, '今天算過連勝的不顯示');
+out = arrowMarks([
+  m({ key: 'far', name: '海鰻', short: '鰻', dist: 90, sx: -900, sy: 300, dx: -1, dy: 0 }),
+  m({ key: 'near', name: '章魚', dist: 30, sx: 1500, sy: 300, dx: 1, dy: 0 }),
+  m({ key: 'mid', name: '水母', dist: 50, sx: 500, sy: 2000, dx: 0, dy: 1 }),
+], { w: W, h: H, rules: R });
+const by = Object.fromEntries(out.map((x) => [x.key, x]));
+ok(by.near.kind === 'edge' && by.near.text === '章魚 30 公尺', '最近的那一隻：完整牌子');
+ok(by.far.kind === 'dot' && by.far.text === '鰻', '其他：小圓點，寫 short 的一個字');
+ok(by.mid.kind === 'dot' && by.mid.text === '水', '沒有 short 就用名字第一個字');
+out = arrowMarks([m({ key: 'a', dist: 10, sx: 500, sy: 300 }), m({ key: 'b', dist: 20, sx: 1500, dx: 1 })], { w: W, h: H, rules: R });
+ok(out.find((x) => x.key === 'a').kind === 'head' && out.find((x) => x.key === 'b').kind === 'dot', '最近的在畫面裡（頭上三角形）：畫面外的都是小圓點');
+
+// B（2026-12-15）：避開按鈕方塊、兩個太近的錯開
+const RB = arrowRules({ side: 40, top: 80, bottom: 120, gap: 46, pad: 10, step: 4 });
+const btn = { x: 900, y: 200, w: 100, h: 200 }; // 右邊按鈕列
+out = arrowMarks([m({ sx: 1500, sy: 300, dx: 1, dy: 0 })], { w: W, h: H, rules: RB, avoid: [btn] });
+ok(near(out[0].x, 960) && (out[0].y < 200 - 10 || out[0].y > 400 + 10), '碰到右邊按鈕列：沿著邊框移到按鈕外面');
+ok(near(out[0].angle, 0), '移開以後還是指右邊');
+out = arrowMarks([m({ key: 'p', dist: 10, sx: 1500, sy: 300, dx: 1, dy: 0 }), m({ key: 'q', dist: 20, sx: 1500, sy: 300, dx: 1, dy: 0.01 })], { w: W, h: H, rules: RB });
+const [p1, p2] = out;
+ok(Math.hypot(p1.x - p2.x, p1.y - p2.y) >= 46 - 0.01, '兩個方向差不多的標示錯開，不會疊在一起');
+ok(near(p1.y, (80 + 480) / 2), '最近的那一隻先放，留在原本的位置');
+out = arrowMarks([m({ sx: 1500, sy: 300, dx: 1, dy: 0 })], { w: W, h: H, rules: RB, avoid: [{ x: 'x' }, null] });
+ok(out.length === 1 && near(out[0].x, 960), '壞掉的方塊不管');
+ok(arrowRules({}).gap === ARROW_DEFAULTS.gap && arrowRules({ gap: -3 }).gap === ARROW_DEFAULTS.gap, 'gap 亂填用預設');
 
 // 壞資料
 ok(arrowMarks(null, { w: W, h: H }).length === 0 && arrowMarks([m({})], { w: 0, h: H }).length === 0, '沒畫面大小或沒清單：什麼都不畫');

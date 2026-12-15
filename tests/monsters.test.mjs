@@ -133,7 +133,8 @@ test('已經學會的題型：岸邊的小怪打贏 +1、不限次數、不算�
   const x2 = mon('a', DAY + 3 * D + 2 * H);
   const x3 = mon('a', DAY + 4 * D);
   const lose = mon('a', DAY + 4 * D + H, 1, 3);
-  const w = computeWallet({ history: [...h, x1, x2, x3, lose], rules });
+  // 這是 12-09～12-12 的舊規則（12-12 以後換成連勝規則），用沒有 monsterStreakFrom 的 rules 測，以前的歐巴幣才不會變
+  const w = computeWallet({ history: [...h, x1, x2, x3, lose], rules: { ...rules, monsterStreakFrom: Infinity, monsterLearnedFrom: Infinity } });
   const ev = (e) => w.events.find((x) => x.id === e.id);
   assert.equal(ev(h[3]).coins, 8 + 20); // 學會那一場照舊 +8、任務 +20
   assert.equal(ev(x1).coins, 1);

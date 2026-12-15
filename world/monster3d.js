@@ -219,7 +219,7 @@ export function createMonsterView({ scene, look = {} }) {
       const out = [];
       for (const v of views.values()) {
         if (v.flee) continue;
-        out.push({ key: v.def.key, name: v.def.name, color: v.def.color || '#8fd4f5', today: !!v.def.today, x: v.x, y: v.def.top + size * v.def.scale + signY + 0.75, z: v.z });
+        out.push({ key: v.def.key, name: v.def.name, species: v.def.species || 'octopus', color: v.def.color || '#8fd4f5', today: !!v.def.today, x: v.x, y: v.def.top + size * v.def.scale + signY + 0.75, z: v.z });
       }
       return out;
     },

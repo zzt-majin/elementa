@@ -37,6 +37,8 @@
 // 錯題小怪和每日任務（2026-12-07 家長定，模組 B＋D；monsterRulesFrom 以後的才照這個算）：
 //   打贏小怪（kind: 'monster'，3 題全對）+earn.monsterWin，同一種題型一天一次；打輸 0 枚。不給寶石。
 //   已經學會的題型（岸邊等收服的小怪，2026-12-09 家長定）：打贏 +earn.monsterLearnedWin（1），不限次數，不算探險任務。
+//   2026-12-15 家長改（monsterLearnedFrom 以後）：新規則的小怪 3 題全對時，3 題都是「學會了」的題目（knowTracker：不同 3 天答對、又錯重算）→ +monsterLearnedWin；
+//   有任何一題還沒學會 → 照 12-12 規則（每天前 monsterDailyFull 次 +monsterWin，之後 +monsterExtraWin）。探險任務那一格照舊。
 //   每日探險任務還是一天 explore.taskDaily（2）格：有小怪可以打（有弱點題型今天還沒答對過）的時候，最後一格留給「打敗 1 隻小怪」，
 //   關卡只能拿前面的格子；沒有小怪時照舊全部給關卡。「有沒有小怪」照那一筆以前的作答紀錄算，所以以前的歐巴幣不會變。
 //   要算有沒有小怪，rules.skillRules 要放 engine/skills.js 的 skillRules()（world/main.js 放的）；沒放就照舊。
@@ -137,6 +139,9 @@ export function economyRules(raw = {}) {
   // 2026-12-12 家長改：小怪不綁題型、連勝 3 次收服；打贏每天前 monsterDailyFull 次 +monsterWin，之後每次 +monsterExtraWin
   const stFrom = typeof raw.monsterStreakFrom === 'string' && raw.monsterStreakFrom ? Date.parse(raw.monsterStreakFrom) : NaN;
   rules.monsterStreakFrom = Number.isFinite(stFrom) ? stFrom : Infinity;
+  // 2026-12-15 家長改：小怪 3 題都是「學會了」的題目，打贏只給 monsterLearnedWin（1）；有還沒學會的照舊（每天前 monsterDailyFull 次 +monsterWin）
+  const lnFrom = typeof raw.monsterLearnedFrom === 'string' && raw.monsterLearnedFrom ? Date.parse(raw.monsterLearnedFrom) : NaN;
+  rules.monsterLearnedFrom = Number.isFinite(lnFrom) ? lnFrom : Infinity;
   // 探險新關卡（2026-12-04）；沒寫時間就一直不開
   const exFrom = typeof raw.exploreRulesFrom === 'string' && raw.exploreRulesFrom ? Date.parse(raw.exploreRulesFrom) : NaN;
   rules.exploreFrom = Number.isFinite(exFrom) ? exFrom : Infinity;
@@ -194,6 +199,36 @@ export function cleanSkills(v) {
     n += 1;
   }
   return n ? out : null;
+}
+
+/**
+ * 什麼叫「學會」一種題目（2026-12-15 家長定，小怪的歐巴幣用）：同一種題目在不同的 learnDays（3）天都答對，就算學會。
+ * 同一天對很多次只算 1 天；又寫錯就從 0 重新算。從來沒寫錯過的題目也一樣要對 3 天。只看 kinds 裡的作答（錯題重練不算）。
+ * 回傳 { add(作答紀錄, 日期), known(題型), days(題型) }，作答紀錄要照時間先後 add。
+ */
+export function knowTracker(learnDays = 3, kinds = ['level']) {
+  const st = new Map(); // 題型 → 答對的日期（最後一次寫錯以後）
+  return {
+    add(e, day) {
+      if (!e || !kinds.includes(e.kind)) return;
+      const s = cleanSkills(e.skills);
+      if (!s) return;
+      for (const [code, [right, wrong]] of Object.entries(s)) {
+        let x = st.get(code);
+        if (!x) { x = new Set(); st.set(code, x); }
+        if (wrong > 0) x.clear();
+        else if (right > 0) x.add(day);
+      }
+    },
+    known: (code) => (st.get(code)?.size || 0) >= learnDays,
+    days: (code) => Math.min(learnDays, st.get(code)?.size || 0),
+  };
+}
+
+/** 這一場小怪的題目是不是全部都學會了。skills：這一場的題型 { 代號: [對, 錯] }；沒有題型就當作還沒學會 */
+export function battleAllKnown(skills, tracker) {
+  const codes = Object.keys(cleanSkills(skills) || {});
+  return codes.length > 0 && !!tracker && codes.every((c) => tracker.known(c));
 }
 
 /** 搶答賽這一場答對的比例不到門檻（2026-12-07）：不給歐巴幣。e：作答紀錄（at、score、total） */
@@ -288,12 +323,15 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
   const monPaid = new Set(); // 題型|日期：打贏小怪的歐巴幣已經給過
   const stFrom = Number.isFinite(r.monsterStreakFrom) ? r.monsterStreakFrom : Infinity;
   const monWins = new Map(); // 日期 → 今天打贏幾次（2026-12-12 新規則）
+  const lnFrom = Number.isFinite(r.monsterLearnedFrom) ? r.monsterLearnedFrom : Infinity;
+  const know = SR ? knowTracker(SR.learnDays, SR.kinds) : null; // 每一種題目學會了沒（2026-12-15）
   /** 有沒有弱點題型今天還沒答對過（＝島上有小怪） */
   const fightable = (day) => {
     for (const x of skillSt.values()) if (x.wrongAt && !x.learned && !x.days.has(day)) return true;
     return false;
   };
   const trackSkills = (e, day) => {
+    if (know) know.add(e, day);
     if (!SR || !SR.kinds.includes(e.kind) || !e.skills) return;
     for (const [code, [right, wrong]] of Object.entries(e.skills)) {
       let x = skillSt.get(code);
@@ -319,10 +357,15 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
       // 2026-12-12 新規則：3 題全對，每天前 monsterDailyFull 次 +monsterWin，之後每次 +monsterExtraWin；探險任務的小怪那一格照舊
       let mp = null;
       if (e.score >= e.total && e.total > 0) {
-        const nWin = (monWins.get(day) || 0) + 1;
-        monWins.set(day, nWin);
-        const c = nWin <= r.monsterDailyFull ? r.monsterWin : r.monsterExtraWin;
-        if (coinsCount && c > 0) { coins += c; mp = nWin <= r.monsterDailyFull ? { monster: c } : { learned: c }; }
+        if (e.at >= lnFrom && battleAllKnown(e.skills, know)) {
+          // 2026-12-15：3 題都是學會了的題目 → +monsterLearnedWin，不限次數，不佔每天前 5 次
+          if (coinsCount && r.monsterLearnedWin > 0) { coins += r.monsterLearnedWin; mp = { known: r.monsterLearnedWin }; }
+        } else {
+          const nWin = (monWins.get(day) || 0) + 1;
+          monWins.set(day, nWin);
+          const c = nWin <= r.monsterDailyFull ? r.monsterWin : r.monsterExtraWin;
+          if (coinsCount && c > 0) { coins += c; mp = nWin <= r.monsterDailyFull ? { monster: c } : { learned: c }; }
+        }
         const xd = exDay(day);
         if (coinsCount && X.taskPerLevel > 0 && !xd.monTask && xd.task < X.taskDaily) {
           xd.monTask = 1; xd.task += 1; coins += X.taskPerLevel; mp = { ...mp, task: X.taskPerLevel };

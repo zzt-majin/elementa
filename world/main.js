@@ -69,7 +69,7 @@ import { monsterRules, monsterSources, monsterWon, monsterCatches, streakRules, 
 import { createMonsterView } from './monster3d.js';
 import { seaRules, speciesOf, seaPets, catchRecord, releaseRecord, seaFees, seaHungry, catchState } from '../engine/seapets.js'; // 收服小怪當海洋寵物（2026-12-09）
 import { battleHead } from './monster-ui.js';
-import { skillRules, tallySkills, skillStatus, skillName, skillOf, genMayBe } from '../engine/skills.js';
+import { skillRules, tallySkills, skillStatus, skillName, skillOf, genMayBe, skillKnow } from '../engine/skills.js';
 import { buildRetryLevel } from '../engine/retry.js';
 import { createRng, newSeed } from '../engine/rng.js';
 import { loadBanks } from '../engine/words.js';
@@ -77,7 +77,7 @@ import { createSpeaker } from './speech.js';
 import { raceSettings, rulesFor, raceId, poolState, buildPool, createDrawer, raceSummary, shouldRecord } from '../games/quiz-race/race.js';
 import { createRaceUI } from '../games/quiz-race/race-ui.js';
 import { fetchRetry } from '../engine/fetch-retry.js';
-import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry, exploreStatus, raceLowAccuracy, focusSubjects, exploreOrder } from '../engine/economy.js';
+import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry, exploreStatus, raceLowAccuracy, focusSubjects, exploreOrder, battleAllKnown } from '../engine/economy.js';
 import { localDate } from '../engine/lunar.js';
 import { masteryOf, masteryUps, recommend, sortTowerLevels, towerSections, needsBonus, subjectProgress } from '../engine/mastery.js';
 import { createParentPin, createPendingStore } from '../engine/chinese.js';
@@ -1557,6 +1557,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       onRide: () => { toggleRide(); backToAll(); },
       onUse: (code) => useItem(code),
       onPutAway: () => putAway(),
+      // 2026-12-15 改善方案 C：「🧭 小怪提示 開／關」，只記在這台裝置
+      monTip: monsterOn() ? { on: monTipOn(), onToggle: () => { store.set(monTipKey(), monTipOn() ? 'off' : 'on'); openEquip(); } } : null,
       hot: (code) => {
         const bar = barNow();
         const at = slotOf(bar, code, toyConf.items);
@@ -1591,12 +1593,31 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   hotReady = true;
   // ---------- 小怪箭頭（2026-12-13 家長 ok；規則 engine/monster-arrows.js、畫面 world/monster-arrows-ui.js）----------
   const monArrowR = arrowRules(monstersConfig?.arrows);
-  monArrowView = createMonsterArrows({ root: hudRoot, rules: monArrowR });
   const monArrowV = new THREE.Vector3();
+  // 2026-12-15 改善方案：圓點裡的一個字（config/monsters.json 的 species.short）、要避開的按鈕（半秒量一次）、「裝備」可以關掉
+  const monShort = Object.fromEntries((monstersConfig?.species || []).map((s) => [s.code, String(s.short || '')]));
+  const monTipKey = () => 'monTip.' + kid;
+  const monTipOn = () => store.get(monTipKey()) !== 'off';
+  const AVOID_SEL = '#calendar, header.top > *, #enter, #throw, #ring, #putaway, .hotbar, .exam-chip';
+  let monAvoid = [];
+  let monAvoidAt = 0;
+  function monAvoidBoxes(now) {
+    if (now - monAvoidAt < 500) return monAvoid;
+    monAvoidAt = now;
+    const base = hudRoot.getBoundingClientRect();
+    monAvoid = [];
+    for (const e of hudRoot.querySelectorAll(AVOID_SEL)) {
+      if (e.hidden || !e.getClientRects().length) continue;
+      const b = e.getBoundingClientRect();
+      if (b.width > 0 && b.height > 0) monAvoid.push({ x: b.left - base.left, y: b.top - base.top, w: b.width, h: b.height });
+    }
+    return monAvoid;
+  }
+  monArrowView = createMonsterArrows({ root: hudRoot, rules: monArrowR }); // 上面的東西都準備好了才打開（開站時就會被叫到）
   /** 每一格：走路模式、在自己的群島上才標；其他時候收起來 */
   function stepMonArrows() {
     if (!monArrowView) return;
-    if (!kid || inGameWorld || onVisit || !canThrow() || !monsterOn()) { monArrowView.hide(); return; }
+    if (!kid || inGameWorld || onVisit || !canThrow() || !monsterOn() || !monTipOn()) { monArrowView.hide(); return; }
     const cam = view.camera;
     cam.updateMatrixWorld();
     const w = hudRoot.clientWidth || window.innerWidth;
@@ -1609,9 +1630,15 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const dx = monArrowV.x;
       const dy = -monArrowV.y;
       monArrowV.set(mk.x, mk.y, mk.z).project(cam);
-      list.push({ ...mk, dist: Math.hypot(mk.x - p.x, mk.z - p.z), sx: (monArrowV.x + 1) / 2 * w, sy: (1 - monArrowV.y) / 2 * h, front, dx, dy });
+      list.push({ ...mk, short: monShort[mk.species] || '', dist: Math.hypot(mk.x - p.x, mk.z - p.z), sx: (monArrowV.x + 1) / 2 * w, sy: (1 - monArrowV.y) / 2 * h, front, dx, dy });
     }
-    monArrowView.show(arrowMarks(list, { w, h, hot: hudRoot.classList.contains('hot-on'), rules: monArrowR, label: MON().arrowLabel }));
+    // 小公主周圍也要避開（頭頂到腳的方塊）
+    const avoid = monAvoidBoxes(performance.now()).slice();
+    monArrowV.set(p.x, p.y + 1.2, p.z).project(cam);
+    const px = (monArrowV.x + 1) / 2 * w;
+    const py = (1 - monArrowV.y) / 2 * h;
+    if (monArrowV.z < 1) avoid.push({ x: px - 60, y: py - 90, w: 120, h: 170 });
+    monArrowView.show(arrowMarks(list, { w, h, hot: hudRoot.classList.contains('hot-on'), rules: monArrowR, label: MON().arrowLabel, avoid }));
   }
   /** 按快捷列第 i 格（鍵盤數字或點格子） */
   function pressHot(i) {
@@ -3390,14 +3417,25 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const T0 = MON();
     const vals = { species: name, n: m.n, need: stR.streak, left: Math.max(0, stR.streak - m.n) };
     const T = { ...T0, start: fill(m.today ? T0.streakStartToday : T0.streakStart, vals) };
+    // 2026-12-15：3 題都是學會了的題目 → 打贏只有 monsterLearnedWin；開場就跟小孩說，還有什麼叫「學會」
+    const skills = battleSkills(qs, skillR);
+    let allKnown = false;
+    try {
+      const history = ledger.history(kid).map(cleanEntry).filter(Boolean);
+      allKnown = Date.now() >= (econ.monsterLearnedFrom ?? Infinity) && battleAllKnown(skills, skillKnow(history, { rules: skillR }));
+    } catch (err) { console.error(err); }
+    const coin = coinName();
+    const cv = { coin, full: econ.monsterWin, daily: econ.monsterDailyFull, extra: econ.monsterExtraWin, known: econ.monsterLearnedWin, d: skillR.learnDays };
+    const coinLine = Date.now() >= (econ.monsterLearnedFrom ?? Infinity) ? fill(allKnown ? T0.coinKnown || '' : T0.coinFull || '', cv) : '';
+    const learnLine = coinLine ? fill(T0.learnHow || '', cv) : '';
     lastMonLv = {
       meta: {
         id: speciesLevelId(m.code, def.code), kid, grade: islandLevelsFor(def)[0]?.meta.grade || '', subject: def.subject, source: T.source || '',
         name: fill(T.streakTitle || T.title, { ...vals, name }),
         battle: {
           code: m.code, island: def.code, key: def.code + '|' + m.code, name, n: m.n, today: m.today, text: T,
-          skills: battleSkills(qs, skillR),
-          head: (state) => battleHead({ name, color, state, T, fill }),
+          skills, allKnown, coinVals: cv,
+          head: (state) => battleHead({ name, color, state, T, fill, coinLine, learnLine }),
           // 打到一半按「離開」：已經答錯 1 題就算打輸（連勝歸零），一題都沒錯就不算（2026-12-12）
           onBack: (st) => { if (st?.left && Array.isArray(st.hits) && st.hits.includes(false)) monsterLeaveLoss(lv, st.hits); monsterBack(); },
         },
@@ -3450,6 +3488,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       };
     }
     const lines = [rewardText || fill(T.winNoCoin, { coin })];
+    if (b.allKnown && b.coinVals) lines.push(fill(T.knownWinNote || '', b.coinVals));
     if (now.ready) { lines.push(fill(T.streakReady, vals)); pendingCatch = { island: b.island, code: b.code }; }
     else if (b.today) lines.push(fill(T.streakToday, vals));
     else lines.push(fill(T.streakWin, vals));
