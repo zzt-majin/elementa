@@ -25,6 +25,12 @@ function items(bank, key, filter) {
 }
 const picUrl = (cfg, name) => (name ? (cfg.picPath || '') + name + '.svg' : '');
 
+/** 日曆的字：教材檔有 days 段考星期，沒有就考 months 段的月份 */
+function calendarOf(bank) {
+  if (has(bank, 'days')) return { list: items(bank, 'days'), word: '星期', ask: '星期幾', now: '今天', after: '隔天', before: '前一天' };
+  return { list: items(bank, 'months'), word: '月份', ask: '幾月', now: '這個月', after: '下一個月', before: '上一個月' };
+}
+
 /** 選擇題選項：正確的放一個，錯的去掉重複和跟正確一樣的，最多 4 個，打亂 */
 function choice(rng, right, wrongs, max = 4) {
   const seen = new Set([right.toLowerCase()]);
@@ -84,6 +90,27 @@ function qPhrase(cm, food, num) {
 }
 const listOpt = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
 const PRON_ZH = { he: '他', she: '她' };
+
+/** 序數的字尾：1st、2nd、3rd、4th…；11、12、13 例外是 th（21st、22nd、23rd 又照規則） */
+export function ordSuffix(n) {
+  const k = n % 100;
+  if (k >= 11 && k <= 13) return 'th';
+  return { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th';
+}
+const ordinal = (n) => n + ordSuffix(n);
+// 容易寫錯的日子：個位數 1、2、3 和 11、12、13（多抽一點）
+const TRICKY_DAYS = [1, 2, 3, 11, 12, 13, 21, 22, 23, 30, 31];
+/** 月份（教材檔 months 段）：[{ en, zh, abbr, n, days }] */
+function monthList(bank) {
+  return items(bank, 'months').map((x, i) => ({ en: x.cols[0], zh: x.cols[1], abbr: x.opts.abbr || x.cols[0], n: Number(x.opts.n) || i + 1, days: Number(x.opts.days) || 30, tip: x.opts.tip || '' }));
+}
+/** 這個月隨機一天（一半機率抽容易寫錯的日子） */
+function pickDay(rng, m) {
+  const tricky = TRICKY_DAYS.filter((d) => d <= m.days);
+  return rng.chance(0.5) ? rng.pick(tricky) : rng.int(1, m.days);
+}
+const dateEn = (m, d) => m.en + ' ' + ordinal(d);
+const dateZh = (m, d) => m.n + ' 月 ' + d + ' 日';
 
 /** 飲料課／水果課／星期課／科目課／總複習：組出隨機飲料、水果、數量、星期、科目、人物與群組 */
 function foodScene(rng, bank) {
@@ -146,6 +173,17 @@ function foodScene(rng, bank) {
       v.Pd = cap(third.opts.pron) + "'d"; v.Pd2 = third.opts.pron === 'he' ? "She'd" : "He'd"; v.pronZh = PRON_ZH[third.opts.pron] || '';
     }
   }
+  if (has(bank, 'months')) {
+    // 六上 Unit 4：{month}／{monthZh}、{nth} 10th、{date} April 10th、{dateZh} 4 月 10 日；{month2}／{date2} 是另一個月
+    const [m1, m2] = rng.shuffle(monthList(bank));
+    const d1 = pickDay(rng, m1);
+    const d2 = pickDay(rng, m2);
+    Object.assign(v, {
+      month: m1.en, monthZh: m1.zh, nth: ordinal(d1), date: dateEn(m1, d1), dateZh: dateZh(m1, d1),
+      month2: m2.en, month2Zh: m2.zh, nth2: ordinal(d2), date2: dateEn(m2, d2), date2Zh: dateZh(m2, d2),
+    });
+    if (third) { v.whoS = third.opts.s || third.cols[0] + "'s"; v.WhoS = cap(v.whoS); v.whoSZh = zhName(third.cols[1]) + '的'; }
+  }
   if (third && has(bank, 'possess')) {
     // 是誰的：he → his、she → her（{Poss2} 是另一個，給錯選項用）
     const pm = possMap(bank);
@@ -158,7 +196,7 @@ function foodScene(rng, bank) {
 
 /** 一組隨機的人、地方、事情、時間，給句型和造句用 */
 function scene(rng, bank, { whoFilter } = {}) {
-  if ((has(bank, 'drinks') || has(bank, 'fruits') || has(bank, 'days') || has(bank, 'subjects') || has(bank, 'foods')) && !has(bank, 'places')) return foodScene(rng, bank);
+  if ((has(bank, 'drinks') || has(bank, 'fruits') || has(bank, 'days') || has(bank, 'subjects') || has(bank, 'foods') || has(bank, 'months')) && !has(bank, 'places')) return foodScene(rng, bank);
   const places = items(bank, 'places');
   const acts = items(bank, 'activities');
   const people = items(bank, 'people', whoFilter);
@@ -222,7 +260,7 @@ const TILE_PAIRS = {
   Do: 'Does', Does: 'Do', do: 'does', does: 'do',
   like: 'likes', likes: 'like', need: 'needs', needs: 'need',
   "don't": "doesn't", "doesn't": "don't",
-  is: "isn't", "isn't": 'is', "It's": 'Is', Is: "It's",
+  is: "isn't", "isn't": 'is', "It's": 'Is', Is: "It's", in: 'on', on: 'in', When: 'What', "What's": "When's",
   'Yes,': 'No,', 'No,': 'Yes,',
   his: 'her', her: 'his', His: 'Her', Her: 'His', My: 'I', Their: 'They',
   "I'd": 'I', "He'd": "She'd", "She'd": "He'd", "We'd": "They'd", "They'd": "We'd", eat: 'drink', drink: 'eat',
@@ -412,7 +450,7 @@ export const ENGLISH_TYPES = {
       };
     }
     const pool = [...sectionItems(bank, 'places'), ...sectionItems(bank, 'activities'), ...sectionItems(bank, 'drinks'),
-      ...sectionItems(bank, 'fruits'), ...sectionItems(bank, 'days'), ...sectionItems(bank, 'subjects'), ...sectionItems(bank, 'quantities'), ...sectionItems(bank, 'times').filter((x) => !x.opts.now)];
+      ...sectionItems(bank, 'fruits'), ...sectionItems(bank, 'days'), ...sectionItems(bank, 'subjects'), ...sectionItems(bank, 'quantities'), ...sectionItems(bank, 'months'), ...sectionItems(bank, 'times').filter((x) => !x.opts.now)];
     if (!pool.length) throw new Error('教材檔沒有可以聽寫的單字');
     const it = rng.pick(pool);
     return {
@@ -564,7 +602,9 @@ export const ENGLISH_TYPES = {
     const all = [...tiles, ...extra, punct, punct === '?' ? '.' : '?'];
     let shuffled = rng.shuffle(all);
     for (let i = 0; i < 5 && shuffled.slice(0, tiles.length).join(' ') === tiles.join(' '); i++) shuffled = rng.shuffle(all);
-    const verbHint = /'d like|\bwould\b/.test(en)
+    const verbHint = /\bbirthday\b|\bdate\b|\d(st|nd|rd|th)\b/.test(en)
+      ? 'in／on（只有月份用 in，有幾月幾日用 on）和 When／What'
+      : /'d like|\bwould\b/.test(en)
       ? "I'd／He'd／She'd／They'd 和量詞單複數（bowl／bowls）"
       : /\bfavorite\b|\bclass\b/.test(en)
       ? 'my／your／his／her／their（是誰的）'
@@ -781,42 +821,45 @@ export const ENGLISH_TYPES = {
     };
   },
 
-  /** M 星期拼字：給中文＋英文縮寫＋字數底線提示，寫出完整星期單字 */
+  /** M 星期／月份拼字：給中文＋英文縮寫＋字數底線提示，寫出完整的字（教材檔有 days 考星期，有 months 考月份） */
   'en-day-spell'(rng, cfg) {
     const bank = need(cfg);
-    const it = rng.pick(items(bank, 'days'));
+    const c = calendarOf(bank);
+    // May 的縮寫就是 May，提示會直接露出答案，不考
+    const it = rng.pick(c.list.filter((x) => String(x.opts.abbr || '').replace('.', '') !== x.cols[0]));
     const en = it.cols[0];
     return {
       type: '填答', lang: 'en', speech: '',
-      text: '看中文和縮寫，拼出星期的完整英文（首字要大寫）：\n' + it.cols[1] + '（縮寫：' + it.opts.abbr + '）\n' + letterHint(en)
+      text: '看中文和縮寫，拼出' + c.word + '的完整英文（首字要大寫）：\n' + it.cols[1] + '（縮寫：' + it.opts.abbr + '）\n' + letterHint(en)
         + '\n✏️ 要寫出完整的英文，提示裡已經給的字母也要寫（一條底線是一個字母）。',
       answers: [en],
-      tip: en + '（' + it.cols[1] + '，縮寫 ' + it.opts.abbr + '）。' + (it.opts.tip || '星期是專有名詞，首字一定要大寫喔！'),
+      tip: en + '（' + it.cols[1] + '，縮寫 ' + it.opts.abbr + '）。' + (it.opts.tip || c.word + '是專有名詞，首字一定要大寫喔！'),
     };
   },
 
-  /** N 星期選字：看日曆縮寫或前後天推算選出正確星期 */
+  /** N 星期／月份選字：看日曆縮寫或前後順序選出正確的字 */
   'en-day-choose'(rng, cfg) {
     const bank = need(cfg);
-    const ds = items(bank, 'days');
+    const c = calendarOf(bank);
+    const ds = c.list;
     const idx = rng.int(0, ds.length - 1);
     const it = ds[idx];
     const prev = ds[(idx + ds.length - 1) % ds.length];
     const next = ds[(idx + 1) % ds.length];
     const others = ds.filter((x) => x !== it).map((x) => x.cols[0]);
-    if (rng.chance(0.5)) {
+    if (rng.chance(0.5) && it.opts.abbr !== it.cols[0]) {
       return {
         type: '選擇', lang: 'en', speech: '',
-        text: '日曆上寫著「' + it.opts.abbr + '」（' + it.cols[1] + '），這是星期幾？',
+        text: '日曆上寫著「' + it.opts.abbr + '」（' + it.cols[1] + '），這是' + c.ask + '？',
         options: choice(rng, it.cols[0], others),
         tip: it.opts.abbr + ' 是 ' + it.cols[0] + '（' + it.cols[1] + '）的縮寫。' + (it.opts.tip || ''),
       };
     }
     return {
       type: '選擇', lang: 'en', speech: '',
-      text: '【日曆順序】' + prev.opts.abbr + '（' + prev.cols[1] + '）→［今天］→ ' + next.opts.abbr + '（' + next.cols[1] + '）\n今天是星期幾？',
+      text: '【日曆順序】' + prev.opts.abbr + '（' + prev.cols[1] + '）→［' + c.now + '］→ ' + next.opts.abbr + '（' + next.cols[1] + '）\n' + c.now + '是' + c.ask + '？',
       options: choice(rng, it.cols[0], others),
-      tip: prev.cols[1] + '的隔天、' + next.cols[1] + '的前一天是' + it.cols[1] + '：' + it.cols[0] + '。',
+      tip: prev.cols[1] + '的' + c.after + '、' + next.cols[1] + '的' + c.before + '是' + it.cols[1] + '：' + it.cols[0] + '。',
     };
   },
 
@@ -1145,6 +1188,88 @@ export const ENGLISH_TYPES = {
       text: '按「🔊 聽」，選出你聽到的字：',
       options: rng.shuffle([0, 1].map((k) => ({ text: pr.cols[k], correct: k === idx }))),
       tip: '剛才唸的是 ' + said + '。' + (pr.cols[2] || ''),
+    };
+  },
+
+  /** R 序數日期（六上 Unit 4）：看日曆選寫法、選字尾、寫日期、推算明天昨天、英文看幾月幾日 */
+  'en-date'(rng, cfg) {
+    const bank = need(cfg);
+    const ms = monthList(bank);
+    const mi = rng.int(0, ms.length - 1);
+    const m = ms[mi];
+    const near = [ms[(mi + 1) % ms.length], ms[(mi + ms.length - 1) % ms.length]];
+    const d = pickDay(rng, m);
+    const right = dateEn(m, d);
+    const suf = ordSuffix(d);
+    const badSuf = rng.shuffle(['st', 'nd', 'rd', 'th'].filter((x) => x !== suf));
+    const RULE = '日期要用序數：1、21、31 加 st，2、22 加 nd，3、23 加 rd，其他加 th；11、12、13 是例外，也加 th。';
+    const why = d + ' → ' + ordinal(d) + '。';
+    const badOf = (n) => rng.pick(['st', 'nd', 'rd', 'th'].filter((x) => x !== ordSuffix(n)));
+    const mode = rng.int(0, 4);
+    if (mode === 0) {
+      return {
+        type: '選擇', lang: 'en', speech: '',
+        text: '📅 日曆上圈起來的日子是「' + dateZh(m, d) + '」，英文怎麼寫？',
+        options: choice(rng, right, [m.en + ' ' + d + badSuf[0], m.en + ' ' + d + badSuf[1], rng.pick(near).en + ' ' + ordinal(d)]),
+        tip: m.zh + '是 ' + m.en + '，' + why + RULE,
+      };
+    }
+    if (mode === 1) {
+      return {
+        type: '選擇', lang: 'en', speech: '',
+        text: '「' + d + ' 日」的英文序數，哪一個寫法對？',
+        options: rng.shuffle(['st', 'nd', 'rd', 'th'].map((x) => ({ text: d + x, correct: x === suf }))),
+        tip: why + RULE,
+      };
+    }
+    if (mode === 2) {
+      const ans = [...new Set([right, m.abbr + ' ' + ordinal(d), m.abbr.replace('.', '') + ' ' + ordinal(d)])];
+      return {
+        type: '填答', lang: 'en', speech: '',
+        text: '寫出英文日期（月份要寫出來，日期用 1st、2nd、3rd、4th 的寫法）：\n' + dateZh(m, d),
+        answers: ans,
+        tip: right + (m.abbr !== m.en ? '（月份也可以寫縮寫：' + m.abbr + ' ' + ordinal(d) + '）' : '') + '。' + RULE,
+      };
+    }
+    if (mode === 3) {
+      // 明天、昨天：月底會跳到下個月 1 日，月初的昨天跳回上個月最後一天
+      const next = ms[(mi + 1) % ms.length];
+      const prev = ms[(mi + ms.length - 1) % ms.length];
+      const tomorrow = rng.chance(0.5);
+      let day = d;
+      if (rng.chance(0.25)) day = tomorrow ? m.days : 1;
+      const today = dateEn(m, day);
+      let ans; let wrongs; let note = '';
+      if (tomorrow) {
+        if (day === m.days) {
+          ans = dateEn(next, 1); note = '（' + m.en + ' 有 ' + m.days + ' 天）';
+          wrongs = [m.en + ' ' + ordinal(day + 1), next.en + ' 1th', next.en + ' ' + ordinal(2)];
+        } else {
+          ans = dateEn(m, day + 1);
+          wrongs = [m.en + ' ' + (day + 1) + badOf(day + 1), m.en + ' ' + ordinal(day > 1 ? day - 1 : day + 2), next.en + ' ' + ordinal(day + 1)];
+        }
+      } else if (day === 1) {
+        ans = dateEn(prev, prev.days); note = '（' + prev.en + ' 有 ' + prev.days + ' 天）';
+        wrongs = [prev.en + ' ' + prev.days + badOf(prev.days), prev.en + ' ' + ordinal(prev.days - 1), m.en + ' ' + ordinal(2)];
+      } else {
+        ans = dateEn(m, day - 1);
+        wrongs = [m.en + ' ' + ordinal(day + 1 <= m.days ? day + 1 : day - 2), prev.en + ' ' + ordinal(day - 1), m.en + ' ' + (day - 1) + badOf(day - 1)];
+      }
+      return {
+        type: '選擇', lang: 'en', speech: '',
+        text: 'Today is ' + today + '.' + note + '\n' + (tomorrow ? '明天（tomorrow）' : '昨天（yesterday）') + '是幾月幾日？',
+        options: choice(rng, ans, wrongs),
+        tip: '今天是 ' + today + '，' + (tomorrow ? '明天' : '昨天') + '是 ' + ans + '。' + RULE,
+      };
+    }
+    // 英文看幾月幾日
+    const other = rng.pick(near);
+    const d2 = d + 10 <= m.days ? d + 10 : d - 10;
+    return {
+      type: '選擇', lang: 'en', speech: right,
+      text: right + ' 是幾月幾日？',
+      options: choice(rng, dateZh(m, d), [dateZh(other, d), dateZh(m, d2 > 0 ? d2 : d + 1), dateZh(other, d2 > 0 ? d2 : d + 1)]),
+      tip: m.en + ' 是' + m.zh + '，' + ordinal(d) + ' 是 ' + d + ' 日：' + dateZh(m, d) + '。',
     };
   },
 };

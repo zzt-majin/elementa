@@ -8,6 +8,13 @@
 - 同一天更新兩次，第二版標題寫不一樣就好（例如「## 2026-11-29 晚上 斧頭、鏟子和魔杖」）。
 -->
 
+## 2026-12-15 姐姐英語 Unit 4 和 Review 2
+- 🎂 **姐姐的英語島多了 Unit 4「When Is Your Birthday?」**：7 關新的測驗塔，學一月到十二月、生日怎麼說，都是期末考範圍，關卡上有「📝 期末考」！
+- 📅 **日期的寫法**：1st、2nd、3rd，其他大多加 th；小心 11th、12th、13th 是例外喔！
+- 🧭 **in 還是 on**：只有月份用 in（in December），有幾號就用 on（on April 10th）。問「今天幾號」回答 It's December 1st. 不用加 on。
+- 🔇 **不發音的 gh 和 wr**：knight、light 的 gh 不唸，write、wrap 的 w 不唸，仔細聽聽 sing 和 sigh 哪裡不一樣。
+- ⭐ **Review 2 總複習**：4 關把 Unit 3 和 Unit 4 混在一起考，還有淡水明信片的小閱讀！學習屋有新卡片，搶答賽也會出新題目。
+
 ## 2026-12-14 晚上 姐姐英語 Unit 3
 - 🍜 **姐姐的英語島多了 Unit 3「What Would You Like to Eat?」**：7 關新的測驗塔，都是期末考範圍，關卡上有「📝 期末考」！
 - 🥣 **量詞**：一包薯片 a bag of chips、一碗湯 a bowl of soup、兩杯果汁 two glasses of juice……兩個以上量詞要加 s 或 es 喔！

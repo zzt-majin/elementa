@@ -91,6 +91,7 @@ export function bankCards(bank, sections, { picPath = '' } = {}) {
       else if (key === 'drinks') card = { front: a, speech: a, answer: b, tip: 'Do you like ' + a + '?', image: pic(opts.pic) };
       else if (key === 'fruits') card = { front: a + (opts.sg ? '（單數 ' + opts.sg + '）' : ''), speech: a, answer: b, tip: 'How many ' + a + ' do you need?', image: pic(opts.pic) };
       else if (key === 'days') card = { front: a + (opts.abbr ? '（' + opts.abbr + '）' : ''), speech: a, answer: b, tip: opts.tip || ('What day is today? It\'s ' + a + '.') };
+      else if (key === 'months') card = { front: a + (opts.abbr && opts.abbr !== a ? '（' + opts.abbr + '）' : ''), speech: a, answer: b, tip: (opts.tip ? opts.tip + '　' : '') + 'My birthday is in ' + a + '.' };
       else if (key === 'proper') card = { front: a + '（專有名詞）', speech: a, answer: b + '　字首大寫', tip: '類別：' + (opts.cat || '專有名詞') + '，不管在句中哪裡字首都一定要大寫！' };
       else if (key === 'common') card = { front: a + '（一般名詞）', speech: a, answer: b + '　句中小寫', tip: '一般名詞不是特定名稱，不在句首時字首用小寫。' };
       else if (key === 'long-e') card = { front: a, speech: a, answer: b, tip: '長母音 e（唸 /i/），寫成 ' + (opts.spell || '') + '。' };

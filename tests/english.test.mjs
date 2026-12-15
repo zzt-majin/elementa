@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { parseBank, bankCards, loadBanks } from '../engine/words.js';
-import { letterHint } from '../engine/generators/english.js';
+import { letterHint, ordSuffix } from '../engine/generators/english.js';
 import { generateQuestion, checkQuestion, questionKey, typeNames, materialize, mixLevel, levelCfg } from '../engine/generate.js';
 import { englishCredit, creditOf, isCorrect, createSession, setAnswer, grade, wrongIndices, resultSummary, joinTiles } from '../engine/quiz.js';
 import { loadLevels } from '../engine/levels.js';
@@ -47,14 +47,14 @@ test('字數提示', () => {
 });
 
 const EN_ALL = typeNames().filter((t) => t.startsWith('en-'));
-test('英語題型有 23 種', () => eq(EN_ALL.length, 23));
+test('英語題型有 24 種', () => eq(EN_ALL.length, 24));
 // 姐姐六上 Unit 1 用的 8 種；妹妹四上 Unit 1 / Unit 2 / Review 1 / Unit 3 的另外測
 const MEI_TYPES = ['en-pic-spell', 'en-pic-choose', 'en-do-does', 'en-pattern-choose', 'en-long-e', 'en-dictation', 'en-tiles'];
 const EN = EN_ALL.filter((t) => ![
   'en-do-does', 'en-long-e', 'en-tiles',
   'en-how-many', 'en-long-i', 'en-vowel-mix', 'en-reading',
   'en-day-spell', 'en-day-choose', 'en-proper-noun', 'en-long-o',
-  'en-long-u', 'en-possessive', 'en-quantity', 'en-silent',
+  'en-long-u', 'en-possessive', 'en-quantity', 'en-silent', 'en-date',
 ].includes(t));
 
 const N = 1500;
@@ -722,15 +722,156 @@ test('姐姐 Unit 3 學習卡', () => {
   ok(cs.filter((x) => x.image).length === 8, '量詞 8 張有圖');
 });
 
+// ---------- 姐姐六上 Unit 4 When Is Your Birthday?（月份、序數日期、in／on、不發音的 gh／wr，2026-12-14） ----------
+const jieU4 = parseBank(await read(root + 'content/words/jie-6a-en-u4.md'));
+const jieU4Cfg = { ...enCfg, bank: jieU4 };
+const U4_MONTHS = jieU4.sections.months.items.map((x) => ({ en: x.cols[0], n: Number(x.opts.n), days: Number(x.opts.days) }));
+test('姐姐 Unit 4 教材檔解析', () => {
+  eq(jieU4.meta.id, 'jie-6a-en-u4');
+  for (const [k, n] of [['months', 12], ['ordinals', 15], ['people', 13], ['patterns', 11], ['make', 8], ['sentences', 7], ['silent', 14], ['silent-rules', 3], ['silent-pairs', 6], ['extras', 19], ['passages', 4], ['reading', 12]]) {
+    eq(jieU4.sections[k]?.items.length, n, 'U4 ' + k);
+  }
+  eq(U4_MONTHS.map((m) => m.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  eq(U4_MONTHS.reduce((s, m) => s + m.days, 0), 365);
+  // 聽音分辨的兩個字不能是同音字（right／write、ring／wring）
+  for (const p of jieU4.sections['silent-pairs'].items) ok(!['right', 'write', 'ring', 'wring', 'night', 'knight'].includes(p.cols[0]), '同音字 ' + p.cols[0]);
+});
+test('序數字尾：1st 2nd 3rd 4th 11th 12th 13th 21st 22nd 23rd 31st', () => {
+  eq([1, 2, 3, 4, 11, 12, 13, 20, 21, 22, 23, 24, 30, 31].map((n) => n + ordSuffix(n)).join(' '), '1st 2nd 3rd 4th 11th 12th 13th 20th 21st 22nd 23rd 24th 30th 31st');
+});
+for (const type of ['en-day-spell', 'en-day-choose', 'en-date', 'en-pattern-choose', 'en-silent', 'en-dictation', 'en-tiles', 'en-reading']) {
+  test('姐姐 U4 ' + type + '：' + N + ' 題都合格', () => {
+    const rng = createRng(6404);
+    const keys = new Set();
+    for (let i = 0; i < N; i++) {
+      const q = generateQuestion(type, rng, jieU4Cfg);
+      const bad = checkQuestion(q);
+      if (bad) throw new Error(bad + '：' + q.text);
+      const all = q.text + q.tip + (q.options || []).map((o) => o.text).join('') + q.answers.join('') + (q.tiles || []).join('');
+      if (/\{\w+\}|undefined|NaN/.test(all)) throw new Error('有沒換掉的字：' + q.text + ' / ' + all);
+      if (q.type === '填答') for (const a of q.answers) if (englishCredit(q, a).credit !== 1) throw new Error('標準答案自己不是滿分：' + a);
+      if (q.type === '選擇') {
+        eq(q.options.filter((o) => o.correct).length, 1, '正確答案只有一個：' + q.text);
+        eq(new Set(q.options.map((o) => o.text.toLowerCase())).size, q.options.length, '選項重複：' + q.text);
+      }
+      if (q.speechOnly && q.type === '填答' && q.text.toLowerCase().includes(q.answers[0].toLowerCase())) throw new Error('聽寫題目露出答案');
+      if (type === 'en-day-spell') ok(!q.text.includes('縮寫：May'), 'May 的縮寫會露出答案');
+      if (type === 'en-reading') ok(q.noRace === true, '閱讀題需標記 noRace');
+      keys.add(questionKey(q) + (q.tiles || []).join(' '));
+    }
+    if (keys.size < 7) throw new Error('題目太少種：' + keys.size);
+  });
+}
+test('日期題：正確答案的序數字尾對、日子沒有超過那個月、明天昨天算得對', () => {
+  const byEn = Object.fromEntries(U4_MONTHS.map((m) => [m.en, m]));
+  const idx = (m) => U4_MONTHS.indexOf(m);
+  const rng = createRng(65);
+  for (let i = 0; i < 3000; i++) {
+    const q = generateQuestion('en-date', rng, jieU4Cfg);
+    const right = q.type === '選擇' ? q.options.find((o) => o.correct).text : q.answers[0];
+    const m = right.match(/^([A-Z][a-z]+) (\d+)(st|nd|rd|th)$/);
+    if (m) {
+      const mo = byEn[m[1]];
+      ok(mo, '月份 ' + right);
+      const d = Number(m[2]);
+      eq(m[3], ordSuffix(d), right);
+      ok(d >= 1 && d <= mo.days, '日子超過：' + right);
+      const t = q.text.match(/^Today is ([A-Z][a-z]+) (\d+)/);
+      if (t) {
+        const tm = byEn[t[1]]; const td = Number(t[2]);
+        const tomorrow = q.text.includes('明天');
+        const exp = tomorrow
+          ? (td === tm.days ? [U4_MONTHS[(idx(tm) + 1) % 12], 1] : [tm, td + 1])
+          : (td === 1 ? [U4_MONTHS[(idx(tm) + 11) % 12], U4_MONTHS[(idx(tm) + 11) % 12].days] : [tm, td - 1]);
+        eq(right, exp[0].en + ' ' + exp[1] + ordSuffix(exp[1]), q.text);
+      }
+    } else if (/^\d+(st|nd|rd|th)$/.test(right)) {
+      eq(right, parseInt(right, 10) + ordSuffix(parseInt(right, 10)), right);
+    } else {
+      ok(/^\d+ 月 \d+ 日$/.test(right), '看不懂的答案：' + right);
+      const e = q.text.match(/^([A-Z][a-z]+) (\d+)/);
+      eq(right, byEn[e[1]].n + ' 月 ' + Number(e[2]) + ' 日', q.text);
+    }
+  }
+});
+test('in／on 句型：有幾月幾日用 on、只有月份用 in、今天的日期不加介系詞', () => {
+  const rng = createRng(66);
+  for (let i = 0; i < 1500; i++) {
+    const q = generateQuestion('en-pattern-choose', rng, jieU4Cfg);
+    const right = q.options.find((o) => o.correct).text;
+    ok(!/\bin [A-Z][a-z]+ \d/.test(right), 'in 後面不能接日期：' + right);
+    ok(!/\bon [A-Z][a-z]+\./.test(right), 'on 後面不能只有月份：' + right);
+    if (/date today|Is today/.test(q.text)) ok(!/\b(on|in) [A-Z]/.test(right), '今天的日期不加 on／in：' + right);
+  }
+});
+test('姐姐 Unit 4 學習卡', () => {
+  const cs = bankCards(jieU4, 'months, ordinals, sentences, silent-rules, silent, silent-pairs, extras', enCfg);
+  ok(cs.length > 70, '卡片數 ' + cs.length);
+  ok(cs.every((x) => x.front && x.answer && x.speech), '每張都有正反面與朗讀');
+  eq(cs[0].front, 'January（Jan.）');
+  eq(cs[4].front, 'May');
+});
+
+// ---------- 姐姐六上 Review 2（Unit 3＋4 總複習，2026-12-14） ----------
+const jieR2 = parseBank(await read(root + 'content/words/jie-6a-en-r2.md'));
+const jieR2Cfg = { ...enCfg, bank: jieR2 };
+test('姐姐 Review 2 教材檔解析（量詞、月份照抄 Unit 3、4）', () => {
+  eq(jieR2.meta.id, 'jie-6a-en-r2');
+  for (const [k, n] of [['containers', 8], ['numbers', 5], ['foods', 24], ['months', 12], ['ordinals', 15], ['people', 13], ['patterns', 14], ['sentences', 6], ['silent', 24], ['silent-rules', 4], ['silent-pairs', 7], ['extras', 17], ['passages', 3], ['reading', 9]]) {
+    eq(jieR2.sections[k]?.items.length, n, 'R2 ' + k);
+  }
+  eq(JSON.stringify(jieR2.sections.months.items), JSON.stringify(jieU4.sections.months.items), '月份和 Unit 4 一樣');
+  eq(JSON.stringify(jieR2.sections.containers.items), JSON.stringify(jieU3.sections.containers.items), '量詞和 Unit 3 一樣');
+  eq([...new Set(jieR2.sections.silent.items.flatMap((x) => x.opts.spell.split(',')))].sort(), ['gh', 'kn', 'mb', 'wr']);
+});
+for (const type of ['en-quantity', 'en-day-choose', 'en-date', 'en-pattern-choose', 'en-silent', 'en-reading']) {
+  test('姐姐 R2 ' + type + '：' + N + ' 題都合格', () => {
+    const rng = createRng(6502);
+    const keys = new Set();
+    for (let i = 0; i < N; i++) {
+      const q = generateQuestion(type, rng, jieR2Cfg);
+      const bad = checkQuestion(q);
+      if (bad) throw new Error(bad + '：' + q.text);
+      const all = q.text + q.tip + (q.options || []).map((o) => o.text).join('') + q.answers.join('');
+      if (/\{\w+\}|undefined|NaN/.test(all)) throw new Error('有沒換掉的字：' + q.text + ' / ' + all);
+      if (q.type === '填答') for (const a of q.answers) if (englishCredit(q, a).credit !== 1) throw new Error('標準答案自己不是滿分：' + a);
+      if (q.type === '選擇') {
+        eq(q.options.filter((o) => o.correct).length, 1, '正確答案只有一個：' + q.text);
+        eq(new Set(q.options.map((o) => o.text.toLowerCase())).size, q.options.length, '選項重複：' + q.text);
+      }
+      if (type === 'en-reading') ok(q.noRace === true, '閱讀題需標記 noRace');
+      keys.add(questionKey(q));
+    }
+    if (keys.size < 7) throw new Error('題目太少種：' + keys.size);
+  });
+}
+test('Review 2 問答：What 問東西、When 問時間，in／on 用對', () => {
+  const rng = createRng(67);
+  for (let i = 0; i < 1500; i++) {
+    const q = generateQuestion('en-pattern-choose', rng, jieR2Cfg);
+    const right = q.options.find((o) => o.correct).text;
+    ok(!/\bin [A-Z][a-z]+ \d/.test(right) && !/\bon [A-Z][a-z]+\./.test(right), 'in／on：' + right);
+    if (/^When is|\nWhen is/.test(q.text)) ok(/^It's (on|in) /.test(right), 'When 要回答時間：' + right);
+    if (/would .* like to (eat|drink)\?$/.test(q.text) && !q.text.includes('___')) ok(/'d like/.test(right), 'What would 要回答東西：' + right);
+    if (q.text.includes('___ {month}') || /is ___ [A-Z][a-z]+\.$/.test(q.text)) eq(right, 'in', q.text);
+    if (/is ___ [A-Z][a-z]+ \d+\w+\.$/.test(q.text)) eq(right, 'on', q.text);
+  }
+});
+test('姐姐 Review 2 學習卡', () => {
+  const cs = bankCards(jieR2, 'containers, months, ordinals, sentences, silent-rules, silent, silent-pairs, extras', enCfg);
+  ok(cs.length > 80, '卡片數 ' + cs.length);
+  ok(cs.every((x) => x.front && x.answer && x.speech), '每張都有正反面與朗讀');
+});
+
 // ---------- 關卡 ----------
 const { levels: raw } = await loadLevels(root + 'content/levels', read);
 const en = raw.filter((l) => l.meta.subject === '英語');
 const { banks, errors } = await loadBanks(en, root + 'content/words', read);
-test('英語關卡都讀得到教材檔（姐姐 13 關、妹妹 34 關）', () => {
-  eq(en.filter((l) => l.meta.kid === '姐姐').length, 13);
+test('英語關卡都讀得到教材檔（姐姐 24 關、妹妹 34 關）', () => {
+  eq(en.filter((l) => l.meta.kid === '姐姐').length, 24);
   eq(en.filter((l) => l.meta.kid === '妹妹').length, 34);
   eq(errors, []);
-  eq(Object.keys(banks).sort(), ['jie-6a-en-u1', 'jie-6a-en-u3', 'mei-4a-en-r1', 'mei-4a-en-r2', 'mei-4a-en-u1', 'mei-4a-en-u2', 'mei-4a-en-u3', 'mei-4a-en-u4']);
+  eq(Object.keys(banks).sort(), ['jie-6a-en-r2', 'jie-6a-en-u1', 'jie-6a-en-u3', 'jie-6a-en-u4', 'mei-4a-en-r1', 'mei-4a-en-r2', 'mei-4a-en-u1', 'mei-4a-en-u2', 'mei-4a-en-u3', 'mei-4a-en-u4']);
 });
 const subjCfg = { ...enCfg, banks };
 test('每一關出題、學習卡都正常（含閱讀關同篇連答）', () => {
@@ -742,7 +883,7 @@ test('每一關出題、學習卡都正常（含閱讀關同篇連答）', () =>
       ok(m.cards?.length >= 6, l.meta.id + ' 學習卡');
       const keys = new Set(m.questions.map(questionKey));
       ok(keys.size === m.questions.length, l.meta.id + ' 同一關有重複題目');
-      if (['mei-4a-en-r1-04', 'mei-4a-en-u3-07', 'mei-4a-en-u4-07', 'mei-4a-en-r2-04', 'jie-6a-en-u3-07'].includes(l.meta.id)) {
+      if (['mei-4a-en-r1-04', 'mei-4a-en-u3-07', 'mei-4a-en-u4-07', 'mei-4a-en-r2-04', 'jie-6a-en-u3-07', 'jie-6a-en-u4-07', 'jie-6a-en-r2-04'].includes(l.meta.id)) {
         const titles = m.questions.map((q) => q.text.split('\n')[0]);
         eq(titles[0], titles[1], '前 3 題同一篇'); eq(titles[1], titles[2], '前 3 題同一篇');
         eq(titles[3], titles[4], '後 3 題同一篇'); eq(titles[4], titles[5], '後 3 題同一篇');
@@ -776,7 +917,7 @@ test('搶答賽：只抽看題可答的選擇題（不抽純聽音與長短文�
   const lv = en.map((l, i) => materialize(l, { seed: i + 1, cfg: subjCfg }));
   const sources = lv.flatMap(choiceSources);
   eq([...new Set(sources.map((s) => s.type))].sort(), [
-    'en-c-sound', 'en-day-choose', 'en-do-does', 'en-how-many', 'en-long-e', 'en-long-i', 'en-long-o', 'en-long-u', 'en-pattern-choose', 'en-pic-choose', 'en-possessive', 'en-proper-noun', 'en-quantity', 'en-silent', 'en-vowel-mix',
+    'en-c-sound', 'en-date', 'en-day-choose', 'en-do-does', 'en-how-many', 'en-long-e', 'en-long-i', 'en-long-o', 'en-long-u', 'en-pattern-choose', 'en-pic-choose', 'en-possessive', 'en-proper-noun', 'en-quantity', 'en-silent', 'en-vowel-mix',
   ]);
   const d = createDrawer(sources, { seed: 3, cfgOf: (subject, s) => levelCfg({ meta: { bank: s?.bank } }, subjCfg) });
   for (let i = 0; i < 200; i++) {
