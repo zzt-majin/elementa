@@ -110,6 +110,7 @@ function zhWriteZhuyin(rng, cfg) {
     zhMode: 'zhuyin',
     text: `請寫出 ${highlighted} 中「${ch}」的注音：`,
     answers: [normalizeZhuyin(zy)],
+    hides: [[ch, normalizeZhuyin(zy)]], // 別題同時露出這個字和它的注音才算露答案（generate.js 的 leakGuard）
     tip: `「${w}」的「${ch}」唸「${zy}」${mean ? '（' + mean + '）' : ''}。`,
   };
 }

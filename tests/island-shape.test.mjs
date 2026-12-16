@@ -19,10 +19,10 @@ const subjects = read('subjects.json');
 const isl = world.island;
 
 // ---------- 設定 ----------
-ok(near(isl.radius, 33.1, 0.05) && near((isl.radius / 23.4) ** 2, 2, 0.01), '半徑 23.4 → 33.1：面積變 2 倍');
+ok(near(isl.radius, 40.5, 0.05) && near((isl.radius / 33.1) ** 2, 1.5, 0.01), '半徑 33.1 → 40.5：面積再變 1.5 倍（2026-12-16）');
 ok(near(world.avatar.speed, 4.2 * 1.2, 1e-9), '小公主走路快 1.2 倍（4.2 → 5.04）');
 const pos = Object.fromEntries(subjects.islands.map((d) => [d.code, d.position]));
-ok(JSON.stringify(pos) === JSON.stringify({ math: [0, 0], chinese: [-88, -42], english: [88, -42], science: [-59, 78], social: [59, 78] }), '島的位置一起乘 √2（海一樣寬）');
+ok(JSON.stringify(pos) === JSON.stringify({ math: [0, 0], chinese: [-108, -51], english: [108, -51], science: [-72, 96], social: [72, 96] }), '島的位置一起乘 √1.5（海一樣寬）');
 const all = shapesOf(isl.shapes);
 ok(['math', 'chinese', 'english', 'science', 'social'].every((c) => all[c] && all[c].bay), '五座島都有形狀和海灣');
 ok(Object.values(all).every((s) => near(areaRatio(s), 1, 1e-3)), '形狀不改面積：面積和同半徑的圓一樣');

@@ -42,6 +42,83 @@ function seenSet() {
 }
 
 /**
+ * 防止同一份考卷「別題露出這題的答案」（2026-12-16 家長回報：英語第 1 題要拼 Wednesday，第 8 題選擇題的選項就有 Wednesday，小孩切過去照抄）。
+ * 要藏的答案：填答題的 answers（爸媽批改的造詞造句不算，本來就會看到生字）；出題程式也可以自己寫 hides：
+ *   字串＝這個字不能出現在別題；陣列＝陣列裡每一個同時出現才算露（例如國語「看國字寫注音」：那個字＋它的注音）。
+ * 別題看得到的：題目文字＋選項（技巧說明交卷後才看得到，朗讀不算）。
+ * 露在題目文字或正確選項 → 那一題重出；只露在錯的選項 → 拿掉那個選項（剩不到 3 個選項就重出）。
+ * 英文照整個字比（不分大小寫，3 個字母以下的短字不管），中文、注音照字串比（空白不算）。
+ */
+const ASCII = /^[\x00-\x7f]+$/;
+const squeeze = (s) => String(s).replace(/[\sˉ]/g, '');
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function showsOne(secret, text) {
+  const s = String(secret ?? '').trim();
+  if (!s) return false;
+  if (ASCII.test(s)) {
+    if (s.replace(/[^a-z]/gi, '').length < 3) return false;
+    return new RegExp('(^|[^a-z])' + escRe(s) + '($|[^a-z])', 'i').test(text);
+  }
+  const q = squeeze(s);
+  return !!q && squeeze(text).includes(q);
+}
+const showsSecret = (sec, text) => (Array.isArray(sec) ? sec.length > 0 && sec.every((s) => showsOne(s, text)) : showsOne(sec, text));
+/** 這一題要藏的答案 */
+export function secretsOf(q) {
+  if (Array.isArray(q?.hides)) return q.hides;
+  if (q?.type === '填答' && !q.parentCheck) return (q.answers || []).map(String);
+  return [];
+}
+const coreText = (q) => [q.text || '', ...(q.options || []).filter((o) => o.correct).map((o) => String(o.text))].join('\n');
+/** 秘密 sec 在 q 裡：'hard'＝題目或正確選項露出；否則回傳要拿掉的錯選項 index 陣列 */
+function exposure(q, sec) {
+  const core = coreText(q);
+  if (showsSecret(sec, core)) return 'hard';
+  const drop = [];
+  (q.options || []).forEach((o, i) => { if (!o.correct && showsSecret(sec, core + '\n' + String(o.text))) drop.push(i); });
+  return drop;
+}
+/** 整份考卷有哪些題目露出別題的答案：[{ from: 第幾題（藏答案的）, to: 第幾題（露出的）, secret }]（測試用） */
+export function leaksIn(questions) {
+  const out = [];
+  questions.forEach((a, i) => questions.forEach((b, j) => {
+    if (i === j) return;
+    for (const sec of secretsOf(a)) {
+      const text = [b.text || '', ...(b.options || []).map((o) => String(o.text))].join('\n');
+      if (showsSecret(sec, text)) out.push({ from: a.no || String(i + 1), to: b.no || String(j + 1), secret: sec });
+    }
+  }));
+  return out;
+}
+/** 出一份考卷時用：fit(q) 回傳可以放進考卷的題目（可能拿掉了錯選項），會露答案就回傳 null */
+function leakGuard(minOptions = 3) {
+  const placed = [];
+  const enough = (q, n) => n >= Math.min(minOptions, (q.options || []).length);
+  return {
+    placed,
+    fit(q) {
+      const mine = new Set();
+      for (const p of placed) for (const sec of secretsOf(p)) {
+        const e = exposure(q, sec);
+        if (e === 'hard') return null;
+        e.forEach((i) => mine.add(i));
+      }
+      const others = new Map();
+      for (const sec of secretsOf(q)) for (const p of placed) {
+        const e = exposure(p, sec);
+        if (e === 'hard') return null;
+        if (e.length) { const s = others.get(p) || new Set(); e.forEach((i) => s.add(i)); others.set(p, s); }
+      }
+      if (mine.size && !enough(q, q.options.length - mine.size)) return null;
+      for (const [p, s] of others) if (!enough(p, p.options.length - s.size)) return null;
+      for (const [p, s] of others) p.options = p.options.filter((_, i) => !s.has(i));
+      return mine.size ? { ...q, options: q.options.filter((_, i) => !mine.has(i)) } : q;
+    },
+    add(q) { placed.push(q); },
+  };
+}
+
+/**
  * 這一關出題用的參數：科目的數字範圍 cfg，再加上這一關的教材檔（關卡檔 bank 欄位，cfg.banks 裡找）。
  * 英語關卡寫了 bank 卻找不到教材檔時，丟出錯誤（畫面會列出來）。
  */
@@ -100,18 +177,52 @@ export function parseMake(s) {
 
 export const makeCount = (make) => parseMake(make).reduce((s, x) => s + x.count, 0);
 
-/** 依 make 出一整關的題目。同一題型不會出一模一樣的題目 */
+/**
+ * 出一題放得進這份考卷的題目：不重複、不露出別題的答案（leakGuard）。
+ * 試 40 次都不行（題庫太小，例如一星期只有 7 天），就只求不重複，避免出不了題。
+ */
+function pickFit(make, seen, guard, tries = 40) {
+  let first = null;
+  for (let t = 0; t < tries; t++) {
+    const q = make();
+    if (seen.has(q)) { first = first || q; continue; }
+    first = first || q;
+    const ok = guard.fit(q);
+    if (ok) return ok;
+  }
+  let q = first;
+  for (let t = 0; t < 20 && seen.has(q); t++) q = make();
+  return q;
+}
+
+/**
+ * 依 make 出一整關的題目。同一題型不會出一模一樣的題目，也不會露出別題的答案。
+ * 一題一題躲不開的（例如前面填答要寫 went，後面看圖填空的句子剛好有 went），整份重出，最多 12 次，挑露最少的一份。
+ */
 export function buildQuestions(make, rng, cfg = {}) {
+  let best = null;
+  let bestN = Infinity;
+  for (let k = 0; k < 12; k++) {
+    const qs = buildOnce(make, rng, cfg);
+    const n = leaksIn(qs).length;
+    if (n < bestN) { best = qs; bestN = n; }
+    if (!n) break;
+  }
+  return best;
+}
+
+function buildOnce(make, rng, cfg) {
   const out = [];
   const seen = seenSet();
+  const guard = leakGuard();
   for (const { type, count } of parseMake(make)) {
     // 同一組連續題型共用暫存狀態（例如國語閱讀理解：一次抽定 1 篇短文，依序連答 5 題）
     const batch = {};
     const c = { ...cfg, _batch: batch, _batchCount: count };
     for (let i = 0; i < count; i++) {
-      let q = generateQuestion(type, rng, c);
-      for (let t = 0; t < 20 && seen.has(q); t++) q = generateQuestion(type, rng, c);
+      const q = pickFit(() => generateQuestion(type, rng, c), seen, guard);
       seen.add(q);
+      guard.add(q);
       out.push(q);
     }
   }
@@ -148,6 +259,7 @@ export function mixLevel(units, { count, seed = newSeed(), cfg = {}, meta = {} }
   order.forEach((idx, i) => { per[idx] = share[i]; });
   const questions = [];
   const seen = seenSet();
+  const guard = leakGuard();
   chosen.forEach((u, i) => {
     // 這個單元所有題型，照關卡裡的題數當權重，輪著抽，避免同一種題型擠在一起
     // 每個題型記住它那一關的參數（英語每一關可以有自己的教材檔）
@@ -163,10 +275,10 @@ export function mixLevel(units, { count, seed = newSeed(), cfg = {}, meta = {} }
     for (let n = 0; n < per[i]; n++) {
       if (!bag.length) bag = rng.shuffle(pool);
       const { type, lc } = bag.pop();
-      let q = generateQuestion(type, rng, lc);
-      for (let t = 0; t < 20 && seen.has(q); t++) q = generateQuestion(type, rng, lc);
+      const q = { ...pickFit(() => generateQuestion(type, rng, lc), seen, guard), unitName: u.unit };
       seen.add(q);
-      questions.push({ ...q, unitName: u.unit });
+      guard.add(q);
+      questions.push(q);
     }
   });
   const mixed = rng.shuffle(questions).map((q, i) => ({ ...q, no: String(i + 1) }));
