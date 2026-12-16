@@ -133,7 +133,8 @@ export function createDrawer(sources, { seed = newSeed(), cfgOf = () => ({}), we
   const weakOn = !!(weak && typeof weak.codeOf === 'function' && Number(weak.rate) > 0);
   const weakSources = weakOn ? sources.filter((s) => { try { return !!weak.mayBe?.(s); } catch { return false; } }) : [];
   const codeOf = (q) => { if (!weakOn) return ''; try { return String(weak.codeOf(q) || ''); } catch { return ''; } };
-  const make = (s) => (s.kind === 'gen' ? generateQuestion(s.type, rng, cfgOf(s.subject, s)) : { ...s.q, options: rng.shuffle(s.q.options) });
+  // _race：告訴出題程式這是搶答賽（有些題型會只出選擇題的問法，例如六上數學 g6-）
+  const make = (s) => (s.kind === 'gen' ? generateQuestion(s.type, rng, { ...cfgOf(s.subject, s), _race: true }) : { ...s.q, options: rng.shuffle(s.q.options) });
   const usable = (q) => q.type === '選擇' && !q.noRace && !q.speechOnly;
   const tag = (q, subject) => { const code = codeOf(q); return { ...q, subject, ...(code ? { weak: code } : {}) }; };
   const refill = () => {

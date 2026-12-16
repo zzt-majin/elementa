@@ -4,7 +4,7 @@
 
 ## 1. 專案速覽
 - **性質**：純前端靜態 3D 群島學習網站（無 npm / 無建置步驟），原生 ES modules ＋ `three.js 0.182.0`（cdnjs），發佈在 GitHub Pages，後台為 Google 試算表＋Apps Script（`backend/Code.gs`）。
-- **內容規模**：數學、國語、英語、自然、社會五座島全員上線（208 關、33 份教材檔）、商店造型室、魔法任意門 3D 空中遊樂園（大老二／摩天輪／旋轉木馬）、故事島 1×3 家庭留言板、隱藏測試模式（`BABA`）。
+- **內容規模**：數學、國語、英語、自然、社會五座島全員上線（218 關、34 份教材檔）、商店造型室、魔法任意門 3D 空中遊樂園（大老二／摩天輪／旋轉木馬）、故事島 1×3 家庭留言板、隱藏測試模式（`BABA`）。
 - **核心設計**：**不存餘額**，所有歐巴幣、五色寶石、熟練度、造型、戰績皆從「作答紀錄」和「建設本」依 `config/*.json` 即時重算。
 
 ## 2. 必須遵守的三條紅線
@@ -23,7 +23,7 @@
 - **引擎純計算**：新規則先寫進 `engine/`（不碰 DOM、不碰 three.js），補 Node 單元測試後再接 `world/`；所有動態文字一律 `textContent` 防 XSS。
 - **相對路徑**：網站掛在 `/elementa/` 子路徑下，所有資源路徑必須為相對路徑。
 - **免改 Apps Script 原則**：優先借用 `backend/Code.gs` 既有的 10 種建設本 `kind` 與 `key`（`^[a-z0-9-]{1,60}$`），既有前綴表見 `docs/交接_給接手開發者.md` 第 3.1 節。
-- **必跑全套測試（目前 55 支，Node 22 免安裝，全部必過）**：
+- **必跑全套測試（目前 56 支，Node 22 免安裝，全部必過）**：
   - PowerShell 5.1（Windows）：
     ```powershell
     Get-ChildItem tests\*.test.mjs | Sort-Object Name | ForEach-Object { $out = node $_.FullName 2>&1; Write-Output "$($_.Name) [exit=$LASTEXITCODE]: $($out | Select-Object -Last 1)" }

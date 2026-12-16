@@ -24,7 +24,7 @@ const jieMath = levels.filter((l) => l.meta.kid === '姐姐' && l.meta.subject =
 const newIds = ['jie-6a-math-unit-19', 'jie-6a-math-unit-20', 'jie-6a-math-unit-21', 'jie-6a-math-unit-22', 'jie-6a-math-unit-23'];
 const newLevels = newIds.map((id) => jieMath.find((l) => l.meta.id === id)).filter(Boolean);
 ok(newLevels.length === 5, '成功載入姐姐六上數學新增 5 關（關 19～23）');
-ok(levelsFor(levels, { kid: '姐姐', subject: '數學' }).count === 23, '姐姐六上數學總關卡數為 23 關');
+ok(levelsFor(levels, { kid: '姐姐', subject: '數學' }).count === 33, '姐姐六上數學總關卡數為 33 關（2026-12-17 加第 6～8 單元 10 關）');
 
 const { banks, errors: bankErrs } = await loadBanks(newLevels, 'content/words/', readText);
 ok(bankErrs.length === 0 && !!banks['jie-6a-math-ext'], '數學避雷重點卡教材檔 jie-6a-math-ext.md 載入零錯誤');
