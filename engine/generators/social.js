@@ -6,7 +6,7 @@
 //       2. soc-tf-1..6      ：是非辨析題（## tf-N：敘述 | 正確或錯誤 | tip=解析）
 //       3. soc-sort-1..6    ：分類配對題（## sort-N：項目 | 類別 | tip=解析 | ask=自訂問句 | wrong=額外干擾類）
 //       4. soc-odd-1..6     ：同類／異類動態組題（從 ## sort-N 隨機抽 1 正 3 錯，組合數達數百種）
-//       5. soc-order-1..6   ：流程步驟／歷史時間排序題（## order-N：主題 | 項目1;;項目2;;... | tip=解析）
+//       5. soc-order-1..6   ：流程步驟／歷史時間／節日日期排序題（## order-N：主題 | 項目1;;項目2;;... | kind=step／time／date | tip=解析）
 //       6. soc-scale        ：動態比例尺換算題（圖上↔實際距離、公尺／公里、比值比例尺、涵蓋範圍比較）
 //       7. soc-reading-1..6 ：原創社會素養短文閱讀題（## reading-N：標題 | 短文 | 問題 | 正解 | wrong=錯項 | tip=解析，noRace: true）
 //       8. soc-map-1..6     ：原創模擬地圖判讀題（## map-N：圖檔名 | 問題 | 正解 | 錯1;;錯2;;錯3 | tip=解析，widePic: true, noRace: true）
@@ -152,7 +152,7 @@ function makeOrder(sectionKey) {
     const it = pick(rng, rows);
     const topic = it.cols[0];
     const items = list(it.cols[1]);
-    const kind = it.opts.kind || 'step'; // 'time'（歷史時間）或 'step'（流程步驟）
+    const kind = it.opts.kind || 'step'; // 'time'（歷史時間）、'step'（流程步驟）或 'date'（節日、祭典在一年中的日期先後）
     const tipBase = it.opts.tip || `正確順序：${items.join(' → ')}。`;
 
     // 決定問法：0=排完整先後順序（甲乙丙丁）、1=誰最早/第一步、2=誰最晚/最後一步或下一步
@@ -188,7 +188,9 @@ function makeOrder(sectionKey) {
         ? it.opts.ask.replace(/\\n/g, '\n')
         : (kind === 'time'
           ? `【歷史時間排序】請將下列「${topic}」相關事件，依照發生時間「由早到晚」排出正確順序：`
-          : `【步驟排序】進行「${topic}」時，請依照「由先到後」排出正確步驟：`);
+          : kind === 'date'
+            ? `【日期排序】請將下列「${topic}」，依照日期「由早到晚」排出正確順序：`
+            : `【步驟排序】進行「${topic}」時，請依照「由先到後」排出正確步驟：`);
       return {
         type: '選擇',
         text: `${askText}\n${lines.join('\n')}`,
@@ -207,7 +209,9 @@ function makeOrder(sectionKey) {
       const wrongs = picked.filter((x) => x !== target).map((x) => x.label);
       const ask = kind === 'time'
         ? `關於「${topic}」，下列四個歷史事件中，哪一個發生的時間「最${askEarliest ? '早' : '晚'}」？`
-        : `關於「${topic}」，下列四個步驟中，哪一個應該「最${askEarliest ? '先' : '後'}」進行？`;
+        : kind === 'date'
+          ? `關於「${topic}」，下列四個當中，哪一個的日期「最${askEarliest ? '早' : '晚'}」？`
+          : `關於「${topic}」，下列四個步驟中，哪一個應該「最${askEarliest ? '先' : '後'}」進行？`;
       return {
         type: '選擇',
         text: ask,
@@ -225,7 +229,9 @@ function makeOrder(sectionKey) {
     const wrongs = items.filter((x) => x !== target);
     const ask = kind === 'time'
       ? `在「${topic}」的歷史發展中，緊接在「${cur}」${askNext ? '之後' : '之前'}發生的是哪一件事？`
-      : `進行「${topic}」時，緊接在「${cur}」${askNext ? '之後' : '之前'}的步驟是哪一個？`;
+      : kind === 'date'
+        ? `在「${topic}」中，日期緊接在「${cur}」${askNext ? '之後' : '之前'}的是哪一個？`
+        : `進行「${topic}」時，緊接在「${cur}」${askNext ? '之後' : '之前'}的步驟是哪一個？`;
     return {
       type: '選擇',
       text: ask,

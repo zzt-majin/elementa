@@ -1,6 +1,6 @@
 // 用 Node 跑：node tests/social.test.mjs
-// 測試社會科出題模組（engine/generators/social.js）、教材檔（mei-4a-soc-mid.md、jie-6a-soc-mid.md、jie-6a-soc-u3.md、jie-6a-soc-u4.md）、
-// 原創模擬地圖與統計圖 SVG、學習屋重點卡、22 關測驗塔、動態比例尺／排序、綜合練習與 60 秒搶答賽。
+// 測試社會科出題模組（engine/generators/social.js）、教材檔（mei-4a-soc-mid.md、mei-4a-soc-u3.md、mei-4a-soc-u4.md、jie-6a-soc-mid.md、jie-6a-soc-u3.md、jie-6a-soc-u4.md）、
+// 原創模擬地圖、統計圖、老街示意圖與月曆 SVG、學習屋重點卡、33 關測驗塔、動態比例尺／排序、綜合練習與 60 秒搶答賽。
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadLevels, levelsFor } from '../engine/levels.js';
@@ -23,9 +23,9 @@ ok(levelErrs.length === 0, '所有關卡檔讀取零錯誤');
 
 const meiLevels = levels.filter((l) => l.meta.subject === '社會' && l.meta.kid === '妹妹');
 const jieLevels = levels.filter((l) => l.meta.subject === '社會' && l.meta.kid === '姐姐');
-ok(meiLevels.length === 5, '妹妹四上社會共 5 關');
+ok(meiLevels.length === 16, '妹妹四上社會共 16 關（期中 5＋第三單元 5＋第四單元 6）');
 ok(jieLevels.length === 17, '姐姐六上社會共 17 關（期中 6＋第三單元 6＋第四單元 5）');
-ok(levelsFor(levels, { kid: '妹妹', subject: '社會' }).count === 5, 'levelsFor 正確統計妹妹社會 5 關');
+ok(levelsFor(levels, { kid: '妹妹', subject: '社會' }).count === 16, 'levelsFor 正確統計妹妹社會 16 關');
 ok(levelsFor(levels, { kid: '姐姐', subject: '社會' }).count === 17, 'levelsFor 正確統計姐姐社會 17 關');
 
 const allSoc = [...meiLevels, ...jieLevels];
@@ -33,12 +33,13 @@ const { banks, errors: bankErrs } = await loadBanks(allSoc, 'content/words/', re
 ok(bankErrs.length === 0, '社會教材檔讀取零錯誤');
 ok(!!banks['mei-4a-soc-mid'] && !!banks['jie-6a-soc-mid'], '成功載入四上與六上兩份社會教材檔');
 ok(!!banks['jie-6a-soc-u3'] && !!banks['jie-6a-soc-u4'], '成功載入姐姐六上社會第三、四單元教材檔');
+ok(!!banks['mei-4a-soc-u3'] && !!banks['mei-4a-soc-u4'], '成功載入妹妹四上社會第三、四單元教材檔');
 
 const socJson = JSON.parse(await readText('config/generators/social.json'));
 const cfg = { ...socJson, banks };
 
 // 1. 模擬地圖 SVG 檔案與授權紀錄檢查
-for (const svg of ['assets/pics/soc/town-map.svg', 'assets/pics/soc/route-map.svg', 'assets/pics/soc/trash-chart.svg']) {
+for (const svg of ['assets/pics/soc/town-map.svg', 'assets/pics/soc/route-map.svg', 'assets/pics/soc/trash-chart.svg', 'assets/pics/soc/old-street.svg', 'assets/pics/soc/may-calendar.svg']) {
   const p = filePath(svg);
   ok(existsSync(p) && readFileSync(p, 'utf8').includes('<svg'), `${svg} 存在且為合法 SVG`);
 }
@@ -103,7 +104,7 @@ async function verifySuite(suite, label, expectCardCount) {
   return materialized;
 }
 
-const meiMat = await verifySuite(meiLevels, '妹妹四上社會', 32);
+const meiMat = await verifySuite(meiLevels, '妹妹四上社會', 104);
 const jieMat = await verifySuite(jieLevels, '姐姐六上社會', 121);
 
 // 3. 學習卡預設一開始就打開
@@ -223,9 +224,53 @@ for (const [label, suite, prefix, grade, kid] of [
   ok(chartQs.every((q) => !checkQuestion(q) && q.widePic && q.noRace && q.image.endsWith('trash-chart.svg')), '第四單元垃圾量折線圖看圖題設定正確');
 }
 
+// 6c. 妹妹期末考範圍綜合練習（第三單元＋第四單元一起抽）、老街示意圖和五月月曆看圖題
+{
+  const finals = ['mei-4a-soc-u3', 'mei-4a-soc-u4'].map((pre) => meiLevels.filter((l) => l.meta.id.startsWith(pre + '-')));
+  ok(finals[0].length === 5 && finals[1].length === 6, '妹妹社會第三單元 5 關、第四單元 6 關');
+  ok(finals.every((g) => new Set(g.map((l) => l.meta.unit)).size === 1), '妹妹同一單元的關卡 unit 名稱一致（綜合練習才能勾選）');
+  const units = finals.map((g) => ({ unit: g[0].meta.unit, levels: g }));
+  let finalOk = true;
+  for (const count of [4, 10, 15]) {
+    for (let seed = 1; seed <= 10; seed++) {
+      const mixed = mixLevel(units, { count, meta: { id: 'mei-4a-soc-u3-01-mix-' + count, kid: '妹妹', grade: '四上', subject: '社會', name: '期末綜合', minutes: 12 }, seed: seed * 37 + count, cfg });
+      if (mixed.questions.length !== count || mixed.questions.some((q) => checkQuestion(q))) finalOk = false;
+    }
+  }
+  ok(finalOk, '妹妹社會期末考範圍綜合練習 4／10／15 題各 10 次全部合格');
+  const scope = await readText('config/exam.json');
+  ok(scope.includes('"mei-4a-soc-u3"') && scope.includes('"mei-4a-soc-u4"'), 'config/exam.json 期末考範圍包含妹妹社會第三、四單元');
+  for (const [gen, lv, pic, label] of [
+    ['soc-map-5', finals[0][4], 'old-street.svg', '第三單元老街示意圖'],
+    ['soc-map-6', finals[1][5], 'may-calendar.svg', '第四單元五月月曆'],
+  ]) {
+    const qs = [];
+    const rng = createRng(5151);
+    for (let i = 0; i < 30; i++) qs.push(generateQuestion(gen, rng, levelCfg(lv, cfg)));
+    ok(qs.every((q) => !checkQuestion(q) && q.widePic && q.noRace && q.image.endsWith(pic)), `${label}看圖題設定正確`);
+  }
+  // 節日、祭典排序用 kind=date：三種問法都要出現，而且不能出現「歷史」字眼
+  {
+    const rng = createRng(3131);
+    const seen = { seq: 0, ext: 0, adj: 0 };
+    let dateOk = true;
+    for (let i = 0; i < 60; i++) {
+      const q = generateQuestion('soc-order-3', rng, levelCfg(finals[1][2], cfg));
+      if (checkQuestion(q) || q.text.includes('歷史') || q.text.includes('步驟')) dateOk = false;
+      if (q.text.includes('【日期排序】')) seen.seq++;
+      else if (q.text.includes('的日期「最')) seen.ext++;
+      else if (q.text.includes('日期緊接在')) seen.adj++;
+    }
+    ok(dateOk && seen.seq >= 5 && seen.ext >= 5 && seen.adj >= 5, `節日日期排序三種問法正常（排順序 ${seen.seq}／最早最晚 ${seen.ext}／前後 ${seen.adj}）`);
+  }
+  // 「以上皆是」這類選項會被打亂順序，教材檔不能用
+  const raw = (await readText('content/words/mei-4a-soc-u3.md')) + (await readText('content/words/mei-4a-soc-u4.md'));
+  ok(!/以上皆/.test(raw), '妹妹第三、四單元教材檔沒有「以上皆是／以上皆可」選項');
+}
+
 // 7. 遊戲帳篷 60 秒搶答賽（排除長篇閱讀與模擬地圖）
 for (const [label, mats, minLevels] of [
-  ['妹妹四上社會', meiMat, 5],
+  ['妹妹四上社會', meiMat, 16],
   ['姐姐六上社會', jieMat, 17],
 ]) {
   const pool = buildPool(mats, () => null, 'always');
