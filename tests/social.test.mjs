@@ -1,6 +1,6 @@
 // 用 Node 跑：node tests/social.test.mjs
-// 測試社會科出題模組（engine/generators/social.js）、教材檔（mei-4a-soc-mid.md、jie-6a-soc-mid.md）、
-// 原創模擬地圖 SVG、學習屋重點卡、11 關測驗塔、動態比例尺／排序、綜合練習與 60 秒搶答賽。
+// 測試社會科出題模組（engine/generators/social.js）、教材檔（mei-4a-soc-mid.md、jie-6a-soc-mid.md、jie-6a-soc-u3.md、jie-6a-soc-u4.md）、
+// 原創模擬地圖與統計圖 SVG、學習屋重點卡、22 關測驗塔、動態比例尺／排序、綜合練習與 60 秒搶答賽。
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadLevels, levelsFor } from '../engine/levels.js';
@@ -24,20 +24,21 @@ ok(levelErrs.length === 0, '所有關卡檔讀取零錯誤');
 const meiLevels = levels.filter((l) => l.meta.subject === '社會' && l.meta.kid === '妹妹');
 const jieLevels = levels.filter((l) => l.meta.subject === '社會' && l.meta.kid === '姐姐');
 ok(meiLevels.length === 5, '妹妹四上社會共 5 關');
-ok(jieLevels.length === 6, '姐姐六上社會共 6 關');
+ok(jieLevels.length === 17, '姐姐六上社會共 17 關（期中 6＋第三單元 6＋第四單元 5）');
 ok(levelsFor(levels, { kid: '妹妹', subject: '社會' }).count === 5, 'levelsFor 正確統計妹妹社會 5 關');
-ok(levelsFor(levels, { kid: '姐姐', subject: '社會' }).count === 6, 'levelsFor 正確統計姐姐社會 6 關');
+ok(levelsFor(levels, { kid: '姐姐', subject: '社會' }).count === 17, 'levelsFor 正確統計姐姐社會 17 關');
 
 const allSoc = [...meiLevels, ...jieLevels];
 const { banks, errors: bankErrs } = await loadBanks(allSoc, 'content/words/', readText);
 ok(bankErrs.length === 0, '社會教材檔讀取零錯誤');
 ok(!!banks['mei-4a-soc-mid'] && !!banks['jie-6a-soc-mid'], '成功載入四上與六上兩份社會教材檔');
+ok(!!banks['jie-6a-soc-u3'] && !!banks['jie-6a-soc-u4'], '成功載入姐姐六上社會第三、四單元教材檔');
 
 const socJson = JSON.parse(await readText('config/generators/social.json'));
 const cfg = { ...socJson, banks };
 
 // 1. 模擬地圖 SVG 檔案與授權紀錄檢查
-for (const svg of ['assets/pics/soc/town-map.svg', 'assets/pics/soc/route-map.svg']) {
+for (const svg of ['assets/pics/soc/town-map.svg', 'assets/pics/soc/route-map.svg', 'assets/pics/soc/trash-chart.svg']) {
   const p = filePath(svg);
   ok(existsSync(p) && readFileSync(p, 'utf8').includes('<svg'), `${svg} 存在且為合法 SVG`);
 }
@@ -103,7 +104,7 @@ async function verifySuite(suite, label, expectCardCount) {
 }
 
 const meiMat = await verifySuite(meiLevels, '妹妹四上社會', 32);
-const jieMat = await verifySuite(jieLevels, '姐姐六上社會', 42);
+const jieMat = await verifySuite(jieLevels, '姐姐六上社會', 121);
 
 // 3. 學習卡預設一開始就打開
 const cardConf = cardSettings(JSON.parse(await readText('config/cards.json')));
@@ -198,10 +199,34 @@ for (const [label, suite, prefix, grade, kid] of [
   }
 }
 
+// 6b. 姐姐期末考範圍綜合練習（第三單元＋第四單元一起抽）
+{
+  const finals = ['jie-6a-soc-u3', 'jie-6a-soc-u4'].map((pre) => jieLevels.filter((l) => l.meta.id.startsWith(pre + '-')));
+  ok(finals[0].length === 6 && finals[1].length === 5, '姐姐社會第三單元 6 關、第四單元 5 關');
+  ok(finals.every((g) => new Set(g.map((l) => l.meta.unit)).size === 1), '同一單元的關卡 unit 名稱一致（綜合練習才能勾選）');
+  const units = finals.map((g) => ({ unit: g[0].meta.unit, levels: g }));
+  let finalOk = true;
+  for (const count of [4, 10, 15]) {
+    for (let seed = 1; seed <= 10; seed++) {
+      const mixed = mixLevel(units, { count, meta: { id: 'jie-6a-soc-u3-01-mix-' + count, kid: '姐姐', grade: '六上', subject: '社會', name: '期末綜合', minutes: 12 }, seed: seed * 31 + count, cfg });
+      if (mixed.questions.length !== count || mixed.questions.some((q) => checkQuestion(q))) finalOk = false;
+    }
+  }
+  ok(finalOk, '姐姐社會期末考範圍綜合練習 4／10／15 題各 10 次全部合格');
+  const exam = JSON.parse(await readText('config/exam.json'));
+  const scope = JSON.stringify(exam);
+  ok(scope.includes('"jie-6a-soc-u3"') && scope.includes('"jie-6a-soc-u4"'), 'config/exam.json 期末考範圍包含姐姐社會第三、四單元');
+  // 看圖題：垃圾量折線圖
+  const chartQs = [];
+  const rngChart = createRng(4242);
+  for (let i = 0; i < 30; i++) chartQs.push(generateQuestion('soc-map-2', rngChart, levelCfg(finals[1][1], cfg)));
+  ok(chartQs.every((q) => !checkQuestion(q) && q.widePic && q.noRace && q.image.endsWith('trash-chart.svg')), '第四單元垃圾量折線圖看圖題設定正確');
+}
+
 // 7. 遊戲帳篷 60 秒搶答賽（排除長篇閱讀與模擬地圖）
 for (const [label, mats, minLevels] of [
   ['妹妹四上社會', meiMat, 5],
-  ['姐姐六上社會', jieMat, 6],
+  ['姐姐六上社會', jieMat, 17],
 ]) {
   const pool = buildPool(mats, () => null, 'always');
   ok(pool.levels.length === minLevels && pool.sources.length >= 14, `${label}搶答賽涵蓋 ${pool.levels.length} 關共 ${pool.sources.length} 種題型`);
