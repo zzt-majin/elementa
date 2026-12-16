@@ -80,7 +80,7 @@ export function createCameraRig(camera, dom, cfg) {
 
   function followYawNow() {
     const base = typeof followOpt.yaw === 'function' ? followOpt.yaw() : (Number.isFinite(followOpt.yaw) ? followOpt.yaw : fc.yaw);
-    return base + turn;
+    return base + (followOpt.fixed ? 0 : turn);
   }
 
   function update(dt) {
@@ -105,8 +105,9 @@ export function createCameraRig(camera, dom, cfg) {
       idle += dt;
       if (!dragging && idle > 4) state.angle += cfg.autoSpinPerSecond * dt;
     }
-    const d = state.distance * state.zoom;
-    camera.position.set(target.x + Math.sin(state.angle) * d, target.y + state.height * state.zoom, target.z + Math.cos(state.angle) * d);
+    const zm = mode === 'follow' && followOpt.fixed ? 1 : state.zoom;
+    const d = state.distance * zm;
+    camera.position.set(target.x + Math.sin(state.angle) * d, target.y + state.height * zm, target.z + Math.cos(state.angle) * d);
     camera.lookAt(target);
   }
 
@@ -119,7 +120,8 @@ export function createCameraRig(camera, dom, cfg) {
     /** 地圖模式點一座島：飛過去（scale 是島的 size） */
     focus(point, scale = 1) { flyTo(new THREE.Vector3(point.x, 1.5, point.z), cfg.focusDistance * scale, cfg.focusHeight * scale); },
     /** 跟著小公主。可傳自訂 distance/height/lookHeight/yaw/freeTurn（如旋轉木馬近距離視角）；snap = true 時直接跳過去；lock = true 時每一格都直接對準、不慢慢追（移動很快時才不會落後） */
-    follow(getPoint, { snap = false, lock = false, distance, height, lookHeight, yaw = null, freeTurn = false } = {}) {
+    // fixed = true：不能用滾輪縮放、不能拖曳轉（盪鞦韆「小公主的眼睛」鏡頭，2026-12-16）
+    follow(getPoint, { snap = false, lock = false, distance, height, lookHeight, yaw = null, freeTurn = false, fixed = false } = {}) {
       mode = 'follow';
       fly = null;
       followPoint = getPoint;
@@ -130,6 +132,7 @@ export function createCameraRig(camera, dom, cfg) {
         yaw,
         freeTurn: !!freeTurn,
         lock: !!lock,
+        fixed: !!fixed,
       };
       turn = 0;
       state.zoom = 1;

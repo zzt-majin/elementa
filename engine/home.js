@@ -126,3 +126,125 @@ export function furnitureOpen(code, builds, rules = homeRules()) {
   const have = unlockedCodes(builds);
   return !!f && have.has('cabin') && have.has(f.unlock);
 }
+
+// ---------- 小木屋（島上，用魔杖蓋）和房間裡的家具（2026-12-16 第 2 段） ----------
+// 小木屋：engine/craft.js 的 cabin（key 'craft-cabin-<島>-<編號>'，不花材料），每人 1 間，用「調整位置」移動、旋轉。
+// 家具：建設本 kind 'craft'、key 'craft-<家具>-room-<編號>'、gems { x: ci+1000, z: cj+1000, r: 轉幾次+1 }（沒有 wood、stone，所以不扣材料）；
+//   在房間裡搬動：kind 'place'、key 'place-<家具>-room-<編號>--<編號>'（和島上一樣，用最晚的那一筆）。每樣家具 1 個。
+// 房間的座標：房間中心是原點，x 往東、z 往南；門在南邊牆（+z）的中間。一格 room.cell 公尺、共 room.w×room.h 格，
+//   位置記左上角那一格 (ci, cj)，ci 從 -room.w/2 到 room.w/2 - 1。
+const OFF = 1000;
+const FURN_KEY = /^craft-([a-z0-9]{1,20})-room-([a-z0-9]{1,14})$/;
+const PLACE_KEY = /^place-([a-z0-9]{1,20})-room-([a-z0-9]{1,14})--([a-z0-9]{1,14})$/;
+const posOf = (g) => {
+  const x = Math.floor(Number(g?.x));
+  const z = Math.floor(Number(g?.z));
+  const r = Math.floor(Number(g?.r));
+  if (!(x > 0) || !(z > 0) || !(r >= 1 && r <= 4)) return null;
+  return { ci: x - OFF, cj: z - OFF, r: r - 1 };
+};
+const posGems = (ci, cj, r) => ({ x: Math.round(ci) + OFF, z: Math.round(cj) + OFF, r: ((((Math.round(r) || 0) % 4) + 4) % 4) + 1 });
+const cleanSeq = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14);
+
+/** 已經蓋了小木屋沒（建設本裡有 craft-cabin-*） */
+export function hasCabin(builds = []) {
+  return (Array.isArray(builds) ? builds : []).some((b) => b?.kind === 'craft' && typeof b.key === 'string' && /^craft-cabin-[a-z0-9]+-[a-z0-9]+$/.test(b.key));
+}
+
+/** 放一樣家具：建設本的一筆。不合格回傳 null */
+export function furnitureRecord({ id, at, code, ci, cj, r = 0, seq, rules = homeRules() } = {}) {
+  const seqS = cleanSeq(seq);
+  if (!rules.furniture[code] || !seqS || !Number.isFinite(ci) || !Number.isFinite(cj)) return null;
+  return { id, at, kind: 'craft', key: 'craft-' + code + '-room-' + seqS, coins: 0, gems: posGems(ci, cj, r) };
+}
+/** 在房間裡搬動一樣家具（target：'desk-room-xxxx'） */
+export function furniturePlaceRecord({ id, at, target, ci, cj, r = 0, seq } = {}) {
+  const seqS = cleanSeq(seq);
+  const key = 'place-' + String(target || '') + '--' + seqS;
+  if (!seqS || !PLACE_KEY.test(key) || key.length > 60) return null;
+  return { id, at, kind: 'place', key, coins: 0, gems: posGems(ci, cj, r) };
+}
+
+/** 房間裡的家具擺在哪裡：[{ code, target, ci, cj, r }]（每樣只算最早放的那一個，搬過的用最晚的位置） */
+export function roomLayout(builds = [], rules = homeRules()) {
+  const first = new Map();
+  const latest = new Map();
+  for (const b of Array.isArray(builds) ? builds : []) {
+    if (!b || typeof b.key !== 'string') continue;
+    let m;
+    if (b.kind === 'craft' && (m = FURN_KEY.exec(b.key)) && rules.furniture[m[1]]) {
+      const pos = posOf(b.gems);
+      const old = first.get(m[1]);
+      if (pos && (!old || b.at < old.at)) first.set(m[1], { code: m[1], target: m[1] + '-room-' + m[2], ...pos, at: b.at });
+    } else if (b.kind === 'place' && (m = PLACE_KEY.exec(b.key))) {
+      const pos = posOf(b.gems);
+      const t = m[1] + '-room-' + m[2];
+      const old = latest.get(t);
+      if (pos && (!old || b.at > old.at || (b.at === old.at && String(b.id) > String(old.id)))) latest.set(t, { ...pos, at: b.at, id: b.id });
+    }
+  }
+  const out = [];
+  for (const code of Object.keys(rules.furniture)) {
+    const f = first.get(code);
+    if (!f) continue;
+    const p = latest.get(f.target);
+    out.push({ code, target: f.target, ci: p ? p.ci : f.ci, cj: p ? p.cj : f.cj, r: p ? p.r : f.r });
+  }
+  return out;
+}
+
+/** 轉 r 次（90 度）之後佔幾格 */
+export function furnDims(code, r, rules = homeRules()) {
+  const f = rules.furniture[code] || { w: 1, h: 1 };
+  return (((r % 4) + 4) % 4) % 2 ? { w: f.h, h: f.w } : { w: f.w, h: f.h };
+}
+/** 家具佔的那一塊（房間座標）：{ x0, z0, x1, z1, cx, cz } */
+export function furnRect(code, ci, cj, r, rules = homeRules()) {
+  const d = furnDims(code, r, rules);
+  const c = rules.room.cell;
+  return { x0: ci * c, z0: cj * c, x1: (ci + d.w) * c, z1: (cj + d.h) * c, cx: (ci + d.w / 2) * c, cz: (cj + d.h / 2) * c };
+}
+/** 門口前面要空著的那一塊（門寬 2 格、往裡面 1 格） */
+export function doorZone(rules = homeRules()) {
+  const c = rules.room.cell;
+  const H = (rules.room.h * c) / 2;
+  return { x0: -1 * c, z0: H - 1 * c, x1: 1 * c, z1: H };
+}
+const hit = (a, b) => a.x0 < b.x1 - 1e-9 && b.x0 < a.x1 - 1e-9 && a.z0 < b.z1 - 1e-9 && b.z0 < a.z1 - 1e-9;
+/** 想把 code 放在 (x, z) 附近：左上角那一格 */
+export function furnCellNear(code, x, z, r, rules = homeRules()) {
+  const d = furnDims(code, r, rules);
+  const c = rules.room.cell;
+  return { ci: Math.round(x / c - d.w / 2), cj: Math.round(z / c - d.h / 2) };
+}
+/**
+ * 家具能不能放：'' 可以，或原因 'wall' 超出房間、'door' 擋到門口、'furniture' 疊到別的家具、'princess' 小公主站在那裡
+ * others：[{ code, ci, cj, r }]（別的家具）；princess：{ x, z, r } 可以不寫
+ */
+export function roomSpot({ code, ci, cj, r = 0, others = [], princess = null }, rules = homeRules()) {
+  if (!rules.furniture[code]) return 'wall';
+  const rc = furnRect(code, ci, cj, r, rules);
+  const W = (rules.room.w * rules.room.cell) / 2;
+  const H = (rules.room.h * rules.room.cell) / 2;
+  if (rc.x0 < -W - 1e-9 || rc.x1 > W + 1e-9 || rc.z0 < -H - 1e-9 || rc.z1 > H + 1e-9) return 'wall';
+  if (hit(rc, doorZone(rules))) return 'door';
+  for (const o of others) if (o && o.code !== code && rules.furniture[o.code] && hit(rc, furnRect(o.code, o.ci, o.cj, o.r, rules))) return 'furniture';
+  if (princess) {
+    const qx = Math.max(rc.x0, Math.min(rc.x1, princess.x));
+    const qz = Math.max(rc.z0, Math.min(rc.z1, princess.z));
+    if (Math.hypot(princess.x - qx, princess.z - qz) < (Number(princess.r) || 0.35)) return 'princess';
+  }
+  return '';
+}
+/** 房間裡第一個放得下的位置（從靠北邊牆開始找）；放不下回傳 null */
+export function firstFreeSpot(code, others = [], rules = homeRules(), princess = null) {
+  const W = rules.room.w / 2;
+  const H = rules.room.h / 2;
+  for (const r of [0, 1]) {
+    const d = furnDims(code, r, rules);
+    for (let cj = -H; cj <= H - d.h; cj++) for (let ci = -W; ci <= W - d.w; ci++) {
+      if (!roomSpot({ code, ci, cj, r, others, princess }, rules)) return { ci, cj, r };
+    }
+  }
+  return null;
+}

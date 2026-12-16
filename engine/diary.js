@@ -93,7 +93,7 @@ export function milestones({ builds = [], plan = [], names = {}, text = {}, time
       const d = localDate(b.at, timeZone);
       const p = c.type === 'zipline' ? plan.find((x) => x.key === c.bridge) || {} : {};
       const vals = { m: d.month, d: d.day, name: crafts[c.type] || '', island: names[c.island] || '', from: names[p.from] || '', to: names[p.to] || '' };
-      const body = c.type === 'zipline' && text.zipBody ? text.zipBody : text.craftBody;
+      const body = c.type === 'zipline' && text.zipBody ? text.zipBody : c.type === 'cabin' && text.cabinBody ? text.cabinBody : text.craftBody; // 小木屋不花材料（2026-12-16）
       out.push({ id: b.key, day: dayOf(d), at: b.at, art: 'craft', title: fill(text.craftTitle, vals), body: fill(body, vals), line: fill(text.craftDiary, vals) });
       continue;
     }

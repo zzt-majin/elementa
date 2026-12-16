@@ -459,6 +459,8 @@ button.shop-tab.on { background: var(--main); color: #fff; }
 .play-btns:empty { display: none; }
 .play-btns .btn { min-height: 52px; font-size: 17px; padding: 0 20px; }
 .play-btns .btn.go { background: #43a87a; box-shadow: 0 3px 0 #2c7a55; }
+/* 🎥 特寫／換鏡頭（C，2026-12-16）：溜索按過以後變黃色 */
+.play-btns .btn.cam.on { background: #f2c14e; color: #5a3d00; box-shadow: 0 3px 0 #c9962a; }
 .play-btns .btn.pump { min-width: 150px; transition: background .1s, box-shadow .1s; }
 .playbar.ring .btn.pump { background: #f2a900; box-shadow: 0 3px 0 #b37d00, 0 0 0 5px rgba(255, 209, 102, .55); }
 .craft-lead { margin: 0 0 6px; line-height: 1.6; }
@@ -1415,3 +1417,6 @@ body.test-mode .salon-back { padding-bottom: 62px; }
 .exam-lock { color: #777; font-weight: 700; }
 .exam-off-h { color: #888; }
 @media (max-width: 640px) { .cal-dialog .exam-big { font-size: 32px; } .exam-chip { font-size: 13px; min-height: 36px; padding: 4px 10px; } }
+
+/* 蓋房子（2026-12-16）：期末考倒數卡最下面那一行 */
+.exam-home { margin: 8px 0 2px; padding: 7px 10px; border-radius: 12px; background: #fff3e0; color: #7b4a26; font-weight: 700; }

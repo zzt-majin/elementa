@@ -1,6 +1,8 @@
 // tests/home.test.mjs：小木屋和房間家具的解鎖（engine/home.js、config/home.json，2026-12-16 家長決定）
 import { readFileSync } from 'node:fs';
-import { homeRules, homeShare, needFor, unlockedCodes, newUnlocks, unlockRecord, nextGoal, unlockList, furnitureOpen, UNLOCK_PREFIX } from '../engine/home.js';
+import { homeRules, homeShare, needFor, unlockedCodes, newUnlocks, unlockRecord, nextGoal, unlockList, furnitureOpen, UNLOCK_PREFIX, hasCabin, furnitureRecord, furniturePlaceRecord, roomLayout, furnDims, roomSpot, firstFreeSpot, doorZone } from '../engine/home.js';
+import { craftRules, craftRecord, parseCraft, layoutOf, PLACE_TYPES } from '../engine/craft.js';
+import { materialsOf } from '../engine/harvest.js';
 import { milestones } from '../engine/diary.js';
 import { effectiveBuilds } from '../engine/build.js';
 
@@ -54,5 +56,44 @@ ok(furnitureOpen('coffee', [rec, unlockRecord({ code: 'sofa' })], R) && !furnitu
 const ms = milestones({ builds: [{ id: 'h1', at: Date.UTC(2026, 11, 20, 4), kind: 'item', key: 'home-unlock-cabin', coins: 0, gems: {} }], text: text.calendar, homes: text.home.unlocks });
 ok(ms.length === 1 && ms[0].line === '12/20 期末考複習得很認真，解鎖了小木屋！' && ms[0].title === '解鎖小木屋！', '日記：解鎖了小木屋（不是打開寶箱）');
 ok(milestones({ builds: [{ id: 'h1', at: 1, kind: 'item', key: 'home-unlock-cabin', coins: 0, gems: {} }], text: text.calendar }).length === 0, '沒給名字：不寫日記');
+
+// 小木屋：魔杖蓋、不花材料（engine/craft.js 的 cabin）
+const CR = craftRules({ ...json('config/toys.json').craft, types: { ...json('config/toys.json').craft.types, cabin: { name: '小木屋', w: R.cabin.w, h: R.cabin.h, wood: 0, stone: 0 } } });
+ok(PLACE_TYPES.includes('cabin') && CR.types.cabin.w === 4 && CR.types.cabin.wood === 0 && CR.types.cabin.stone === 0, '小木屋 4×4、不花木材石材');
+const cab = craftRecord({ id: 'c1', at: 100, type: 'cabin', island: 'math', ci: -2, cj: 3, r: 1, rules: CR, seq: 'k1' });
+ok(cab && cab.key === 'craft-cabin-math-k1' && !('wood' in cab.gems) && !('stone' in cab.gems), '小木屋的紀錄：craft-cabin-<島>-<編號>，沒有扣材料');
+ok(parseCraft(cab)?.type === 'cabin' && parseCraft(cab).r === 1 && parseCraft(cab).island === 'math', '讀得回小木屋的位置');
+ok(layoutOf([cab]).crafts.length === 1 && layoutOf([cab]).crafts[0].type === 'cabin', '小木屋畫在島上');
+ok(hasCabin([cab]) && !hasCabin([]) && !hasCabin([{ kind: 'craft', key: 'craft-swing-math-k1' }]), '有沒有蓋小木屋');
+const mats = materialsOf([{ id: 'h', at: 1, kind: 'harvest', key: 'harvest-1', gems: { wood: 30, stone: 20 } }, cab]);
+ok(mats.wood === 30 && mats.stone === 20, '蓋小木屋木材石材不會變少');
+
+// 房間裡的家具
+ok(furnDims('bed', 0, R).w === 2 && furnDims('bed', 1, R).w === 3, '床 2×3，轉 90 度變 3×2');
+const bedRec = furnitureRecord({ id: 'f1', at: 200, code: 'bed', ci: -4, cj: -4, r: 0, seq: 'b1', rules: R });
+ok(bedRec && bedRec.kind === 'craft' && bedRec.key === 'craft-bed-room-b1' && !bedRec.gems.wood && bedRec.gems.x === 996, '家具紀錄：craft-<家具>-room-<編號>，不扣材料');
+ok(furnitureRecord({ id: 'x', at: 1, code: 'tv', ci: 0, cj: 0, seq: 'a', rules: R }) === null, '沒有的家具不能放');
+ok(parseCraft(bedRec) === null && layoutOf([bedRec]).crafts.length === 0, '家具不會跑到島上');
+ok(materialsOf([bedRec]).wood === 0, '家具不扣材料');
+const bed2 = furnitureRecord({ id: 'f2', at: 300, code: 'bed', ci: 0, cj: 0, r: 0, seq: 'b2', rules: R });
+const mv = furniturePlaceRecord({ id: 'p1', at: 400, target: 'bed-room-b1', ci: 2, cj: -4, r: 1, seq: 'm1' });
+ok(mv && mv.key === 'place-bed-room-b1--m1' && mv.kind === 'place', '搬家具的紀錄');
+ok(furniturePlaceRecord({ id: 'p', at: 1, target: 'math-tower', ci: 0, cj: 0, seq: 'm' }) === null, '島上的建築不能用搬家具的紀錄');
+const lay = roomLayout([bed2, bedRec, mv], R);
+ok(lay.length === 1 && lay[0].target === 'bed-room-b1' && lay[0].ci === 2 && lay[0].r === 1, '每樣家具 1 個（用最早的），搬過的用最晚的位置');
+ok(layoutOf([mv]).crafts.length === 0 && Object.keys(layoutOf([mv]).originals).length === 0, '搬家具的紀錄不影響島上');
+// 能不能放
+ok(roomSpot({ code: 'bed', ci: -4, cj: -4, r: 0 }, R) === '', '左上角放得下床');
+ok(roomSpot({ code: 'bed', ci: 3, cj: -4, r: 0 }, R) === 'wall', '超出房間');
+const dz = doorZone(R);
+ok(dz.z1 === 4 && dz.x0 === -1 && dz.x1 === 1, '門在南邊牆中間，門口 2 格寬');
+ok(roomSpot({ code: 'desk', ci: -1, cj: 2, r: 0 }, R) === 'door', '不能擋住門口');
+ok(roomSpot({ code: 'desk', ci: -3, cj: -3, r: 0, others: [{ code: 'bed', ci: -4, cj: -4, r: 0 }] }, R) === 'furniture', '不能疊到別的家具');
+ok(roomSpot({ code: 'desk', ci: -4, cj: -4, r: 0, others: [{ code: 'desk', ci: -4, cj: -4, r: 0 }] }, R) === '', '自己不算疊到');
+ok(roomSpot({ code: 'desk', ci: 0, cj: 0, r: 0, princess: { x: 1, z: 1, r: 0.35 } }, R) === 'princess', '小公主站的地方不能放');
+// 六樣都放得下
+const placed = [];
+for (const code of Object.keys(R.furniture)) { const s = firstFreeSpot(code, placed, R); ok(s, code + " 找得到位置"); placed.push({ code, ...s }); }
+ok(placed.every((f) => roomSpot({ ...f, others: placed }, R) === ''), '六樣家具一起放得下');
 
 console.log(`home: ${pass} 項通過`);

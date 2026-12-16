@@ -208,5 +208,24 @@ const body = 0.35;
   ok(distToRect(petOut, house) >= 0.9 - 1e-6, '寵物與長方形建築保持 reach 距離');
 }
 
+// 寵物卡在建築角落（2026-12-16 家長試玩意見）：sidestep 的寵物會往旁邊繞，各種角度的建築都能走到另一邊
+{
+  for (const a of [0, 0.3, 0.785, 1.2]) {
+    for (const [from, goal] of [[{ x: 0.2, z: -5 }, { x: 0, z: 5 }], [{ x: 3.2, z: -3 }, { x: -2, z: 4 }], [{ x: -4, z: 0.1 }, { x: 4, z: 0 }]]) {
+      const area = { cx: 0, cz: 0, radius: 25, obstacles: [{ type: 'rect', x: 0, z: 0, hw: 3, hh: 2, a, r: Math.hypot(3, 2) }] };
+      const w = createWalker(from, { speed: 2.6, body: 0.35, reach: 0.6, sidestep: true });
+      w.goTo(goal, area);
+      for (let t = 0; t < 30 && w.target; t += 1 / 60) w.update(1 / 60, null, area);
+      ok(Math.hypot(w.x - goal.x, w.z - goal.z) < 0.5, `寵物繞過建築：角度 ${a}、從 (${from.x}, ${from.z})`);
+    }
+  }
+  // 繞路的時候目的地一直被改一點點（鈴鐺），還是會繞完
+  const area = { cx: 0, cz: 0, radius: 25, obstacles: [{ type: 'rect', x: 0, z: 0, hw: 3, hh: 2, a: 0, r: 3.6 }] };
+  const w = createWalker({ x: 0.2, z: -5 }, { speed: 2.6, body: 0.35, reach: 0.6, sidestep: true });
+  let t = 0;
+  for (; t < 30; t += 1 / 60) { if (Math.round(t * 60) % 30 === 0) w.goTo({ x: Math.sin(t) * 0.5, z: 5 }, area); w.update(1 / 60, null, area); if (Math.hypot(w.x, w.z - 5) < 1) break; }
+  ok(t < 30, '鈴鐺一直叫：寵物還是繞得過建築');
+}
+
 console.log(`walk: ${pass} 通過` + (fail.length ? `，${fail.length} 失敗：\n- ` + fail.join('\n- ') : ''));
 if (fail.length) process.exit(1);

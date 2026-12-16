@@ -24,6 +24,8 @@ const S = R.swing;
 ok(near(S.period, 2.4) && S.start === 14 && S.min === 10 && S.max === 80, '盪鞦韆：一來一回 2.4 秒、一開始 14 度、最多 80 度');
 ok(S.great < S.good && S.boostGreat > S.boostGood && S.boostGood > 0, '剛剛好加得多、早了晚了加得少');
 ok(R.slide.dogRange === 15, '溜滑梯：15 公尺內的狗');
+ok(R.swing.camFront.distance > 1 && R.swing.eye.up > 1 && R.swing.eye.look > 1, '盪鞦韆按 C：正面鏡頭和小公主的眼睛都有設定');
+ok(playRules({}).swing.eye.ahead === 0.3, '盪鞦韆：沒寫 eye 就用預設');
 ok(R.zipline.times === 3, '溜索：比走路快 3 倍');
 // 溜滑梯的鏡頭和揮手（2026-12-05）
 ok(R.slide.pan > 0 && R.slide.wave > 0, '溜滑梯：鏡頭繞到前面、揮手都有時間');

@@ -579,9 +579,10 @@ export function buildIsland(def, colors, opts) {
     const out = c.rect.hh + 0.9;
     const k = zip ? -1 : 1; // 溜索從後面的樓梯上去
     // 販賣機（2026-12-05）：前面是「買飲料」的門口；其他是「玩」的門口
-    walk.doors.push({ kind: c.type === 'vending' ? 'vending' : 'play', craft: c.type, target: c.target, name: c.name || '', end: c.end || '', bridge: c.bridge || '', x: c.x + Math.sin(ry) * out * k, z: c.z + Math.cos(ry) * out * k, face: zip ? ry : ry + Math.PI });
-    // 溜滑梯（2026-12-05 家長）：後面、左邊、右邊也能開始玩（side 讓每個門口的 id 不一樣）
-    if (c.type === 'slide') {
+    walk.doors.push({ kind: c.type === 'vending' ? 'vending' : c.type === 'cabin' ? 'cabin' : 'play', // 小木屋（2026-12-16）：門口按空白鍵進房間
+      craft: c.type, target: c.target, name: c.name || '', end: c.end || '', bridge: c.bridge || '', x: c.x + Math.sin(ry) * out * k, z: c.z + Math.cos(ry) * out * k, face: zip ? ry : ry + Math.PI });
+    // 溜滑梯（2026-12-05 家長）、盪鞦韆（2026-12-16 家長試玩意見）：後面、左邊、右邊也能開始玩（side 讓每個門口的 id 不一樣）
+    if (c.type === 'slide' || c.type === 'swing') {
       const sideOut = c.rect.hw + 0.9;
       for (const [lx, lz, side] of [[0, -out, 'back'], [sideOut, 0, 'right'], [-sideOut, 0, 'left']]) {
         const x = c.x + lx * Math.cos(ry) + lz * Math.sin(ry);

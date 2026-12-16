@@ -8,7 +8,7 @@
 // 記在建設本（engine/build.js，送到試算表「建設」工作表），不用改 Apps Script：
 //   kind 'craft'（建築）：用魔杖蓋的，gems 是花掉的 { wood, stone }，再加位置 { x: ci+1000, z: cj+1000, r: 轉幾次+1 }
 //     （試算表的寶石欄只收正整數，所以位置加 1000、轉的次數加 1）。
-//     盪鞦韆、溜滑梯：key 'craft-<種類>-<島>-<編號>'；溜索：key 'craft-zipline-<橋的 key>'，一座橋只能一條，
+//     盪鞦韆、溜滑梯、小木屋（cabin，2026-12-16）：key 'craft-<種類>-<島>-<編號>'；溜索：key 'craft-zipline-<橋的 key>'，一座橋只能一條，
 //     gems 另外記 { side: 1|2（橋的哪一邊）, n: 第幾個候選位置 }。
 //   kind 'place'（擺放）：調整位置，key 'place-<哪一棟>--<編號>'，gems { x, z, r }（和上面一樣加 1000、加 1）。
 //     哪一棟：原本的建築是 '<島>-tower'（-house、-tent），魔杖蓋的是 craft key 去掉開頭的 'craft-'。
@@ -17,8 +17,8 @@
 import { edgeK } from './island-shape.js'; // 島的形狀（2026-12-12）
 
 export const CRAFT_TYPES = ['swing', 'slide', 'zipline'];
-/** 也能擺放、調整位置的（不是魔杖蓋的）：商店買的販賣機（2026-12-05，engine/vending.js） */
-export const PLACE_TYPES = [...CRAFT_TYPES, 'vending'];
+/** 也能擺放、調整位置的：商店買的販賣機（2026-12-05，engine/vending.js）、期末考解鎖的小木屋（2026-12-16，engine/home.js；用魔杖蓋、不花材料、每人 1 間） */
+export const PLACE_TYPES = [...CRAFT_TYPES, 'vending', 'cabin'];
 /** 原本島上就有、也能調整位置的三棟 */
 export const ORIGINALS = ['tower', 'house', 'tent'];
 const OFF = 1000;
@@ -35,6 +35,7 @@ const DEFAULT_TYPES = {
   slide: { w: 2, h: 4, wood: 700, stone: 700 },
   zipline: { w: 3, h: 4, wood: 1000, stone: 1000 },
   vending: { w: 1, h: 1, wood: 0, stone: 0 },
+  cabin: { w: 4, h: 4, wood: 0, stone: 0 },
 };
 
 /** config/toys.json 的 craft → 規則；數字不合理就用預設 */
@@ -242,7 +243,7 @@ export function parseCraft(b) {
     const n = Math.max(1, Math.floor(Number(b.gems?.n)) || 1);
     return { key: b.key, target: 'zipline-' + m[1], type: 'zipline', bridge: m[1], side, n, at: b.at };
   }
-  m = /^craft-(swing|slide)-([a-z0-9]+)-([a-z0-9]+)$/.exec(b.key);
+  m = /^craft-(swing|slide|cabin)-([a-z0-9]+)-([a-z0-9]+)$/.exec(b.key);
   if (!m) return null;
   const pos = posOf(b.gems);
   if (!pos) return null;

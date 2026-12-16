@@ -313,7 +313,36 @@ export function createWalker(start, opts = {}) {
   const reach = Math.max(body, opts.reach ?? body); // 寵物：頭和尾巴伸出去多遠（離建築要留這麼遠）
   const arrive = opts.arrive ?? 0.15;
   const sidestep = !!opts.sidestep;
-  const s = { x: start.x, z: start.z, heading: start.heading ?? Math.PI, target: null, via: [], stuck: 0, moving: 0, boost: 1 };
+  const s = { x: start.x, z: start.z, heading: start.heading ?? Math.PI, target: null, via: [], stuck: 0, moving: 0, boost: 1, win: 0, ax: start.x, az: start.z, det: 0 };
+  const resetStuck = () => { s.stuck = 0; s.win = 0; s.ax = s.x; s.az = s.z; };
+  /**
+   * 寵物卡在建築的角落（2026-12-16 家長試玩意見）：1 秒內沒走開 0.6 公尺，就先往左邊或右邊繞一個點再走，
+   * 最多繞 4 次，還是過不去才停下來（寵物的腦袋等一下會挑別的地方）。
+   */
+  function detour(move, area) {
+    if (s.det >= 4) return false;
+    const goal = s.via.length ? s.via[s.via.length - 1] : s.target;
+    let best = null;
+    for (const sign of [1, -1]) {
+      for (const dist of [2.5, 4, 6].map((d) => d + 2 * s.det)) { // 又卡住：繞遠一點
+        const want = { x: s.x + (-move.z * sign) * dist - move.x * 0.5, z: s.z + (move.x * sign) * dist - move.z * 0.5 };
+        const c = clampTarget(want, area, body, reach);
+        const dd = Math.hypot(c.x - s.x, c.z - s.z);
+        if (dd < 1) continue;
+        const probe = step(s, { x: (c.x - s.x) / dd, z: (c.z - s.z) / dd }, 0.5, area, body, reach);
+        if (Math.hypot(probe.x - s.x, probe.z - s.z) < 0.2) continue;
+        const score = Math.hypot(goal.x - c.x, goal.z - c.z) - (s.det && sign === s.side ? 3 : 0); // 繞過一次就繼續往同一邊繞
+        if (!best || score < best.score) best = { x: c.x, z: c.z, score, sign };
+      }
+    }
+    if (!best) return false;
+    s.via.unshift(s.target);
+    s.target = { x: best.x, z: best.z, detour: true };
+    s.det += 1;
+    s.side = best.sign;
+    resetStuck();
+    return true;
+  }
   return {
     get x() { return s.x; },
     get z() { return s.z; },
@@ -324,16 +353,20 @@ export function createWalker(start, opts = {}) {
     /** 暫時跑快幾倍（寵物聽到鈴鐺跑過來）；1 是平常 */
     get boost() { return s.boost; },
     set boost(v) { s.boost = Number(v) > 0 ? Number(v) : 1; },
-    place(p) { s.x = p.x; s.z = p.z; if (p.heading !== undefined) s.heading = p.heading; s.target = null; s.via = []; s.moving = 0; },
+    place(p) { s.x = p.x; s.z = p.z; if (p.heading !== undefined) s.heading = p.heading; s.target = null; s.via = []; s.moving = 0; s.det = 0; resetStuck(); },
     /** 點地面：走過去。face：到了以後要面向哪裡（例如門口要面向建築） */
     goTo(t, area, face) {
       const c = clampTarget(t, area, body, reach);
+      // 正在繞路、目的地只差一點點（例如鈴鐺一直叫）：繞完再說，只換最後的目的地
+      const last = s.via[s.via.length - 1];
+      if (s.target?.detour && last && Math.hypot(last.x - c.x, last.z - c.z) < 2) { s.via[s.via.length - 1] = { x: c.x, z: c.z, face }; return; }
+      s.det = 0;
       const via = routeVia(s, c, area); // 在別的島：先走到橋頭、過橋
       s.via = [...via.map((p) => ({ x: p.x, z: p.z })), { x: c.x, z: c.z, face }];
       s.target = s.via.shift();
       s.stuck = 0;
     },
-    stop() { s.target = null; s.via = []; },
+    stop() { s.target = null; s.via = []; s.det = 0; resetStuck(); },
     /** dir：鍵盤給的地面方向（長度 0 表示沒按）；回傳 { arrived } */
     update(dt, dir, area) {
       let move = null;
@@ -350,6 +383,8 @@ export function createWalker(start, opts = {}) {
           if (s.via.length) { s.target = s.via.shift(); s.stuck = 0; return { arrived }; } // 到了橋頭，接著走下一段
           if (s.target.face !== undefined) s.heading = s.target.face;
           s.target = null;
+          s.det = 0;
+          resetStuck();
           arrived = true;
         } else {
           move = { x: dx / d, z: dz / d };
@@ -370,7 +405,11 @@ export function createWalker(start, opts = {}) {
           }
           const got = Math.hypot(next.x - s.x, next.z - s.z);
           s.stuck = got < want * 0.3 ? s.stuck + dt : 0;
-          if (s.stuck > 0.4) { s.target = null; s.via = []; } // 被擋住走不過去，就停下來
+          if (sidestep) {
+            s.win += dt;
+            if (Math.hypot(next.x - s.ax, next.z - s.az) > 0.6) { s.ax = next.x; s.az = next.z; s.win = 0; }
+            if ((s.win > 1 || s.stuck > 0.4) && !detour(move, area)) { s.target = null; s.via = []; s.det = 0; resetStuck(); }
+          } else if (s.stuck > 0.4) { s.target = null; s.via = []; } // 被擋住走不過去，就停下來
           s.moving = dt ? got / dt : 0;
           if (got > 1e-4) s.heading = turnToward(s.heading, headingOf(move), Math.min(1, dt * 12));
           s.x = next.x; s.z = next.z;

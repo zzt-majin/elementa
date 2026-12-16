@@ -24,7 +24,9 @@ const camOf = (v, def) => {
 };
 
 const DEFAULTS = {
-  swing: { period: 2.4, start: 14, min: 10, max: 80, great: 0.16, good: 0.36, boostGreat: 8, boostGood: 4, decay: 1, rope: 1.92 },
+  swing: { period: 2.4, start: 14, min: 10, max: 80, great: 0.16, good: 0.36, boostGreat: 8, boostGood: 4, decay: 1, rope: 1.92,
+    // 按 C 換鏡頭（2026-12-16 家長試玩意見）：正面鏡頭、公主的眼睛（eye：眼睛離腳底多高、在臉前面多遠、往前看多遠）
+    camFront: { distance: 3.2, height: 0.35, lookHeight: 1.1 }, eye: { up: 1.35, ahead: 0.3, look: 4 } },
   slide: {
     walk: 2.6, climb: 1.6, slide: 1.1, land: 0.7, dogRange: 15, dogStay: 12, pan: 1.4, wave: 1.8,
     camBack: { distance: 3.6, height: 0.9, lookHeight: 1.1 },
@@ -60,6 +62,12 @@ export function playRules(raw = {}) {
     boostGood: num(s.boostGood, D.swing.boostGood, 0, 40),
     decay: num(s.decay, D.swing.decay, 0, 20),
     rope: num(s.rope, D.swing.rope, 0.3, 6),
+    camFront: camOf(s.camFront, D.swing.camFront),
+    eye: {
+      up: num(s.eye?.up, D.swing.eye.up, 0.3, 3),
+      ahead: num(s.eye?.ahead, D.swing.eye.ahead, 0, 2),
+      look: num(s.eye?.look, D.swing.eye.look, 1, 20),
+    },
   };
   if (swing.good < swing.great) swing.good = swing.great;
   if (swing.min > swing.max) swing.min = swing.max;

@@ -146,12 +146,58 @@ export function createPlayMode(ctx) {
     const rc = info.rect;
     const start = here();
     const stand = toWorld(rc, 0, 0, sz + 0.55);
-    run([...walkSteps([toWorld(rc, 0, 0, geo.seats[1] + 1.6), stand], ctx.speed(), start)], () => {
+    // 四邊都能開始（2026-12-16 家長試玩意見）：從旁邊或後面來的，先走到側邊外面、沿著側邊繞到前面，不穿過鞦韆架
+    const frontZ = geo.seats[1] + 1.6;
+    const ca = Math.cos(rc.a || 0);
+    const sa = Math.sin(rc.a || 0);
+    const lx = (start.x - rc.cx) * ca - (start.z - rc.cz) * sa;
+    const lz = (start.x - rc.cx) * sa + (start.z - rc.cz) * ca;
+    const hw = info.size.w / 2 + 0.75;
+    const side = lx < 0 ? -hw : hw;
+    const around = lz < frontZ - 0.3 ? [...(Math.abs(lx) < hw ? [toWorld(rc, side, 0, lz)] : []), toWorld(rc, side, 0, frontZ)] : [];
+    run([...walkSteps([...around, toWorld(rc, 0, 0, frontZ), stand], ctx.speed(), start)], () => {
       state.phase = 'sit';
       ctx.onFirst('swing');
-      setButtons([[L('playPump'), 'go pump', pump], [L('playOff'), 'ghost off', stop]]);
+      setButtons([[L('playPump'), 'go pump', pump], [L('playCam'), 'ghost cam', camKey], [L('playOff'), 'ghost off', stop]]);
     });
     return true;
+  }
+  // 盪鞦韆按 C 換鏡頭（2026-12-16 家長試玩意見）：一般 → 正面看小公主 → 小公主的眼睛 → 一般
+  function swingCam(st) {
+    const g = () => P().group;
+    const S = rules.swing;
+    if (st.camView === 1) ctx.slideCam?.({ ...S.camFront, yaw: () => g().rotation.y, lock: true });
+    else if (st.camView === 2) {
+      const sc = st.sc || 1;
+      const h = () => g().rotation.y;
+      const eyeAhead = () => {
+        const p = g().position;
+        const fx = Math.sin(h());
+        const fz = Math.cos(h());
+        const k = S.eye.ahead * sc + S.eye.look;
+        return { x: p.x + fx * k, y: p.y + S.eye.up * sc, z: p.z + fz * k };
+      };
+      ctx.zipCam?.(eyeAhead, { distance: S.eye.look, height: 0, lookHeight: 0, yaw: () => h() + Math.PI, lock: true, snap: true, fixed: true });
+    } else ctx.followPrincess();
+  }
+  /** C 鍵／🎥 按鈕：盪鞦韆換鏡頭；溜索在特寫前按，等一下就會看特寫 */
+  function camKey() {
+    const st = state;
+    if (!st) return false;
+    if (st.kind === 'swing' && st.phase === 'sit') {
+      st.camView = ((st.camView || 0) + 1) % 3;
+      swingCam(st);
+      const names = T().playCamNames || [];
+      if (names[st.camView]) say(names[st.camView], 1200);
+      return true;
+    }
+    if (st.kind === 'zipline' && st.closeOpen && !st.wantClose) {
+      st.wantClose = true;
+      say(T().playZipCloseOn || '', 1500);
+      btns.querySelector('.cam')?.classList.add('on');
+      return true;
+    }
+    return false;
   }
   function seatPoint(st, th) {
     const { geo, sz, sc } = st;
@@ -343,11 +389,43 @@ export function createPlayMode(ctx) {
       to: at(kb), dur, face: faceTo,
       each: (e) => { z.setHandle(ka + (kb - ka) * e); st.hang = true; first?.(); },
     });
+    // 溜到一半的特寫：要按 C（或點「🎥 特寫」）才有（2026-12-16 家長試玩意見）；沒按就照平常的速度直接溜過去
+    const closeStep = {
+      ...ride(k1, k2, Z.closeSec, closeYaw, () => {
+        if (st.phase === 'wave') return;
+        st.phase = 'wave';
+        st.waveT = 0;
+        status.textContent = T().playZipWave || '';
+        ctx.slideCam?.({ ...Z.close, yaw: closeYaw, snap: true, lock: true }); // 鎖住：鏡頭正中央一直是小公主的臉
+      }),
+      // 轉過來面對鏡頭時，握把橫桿會從臉前後穿過去：身體往右邊移 closeSide 公尺，
+      // 橫桿在左邊頭的外側，左手斜斜往上抓住（2026-12-12 家長試玩意見：手變透明）
+      each: (e) => {
+        z.setHandle(k1 + (k2 - k1) * e);
+        st.hang = true;
+        const ramp = 0.25;
+        const f = Math.max(0, Math.min(1, (e * Z.closeSec) / ramp, ((1 - e) * Z.closeSec) / ramp));
+        st.zipSide = f;
+        const g = P().group;
+        const off = Z.closeSide * f * sc;
+        g.position.x += Math.cos(closeYaw) * off;
+        g.position.z -= Math.sin(closeYaw) * off;
+      },
+      then: () => { st.zipSide = 0; },
+    };
+    const plainStep = ride(k1, k2, Math.max(0.2, secs * (k2 - k1)), rideFace);
     run([
       ...walkSteps([toWorld(A, 0, 0, geo.stairBottom - 0.2)], ctx.speed(), here()),
       {
         to: toWorld(A, 0, deckY, geo.stairTop + 0.15), dur: Z.climb, walk: true, face,
-        each: () => { if (st.phase !== 'climb') { st.phase = 'climb'; cam.yaw = face + Math.PI; ctx.slideCam?.({ ...Z.camBack, yaw }); } },
+        each: () => {
+          if (st.phase !== 'climb') {
+            st.phase = 'climb'; cam.yaw = face + Math.PI; ctx.slideCam?.({ ...Z.camBack, yaw });
+            // 爬樓梯起到溜到一半之前都可以按（時間比較夠）
+            st.closeOpen = true;
+            setButtons([[L('playZipClose'), 'ghost cam', camKey]]);
+          }
+        },
       },
       {
         to: toWorld(A, 0, deckY, geo.edge), dur: across, walk: true, face,
@@ -360,32 +438,19 @@ export function createPlayMode(ctx) {
       {
         to: p0, dur: 0.3, face: rideFace,
         each: () => { st.hang = true; },
-        then: () => { ctx.onFirst('zipline'); status.textContent = T().playZipGo || ''; st.phase = 'ride'; z.setHandle(0); ctx.followPrincess(); },
-      },
-      ride(0, k1, Math.max(0.4, secs * k1), rideFace),
-      {
-        ...ride(k1, k2, Z.closeSec, closeYaw, () => {
-          if (st.phase === 'wave') return;
-          st.phase = 'wave';
-          st.waveT = 0;
-        status.textContent = T().playZipWave || '';
-          ctx.slideCam?.({ ...Z.close, yaw: closeYaw, snap: true, lock: true }); // 鎖住：鏡頭正中央一直是小公主的臉
-        }),
-        // 轉過來面對鏡頭時，握把橫桿會從臉前後穿過去：身體往右邊移 closeSide 公尺，
-        // 橫桿在左邊頭的外側，左手斜斜往上抓住（2026-12-12 家長試玩意見：手變透明）
-        each: (e) => {
-          z.setHandle(k1 + (k2 - k1) * e);
-          st.hang = true;
-          const ramp = 0.25;
-          const f = Math.max(0, Math.min(1, (e * Z.closeSec) / ramp, ((1 - e) * Z.closeSec) / ramp));
-          st.zipSide = f;
-          const g = P().group;
-          const off = Z.closeSide * f * sc;
-          g.position.x += Math.cos(closeYaw) * off;
-          g.position.z -= Math.sin(closeYaw) * off;
+        then: () => {
+          ctx.onFirst('zipline'); status.textContent = T().playZipGo || ''; st.phase = 'ride'; z.setHandle(0); ctx.followPrincess();
         },
-        then: () => { st.zipSide = 0; },
       },
+      {
+        ...ride(0, k1, Math.max(0.4, secs * k1), rideFace),
+        then: () => {
+          st.closeOpen = false;
+          setButtons([]);
+          if (!st.wantClose) { for (const key of Object.keys(closeStep)) delete closeStep[key]; Object.assign(closeStep, plainStep); }
+        },
+      },
+      closeStep,
       ride(k2, 1, Math.max(Z.arriveMin, secs * (1 - k2)), rideFace, () => {
         if (st.phase === 'arrive') return;
         st.phase = 'arrive';
@@ -520,6 +585,7 @@ export function createPlayMode(ctx) {
     if (st.kind === 'swing') {
       st.seat.rotation.z = 0;
       if (ok && st.s.top > st.best) ctx.onBest(st.s.top);
+      if (st.camView) ctx.followPrincess();
     }
     if (st.kind === 'slide') {
       ctx.dogsRelease(rules.slide.dogStay);
@@ -567,6 +633,7 @@ export function createPlayMode(ctx) {
       if (top > 0) say(fill(best ? T().playSwingByeBest : T().playSwingBye, { cm: top }), 2500, best ? 'best' : '');
       st.phase = 'off';
       st.seat.rotation.z = 0;
+      if (st.camView) { st.camView = 0; ctx.followPrincess(); }
       const rc = st.info.rect;
       run(walkSteps([toWorld(rc, 0, 0, st.sz + 0.6), toWorld(rc, 0, 0, st.geo.seats[1] + 1.6), st.exit], ctx.speed(), seatPoint(st, 0)), () => finish(true));
       // 坐著的地方先放回地面高度，才不會從空中滑下來
@@ -597,6 +664,7 @@ export function createPlayMode(ctx) {
       if (tg && tg.tagName === 'BUTTON') return; // 焦點在按鈕上：讓按鈕自己處理
       if (!e.repeat) { if (state.kind === 'swing') pump(); else if (state.kind === 'slide') again(); }
     } else if (e.code === 'Escape') stop();
+    else if (e.code === 'KeyC') { if (!e.repeat) camKey(); }
     else if (/^(Arrow|Key[WASD]$)/.test(e.code)) { /* 玩的時候方向鍵不走路 */ }
     else used = false;
     if (used) { e.preventDefault(); e.stopImmediatePropagation(); }
