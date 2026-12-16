@@ -4,6 +4,7 @@
 // 每個產生器回傳格式與 engine/generate.js 相同：{ type: '選擇'|'填答', text, options, answers, unit, tip }
 import { F, cmp, gcd, fracText, mixedText, acceptAll } from '../frac.js';
 import { retry } from './math.js';
+import { MATH_G4_FINAL_TYPES } from './math-g4-u6u10.js'; // 第 6～10 單元（期末考範圍，2026-12-17）
 
 function choice(rng, right, wrongs, { keepOrder = false } = {}) {
   const seen = new Set([right]);
@@ -368,4 +369,4 @@ const div3Unit = {
 };
 
 /** 全部四年級上學期題型：代號 → 產生器 */
-export const MATH_G4_TYPES = { ...bignumUnit, ...mulUnit, ...angleUnit, ...kmUnit, ...fracG4Unit, ...div3Unit };
+export const MATH_G4_TYPES = { ...bignumUnit, ...mulUnit, ...angleUnit, ...kmUnit, ...fracG4Unit, ...div3Unit, ...MATH_G4_FINAL_TYPES };

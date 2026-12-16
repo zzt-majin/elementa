@@ -19,7 +19,7 @@ ok(R.dates.join() === '2027-01-12,2027-01-13' && R.lockFrom === '2026-12-14', '�
 ok(Object.keys(R.kids).every((k) => family.kids.includes(k)), '範圍的小孩都在 family.json');
 const subjNames = subjects.islands.map((i) => i.subject);
 ok(Object.values(R.kids).every((s) => Object.keys(s).every((x) => subjNames.includes(x))), '範圍的科目都是島的科目');
-ok(scopeOf('姐姐', '數學', R) && !scopeOf('妹妹', '數學', R), '數學：姐姐有範圍，妹妹還沒寫（全部照常）');
+ok(scopeOf('姐姐', '數學', R) && scopeOf('妹妹', '數學', R), '數學：姐姐、妹妹都有範圍（妹妹 2026-12-17 新關卡做好後加上）');
 ok(examRules({ dates: ['2027-13-01', 'x'] }).dates.length === 0 && examPhase(0, examRules({})).phase === 'off', '亂填日期：關掉');
 ok(examRules({ dates: ['2027-01-13', '2027-01-12', '2027-01-12'] }).dates.join() === '2027-01-12,2027-01-13', '日期排好、去掉重複');
 ok(examRules({ dates: ['2027-01-12'], kids: { 姐姐: { 國語: { levels: ['BAD ID', 'ok-1'] }, 英語: { levels: [] } } } }).kids.姐姐.國語.levels.join() === 'ok-1' && !examRules({ dates: ['2027-01-12'], kids: { 姐姐: { 英語: { levels: [] } } } }).kids.姐姐, '亂填的關卡代號丟掉、空的科目不算');
@@ -57,7 +57,9 @@ ok(st('mei-4a-en-u3-01') === 'in' && st('mei-4a-en-r2-01') === 'in' && st('mei-4
 ok(st('jie-6a-math-unit-11') === 'in' && st('jie-6a-math-unit-19') === 'in' && st('jie-6a-math-unit-23') === 'in', '姐姐數學兩量關係、圓周長在範圍內');
 ok(st('jie-6a-math-unit-01') === 'out' && st('jie-6a-math-unit-10') === 'out' && st('jie-6a-math-unit-17') === 'out', '姐姐數學因數倍數、比與比值範圍外（鎖）');
 ok(!idInScope('jie-6a-math-unit-1', scopeOf('姐姐', '數學', R).levels) && idInScope('jie-6a-math-u7-01', scopeOf('姐姐', '數學', R).levels), '數學代號不會多鎖、新的 u7 關卡自動算進去');
-ok(st('mei-4a-math-unit-01') === '' && st('mei-4a-math-unit-05') === '', '妹妹數學還沒寫範圍：不鎖、不標');
+ok(st('mei-4a-math-unit-01') === 'out' && st('mei-4a-math-unit-04') === 'out' && st('mei-4a-math-unit-05') === 'in', '妹妹數學：第 1～4 單元鎖，除以三位數（unit-05）在範圍內');
+ok(['u6-01', 'u6-03', 'u7-02', 'u8-03', 'u9-01', 'u10-01', 'u10-02'].every((c) => st('mei-4a-math-' + c) === 'in'), '妹妹數學第 6～10 單元新關卡在範圍內');
+ok(index.filter((f) => f.startsWith('mei-4a-math-')).filter((f) => st(f.replace(/\.md$/, '')) === 'in').length === 14, '妹妹數學範圍內共 14 關（unit-05＋新的 13 關）');
 ok(levelExamState(meta('jie-6a-en-unit-01'), examPhase(tw(2026, 12, 13), R), R) === '' && levelExamState(meta('jie-6a-en-unit-01'), examPhase(tw(2027, 1, 14), R), R) === '', '還沒開始鎖、考完以後：全部照常');
 ok(levelExamState(null, lock, R) === '', '沒有關卡資料不會壞');
 ok(index.filter((f) => f.endsWith('.md')).some((f) => meta(f.replace(/\.md$/, '')) && st(f.replace(/\.md$/, '')) === 'in'), '現在的關卡裡有範圍內的');
@@ -65,7 +67,7 @@ ok(index.filter((f) => f.endsWith('.md')).some((f) => meta(f.replace(/\.md$/, ''
 // 倒數卡進度
 const isl = subjects.islands.map((i) => ({ code: i.code, subject: i.subject }));
 ok(examSubjects('姐姐', isl, R).map((s) => s.subject).join() === subjects.islands.map((i) => i.subject).join(), '姐姐倒數卡列出有範圍的科目（照島的順序，有數學）');
-ok(examSubjects('妹妹', isl, R).map((s) => s.subject).join() === subjects.islands.map((i) => i.subject).filter((s) => s !== '數學').join(), '妹妹倒數卡沒有數學');
+ok(examSubjects('妹妹', isl, R).map((s) => s.subject).join() === subjects.islands.map((i) => i.subject).join(), '妹妹倒數卡也有數學了（照島的順序）');
 const items = [
   { subject: '國語', id: 'jie-6a-zh-l07-01', rank: 'master' },
   { subject: '國語', id: 'jie-6a-zh-l07-02', rank: 'good' },
