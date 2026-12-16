@@ -87,7 +87,7 @@ export function createRoomMode(ctx) {
       if (!st.open) {
         btn.disabled = true;
         card.classList.add('off');
-        info.append(el('span', 'craft-lack', fill(t.locked, { n: st.need })));
+        info.append(el('span', 'craft-lack', fill(t.locked, { n: st.need }) + ctx.nameOf(code))); // 「…就能蓋廚房」
       }
       btn.addEventListener('click', () => start(code));
       card.append(pic, info, btn);

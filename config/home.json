@@ -1,7 +1,7 @@
 {
   "_說明": "小木屋和房間家具（2026-12-16 家長決定；規則在 engine/home.js、說明在 docs/蓋房子.md）。不花歐巴幣、寶石、木材、石材：unlocks 是「期末考範圍內熟練或精通的關卡佔幾成」（所有科目合起來，share 0～1）就解鎖，達到一次就永遠解鎖（記在建設本 item 的 home-unlock-<代號>）。cabin：小木屋（木頭西式平房，家長選造型 C），在島上佔 w×h 格（一格 2 公尺，照 toys.json 的 craft.cell）。room：房間裡的格子，一格 cell 公尺、w×h 格。furniture：房間裡用魔杖放的家具，unlock 是哪一個解鎖代號打開它（sofa 打開沙發和沙發桌），w、h 佔幾格。名字在 text.json 的 home。",
-  "_open說明": "open：false 時小孩看不到蓋房子（魔杖選單沒有小木屋、不跳解鎖祝賀、倒數卡沒有那一行）。畫面檢查做完再改成 true（2026-12-16）。",
-  "open": false,
+  "_open說明": "open：false 時小孩看不到蓋房子（魔杖選單沒有小木屋、不跳解鎖祝賀、倒數卡沒有那一行）。2026-12-16 深夜畫面檢查做完，改成 true（小孩看得到）。",
+  "open": true,
   "unlocks": [
     { "code": "cabin", "share": 0.15 },
     { "code": "desk", "share": 0.25 },

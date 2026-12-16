@@ -88,5 +88,10 @@ ok(p.shown.length === 14 && p.more === 0, '看更早的：全部');
 p = historyPage(list, rules);
 ok(p.more === Math.max(0, list.length - 10), '真的公告檔：' + p.shown.length + ' 版＋更早的 ' + p.more);
 
+// 「**」拿掉（2026-12-16 深夜）
+const star = parseUpdates('## 2026-12-16 星號\n- 🏠 **蓋小木屋**：要 **熟練** 喔\n');
+ok(star[0]?.items[0]?.head === '🏠 蓋小木屋' && star[0].items[0].text === '要 熟練 喔', '公告的 ** 會拿掉');
+ok(list.every((v) => v.items.every((i) => !(i.head + i.text).includes('**'))), 'updates.md 每一項都沒有 **');
+
 console.log(fail.length ? '失敗：\n- ' + fail.join('\n- ') : '', '\n通過 ' + pass + ' 項，失敗 ' + fail.length + ' 項');
 if (fail.length) process.exit(1);

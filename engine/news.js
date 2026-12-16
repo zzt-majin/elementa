@@ -23,7 +23,7 @@ const clip = (s) => String(s).trim().slice(0, MAX_LEN);
 
 /**
  * 讀 updates.md：回傳 [{ id, date: '2026-11-30', m, d, title, items: [{ head, text }] }]（照檔案的順序，最新的在最前面）。
- * id 是「## 」後面整行（同一天兩版標題不同就不會撞）。「：」前面（最多 12 個字）當作粗體的 head。
+ * id 是「## 」後面整行（同一天兩版標題不同就不會撞）。「：」前面（最多 12 個字）當作粗體的 head；「**」會拿掉。
  * HTML 註解 <!-- --> 和不是「## 日期」開頭的段落都略過。
  */
 export function parseUpdates(src) {
@@ -47,7 +47,7 @@ export function parseUpdates(src) {
     if (!cur) continue;
     const it = /^[-*]\s+(.+)$/.exec(line);
     if (it && cur.items.length < MAX_ITEMS) {
-      const body = clip(it[1]);
+      const body = clip(it[1].replace(/\*\*/g, '')); // 「**」不會變粗體，拿掉（2026-12-16 深夜：以前的公告畫面上都看得到 **）
       const k = body.indexOf('：');
       if (k > 0 && k <= 12) cur.items.push({ head: body.slice(0, k), text: body.slice(k + 1).trim() });
       else cur.items.push({ head: '', text: body });

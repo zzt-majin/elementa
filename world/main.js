@@ -2526,6 +2526,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     syncEquipButton();
     syncThrow();
     syncPutAway();
+    const rh = (touch && HM().roomHintTouch) || HM().roomHint;
+    if (rh) hud.flash(rh, 6000); // 蓋掉島上的提示（例如剛拿魔杖時的「按建造」）
   }
   function exitRoom() {
     if (!inRoom) return;
@@ -4876,7 +4878,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       if (door) { door = null; hud.setEnter(null); }
       return;
     }
-    const free = mode === 'walk' && !hud.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !growing && !harvesting && !craft?.active() && !rpsUI.isOpen() && !play.locked && !vendFx.drinking(); // 喝飲料時（2026-12-05）、女神猜拳、金飛盤特寫時也不能走； 蓋橋動畫、砍樹、蓋建築、調整位置、看留言板、造型室時先不能走
+    const free = mode === 'walk' && !hud.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !growing && !harvesting && !craft?.active() && !roomMode?.active() && !rpsUI.isOpen() && !play.locked && !vendFx.drinking(); // 放家具時門口按鈕也藏起來（2026-12-16）；喝飲料時（2026-12-05）、女神猜拳、金飛盤特寫時也不能走； 蓋橋動畫、砍樹、蓋建築、調整位置、看留言板、造型室時先不能走
     if (area) {
       const ax = controls.axis();
       const dir = free ? screenToGround(ax.x, ax.y, rig.yaw()) : { x: 0, z: 0 };
