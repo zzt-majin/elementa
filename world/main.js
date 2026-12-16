@@ -48,11 +48,14 @@ import { drinkPanel } from './vending-ui.js';
 import { playRules, playRecord, bestRecord, playsOf } from '../engine/playground.js';
 import { createPlayMode } from './play-mode.js';
 import { createCraftMode } from './craft-mode.js';
+import { createRoomMode } from './room-mode.js'; // 小木屋房間放家具（2026-12-16）
+import { makeRoom, makeFurniture, ROOM_TOP } from './room3d.js';
 import { createBell } from './bell.js';
 import { createEquip, itemPicture } from './equip.js';
 import { createHotbar } from './hotbar-ui.js';
 import { createMonsterArrows } from './monster-arrows-ui.js';
 import { arrowRules, arrowMarks } from '../engine/monster-arrows.js';
+import { homeRules, homeShare, newUnlocks, unlockRecord, nextGoal, unlockList, hasCabin, furnitureRecord, furniturePlaceRecord, roomLayout, furnRect } from '../engine/home.js'; // 蓋房子（2026-12-16）
 import { examRules, examPhase, levelExamState, scopeOf, examSubjects, examProgress, datesText, afterKey } from '../engine/exam.js'; // 期末考倒數（2026-12-14）
 import { skateRules, trackRules, isBoard, rideBoost, currentBoard, boardState, boardRecord, hasRidden, firstRideRecord, createSkateState, skatePose } from '../engine/skateboard.js';
 import { createSkateboard } from './skateboard3d.js';
@@ -167,7 +170,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     removeItem: (k) => { if (testMode && testMemStore) testMemStore.removeItem(k); else globalThis.localStorage?.removeItem?.(k); },
   };
 
-  const [subjects, theme, world, text, quizConfig, cardsConfig, mixConfig, gameConfig, economyConfig, familyConfig, musicLoaded, calendarConfig, petsConfig, speechConfig, toysConfig, updatesConfig, gameWorldConfig, salonConfig, skillsConfig, monstersConfig, examConfig] = await Promise.all([
+  const [subjects, theme, world, text, quizConfig, cardsConfig, mixConfig, gameConfig, economyConfig, familyConfig, musicLoaded, calendarConfig, petsConfig, speechConfig, toysConfig, updatesConfig, gameWorldConfig, salonConfig, skillsConfig, monstersConfig, examConfig, homeConfig] = await Promise.all([
     ...['subjects', 'theme', 'world', 'text'].map((n) => getJSON(configPath + n + '.json')),
     getJSON(configPath + 'quiz.json').catch(() => ({})), // 沒有 quiz.json 就用引擎預設
     getJSON(configPath + 'cards.json').catch(() => ({})), // 沒有 cards.json 就用引擎預設
@@ -186,6 +189,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     getJSON(configPath + 'skills.json').catch(() => ({})), // 弱點題型（2026-12-07）：題型怎麼分、學會要幾天
     getJSON(configPath + 'monsters.json').catch(() => ({})), // 錯題小怪（2026-12-07 模組 B）：幾隻、幾題、章魚的樣子
     getJSON(configPath + 'exam.json').catch(() => ({})), // 期末考倒數和範圍（2026-12-14）
+    getJSON(configPath + 'home.json').catch(() => ({})), // 小木屋和房間家具（2026-12-16）
   ]);
   const skillR = skillRules(skillsConfig);
   var examR = examRules(examConfig); // 期末考（2026-12-14，engine/exam.js）
@@ -296,6 +300,11 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const zipGroup = new THREE.Group(); // 溜索的鋼索（兩頭的高台在島上）
   view.scene.add(zipGroup);
   const craftConf = craftRules(toysConfig?.craft);
+  // 小木屋（2026-12-16，config/home.json、engine/home.js）：大小和名字跟著 home.json、text.json 的 home
+  const homeR = homeRules(homeConfig);
+  const homeColors = homeConfig?.colors || {};
+  const homeOn = homeConfig?.open !== false; // home.json 的 open：false 時先藏起來（畫面檢查前）
+  Object.assign(craftConf.types.cabin, { w: homeR.cabin.w, h: homeR.cabin.h, wood: 0, stone: 0, name: text.home?.unlocks?.cabin || craftConf.types.cabin.name, colors: homeColors.cabin || {} });
   // 商店的販賣機和飲料（2026-12-05 事件 2，engine/vending.js）：販賣機的大小、顏色在 craftConf.types.vending
   const vendConf = vendingRules(toysConfig?.vending);
   setVendingDrinks(vendConf.drinks);
@@ -655,7 +664,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     },
   });
   function openBoard() {
-    if (inGameWorld || paused || craft?.active() || playMode?.active()) return false;
+    if (offIsland() || paused || craft?.active() || playMode?.active()) return false;
     if (hud.isOpen()) backToAll();
     if (calendar.isOpen()) calendar.close();
     boardUI.open();
@@ -887,7 +896,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   let paradeOrderIds = [];
   /** 現在有沒有蘇打餅乾的效果（在遊戲世界、拜訪時不算） */
   function paradeNow() {
-    if (!kid || inGameWorld || onVisit) return null;
+    if (!kid || offIsland() || onVisit) return null;
     const a = drinkNow();
     return a && a.drink.effect === 'parade' ? a : null;
   }
@@ -1266,7 +1275,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   // 海邊女神猜拳（2026-12-05）：飛盤丟向海邊 → 女神接住 → 猜拳畫面（world/rps-ui.js）→ 贏了記到建設本 → 女神把飛盤丟回來
   const rpsUI = createRpsUI({ root: hudRoot, text: TY(), rules: rpsConf });
   function openRps() {
-    if (!kid || inGameWorld) { play.goddessDone(); return; }
+    if (!kid || offIsland()) { play.goddessDone(); return; }
     const who = kid;
     walker.stop();
     door = null;
@@ -1297,7 +1306,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     onGoddess: () => openRps(),
     // 金飛盤高舉：鏡頭轉到小公主正前方特寫（2026-12-05）
     closeUp: (on) => {
-      if (mode !== 'walk' || inGameWorld) return;
+      if (mode !== 'walk' || offIsland()) return;
       if (on) rig.follow(playerPoint, { distance: 3.4, height: 0.75, lookHeight: 1.75, yaw: () => walker.heading });
       else rig.follow(playerPoint);
     },
@@ -1346,7 +1355,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     throwBtn.addEventListener('contextmenu', (e) => e.preventDefault());
   }
   /** 現在能不能丟：走路模式、沒有打開面板、不是在作答、不是在蓋橋 */
-  const canThrow = () => !inGameWorld && mode === 'walk' && !paused && !hud.isOpen() && !growing && !calendar.isOpen() && !craft?.active() && !playMode?.active() && !rpsUI.isOpen();
+  const canThrow = () => !offIsland() && mode === 'walk' && !paused && !hud.isOpen() && !growing && !calendar.isOpen() && !craft?.active() && !playMode?.active() && !rpsUI.isOpen();
   let throwShown = false;
   function syncThrow() {
     if (!throwBtn) return;
@@ -1378,7 +1387,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const rideKey = () => 'ride.' + kid;
   /** 這個小孩是不是踩著滑板（有買、記著踩上去、不在遊戲世界） */
   function riding() {
-    if (!kid || inGameWorld || store.get(rideKey()) !== '1') return false;
+    if (!kid || offIsland() || store.get(rideKey()) !== '1') return false;
     return ownedItems(builds.effective(kid)).includes(skR.code);
   }
   /** 板子的顏色照造型室最後一次換的（有變化才換） */
@@ -1391,7 +1400,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 踩上滑板：第一次溜記一筆（日記「第一次溜滑板！」） */
   function rideOn() {
-    if (!kid || inGameWorld || harvesting || !ownedItems(builds.effective(kid)).includes(skR.code)) return false;
+    if (!kid || offIsland() || harvesting || !ownedItems(builds.effective(kid)).includes(skR.code)) return false;
     store.set(rideKey(), '1');
     syncBoardLook(true);
     const list = builds.effective(kid);
@@ -1617,7 +1626,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 每一格：走路模式、在自己的群島上才標；其他時候收起來 */
   function stepMonArrows() {
     if (!monArrowView) return;
-    if (!kid || inGameWorld || onVisit || !canThrow() || !monsterOn() || !monTipOn()) { monArrowView.hide(); return; }
+    if (!kid || offIsland() || onVisit || !canThrow() || !monsterOn() || !monTipOn()) { monArrowView.hide(); return; }
     const cam = view.camera;
     cam.updateMatrixWorld();
     const w = hudRoot.clientWidth || window.innerWidth;
@@ -1668,7 +1677,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function syncHotbar(force = false) {
     if (!hotReady) return; // 開站時 syncPutAway 會先叫到這裡，那時快捷列還沒做好
     const owned = ownedNow();
-    const on = !!kid && !inGameWorld && owned.length > 0 && canThrow();
+    const on = !!kid && !inGameWorld && owned.length > 0 && (canThrow() || roomFree()); // 房間裡也要能拿魔杖（2026-12-16）
     const bar = on ? barNow() : [];
     const held = heldItem();
     const ride = riding();
@@ -1942,7 +1951,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 商店按「買販賣機」：先放（和魔杖蓋建築一樣），按「放在這裡」才真的買（取消就不扣錢） */
   function buyVending() {
-    if (!kid || onVisit || inGameWorld) return false;
+    if (!kid || onVisit || offIsland()) return false;
     const list = builds.effective(kid);
     if (vendingShopState({ kid, wallet: walletOf(kid), builds: list, rules: vendConf }).state !== 'ready') { openShop('items'); return false; }
     if (!craft?.startPlace('vending', {
@@ -2146,6 +2155,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (checkNews()) return; // 再來版本更新公告
     if (checkLogin()) return; // 再來每日登入領獎
     if (checkGift()) return; // 送的寵物先問，領了或關掉再跳祝賀
+    try { checkHomeUnlock(); } catch (err) { console.error(err); } // 蓋房子解鎖（2026-12-16）：先寫紀錄，下面的祝賀就會跳
     const done = celebrated();
     const next = allMilestones().find((m) => !done.has(m.id));
     if (!next) return;
@@ -2261,15 +2271,17 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
 
   function setWorldVisibility(showPark) {
-    islandsGroup.visible = !showPark;
-    bridgesGroup.visible = !showPark;
-    mistGroup.visible = !showPark;
-    zipGroup.visible = !showPark;
-    portalGroup.visible = !showPark;
-    skyBirds.group.visible = !showPark;
+    const off = showPark || inRoom; // 小木屋房間裡也藏起群島（2026-12-16）
+    islandsGroup.visible = !off;
+    bridgesGroup.visible = !off;
+    mistGroup.visible = !off;
+    zipGroup.visible = !off;
+    portalGroup.visible = !off;
+    skyBirds.group.visible = !off;
     parkGroup.visible = showPark;
-    for (const p of petViews.values()) if (p.model?.group) p.model.group.visible = !showPark;
-    for (const v of chestViews.values()) if (v.group) v.group.visible = !showPark;
+    if (roomGroup) roomGroup.visible = inRoom;
+    for (const p of petViews.values()) if (p.model?.group) p.model.group.visible = !off;
+    for (const v of chestViews.values()) if (v.group) v.group.visible = !off;
   }
 
   function drawPortal() {
@@ -2439,6 +2451,122 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     toolSfx.play('portal');
   }
 
+  // ---------- 小木屋的房間（2026-12-16 家長 ok；world/room3d.js、world/room-mode.js、engine/home.js） ----------
+  // 用 var／function：開站時 setWorldVisibility、offIsland 就會被問到
+  var inRoom = false;
+  var roomGroup = null;
+  var roomView = null; // world/room3d.js 的 makeRoom：{ group, area, spawn }
+  var roomBack = null; // 出門時站回小木屋門口外面
+  var roomMode = null;
+  const furnObjs = new Map(); // 'desk-room-xxxx' → 家具模型
+  function offIsland() { return inGameWorld || inRoom; }
+  /** 房間裡沒在放家具、沒開面板：快捷列照樣能用（拿魔杖） */
+  function roomFree() { return inRoom && mode === 'walk' && !paused && !hud.isOpen() && !roomMode?.active(); }
+  function furnLayout() { return kid ? roomLayout(builds.effective(kid), homeR) : []; }
+  function drawFurniture() {
+    for (const o of furnObjs.values()) o.parent?.remove(o);
+    furnObjs.clear();
+    if (!roomGroup) return;
+    const cell = homeR.room.cell;
+    for (const f of furnLayout()) {
+      const fr = homeR.furniture[f.code];
+      const obj = makeFurniture(f.code, homeColors.furniture || {}, { w: fr.w * cell, d: fr.h * cell });
+      const rc = furnRect(f.code, f.ci, f.cj, f.r, homeR);
+      obj.position.set(rc.cx, ROOM_TOP, rc.cz);
+      obj.rotation.y = turnOf(f.r);
+      obj.userData.furn = f.code;
+      roomGroup.add(obj);
+      furnObjs.set(f.target, obj);
+    }
+  }
+  /** 房間的走路範圍：牆＋家具擋路 */
+  function roomArea() {
+    const extra = furnLayout().map((f) => {
+      const rc = furnRect(f.code, f.ci, f.cj, f.r, homeR);
+      const hw = (rc.x1 - rc.x0) / 2;
+      const hh = (rc.z1 - rc.z0) / 2;
+      return { type: 'rect', x: rc.cx, z: rc.cz, hw, hh, a: 0, r: Math.hypot(hw, hh), kind: 'furniture' };
+    });
+    return { ...roomView.area, obstacles: roomView.area.obstacles.concat(extra) };
+  }
+  /** 點到哪一樣家具（沒有回傳 ''） */
+  function furnitureAt(e) {
+    if (!inRoom || !furnObjs.size) return '';
+    setRay(e);
+    for (const h of raycaster.intersectObjects([...furnObjs.values()], true)) for (let o = h.object; o; o = o.parent) if (o.userData?.furn) return o.userData.furn;
+    return '';
+  }
+  function roomCam(snap = false) { rig.follow(playerPoint, { snap, yaw: 0, distance: 9, height: 7 }); }
+  function enterRoom(d) {
+    if (inRoom || inGameWorld || !kid || onVisit) return;
+    if (craft?.active()) craft.cancel();
+    playMode?.abort();
+    pendingHarvest = null;
+    hud.close();
+    walker.stop();
+    roomBack = { x: walker.x, z: walker.z, heading: Number.isFinite(d?.face) ? d.face : walker.heading + Math.PI };
+    door = null;
+    hud.setEnter(null);
+    if (!roomGroup) { roomGroup = new THREE.Group(); roomGroup.visible = false; view.scene.add(roomGroup); }
+    if (!roomView) { roomView = makeRoom(homeR.room, homeColors.room || {}); roomGroup.add(roomView.group); }
+    inRoom = true;
+    drawFurniture();
+    setWorldVisibility(false);
+    waves.build([], world.island);
+    footprints.clear();
+    wheelTracks?.clear();
+    area = computeArea();
+    walker.place(roomView.spawn);
+    princessModel.group.position.set(walker.x, ROOM_TOP, walker.z);
+    princessModel.group.rotation.y = walker.heading;
+    mode = 'walk';
+    roomCam(true);
+    hud.setMap(false, () => setMode(mode === 'map' ? 'walk' : 'map'));
+    roomMode?.sync();
+    syncEquipButton();
+    syncThrow();
+    syncPutAway();
+  }
+  function exitRoom() {
+    if (!inRoom) return;
+    roomMode?.abort();
+    inRoom = false;
+    hud.close();
+    walker.stop();
+    door = null;
+    hud.setEnter(null);
+    setWorldVisibility(false);
+    waves.build(subjects.islands, world.island);
+    area = computeArea();
+    if (roomBack) walker.place(roomBack);
+    princessModel.group.position.set(walker.x, 0.9, walker.z);
+    princessModel.group.rotation.y = walker.heading;
+    mode = 'walk';
+    rig.follow(playerPoint, { snap: true });
+    hud.setMap(false, () => setMode(mode === 'map' ? 'walk' : 'map'));
+    roomMode?.sync();
+    syncEquipButton();
+    syncThrow();
+    syncPutAway();
+  }
+  /** 放好或搬好一樣家具：記一筆建設本 */
+  function putFurniture({ code, target, ci, cj, r }) {
+    if (!kid || onVisit || !inRoom) return false;
+    const now = Date.now();
+    const rec = target
+      ? furniturePlaceRecord({ id: newEntryId(now), at: now, target, ci, cj, r, seq: seqOf(now) })
+      : furnitureRecord({ id: newEntryId(now), at: now, code, ci, cj, r, seq: seqOf(now), rules: homeR });
+    if (!rec || !builds.add(kid, rec)) return false;
+    const name = (HM().furniture || {})[code] || code;
+    try { hooks.onBuild?.(kid, { ...rec, name: name + '（' + ((HM().unlocks || {}).cabin || '') + '）' }); } catch (err) { console.error(err); }
+    markActive();
+    handTools.swing(0.6);
+    drawFurniture();
+    area = computeArea();
+    hud.flash(fill(target ? HM().furnMoved : HM().furnDone, { name }), 4000);
+    return true;
+  }
+
   function openGameWorldPortal() {
     focused = null;
     lastBuilding = null;
@@ -2517,6 +2645,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
 
   /** 小公主能走的地方：在遊戲世界裡用遊樂園地形；在故事島用走得到的島＋蓋好的橋＋南岸魔法任意門 */
   function computeArea() {
+    if (inRoom && roomView) return roomArea(); // 小木屋房間（2026-12-16）
     if (inGameWorld && parkView) return parkView.area;
     const groups = islandsGroup.children.filter((g) => reach.has(g.userData.island));
     if (!groups.length) return null;
@@ -2772,6 +2901,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
 
   function rebuild() {
+    if (inRoom) exitRoom();
     if (inGameWorld) exitGameWorld();
     if (kid) settleAbandonedMatch(kid);
     buildOwnIslands();
@@ -3226,15 +3356,48 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       state: examState,
     };
   }
+  /** 期末考範圍每科熟練幾關（倒數卡、蓋房子解鎖都用） */
+  function examRows() {
+    if (!kid) return [];
+    const byLevel = entriesByLevel();
+    const now = Date.now();
+    const items = levels.filter((l) => l.meta.kid === kid && l.questions.length).map((l) => ({ subject: l.meta.subject, id: l.meta.id, rank: mOf(l, byLevel, now).rank }));
+    return examProgress(kid, subjects.islands.map((i) => ({ code: i.code, subject: i.subject })), items, examR);
+  }
+  // ---------- 蓋房子（2026-12-16 家長 ok；規則 engine/home.js、設定 config/home.json、說明 docs/蓋房子.md） ----------
+  function HM() { return text.home || {}; }
+  /** 期末考的關卡熟練夠多就解鎖：寫一筆建設本（祝賀和日記跟著 engine/diary.js 的 milestones） */
+  function checkHomeUnlock() {
+    if (!homeOn || !kid || onVisit) return;
+    const list = newUnlocks(examRows(), builds.effective(kid), homeR);
+    const now = Date.now();
+    list.forEach((code, i) => {
+      const rec = unlockRecord({ code, at: now + i, id: newEntryId(now + i) });
+      if (!rec || !builds.add(kid, rec)) return;
+      try { hooks.onBuild?.(kid, { ...rec, name: (HM().unlocks || {})[code] || code }); } catch (err) { console.error(err); }
+    });
+  }
+  /** 倒數卡那一行：「🏠 再熟練 N 關期末考的關卡，就能蓋床！」 */
+  function homeGoalLine(rows) {
+    if (!homeOn || !kid || !homeShare(rows).total) return '';
+    const g = nextGoal(rows, builds.effective(kid), homeR);
+    if (!g) return HM().allOpen || '';
+    if (!g.need) return '';
+    return fill(HM().goal, { n: g.need, name: (HM().unlocks || {})[g.code] || g.code });
+  }
+  /** 魔杖選單的小木屋卡片：{ open, need, built } */
+  function homeCabin() {
+    if (!homeOn || !kid) return null;
+    const b = builds.effective(kid);
+    const st = unlockList(examRows(), b, homeR).find((u) => u.code === 'cabin');
+    return st ? { open: st.open, need: st.need, built: hasCabin(b) } : null;
+  }
   /** 倒數卡上的內容 */
   function examView() {
     const ph = examNow();
     const T = EX();
     const vals = { name: examR.name, n: ph.days, dates: datesText(examR.dates) };
-    const byLevel = entriesByLevel();
-    const now = Date.now();
-    const items = levels.filter((l) => l.meta.kid === kid && l.questions.length).map((l) => ({ subject: l.meta.subject, id: l.meta.id, rank: mOf(l, byLevel, now).rank }));
-    const rows = examProgress(kid, subjects.islands.map((i) => ({ code: i.code, subject: i.subject })), items, examR);
+    const rows = examRows();
     const big = ph.phase === 'before' ? fill(T.daysLeft, vals) : ph.phase === 'during' ? (ph.last ? T.lastDay : ph.nth ? T.today : T.between) : T.afterTitle;
     const sched = examR.schedule[ph.today] || '';
     return {
@@ -3251,6 +3414,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       prep: T.preparing || '',
       goLabel: T.go || '',
       close: ph.phase === 'after' ? T.afterOk : T.later,
+      home: ph.phase === 'after' ? '' : (() => { try { return homeGoalLine(rows); } catch (err) { console.error(err); return ''; } })(),
     };
   }
   let examOpenNow = false;
@@ -3284,7 +3448,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   hudRoot.append(examChip);
   function syncExamChip() {
     const ph = examNow();
-    const show = !!kid && !inGameWorld && !!calendarRoot && calendarRoot.offsetParent !== null && (ph.phase === 'before' || ph.phase === 'during') && examSubjects(kid, subjects.islands, examR).length > 0;
+    const show = !!kid && !offIsland() && !!calendarRoot && calendarRoot.offsetParent !== null && (ph.phase === 'before' || ph.phase === 'during') && examSubjects(kid, subjects.islands, examR).length > 0;
     examChip.hidden = !show;
     if (!show) return;
     const T = EX();
@@ -3381,7 +3545,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 全部島上的小怪，給 3D 畫（位置、草地大小從島來） */
   function monsterList() {
-    if (!monsterOn() || inGameWorld) return [];
+    if (!monsterOn() || offIsland()) return [];
     const out = [];
     const colors = monstersConfig?.look?.colors || {};
     const T = MON();
@@ -3404,7 +3568,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 重算島上的小怪（剛打完、正在跳回海裡的時候先不動） */
   function refreshMonsters() {
-    monView.group.visible = !inGameWorld;
+    monView.group.visible = !offIsland();
     if (pendingFlee) return;
     try { monView.sync(monsterList()); } catch (err) { console.error(err); }
   }
@@ -3959,6 +4123,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
 
   /** 切換「跟著小公主」和「地圖」 */
   function setMode(m) {
+    if (m === 'map' && inRoom) return; // 房間裡不開地圖
     if (craft?.active()) craft.cancel();
     playMode?.abort();
     pendingHarvest = null;
@@ -4031,6 +4196,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function enterTestMode() {
     if (testMode) return false;
     closeAllOverlays();
+    if (inRoom) exitRoom();
     if (inGameWorld) exitGameWorld();
     savedKidBeforeTest = kid;
     const ls = globalThis.localStorage;
@@ -4063,6 +4229,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function exitTestMode() {
     if (!testMode) return false;
     closeAllOverlays();
+    if (inRoom) exitRoom();
     if (inGameWorld) exitGameWorld();
     testMode = false;
     testMemStore = null;
@@ -4146,19 +4313,21 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     else if (door.kind === 'chop' || door.kind === 'dig') harvestOne(door.target);
     else if (door.kind === 'play') { if (playMode.start(door)) { door = null; hud.setEnter(null); } } // 盪鞦韆、溜滑梯、溜索（第 3 段）
     else if (door.kind === 'board') openBoard();
+    else if (door.kind === 'cabin') enterRoom(door); // 小木屋：進房間（2026-12-16）
+    else if (door.kind === 'room-exit') exitRoom();
     else if (door.kind === 'vending') openVending(); // 販賣機：買飲料（2026-12-05）
     else if (door.kind === 'monster') { startMonster(door.island, door.code); } // 錯題小怪（2026-12-07）；學會了的在岸邊等收服（2026-12-09）
     else openBuilding(door.island, door.kind, !!door.visit);
   }
 
   const controls = createControls({
-    enabled: () => mode === 'walk' && !paused && !hud.isOpen() && !calendar.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !craft?.active() && !playMode?.active() && !rpsUI.isOpen() && !play.locked && !vendFx.drinking(),
+    enabled: () => mode === 'walk' && !paused && !roomMode?.active() && !hud.isOpen() && !calendar.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !craft?.active() && !playMode?.active() && !rpsUI.isOpen() && !play.locked && !vendFx.drinking(),
     onAction: enterDoor,
     // T：拿著飛盤時按住蓄力、放開丟出去
     onThrowDown: () => (canThrow() ? play.press() : false),
     onThrowUp: (cancel) => { play.letGo(cancel); },
     // R：拿著鈴鐺時搖鈴；Q：手上的東西收起來
-    onRing: () => (heldItem() === 'bell' ? ringBell() : false),
+    onRing: () => (heldItem() === 'bell' && !inRoom ? ringBell() : false),
     onPutAway: () => (heldItem() ? putAway() : false),
     // 1～9、0：快捷列；按住 E：道具輪盤（2026-12-13）
     onSlot: (i) => pressHot(i),
@@ -4189,7 +4358,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const rect = canvas.getBoundingClientRect();
     ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(ndc, view.camera);
-    const roots = inGameWorld
+    const roots = inRoom
+      ? [] // 房間裡點地板就走過去（家具由 world/room-mode.js 處理）
+      : inGameWorld
       ? [...parkGroup.children]
       : [...islandsGroup.children, ...bridgesGroup.children, ...portalGroup.children];
     const hits = raycaster.intersectObjects(roots, true);
@@ -4236,20 +4407,20 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     }
     if (w && w.bridge) {
       if (bridgeViews.get(w.bridge)?.kind === 'site') { openBridge(w.bridge); return; }
-    } else if (!inGameWorld && w && w.island && !reach.has(w.island)) {
+    } else if (!offIsland() && w && w.island && !reach.has(w.island)) {
       openIsland(w.island); // 還沒蓋橋的島：直接打開清單（沒蓋橋也能學）
       return;
-    } else if (!inGameWorld && w && w.building === 'board') {
+    } else if (!offIsland() && w && w.building === 'board') {
       openBoard();
       return;
-    } else if (!inGameWorld && w && w.building) {
+    } else if (!offIsland() && w && w.building) {
       const d = area.doors.find((x) => x.kind === w.building && x.island === w.island);
       if (d) { walker.goTo(d, area, d.face); return; }
     }
     const p = (w && w.point) || groundAt();
     // 2026-12-03：拿斧頭點樹自動砍樹、拿鏟子點石頭自動挖石頭（平板觸控與滑鼠點擊皆適用）
     const held = heldItem();
-    if (!inGameWorld && !onVisit && !harvesting && !growing && (held === 'axe' || held === 'shovel')) {
+    if (!offIsland() && !onVisit && !harvesting && !growing && (held === 'axe' || held === 'shovel')) {
       const cands = harvestView.targets().filter((t) => reach.has(t.island) && !harvestView.isCut(t.id));
       const target = pickTapHarvest({ held, hitId: w?.harvest || '', point: p, targets: cands });
       if (target) {
@@ -4274,11 +4445,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   });
   canvas.addEventListener('pointerup', (e) => {
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return;
-    if (paused || craft?.active() || playMode?.active()) return; // 蓋建築、調整位置、搭設施中不處理點擊
+    if (paused || craft?.active() || playMode?.active() || roomMode?.active()) return; // 蓋建築、調整位置、搭設施、放家具中不處理點擊
+    if (inRoom && heldItem() === 'wand' && furnitureAt(e)) return; // 拿魔杖點家具：world/room-mode.js 開始搬動
     // 點到寵物：叫一聲（走路模式和地圖模式都一樣），不走過去
-    if (!inGameWorld && (!hud.isOpen() || mode === 'walk')) { const p = petAt(e); if (p) { bark(p); return; } }
+    if (!offIsland() && (!hud.isOpen() || mode === 'walk')) { const p = petAt(e); if (p) { bark(p); return; } }
     // 點到錯題小怪：直接開始挑戰（走路、地圖模式都一樣，還沒蓋橋的島也可以）
-    if (!inGameWorld && (!hud.isOpen() || mode === 'walk')) { const m = monsterAt(e); if (m) { startMonster(m.island, m.code); return; } }
+    if (!offIsland() && (!hud.isOpen() || mode === 'walk')) { const m = monsterAt(e); if (m) { startMonster(m.island, m.code); return; } }
     if (mode === 'walk') { tapWalk(e); return; }
     const w = hitAt(e);
     if (!w) return;
@@ -4366,6 +4538,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function doCraft({ type, island, ci, cj, r }) {
     if (type === 'vending') return placeVending({ island, ci, cj, r }); // 商店買的販賣機（2026-12-05）
     if (!kid || onVisit) return false;
+    if (type === 'cabin') { const cab = homeCabin(); if (!cab?.open || cab.built) { hud.flash(cab?.built ? HM().cabinHave || '' : fill(HM().locked, { n: cab?.need || 0 }) + craftConf.types.cabin.name, 4000); return false; } } // 小木屋：解鎖了、還沒蓋過才行
     if (!lackOf(materialsNow(), type, craftConf).ok) { hud.flash((TY().spotBad || {}).money || '', 4000); return false; }
     const now = Date.now();
     const rec = craftRecord({ id: newEntryId(now), at: now, type, island, ci, cj, r, rules: craftConf, seq: seqOf(now) });
@@ -4421,11 +4594,11 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     ghost: toysConfig?.craft?.ghost || {},
     touch,
     text: TY,
-    canBuild: (o = {}) => !inGameWorld && !!kid && heldItem() === 'wand' && !riding() && toolsReady(ownedItems(builds.effective(kid))) && !onVisit && mode === 'walk' && !paused && (o.panel || !hud.isOpen()) && !growing && !harvesting && !calendar.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !!area && !playMode?.active(),
+    canBuild: (o = {}) => !offIsland() && !!kid && heldItem() === 'wand' && !riding() && toolsReady(ownedItems(builds.effective(kid))) && !onVisit && mode === 'walk' && !paused && (o.panel || !hud.isOpen()) && !growing && !harvesting && !calendar.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !!area && !playMode?.active(),
     hasKid: () => !!kid,
     buildBlocked: () => { if (kid && riding() && heldItem() === 'wand') hud.flash(TY().rideNoBuild || '', 3500); }, // 溜滑板時按 B：提示先下來
-    showAdjust: () => !inGameWorld && !!kid && mode === 'walk' && !paused && !growing && !boardUI?.isOpen() && !salonUI?.isOpen && !!area && !playMode?.active(),
-    canAdjust: () => (inGameWorld || !kid || !area ? 'adjustBusy' : onVisit ? 'adjustNoVisit' : mode !== 'walk' || paused || growing || harvesting || calendar.isOpen() || boardUI?.isOpen() || salonUI?.isOpen || playMode?.active() ? 'adjustBusy' : ''),
+    showAdjust: () => !offIsland() && !!kid && mode === 'walk' && !paused && !growing && !boardUI?.isOpen() && !salonUI?.isOpen && !!area && !playMode?.active(),
+    canAdjust: () => (offIsland() || !kid || !area ? 'adjustBusy' : onVisit ? 'adjustNoVisit' : mode !== 'walk' || paused || growing || harvesting || calendar.isOpen() || boardUI?.isOpen() || salonUI?.isOpen || playMode?.active() ? 'adjustBusy' : ''),
     mats: () => materialsNow(),
     princess: () => ({ x: walker.x, z: walker.z, heading: walker.heading }),
     princessIsland,
@@ -4457,9 +4630,39 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     restoreHint: () => hud.setHint(mode === 'map' ? (W.hintMap || text.hint) : touch ? (W.hintTouch || text.hint) : text.hint),
     back: () => backToAll(),
     onCraft: doCraft,
+    homeCabin, // 蓋房子（2026-12-16）
+    homeText: () => HM(),
     onZip: doZip,
     onPlace: doPlace,
     restore: () => refreshOwn(),
+  });
+
+  // 房間裡放家具（2026-12-16，world/room-mode.js）
+  roomMode = createRoomMode({
+    canvas,
+    hud,
+    root: hudRoot,
+    rules: homeR,
+    ghost: toysConfig?.craft?.ghost || {},
+    touch,
+    text: HM,
+    inRoom: () => inRoom,
+    leave: exitRoom,
+    canUse: () => inRoom && !!kid && !onVisit && mode === 'walk' && !paused && !growing && !calendar.isOpen(),
+    holdingWand: () => heldItem() === 'wand',
+    layout: furnLayout,
+    unlock: (code) => (kid ? unlockList(examRows(), builds.effective(kid), homeR).find((u) => u.code === code) : null) || { open: false, need: 0 },
+    nameOf: (code) => (HM().furniture || {})[code] || code,
+    group: () => roomGroup,
+    colors: () => homeColors.furniture || {},
+    hideObj: (target, hide) => { const o = furnObjs.get(target); if (o) o.visible = !hide; },
+    setHint: (t) => hud.setHint(t),
+    restoreHint: () => hud.setHint(touch ? (W.hintTouch || text.hint) : text.hint),
+    princess: () => ({ x: walker.x, z: walker.z, r: Number(av.body) || 0.35, heading: walker.heading }),
+    screenDir: (x, y) => screenToGround(x, y, rig.yaw()),
+    floorPoint: (e) => { setRay(e); const p = groundAt(); return p && Number.isFinite(p.x) ? { x: p.x, z: p.z } : null; },
+    pickFurniture: (e) => furnitureAt(e),
+    onPut: putFurniture,
   });
 
   // ---------- 玩盪鞦韆、溜滑梯、溜索（2026-11-29 第 3 段；engine/playground.js、world/play-mode.js）----------
@@ -4625,6 +4828,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (inGameWorld) {
       parkView?.update(t, dt);
       monView.group.visible = false; // 遊戲世界裡沒有錯題小怪
+    } else if (inRoom) {
+      monView.group.visible = false; // 小木屋房間裡也沒有
     } else {
       gwPortal?.update(t);
       skyBirds.update(t);
@@ -4650,8 +4855,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       handTools.update(dt, t);
       play.update(dt, t);
       bell.update(dt);
-    }
-    if (!inGameWorld) waves.update(t);
+    } else if (inRoom) handTools.update(dt, t); // 房間裡手上的魔杖
+    if (!offIsland()) waves.update(t);
     footprints.update(t);
     wheelTracks?.update(t);
     rig.update(dt);
@@ -4677,7 +4882,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const dir = free ? screenToGround(ax.x, ax.y, rig.yaw()) : { x: 0, z: 0 };
       if (free || (walker.target && !growing)) walker.update(dt, dir, area);
       // 葡萄飲料漂浮：想往海上漂，女神出來說「海邊很危險，不可以用漂的過去」（還是要走橋）
-      if (vendLift > 0 && !inGameWorld && (dir.x || dir.z) && walker.moving < 0.5 && seaAhead(walker, dir, area, vendConf.sea.look, Number(av.body) || 0.35)) vendFx.seaWarn(dir);
+      if (vendLift > 0 && !offIsland() && (dir.x || dir.z) && walker.moving < 0.5 && seaAhead(walker, dir, area, vendConf.sea.look, Number(av.body) || 0.35)) vendFx.seaWarn(dir);
       // 點樹／點石頭自動走過去採集：走到範圍內立刻開砍／開挖；中途改動作或換工具則取消
       if (pendingHarvest) {
         const ph = pendingHarvest;
@@ -4696,8 +4901,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const y = princessModel.group.position.y;
       const gy = ground.y + vendLift + (rideActive ? skR.lift * princessModel.group.scale.y : 0); // 踩著滑板高一點
       princessModel.group.position.set(walker.x, Math.abs(y - gy) > 0.8 ? gy : y + (gy - y) * Math.min(1, dt * 12), walker.z);
-      footprints.step(walker, walker.heading, !inGameWorld && ground.beach && walker.moving > 0.2 && !vendFx.floating() && !rideActive, ground.y);
-      wheelTracks?.step(walker, walker.heading, !inGameWorld && ground.beach && walker.moving > 0.2 && !vendFx.floating() && rideActive, ground.y, princessModel.group.scale.x); // 滑板在沙灘上的輪子痕跡
+      footprints.step(walker, walker.heading, !offIsland() && ground.beach && walker.moving > 0.2 && !vendFx.floating() && !rideActive, ground.y);
+      wheelTracks?.step(walker, walker.heading, !offIsland() && ground.beach && walker.moving > 0.2 && !vendFx.floating() && rideActive, ground.y, princessModel.group.scale.x); // 滑板在沙灘上的輪子痕跡
       princessModel.group.rotation.y = walker.heading;
       if (walker.moving > 0.2) markActive(); // 今天有來玩（一天只記一次）
     }
@@ -4712,7 +4917,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     // 站在姐妹的群島上：上方中間「拜訪中・不記成績」
     const nowVisit = !!(area && roadInfo && groundUnder(walker, area)?.visit);
     if (nowVisit !== onVisit) { onVisit = nowVisit; hud.setVisit(onVisit ? R().visitTag : ''); }
-    const want = free && area ? nearestDoor(walker, inGameWorld ? area.doors : area.doors.concat(monView.doors()), doorDistance) : null;
+    const want = free && area ? nearestDoor(walker, offIsland() ? area.doors : area.doors.concat(monView.doors()), doorDistance) : null;
     if ((want?.id || null) !== (door?.id || null)) {
       door = want;
       let label = null;
@@ -4735,6 +4940,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         label = chestOpen || chestViewOf(want.item).busy ? null : TY().door || null;
       } else if (want?.kind === 'play') {
         label = fill(TY().playDoor || '{name}', { name: want.name || '' }) || null;
+      } else if (want?.kind === 'cabin') {
+        label = HM().enter || null; // 小木屋（2026-12-16）
+      } else if (want?.kind === 'room-exit') {
+        label = HM().leave || null;
       } else if (want?.kind === 'vending') {
         label = VT().door || null;
       } else if (want?.kind === 'monster') {

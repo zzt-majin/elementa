@@ -1420,3 +1420,28 @@ body.test-mode .salon-back { padding-bottom: 62px; }
 
 /* 蓋房子（2026-12-16）：期末考倒數卡最下面那一行 */
 .exam-home { margin: 8px 0 2px; padding: 7px 10px; border-radius: 12px; background: #fff3e0; color: #7b4a26; font-weight: 700; }
+
+/* 小木屋房間上方那一條（2026-12-16，world/room-mode.js；照 .gw-bar） */
+.room-bar {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--hud-top, 68px) + 6px);
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 250, 253, 0.94);
+  box-shadow: 0 4px 0 var(--soft), 0 10px 24px rgba(80, 40, 65, 0.2);
+  z-index: 6;
+}
+.room-bar[hidden] { display: none; }
+.room-bar-tag { font-weight: 700; font-size: 15px; color: var(--deep); padding: 0 6px; white-space: nowrap; }
+.room-bar .btn.small { min-height: 38px; padding: 0 12px; }
+.craft-pic.furn svg .f { fill: #b07744; }
+.craft-pic.furn svg .s { fill: #f48fb1; stroke: none; }
+.craft-pic.cabin svg .f { fill: #c98a4b; }
+.craft-pic.cabin svg .s { stroke: #4caf50; stroke-width: 3; fill: #a5d6a7; }

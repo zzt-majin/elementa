@@ -1308,6 +1308,34 @@
     "locked": "🔒 再熟練 {n} 關期末考的關卡就能蓋",
     "needCabin": "先蓋好小木屋，才能在房間裡放家具喔！",
     "enter": "🚪 進門",
-    "leave": "🚪 出門"
+    "leave": "🚪 出門",
+    "roomTag": "🏠 我的小木屋",
+    "furnBtn": "✦ 放家具",
+    "furnTitle": "✦ 放家具",
+    "furnLead": "選一樣家具放進房間。每樣家具只有 1 個，放好以後還可以再搬動。",
+    "furnSize": "佔 {w}×{h} 格",
+    "furnPut": "放進房間",
+    "furnMove": "搬動",
+    "furnPlaced": "已經放在房間裡了",
+    "furnTip": "小祕訣：拿著魔杖點一下房間裡的家具，也可以搬動它。",
+    "furnHere": "放在這裡",
+    "rotate": "旋轉（R）",
+    "rotateTouch": "旋轉",
+    "cancel": "取消（Esc）",
+    "cancelTouch": "取消",
+    "furnHint": "用滑鼠或方向鍵移動家具，按 R 旋轉，按空白鍵放下。",
+    "furnHintTouch": "點地板移動家具，按「旋轉」轉方向，再按「放在這裡」。",
+    "spotOk": "這裡可以放！",
+    "spot": {
+      "wall": "家具超出牆壁了，往裡面移一點。",
+      "door": "這裡會擋住門口，換個地方吧。",
+      "furniture": "這裡已經有別的家具了。",
+      "princess": "小公主站在這裡，換個地方或先走開一點。"
+    },
+    "needWand": "先拿出魔杖（裝備或快捷列），才能放家具喔！",
+    "furnDone": "{name}放好了！",
+    "furnMoved": "{name}搬好了！",
+    "cabinCost": "不用木材、石材（期末考複習解鎖）",
+    "cabinHave": "你已經有小木屋了，可以用「調整位置」搬它。"
   }
 }
