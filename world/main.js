@@ -55,7 +55,7 @@ import { createEquip, itemPicture } from './equip.js';
 import { createHotbar } from './hotbar-ui.js';
 import { createMonsterArrows } from './monster-arrows-ui.js';
 import { arrowRules, arrowMarks } from '../engine/monster-arrows.js';
-import { homeRules, homeShare, newUnlocks, unlockRecord, nextGoal, unlockList, hasCabin, furnitureRecord, furniturePlaceRecord, roomLayout, furnRect } from '../engine/home.js'; // 蓋房子（2026-12-16）
+import { homeRules, homeShare, newUnlocks, unlockRecord as homeUnlockRecord, nextGoal, unlockList, hasCabin, furnitureRecord, furniturePlaceRecord, roomLayout, furnRect } from '../engine/home.js'; // 蓋房子（2026-12-16）
 import { examRules, examPhase, levelExamState, scopeOf, examSubjects, examProgress, datesText, afterKey } from '../engine/exam.js'; // 期末考倒數（2026-12-14）
 import { skateRules, trackRules, isBoard, rideBoost, currentBoard, boardState, boardRecord, hasRidden, firstRideRecord, createSkateState, skatePose } from '../engine/skateboard.js';
 import { createSkateboard } from './skateboard3d.js';
@@ -3372,7 +3372,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const list = newUnlocks(examRows(), builds.effective(kid), homeR);
     const now = Date.now();
     list.forEach((code, i) => {
-      const rec = unlockRecord({ code, at: now + i, id: newEntryId(now + i) });
+      const rec = homeUnlockRecord({ code, at: now + i, id: newEntryId(now + i) });
       if (!rec || !builds.add(kid, rec)) return;
       try { hooks.onBuild?.(kid, { ...rec, name: (HM().unlocks || {})[code] || code }); } catch (err) { console.error(err); }
     });
