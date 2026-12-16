@@ -184,13 +184,13 @@ test('暫存待檢核與家長核對結算分數', () => {
 });
 
 // ---------- 4. 實際關卡、12 種題型、學習卡、綜合練習與搶答賽 ----------
-const ALL_BANKS = ['mei-4a-zh-l07', 'mei-4a-zh-l08', 'jie-6a-zh-l07', 'jie-6a-zh-l08', 'jie-6a-zh-l09'];
-const G6_BANKS = ['jie-6a-zh-l07', 'jie-6a-zh-l08', 'jie-6a-zh-l09'];
+const ALL_BANKS = ['mei-4a-zh-l07', 'mei-4a-zh-l08', 'jie-6a-zh-l07', 'jie-6a-zh-l08', 'jie-6a-zh-l09', 'jie-6a-zh-l10', 'jie-6a-zh-l11', 'jie-6a-zh-l12'];
+const G6_BANKS = ['jie-6a-zh-l07', 'jie-6a-zh-l08', 'jie-6a-zh-l09', 'jie-6a-zh-l10', 'jie-6a-zh-l11', 'jie-6a-zh-l12'];
 
 test('教材檔與 25 個四上／六上國語關卡都能零錯誤載入', () => {
   assert.deepEqual(lvErrors, []);
   assert.deepEqual(bkErrors, []);
-  assert.equal(zhLevels.length, 25, '妹妹兩課 10 關＋姐姐三課 15 關，共 25 關');
+  assert.equal(zhLevels.length, 40, '妹妹兩課 10 關＋姐姐六課 30 關，共 40 關');
   for (const id of ALL_BANKS) assert.ok(banks[id], `缺少教材檔 ${id}`);
 });
 
@@ -320,6 +320,10 @@ test('多音字題量專檢：四上與六上各課主多音字句數皆達標',
   assert.ok(countQ('jie-6a-zh-l07', '勞') >= 15, '六上第七課「勞」應至少 15 句');
   for (const ch of ['艾', '枕']) assert.ok(countQ('jie-6a-zh-l08', ch) >= 10, `六上第八課「${ch}」應至少 10 句`);
   for (const ch of ['簸', '否']) assert.ok(countQ('jie-6a-zh-l09', ch) >= 10, `六上第九課「${ch}」應至少 10 句`);
+  for (const ch of ['勾', '靡', '量', '空']) assert.ok(countQ('jie-6a-zh-l10', ch) >= 10, `六上第十課「${ch}」應至少 10 句`);
+  for (const ch of ['處', '似', '背']) assert.ok(countQ('jie-6a-zh-l11', ch) >= 10, `六上第十一課「${ch}」應至少 10 句`);
+  for (const ch of ['長', '重', '倒']) assert.ok(countQ('jie-6a-zh-l12', ch) >= 10, `六上第十二課「${ch}」應至少 10 句`);
+  assert.ok(countQ('jie-6a-zh-l12', '咳') >= 8, '六上第十二課「咳」應至少 8 句');
 });
 
 test('閱讀理解：五課皆為 6 篇各 5 題，且每次測驗隨機抽 1 篇完整文本連答 5 題', () => {
@@ -329,6 +333,9 @@ test('閱讀理解：五課皆為 6 篇各 5 題，且每次測驗隨機抽 1 �
     ['jie-6a-zh-l07', 'jie-6a-zh-l07-04'],
     ['jie-6a-zh-l08', 'jie-6a-zh-l08-04'],
     ['jie-6a-zh-l09', 'jie-6a-zh-l09-04'],
+    ['jie-6a-zh-l10', 'jie-6a-zh-l10-04'],
+    ['jie-6a-zh-l11', 'jie-6a-zh-l11-04'],
+    ['jie-6a-zh-l12', 'jie-6a-zh-l12-04'],
   ];
   for (const [bankId, levelId] of pairs) {
     const rows = sectionItems(banks[bankId], 'reading');
@@ -414,7 +421,7 @@ test('教材資料防呆：改錯字含錯字、寫國字含空格、造句範�
     }
   }
   // 學習屋關 5 句型卡只收精華（5～8 張，不隨題庫 26～28 題暴增）
-  for (const id of ['mei-4a-zh-l07-05', 'mei-4a-zh-l08-05', 'jie-6a-zh-l07-05', 'jie-6a-zh-l08-05', 'jie-6a-zh-l09-05']) {
+  for (const id of ['mei-4a-zh-l07-05', 'mei-4a-zh-l08-05', 'jie-6a-zh-l07-05', 'jie-6a-zh-l08-05', 'jie-6a-zh-l09-05', 'jie-6a-zh-l10-05', 'jie-6a-zh-l11-05', 'jie-6a-zh-l12-05']) {
     const lv = zhLevels.find((l) => l.meta.id === id);
     const cards = buildCards(lv, cardConf);
     assert.ok(cards.length >= 5 && cards.length <= 8, `${id} 學習屋句型卡應維持精華 5～8 張，實際 ${cards.length} 張`);
