@@ -28,7 +28,7 @@ const fill = (s, vals) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String
  * other：公路通到誰的群島（姐妹的稱呼）；breeds：寵物種類代號 → 名字（臺灣土狗），pet 開頭的文字是買寵物的；items：裝備代號 → 名字（飛盤），item 開頭的文字是打開寶箱的。
  * 回傳 [{ id, day: '2026-11-27', title, body, line }]，照時間排好
  */
-export function milestones({ builds = [], plan = [], names = {}, text = {}, timeZone = 'Asia/Taipei', other = '', breeds = {}, login = null, items = {}, crafts = {}, prizes = [] }) {
+export function milestones({ builds = [], plan = [], names = {}, text = {}, timeZone = 'Asia/Taipei', other = '', breeds = {}, login = null, items = {}, crafts = {}, prizes = [], homes = {} }) {
   const out = [];
   // 累計登入 50、100、200…天（login 是 engine/login.js 的 loginRules()；沒給就不算）
   if (login) {
@@ -58,6 +58,16 @@ export function milestones({ builds = [], plan = [], names = {}, text = {}, time
         const d = localDate(b.at, timeZone);
         const vals = { m: d.month, d: d.day };
         out.push({ id: b.key, day: dayOf(d), at: b.at, art: 'gameworld', title: fill(text.gameWorldTitle, vals), body: fill(text.gameWorldBody, vals), line: fill(text.gameWorldDiary, vals) });
+      }
+      continue;
+    }
+    // 期末考複習解鎖小木屋和家具（2026-12-16，engine/home.js）：「12/20 期末考複習得很認真，解鎖了小木屋！」；homes：代號 → 名字
+    if (b.kind === 'item' && b.key.startsWith('home-unlock-')) {
+      const name = homes[b.key.slice('home-unlock-'.length)];
+      if (text.homeTitle && name) {
+        const d = localDate(b.at, timeZone);
+        const vals = { m: d.month, d: d.day, name };
+        out.push({ id: b.key, day: dayOf(d), at: b.at, art: 'craft', title: fill(text.homeTitle, vals), body: fill(text.homeBody, vals), line: fill(text.homeDiary, vals) });
       }
       continue;
     }

@@ -27,8 +27,8 @@ ok(leaksIn([zy, { no: '2', type: '填答', text: '（ ㄔㄨㄥ ）', answers: [
 const { levels } = await loadLevels(root + 'content/levels', (p) => readFile(p, 'utf8'));
 const { banks } = await loadBanks(levels, root + 'content/words', (p) => readFile(p, 'utf8'));
 const cfg = { ...(await json('config/generators/english.json')), ...(await json('config/generators/social.json')), banks };
-// 題庫太小、一定躲不開的關卡（7 個字裡拼 5 個、選擇題再考 3 題），等家長決定怎麼改題目組合
-const KNOWN = new Set(['mei-4a-en-u2-01', 'mei-4a-en-u3-01']);
+// 題庫太小的關卡：妹妹水果、星期各 7 個字，2026-12-16 家長選「甲」改成拼字 4 題＋選擇 3 題，選擇題只考沒拼過的 3 個字（3 個選項）
+const KNOWN = new Set([]);
 const sel = levels.filter((l) => l.meta.make && /^(jie|mei)-\d+a-(zh|en|sci|soc)-/.test(l.meta.id));
 ok(sel.length > 100, '找得到英語、國語、自然、社會的關卡');
 const bad = [];
@@ -42,6 +42,16 @@ for (const l of sel) {
   }
 }
 ok(!bad.length, '每一關都不會露出別題的答案：' + bad.join('；'));
+for (const id of ['mei-4a-en-u2-01', 'mei-4a-en-u3-01']) {
+  const l = levels.find((x) => x.meta.id === id);
+  let ok3 = true;
+  for (let k = 0; k < 40; k++) {
+    const m = materialize(l, { seed: 700 + k, cfg });
+    const ch = m.questions.filter((q) => q.type === '選擇');
+    if (m.questions.length !== 7 || ch.length !== 3 || ch.some((q) => q.options.length !== 3)) ok3 = false;
+  }
+  ok(ok3, id + '：拼字 4 題＋選擇 3 題，選擇題 3 個選項（家長選甲）');
+}
 
 // 綜合練習：姐姐英語 Unit 4（月份拼字＋選字）
 const u4 = levels.filter((l) => /^jie-6a-en-u4-0[12]$/.test(l.meta.id));

@@ -8,9 +8,9 @@ unit: Unit 2 Let's Make Fruit Salad
 unitOrder: 2
 name: 水果單字
 why: 看圖寫出水果的英文（這課學的是複數，字尾都要加 s）
-minutes: 8
+minutes: 7
 order: 1
 bank: mei-4a-en-u2
-make: en-pic-spell*5, en-pic-choose*3
+make: en-pic-spell*4, en-pic-choose*3
 cards: fruits, extras
 ---

@@ -8,9 +8,9 @@ unit: Unit 3 A Fun Day
 unitOrder: 4
 name: 星期單字與縮寫
 why: 記熟 Sunday 到 Saturday 的縮寫和拼法（特別注意 Wed-nes-day 與 Thursday），字首一定要大寫
-minutes: 8
+minutes: 7
 order: 1
 bank: mei-4a-en-u3
-make: en-day-spell*5, en-day-choose*3
+make: en-day-spell*4, en-day-choose*3
 cards: days, extras
 ---

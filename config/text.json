@@ -483,6 +483,9 @@
     "gameWorldTitle": "恭喜開啟遊戲世界！",
     "gameWorldBody": "魔法任意門打開囉！現在可以穿過任意門，傳送到夢幻 3D 遊樂園玩大老二囉！",
     "gameWorldDiary": "{m}/{d} 開啟魔法任意門，解鎖遊戲世界！",
+    "homeTitle": "解鎖{name}！",
+    "homeBody": "期末考的關卡複習得很認真，現在可以拿魔杖蓋{name}了！",
+    "homeDiary": "{m}/{d} 期末考複習得很認真，解鎖了{name}！",
     "news": "更新公告",
     "loginCount": "累計登入 {n} 天",
     "loginStreak": "連續第 {n} 天",
@@ -1286,5 +1289,17 @@
     "seaOffDiary": "{m}/{d} 把{species}{name}放回大海了。",
     "seaTiredBubble": "沒力氣……",
     "seaBellTired": "🌊 海洋寵物沒力氣上岸……木材和石材不夠了，快去砍樹、撿石頭吧！"
+  },
+  "home": {
+    "_說明": "小木屋和房間家具（2026-12-16，engine/home.js、config/home.json、docs/蓋房子.md）。unlocks：解鎖代號的名字；furniture：房間裡每樣家具的名字。{n} 是還差幾關、{name} 是名字、{good}／{total} 是熟練幾關／共幾關。",
+    "unlocks": { "cabin": "小木屋", "desk": "書桌和椅子", "bed": "床", "sofa": "沙發和沙發桌", "kitchen": "廚房", "bath": "浴室" },
+    "furniture": { "desk": "書桌和椅子", "bed": "床", "sofa": "沙發", "coffee": "沙發桌", "kitchen": "廚房", "bath": "浴室" },
+    "goal": "🏠 再熟練 {n} 關期末考的關卡，就能蓋{name}！",
+    "allOpen": "🏠 小木屋和家具全部解鎖了，好厲害！",
+    "progress": "期末考的關卡熟練 {good}／{total} 關",
+    "locked": "🔒 再熟練 {n} 關期末考的關卡就能蓋",
+    "needCabin": "先蓋好小木屋，才能在房間裡放家具喔！",
+    "enter": "🚪 進門",
+    "leave": "🚪 出門"
   }
 }
