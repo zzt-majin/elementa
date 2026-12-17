@@ -293,9 +293,10 @@
     "drink": "買飲料・{name}"
   },
   "exam": {
-    "_說明": "期末考倒數（2026-12-14，config/exam.json、engine/exam.js）。{name} 是考試名稱（期末考），{n} 是還有幾天，{dates} 是考試日期，{scope} 是這一科的範圍。",
+    "_說明": "期末考倒數（2026-12-14，config/exam.json、engine/exam.js）。{name} 是考試名稱（期末考），{n} 是還有幾天，{dates} 是考試日期，{scope} 是這一科的範圍。bigNote：倒數期間寫在「還有 N 天」下面、一樣大的字（2026-12-17 家長要的）。",
     "kicker": "📅 {name}倒數",
     "daysLeft": "還有 {n} 天",
+    "bigNote": "期末考前所有關卡都要熟練喔",
     "today": "今天考試，加油！",
     "lastDay": "最後一天，加油！",
     "between": "考試中，加油！",

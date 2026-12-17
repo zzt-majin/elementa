@@ -218,7 +218,9 @@ export function createNews({ dialog, text = {} }) {
    */
   function exam(v, onPick, onDone) {
     let picked = '';
-    const nodes = [el('p', 'exam-kicker', v.kicker), el('h2', 'exam-big', v.big), el('p', 'exam-dates', v.dates)];
+    const nodes = [el('p', 'exam-kicker', v.kicker), el('h2', 'exam-big', v.big)];
+    if (v.bigNote) nodes.push(el('p', 'exam-big exam-big-note', v.bigNote)); // 2026-12-17：和「還有 N 天」一樣大
+    nodes.push(el('p', 'exam-dates', v.dates));
     if (v.schedule) nodes.push(el('p', 'exam-sched', v.schedule));
     if (v.rows.length) {
       const box = el('div', 'login-prog exam-prog');

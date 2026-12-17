@@ -3407,6 +3407,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       phase: ph.phase,
       kicker: fill(T.kicker, vals),
       big,
+      bigNote: ph.phase === 'before' ? (T.bigNote || '') : '',
       dates: fill(T.datesLine, vals),
       schedule: sched ? fill(T.scheduleToday, { subjects: sched }) : '',
       body: ph.phase === 'after' ? fill(T.afterBody, vals) : ph.lock ? fill(T.lockHint, vals) : '',
