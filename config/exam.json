@@ -17,7 +17,7 @@
       "數學": { "label": "第 5～8 單元（兩量關係～怎樣解題）", "levels": ["jie-6a-math-unit-11", "jie-6a-math-unit-12", "jie-6a-math-unit-13", "jie-6a-math-unit-18", "jie-6a-math-unit-22", "jie-6a-math-unit-23", "jie-6a-math-unit-19", "jie-6a-math-unit-20", "jie-6a-math-unit-21", "jie-6a-math-u6", "jie-6a-math-u7", "jie-6a-math-u8"] }
     },
     "妹妹": {
-      "國語": { "label": "第 7～12 課", "levels": ["mei-4a-zh-l07", "mei-4a-zh-l08", "mei-4a-zh-l09", "mei-4a-zh-l10", "mei-4a-zh-l11", "mei-4a-zh-l12"] },
+      "國語": { "label": "第 7～12 課", "levels": ["mei-4a-zh-l07", "mei-4a-zh-l08", "mei-4a-zh-l09", "mei-4a-zh-l10", "mei-4a-zh-l11", "mei-4a-zh-l12", "mei-4a-zh-r712"] },
       "英語": { "label": "Unit 3、Unit 4、Review 2", "levels": ["mei-4a-en-u3", "mei-4a-en-u4", "mei-4a-en-r2"] },
       "社會": { "label": "第三、四單元", "levels": ["mei-4a-soc-u3", "mei-4a-soc-u4"] },
       "自然": { "label": "第三、四單元", "levels": ["mei-4a-sci-u3", "mei-4a-sci-u4"] },

@@ -190,7 +190,7 @@ const G6_BANKS = ['jie-6a-zh-l07', 'jie-6a-zh-l08', 'jie-6a-zh-l09', 'jie-6a-zh-
 test('教材檔與 25 個四上／六上國語關卡都能零錯誤載入', () => {
   assert.deepEqual(lvErrors, []);
   assert.deepEqual(bkErrors, []);
-  assert.equal(zhLevels.length, 60, '妹妹六課 30 關＋姐姐六課 30 關，共 60 關');
+  assert.equal(zhLevels.length, 63, '妹妹六課 30 關＋姐姐六課 30 關＋妹妹總複習 3 關，共 63 關');
   for (const id of ALL_BANKS) assert.ok(banks[id], `缺少教材檔 ${id}`);
 });
 
@@ -439,5 +439,80 @@ test('教材資料防呆：改錯字含錯字、寫國字含空格、造句範�
     assert.ok(cards.length >= 5 && cards.length <= 8, `${id} 學習屋句型卡應維持精華 5～8 張，實際 ${cards.length} 張`);
   }
 });
+
+// ---------- 6. 第 7～12 課總複習（2026-12-17，家長 ok 方案 B：每人 3 關，跨課題目寫在 *-zh-r712.md） ----------
+const REVIEW = [
+  { bank: 'mei-4a-zh-r712', kid: '妹妹', types: ['zh-poly-choose', 'zh-usage-choose', 'zh-similar-choose', 'zh-typo-choose', 'zh-word-choose', 'zh-synant-choose', 'zh-reading-choose'] },
+];
+const REVIEW_TARGETS = { 'zh-poly-choose': 40, 'zh-usage-choose': 20, 'zh-similar-choose': 40, 'zh-typo-choose': 30, 'zh-word-choose': 50, 'zh-synant-choose': 30, 'zh-reading-choose': 30 };
+for (const R of REVIEW) {
+  test(`${R.bank}：總複習教材檔各題型題數夠、題目合格`, () => {
+    const bank = banks[R.bank];
+    assert.ok(bank, '缺少教材檔 ' + R.bank);
+    for (const type of R.types) {
+      const rng = createRng(R.bank.length * 31 + type.length * 7);
+      const seen = new Set();
+      for (let i = 0; i < 1500; i++) {
+        const q = generateQuestion(type, rng, { bank });
+        assert.equal(q.lang, 'zh');
+        assert.ok(q.text && q.tip, `${type} 缺題目或解析`);
+        const right = q.options.filter((o) => o.correct);
+        assert.equal(right.length, 1, `${type} 正確選項要剛好 1 個：${q.text}`);
+        assert.ok(q.options.length >= 3, `${type} 選項太少（${q.options.length}）：${q.text}`);
+        assert.equal(new Set(q.options.map((o) => o.text)).size, q.options.length, `${type} 選項重複：${q.text}`);
+        seen.add(q.text);
+      }
+      assert.ok(seen.size >= REVIEW_TARGETS[type], `${R.bank} / ${type} 只有 ${seen.size} 題，目標 ${REVIEW_TARGETS[type]}`);
+    }
+  });
+
+  test(`${R.bank}：資料自己對得起來（多音字答案、改錯字、形近字、閱讀 6 篇×5 題）`, () => {
+    const bank = banks[R.bank];
+    for (const it of sectionItems(bank, 'poly')) {
+      const zys = it.cols.slice(1).map((c) => (c.match(/^([^=]+)=/) || [])[1]).filter(Boolean).map(normalizeZhuyin);
+      assert.ok(zys.length >= 2, `多音字「${it.cols[0]}」讀音不足`);
+      for (const raw of String(it.opts.q || '').split(';;').map((s) => s.trim()).filter(Boolean)) {
+        const [sent, ans] = raw.split('=>').map((s) => s.trim());
+        assert.ok(zys.includes(normalizeZhuyin(ans)), `多音字「${it.cols[0]}」答案 ${ans} 不在讀音裡：${sent}`);
+        assert.ok(sent.includes('「' + it.cols[0] + '」'), `多音字句子要用「」標出「${it.cols[0]}」：${sent}`);
+      }
+    }
+    for (const it of sectionItems(bank, 'typo')) {
+      const [sent, bad, good] = it.cols;
+      assert.equal(sent.split(bad).length - 1, 1, `改錯字句子裡「${bad}」要剛好出現 1 次：${sent}`);
+      assert.notEqual(bad, good);
+    }
+    for (const it of sectionItems(bank, 'similar')) {
+      const [, sent, right] = it.cols;
+      assert.ok(sent.includes('＿＿') && !sent.includes('＿＿＿'), `形近字句子空格要寫「＿＿」：${sent}`);
+      assert.ok(!String(it.opts.wrong).split(';;').includes(right), `形近字干擾字不能是答案：${sent}`);
+    }
+    for (const it of sectionItems(bank, 'usage')) {
+      const wrongs = String(it.opts.wrong).split(';;');
+      assert.ok(wrongs.length >= 3 && !wrongs.includes(it.cols[2]), `字音比較干擾項有問題：${it.cols[1]}`);
+    }
+    for (const it of sectionItems(bank, 'words')) assert.ok(it.cols[1] && it.cols[2] && it.opts.cat && it.opts.ctx, `語詞「${it.cols[0]}」缺注音、釋義或情境句`);
+    const byTitle = new Map();
+    for (const r of sectionItems(bank, 'reading')) byTitle.set(r.cols[0], (byTitle.get(r.cols[0]) || 0) + 1);
+    assert.equal(byTitle.size, 6, '期末模擬閱讀要 6 篇');
+    for (const [t, n] of byTitle) assert.equal(n, 5, `〈${t}〉要 5 題`);
+  });
+
+  test(`${R.bank}：3 關都在期末考範圍，出題全對拿滿分、閱讀 5 題同一篇`, () => {
+    const lv = zhRaw.filter((l) => l.meta.bank === R.bank);
+    assert.equal(lv.length, 3, `${R.kid}總複習要 3 關`);
+    for (const l of lv) {
+      assert.equal(l.meta.kid, R.kid);
+      assert.equal(String(l.meta.unitOrder), '13');
+      for (let seed = 1; seed <= 25; seed++) {
+        const mat = materialize(l, { seed: 500 + seed, cfg: { banks } });
+        const s = createSession(mat, { now: 1000 });
+        mat.questions.forEach((q, i) => setAnswer(s, q.options.findIndex((o) => o.correct), i));
+        assert.equal(grade(s, mat, { now: 30000 }).score, mat.questions.length, `${l.meta.id}（seed ${seed}）全對要滿分`);
+        if (l.meta.id.endsWith('-03')) assert.equal(new Set(mat.questions.map((q) => q.passageTitle)).size, 1);
+      }
+    }
+  });
+}
 
 console.log(`chinese: ${passed} 項通過`);
