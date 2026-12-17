@@ -145,6 +145,10 @@
     "sci-mirror-angle": "鏡子夾角",
     "sci-hardness": "礦物硬度",
     "sci-magnet": "電磁鐵實驗",
+    "sci-circuit-light": "看圖：燈泡會不會亮",
+    "sci-circuit-cell": "看圖：電池串聯和並聯",
+    "sci-circuit-bulb": "看圖：燈泡串聯和並聯",
+    "sci-circuit-motor": "看圖：小馬達電路",
     "soc-scale": "比例尺",
     "soc-map": "看地圖",
     "soc-reading": "社會閱讀"

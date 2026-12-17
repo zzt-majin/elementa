@@ -9,9 +9,11 @@
 //       5. sci-mirror-angle：兩面鏡子夾角成像數（動態出不同夾角 360÷夾角-1 與平行無限多、調角增減推理）
 //       6. sci-hardness：礦物硬度刻劃推理（教材檔 ## hardness：礦物 | 莫氏硬度；誰留刮痕、甲乙丙排硬度、四種裡最硬最軟）
 //       7. sci-magnet：電磁鐵實驗推理（四組線圈比磁力、只改一個變因、用指北針判斷磁極和電池反接）
+//       8. sci-circuit-light／cell／bulb／motor：看圖電路題（程式畫電路圖，在 circuit.js、circuit-svg.js）
 //   - 純邏輯，不碰 DOM，瀏覽器和 Node 都能測。
 import { retry } from './math.js'; // 用數學出題的 retry，generateQuestion 才認得、會換亂數重來（2026-12-08 修正）
 import { sectionItems } from '../words.js';
+import { CIRCUIT_TYPES } from './circuit.js'; // 四上第四單元看圖電路題（2026-12-17）
 
 const list = (s) => String(s || '').split(';;').map((x) => x.trim()).filter(Boolean);
 const pick = (rng, arr) => { if (!arr.length) retry(); return arr[rng.int(0, arr.length - 1)]; };
@@ -341,6 +343,7 @@ export const SCIENCE_TYPES = {
   'sci-mirror-angle': sciMirrorAngle,
   'sci-hardness': sciHardness,
   'sci-magnet': sciMagnet,
+  ...CIRCUIT_TYPES,
 };
 for (let i = 1; i <= 6; i++) {
   SCIENCE_TYPES[`sci-mcq-${i}`] = makeMcq(`mcq-${i}`);

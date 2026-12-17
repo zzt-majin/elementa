@@ -60,6 +60,7 @@ ok(!idInScope('jie-6a-math-unit-1', scopeOf('姐姐', '數學', R).levels) && id
 ok(st('mei-4a-math-unit-01') === 'out' && st('mei-4a-math-unit-04') === 'out' && st('mei-4a-math-unit-05') === 'in', '妹妹數學：第 1～4 單元鎖，除以三位數（unit-05）在範圍內');
 ok(['u6-01', 'u6-03', 'u7-02', 'u8-03', 'u9-01', 'u10-01', 'u10-02'].every((c) => st('mei-4a-math-' + c) === 'in'), '妹妹數學第 6～10 單元新關卡在範圍內');
 ok(index.filter((f) => f.startsWith('mei-4a-math-')).filter((f) => st(f.replace(/\.md$/, '')) === 'in').length === 14, '妹妹數學範圍內共 14 關（unit-05＋新的 13 關）');
+ok(index.filter((f) => f.startsWith('mei-4a-sci-')).filter((f) => st(f.replace(/\.md$/, '')) === 'in').length === 10, '妹妹自然第三、四單元 10 關都在範圍內');
 ok(levelExamState(meta('jie-6a-en-unit-01'), examPhase(tw(2026, 12, 13), R), R) === '' && levelExamState(meta('jie-6a-en-unit-01'), examPhase(tw(2027, 1, 14), R), R) === '', '還沒開始鎖、考完以後：全部照常');
 ok(levelExamState(null, lock, R) === '', '沒有關卡資料不會壞');
 ok(index.filter((f) => f.endsWith('.md')).some((f) => meta(f.replace(/\.md$/, '')) && st(f.replace(/\.md$/, '')) === 'in'), '現在的關卡裡有範圍內的');
