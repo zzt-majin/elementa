@@ -1351,6 +1351,11 @@ body.test-mode .salon-back { padding-bottom: 62px; }
 .hot-on .hint { bottom: 74px; }
 .hot-on .enter { bottom: 122px; }
 .hot-on .putaway-btn.low { bottom: 80px; }
+/* 測試模式：底部有「測試模式」列（約 54px 高），快捷列和它上面的東西往上移，不被蓋住（2026-12-17 家長試玩意見） */
+body.test-mode .hotbar { bottom: 72px; }
+body.test-mode .hot-on .hint, body.test-mode.hot-on .hint { bottom: 136px; }
+body.test-mode .hot-on .enter, body.test-mode.hot-on .enter { bottom: 184px; }
+body.test-mode .hot-on .putaway-btn.low, body.test-mode.hot-on .putaway-btn.low { bottom: 142px; }
 @media (pointer: coarse) {
   .hotbar { left: 10px; transform: none; max-width: calc(100% - 140px); flex-wrap: wrap; }
   .hot-slot { width: 46px; height: 46px; }
