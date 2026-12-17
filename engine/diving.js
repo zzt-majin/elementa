@@ -12,10 +12,15 @@
 //   寶箱：海上隨機浮出（最多 chest.max 個），碰到就打開，一半機率歐巴幣、一半寶石（五種平均），數量 chest.min～chest.max 之間。
 //     紀錄：kind 'place'、key 'dive-box-<base36時間>'、coins 或 gems 是拿到的數量 → diveBonuses() 轉成錢包的收入。
 //   日記：第一次潛水 kind 'place'、key 'play-diving'；第一次開寶箱看第一筆 dive-box-。
+//   換顏色（2026-12-17 家長 ok）：造型室「🤿 潛水衣」頁，palettes 12 組（suit、stripe、tank、goggle），要先領潛水衣。
+//     價錢和換公主造型一樣（salon.json 的 price：coins 歐巴幣＋gemCount 顆隨機寶石）。
+//     紀錄：kind 'look'、key 'suit-<base36時間>-<第幾組>'（和滑板的 sk8- 一樣，不用改 Apps Script）。
 import { dayOf } from './exam.js';
 import { homeShare, needFor } from './home.js';
 import { effectiveBuilds } from './build.js';
 import { edgeR } from './island-shape.js';
+import { canAfford } from './economy.js';
+import { salonRules, nextGemForSalon } from './salon.js';
 
 export const DIVE_CODE = 'diving';
 export const FIRST_DIVE_KEY = 'play-diving';
@@ -24,6 +29,10 @@ export const BOX_PREFIX = 'dive-box-';
 const O2_KEY = /^dive-o2-(\d{8})-[0-9a-z]{1,12}$/;
 const BOX_KEY = /^dive-box-[0-9a-z]{1,12}$/;
 const LOGIN_KEY = /^login-(?:wait-)?(\d{8})$/;
+export const SUIT_KEY_PREFIX = 'suit-';
+const SUIT_KEY = /^suit-([0-9a-z]{1,10})-(\d{1,2})$/;
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const DEFAULT_SUIT = Object.freeze({ name: '海洋藍', suit: '#1e6fd9', stripe: '#ff8fb1', tank: '#ffd166', goggle: '#7fd8ff' });
 
 export const DIVE_DEFAULTS = Object.freeze({
   share: 0.5, perDay: 180, cap: 900, warnAt: 30, saveEvery: 30, swim: 1.2,
@@ -75,6 +84,19 @@ export function diveRules(raw = {}) {
       touch: num(c.touch, C.touch, 0.3, 10),
       firstAfter: num(c.firstAfter, C.firstAfter, 0, 600),
     },
+    palettes: (() => {
+      const list = (Array.isArray(r.palettes) ? r.palettes : [])
+        .filter((p) => isObj(p) && HEX.test(String(p.suit)))
+        .slice(0, 40)
+        .map((p) => ({
+          name: String(p.name || ''),
+          suit: p.suit,
+          stripe: HEX.test(String(p.stripe)) ? p.stripe : DEFAULT_SUIT.stripe,
+          tank: HEX.test(String(p.tank)) ? p.tank : DEFAULT_SUIT.tank,
+          goggle: HEX.test(String(p.goggle)) ? p.goggle : DEFAULT_SUIT.goggle,
+        }));
+      return list.length ? list : [{ ...DEFAULT_SUIT }];
+    })(),
   };
 }
 
@@ -350,4 +372,55 @@ export function swimPose(state, dt, speed = 0) {
     elbowRZ: -0.1,
     blink: false,
   };
+}
+
+// ---------- 潛水衣顏色（造型室，2026-12-17） ----------
+/** 建設本的一筆是不是換潛水衣顏色；是的話回傳第幾組，不是回傳 -1 */
+export function suitColorOf(b) {
+  if (!b || b.kind !== 'look' || typeof b.key !== 'string') return -1;
+  const m = SUIT_KEY.exec(b.key);
+  return m ? Number(m[2]) : -1;
+}
+/** 換過幾次潛水衣顏色（照時間） */
+export function suitColorHistory(builds) {
+  return effectiveBuilds(Array.isArray(builds) ? builds : []).filter((b) => suitColorOf(b) >= 0).sort((a, b) => a.at - b.at);
+}
+/** 現在是第幾組（最後一次換的；沒換過是 0；超過組數也回 0） */
+export function currentSuitColor(builds, rules = diveRules()) {
+  const h = suitColorHistory(builds);
+  const n = h.length ? suitColorOf(h[h.length - 1]) : 0;
+  return n >= 0 && n < rules.palettes.length ? n : 0;
+}
+/** 現在穿的顏色（給 3D 和小圖用）：{ suit, stripe, tank, goggle } */
+export function suitColors(builds, rules = diveRules()) {
+  const { name, ...c } = rules.palettes[currentSuitColor(builds, rules)] || DEFAULT_SUIT; // eslint-disable-line no-unused-vars
+  return c;
+}
+/** 換一次顏色的價錢：和換公主造型一樣，隨機寶石照換潛水衣顏色的次數輪 */
+export function suitColorPrice({ kid = '', builds = [], salon } = {}) {
+  const r = salon || salonRules({});
+  const count = suitColorHistory(builds).length;
+  const gemCode = nextGemForSalon({ kid: kid + '|suit', count, rules: r });
+  const gemCount = r.price.gemCount;
+  return { coins: r.price.coins, gems: gemCount > 0 && gemCode ? { [gemCode]: gemCount } : {}, gemCode, gemCount, count };
+}
+/** 造型室「潛水衣」能不能換：'locked'（沒登入）、'notOwned'（還沒領潛水衣）、'ready'、'short'（short 是還差多少） */
+export function suitColorState({ kid = '', wallet = { coins: 0, gems: {} }, builds = [], salon } = {}) {
+  const price = suitColorPrice({ kid, builds, salon });
+  if (!kid) return { state: 'locked', price, short: { coins: 0, gems: {} } };
+  if (!hasSuit(builds)) return { state: 'notOwned', price, short: { coins: 0, gems: {} } };
+  const check = canAfford({ coins: wallet?.coins || 0, gems: wallet?.gems || {} }, price);
+  return { state: check.ok ? 'ready' : 'short', price, short: check.short };
+}
+/** 換潛水衣顏色的建設本紀錄；existing 裡有同樣的 key 就把時間往後挪 1 毫秒 */
+export function suitColorRecord({ id, at = Date.now(), palette, price, rules = diveRules(), existing = [] } = {}) {
+  const n = Math.floor(Number(palette));
+  if (!(n >= 0 && n < rules.palettes.length && n < 100)) return null;
+  const used = new Set((Array.isArray(existing) ? existing : []).map((b) => b?.key));
+  let t = Math.floor(Number(at)) || Date.now();
+  let key = SUIT_KEY_PREFIX + t.toString(36) + '-' + n;
+  while (used.has(key)) { t += 1; key = SUIT_KEY_PREFIX + t.toString(36) + '-' + n; }
+  const gems = {};
+  for (const [k, v] of Object.entries(isObj(price?.gems) ? price.gems : {})) { const g = Math.floor(Number(v)); if (g > 0) gems[k] = g; }
+  return { id: String(id || ''), at: t, kind: 'look', key, coins: Math.max(0, Math.floor(Number(price?.coins)) || 0), gems };
 }

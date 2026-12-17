@@ -14,6 +14,21 @@
     "enterOut": 2.5,
     "swimY": -1.05,
     "rescue": { "rise": 0.7, "lift": 0.9, "carry": 2.2, "down": 0.7 },
+    "_palettes說明": "造型室換潛水衣顏色（2026-12-17 家長 ok）：12 組，suit 潛水衣、stripe 條紋和蛙鞋、tank 氧氣筒、goggle 蛙鏡鏡片（鏡帶固定深色）。第 1 組是原本的樣子。要先領潛水衣才能換；價錢照 config/salon.json 的 price（和換公主造型一樣）。",
+    "palettes": [
+      { "name": "海洋藍", "suit": "#1e6fd9", "stripe": "#ff8fb1", "tank": "#ffd166", "goggle": "#7fd8ff" },
+      { "name": "櫻花粉", "suit": "#ff8fb1", "stripe": "#ffffff", "tank": "#ffd166", "goggle": "#ffc2d6" },
+      { "name": "薄荷綠", "suit": "#3cc8a0", "stripe": "#ffffff", "tank": "#ff9f68", "goggle": "#b8f5e4" },
+      { "name": "薰衣草紫", "suit": "#9b7be0", "stripe": "#ffd166", "tank": "#ffffff", "goggle": "#d9c9ff" },
+      { "name": "珊瑚橘", "suit": "#ff7f50", "stripe": "#ffffff", "tank": "#4fc3f7", "goggle": "#ffe0b2" },
+      { "name": "檸檬黃", "suit": "#ffd23f", "stripe": "#1e6fd9", "tank": "#ffffff", "goggle": "#fff59d" },
+      { "name": "深海黑", "suit": "#263238", "stripe": "#7fd8ff", "tank": "#ff8fb1", "goggle": "#7fd8ff" },
+      { "name": "草莓紅", "suit": "#e2483d", "stripe": "#ffffff", "tank": "#ffd166", "goggle": "#ffcdd2" },
+      { "name": "海豚灰", "suit": "#8ea4b8", "stripe": "#6cb8ff", "tank": "#ffffff", "goggle": "#cfe8ff" },
+      { "name": "熱帶彩虹", "suit": "#2ec4b6", "stripe": "#ff9f1c", "tank": "#e71d36", "goggle": "#ffbf69" },
+      { "name": "星空藍", "suit": "#283c86", "stripe": "#ffd700", "tank": "#c0c0ff", "goggle": "#9fb3ff" },
+      { "name": "美人魚", "suit": "#20b2aa", "stripe": "#b388ff", "tank": "#ffd1f2", "goggle": "#a7ffeb" }
+    ],
     "chest": { "max": 3, "every": [25, 40], "firstAfter": 6, "near": [8, 22], "min": 5, "most": 15, "gemShare": 0.5, "touch": 1.8 }
   },
   "skateboard": {

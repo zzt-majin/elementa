@@ -20,7 +20,7 @@ import { clockText, msToNextMinute } from './clock.js';
 import { createCalendar } from './calendar.js';
 import { createPhoneUi } from './phone.js';
 import { milestones } from '../engine/diary.js';
-import { diveRules, suitState, claimRecord as diveClaimRecord, hasSuit, o2Status, o2Record, rollChest, boxRecord, diveBonuses, diveFirsts, firstDiveRecord, clockText as o2Clock, DIVE_CODE } from '../engine/diving.js'; // 潛水衣（2026-12-17）
+import { diveRules, suitState, claimRecord as diveClaimRecord, hasSuit, o2Status, o2Record, rollChest, boxRecord, diveBonuses, diveFirsts, firstDiveRecord, clockText as o2Clock, DIVE_CODE, suitColors, currentSuitColor, suitColorState, suitColorRecord } from '../engine/diving.js'; // 潛水衣（2026-12-17）
 import { createDiveMode } from './dive-mode.js';
 import { petRules, ownedPets, petFees, feeSpends, shopState, petRecord, dailyFee, isHungry, pendingGift, giftRecord, petMax, slotState, slotRecord, recolorState, lookRecord, paletteSet, recolored, petPalettes, isDragon, breedFee } from '../engine/pets.js';
 import { loginRules, loginSummary, loginRecord, loginKey, nextReward, loginStatus, waitRecord, waitKey } from '../engine/login.js';
@@ -1458,7 +1458,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     text: DV,
     walker,
     model: princessModel,
-    gearColors: itemOf(DIVE_CODE)?.colors || {},
+    gearColors: () => ({ ...(itemOf(DIVE_CODE)?.colors || {}), ...(kid ? suitColors(builds.effective(kid), diveR) : {}) }), // 造型室換的顏色（2026-12-17）
     goddess: toyConf.goddess,
     body: Number(av.body) || 0.35,
     lands: () => (area?.grounds || []).filter((g) => g.type === 'circle' && g.island),
@@ -1894,7 +1894,27 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       onApply: (draft) => applySalonStyle(draft),
       onSwitchShopTab: (t) => openShop(t),
       board: boardNow(),
+      suit: suitNow(),
     };
+  }
+  /** 造型室「🤿 潛水衣」頁（2026-12-17）：換潛水衣、氧氣筒、蛙鏡的顏色，價錢和換公主造型一樣；要先領潛水衣 */
+  function suitNow() {
+    if (!kid) return null;
+    const list = builds.effective(kid);
+    return { ...suitColorState({ kid, wallet: walletOf(kid), builds: list, salon: salonConf }), owned: hasSuit(list), pct: Math.round(diveR.share * 100), current: currentSuitColor(list, diveR), palettes: diveR.palettes, base: itemOf(DIVE_CODE)?.colors || {}, onApply: (i) => applySuitColor(i) };
+  }
+  function applySuitColor(i) {
+    if (!kid) return false;
+    const list = builds.effective(kid);
+    if (i === currentSuitColor(list, diveR)) return false;
+    const st = suitColorState({ kid, wallet: walletOf(kid), builds: list, salon: salonConf });
+    if (st.state !== 'ready') return false;
+    const rec = suitColorRecord({ id: newEntryId(), at: Date.now(), palette: i, price: st.price, rules: diveR, existing: list });
+    if (!rec || !builds.add(kid, rec)) return false;
+    try { hooks.onBuild?.(kid, { ...rec, name: SL().suitSheet || '換潛水衣顏色' }); } catch (err) { console.error(err); }
+    showWallet();
+    hud.flash(testMode ? (SL().suitDoneTest || '') : (SL().suitDone || ''), 5000);
+    return true;
   }
   /** 造型室「🛹 滑板」頁（2026-12-13）：換板面和輪子的顏色，價錢和換公主造型一樣 */
   function boardNow() {

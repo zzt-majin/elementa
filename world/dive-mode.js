@@ -20,7 +20,7 @@ const ease = (k) => k * k * (3 - 2 * k);
 const lerp = (a, b, k) => a + (b - a) * k;
 
 /**
- * ctx = { scene, root（#hud）, rules（diveRules）, text()（text.json 的 dive）, walker, model（小公主）, gearColors,
+ * ctx = { scene, root（#hud）, rules（diveRules）, text()（text.json 的 dive）, walker, model（小公主）, gearColors（顏色物件或回傳顏色的函式）,
  *         goddess（toys.json 的 goddess）, body（小公主身體半徑）,
  *         lands()（走得到的島：walk.js 的 circle grounds）, islands()（所有的島，算外圈邊界、擋住還沒蓋橋的島）,
  *         o2Left()（現在剩幾秒）, saveO2(sec), openChest()（回傳要跳的字）, firstDive(), flash(text, ms), onChange(on), landY() }
@@ -28,7 +28,8 @@ const lerp = (a, b, k) => a + (b - a) * k;
 export function createDiveMode(ctx) {
   const R = ctx.rules;
   const T = () => ctx.text() || {};
-  const gear = createDiveGear(ctx.model, ctx.gearColors);
+  const gearColors = () => (typeof ctx.gearColors === 'function' ? ctx.gearColors() : ctx.gearColors) || {}; // 造型室可以換顏色（2026-12-17）
+  const gear = createDiveGear(ctx.model, gearColors());
   const bubbles = createBubbles(ctx.scene);
   const swim = createSwimState();
 
@@ -104,6 +105,7 @@ export function createDiveMode(ctx) {
     clock = createO2Clock(left, R);
     timer = createChestTimer(Math.random, R);
     o2Now = left;
+    try { gear.paint(gearColors()); } catch (err) { console.error(err); }
     gear.wear(true);
     box.hidden = false;
     showO2(left);

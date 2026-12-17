@@ -45,6 +45,22 @@ export function boardPicture(c = {}, size = 64) {
   svg.append(g);
   return svg;
 }
+/** 潛水衣的小圖（2026-12-17）：後面一支氧氣筒、前面一副蛙鏡；c = { suit, stripe, tank, goggle, strap }，造型室也用 */
+export function divePicture(c = {}, size = 64) {
+  const svg = svgEl('svg', { viewBox: '0 0 64 64', width: size, height: size, 'aria-hidden': 'true', class: 'item-pic' });
+  svg.append(
+    svgEl('rect', { x: 23, y: 6, width: 18, height: 34, rx: 9, fill: c.tank || '#ffd166', stroke: '#c9971a', 'stroke-width': 2 }),
+    svgEl('rect', { x: 29, y: 2, width: 6, height: 6, rx: 1.5, fill: c.strap || '#263238' }),
+    svgEl('path', { d: 'M6 40 Q32 26 58 40', fill: 'none', stroke: c.strap || '#263238', 'stroke-width': 4, 'stroke-linecap': 'round' }),
+    svgEl('rect', { x: 8, y: 36, width: 48, height: 22, rx: 11, fill: c.suit || '#1e6fd9' }),
+    svgEl('ellipse', { cx: 21, cy: 47, rx: 9, ry: 7.5, fill: c.goggle || '#7fd8ff', stroke: c.strap || '#263238', 'stroke-width': 2.5 }),
+    svgEl('ellipse', { cx: 43, cy: 47, rx: 9, ry: 7.5, fill: c.goggle || '#7fd8ff', stroke: c.strap || '#263238', 'stroke-width': 2.5 }),
+    svgEl('ellipse', { cx: 18, cy: 44, rx: 2.5, ry: 2, fill: '#ffffff', opacity: 0.85 }),
+    svgEl('ellipse', { cx: 40, cy: 44, rx: 2.5, ry: 2, fill: '#ffffff', opacity: 0.85 }),
+    svgEl('rect', { x: 29, y: 45, width: 6, height: 4, rx: 2, fill: c.stripe || '#ff8fb1' }),
+  );
+  return svg;
+}
 export function itemPicture(item, size = 64) {
   const c = item?.colors || {};
   const svg = svgEl('svg', { viewBox: '0 0 64 64', width: size, height: size, 'aria-hidden': 'true', class: 'item-pic' });
@@ -60,21 +76,7 @@ export function itemPicture(item, size = 64) {
     return svg;
   }
   if (item?.code === 'skateboard') return boardPicture(c, size); // 滑板（2026-12-13）
-  if (item?.type === 'dive') {
-    // 潛水衣（2026-12-17）：後面一支氧氣筒、前面一副蛙鏡
-    svg.append(
-      svgEl('rect', { x: 23, y: 6, width: 18, height: 34, rx: 9, fill: c.tank || '#ffd166', stroke: '#c9971a', 'stroke-width': 2 }),
-      svgEl('rect', { x: 29, y: 2, width: 6, height: 6, rx: 1.5, fill: c.strap || '#263238' }),
-      svgEl('path', { d: 'M6 40 Q32 26 58 40', fill: 'none', stroke: c.strap || '#263238', 'stroke-width': 4, 'stroke-linecap': 'round' }),
-      svgEl('rect', { x: 8, y: 36, width: 48, height: 22, rx: 11, fill: c.suit || '#1e6fd9' }),
-      svgEl('ellipse', { cx: 21, cy: 47, rx: 9, ry: 7.5, fill: c.goggle || '#7fd8ff', stroke: c.strap || '#263238', 'stroke-width': 2.5 }),
-      svgEl('ellipse', { cx: 43, cy: 47, rx: 9, ry: 7.5, fill: c.goggle || '#7fd8ff', stroke: c.strap || '#263238', 'stroke-width': 2.5 }),
-      svgEl('ellipse', { cx: 18, cy: 44, rx: 2.5, ry: 2, fill: '#ffffff', opacity: 0.85 }),
-      svgEl('ellipse', { cx: 40, cy: 44, rx: 2.5, ry: 2, fill: '#ffffff', opacity: 0.85 }),
-      svgEl('rect', { x: 29, y: 45, width: 6, height: 4, rx: 2, fill: c.stripe || '#ff8fb1' }),
-    );
-    return svg;
-  }
+  if (item?.type === 'dive') return divePicture(c, size); // 潛水衣（2026-12-17）
   // 斧頭、鏟子、魔杖（2026-11-29，和示意圖一樣）
   if (item?.code === 'axe') {
     const g = svgEl('g', { transform: 'rotate(35 32 35)' });

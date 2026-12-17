@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { makePrincess } from '../avatar/princess.js';
 import { drawFaceFeatureIcon } from '../avatar/face-draw.js';
 import { resolveColor } from '../avatar/wardrobe.js';
-import { boardPicture } from './equip.js';
+import { boardPicture, divePicture } from './equip.js';
 import {
   FACE_CATEGORIES,
   CLOTH_CATEGORIES,
@@ -389,6 +389,8 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
     let groupTab = 'face'; // 'face' | 'cloth' | 'board'（滑板顏色，2026-12-13）
     let boardDraft = st.board ? st.board.current : 0;
     let boardArmed = false;
+    let suitDraft = st.suit ? st.suit.current : 0; // 🤿 潛水衣顏色（2026-12-17）
+    let suitArmed = false;
     let activeCat = 'eye';
     let zoomMode = 'face';
     let armed = false;
@@ -526,6 +528,10 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
     const btnBoard = el('button', 'salon-group-btn', t.groupBoard || '🛹 滑板');
     btnBoard.type = 'button';
     if (st.board?.owned) groupBar.append(btnBoard);
+    // 🤿 潛水衣（2026-12-17）：登入就有這一頁；還沒領潛水衣可以看顏色，不能換
+    const btnSuit = el('button', 'salon-group-btn', t.groupSuit || '🤿 潛水衣');
+    btnSuit.type = 'button';
+    if (st.suit) groupBar.append(btnSuit);
 
     const subBar = el('div', 'salon-sub-bar');
     const noteLine = el('p', 'salon-note');
@@ -560,6 +566,13 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
       groupTab = 'board';
       boardDraft = getState().board?.current ?? 0;
       boardArmed = false;
+      renderControls();
+      renderFooter();
+    });
+    btnSuit.addEventListener('click', () => {
+      groupTab = 'suit';
+      suitDraft = getState().suit?.current ?? 0;
+      suitArmed = false;
       renderControls();
       renderFooter();
     });
@@ -611,7 +624,38 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
       });
     }
 
+    /** 潛水衣顏色：12 組卡片（潛水衣、條紋、氧氣筒、蛙鏡） */
+    function renderSuit() {
+      const d = getState().suit || { palettes: [], current: 0 };
+      subBar.replaceChildren();
+      colorBar.hidden = true;
+      noteLine.hidden = false;
+      noteLine.textContent = d.owned ? (t.suitIntro || '') : fill(t.suitLocked || '', { pct: d.pct ?? 50 });
+      grid.replaceChildren();
+      d.palettes.forEach((pal, i) => {
+        const on = i === suitDraft;
+        const card = el('button', 'salon-card board-card suit-card' + (on ? ' on' : ''));
+        card.type = 'button';
+        card.dataset.id = String(i);
+        card.setAttribute('aria-pressed', String(on));
+        const pic = el('div', 'salon-card-pic');
+        pic.append(divePicture({ ...(d.base || {}), ...pal }, 64));
+        card.append(pic, el('span', 'salon-card-name', pal.name));
+        if (d.owned && i === d.current) card.append(el('span', 'salon-card-now', t.suitNow || ''));
+        card.addEventListener('click', () => { suitDraft = i; suitArmed = false; renderSuit(); renderFooter(); });
+        grid.append(card);
+      });
+    }
+
     function renderControls() {
+      btnSuit.classList.toggle('on', groupTab === 'suit');
+      if (groupTab === 'suit') {
+        btnFace.classList.remove('on');
+        btnCloth.classList.remove('on');
+        btnBoard.classList.remove('on');
+        renderSuit();
+        return;
+      }
       btnFace.classList.toggle('on', groupTab === 'face');
       btnCloth.classList.toggle('on', groupTab === 'cloth');
       btnBoard.classList.toggle('on', groupTab === 'board');
@@ -761,9 +805,57 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
       footer.append(info, act);
     }
 
+    /** 潛水衣頁的結帳列：價錢和換公主造型一樣 */
+    function renderSuitFooter() {
+      const d = st.suit;
+      const cn = coinName();
+      const gCode = d.price?.gemCode || 'math';
+      const gInfo = gemInfo(gCode);
+      const gCount = d.price?.gemCount || 0;
+      const priceText = gCount > 0 ? `${d.price.coins} ${cn} ＋ ${gCount} ${gInfo.name}` : `${d.price.coins} ${cn}`;
+      footer.replaceChildren();
+      const info = el('div', 'salon-foot-info');
+      const costRow = el('div', 'salon-cost-line');
+      costRow.append(el('strong', '', fill(t.suitCost || '{price}', { price: priceText })));
+      const haveRow = el('div', 'salon-have-line');
+      haveRow.textContent = fill(t.haveLine || '', { coins: st.wallet?.coins || 0, coin: cn, gemN: st.wallet?.gems?.[gCode] || 0, gem: gInfo.name });
+      info.append(costRow, haveRow);
+      const act = el('div', 'salon-foot-act');
+      const same = suitDraft === d.current;
+      if (d.state === 'locked') {
+        act.append(el('span', 'salon-warn', t.locked || ''));
+      } else if (d.state === 'notOwned') {
+        act.append(el('span', 'salon-warn', fill(t.suitLocked || '', { pct: d.pct ?? 50 })));
+      } else if (same) {
+        act.append(el('span', 'salon-same', t.suitSame || ''));
+      } else if (d.state === 'short') {
+        const lacks = [];
+        if (d.short?.coins > 0) lacks.push(`${d.short.coins} ${cn}`);
+        for (const [k, v] of Object.entries(d.short?.gems || {})) if (v > 0) lacks.push(`${v} 顆${gemInfo(k).name}`);
+        const btn = el('button', 'btn salon-apply', fill(t.suitApply || '', { price: priceText }));
+        btn.type = 'button';
+        btn.disabled = true;
+        act.append(el('p', 'salon-warn', fill(t.shortPrompt || '', { short: lacks.join('、') })), btn);
+      } else {
+        const btn = el('button', 'btn salon-apply' + (suitArmed ? ' sure' : ''), suitArmed ? (t.applySure || '') : fill(t.suitApply || '', { price: priceText }));
+        btn.type = 'button';
+        btn.addEventListener('click', () => {
+          if (!suitArmed) { suitArmed = true; renderFooter(); return; }
+          btn.disabled = true;
+          d.onApply?.(suitDraft);
+          suitArmed = false;
+          renderControls();
+          renderFooter();
+        });
+        act.append(btn);
+      }
+      footer.append(info, act);
+    }
+
     function renderFooter() {
       st = getState();
       if (groupTab === 'board' && st.board) { renderBoardFooter(); return; }
+      if (groupTab === 'suit' && st.suit) { renderSuitFooter(); return; }
       const cn = coinName();
       const gCode = st.price?.gemCode || 'math';
       const gInfo = gemInfo(gCode);

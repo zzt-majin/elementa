@@ -98,6 +98,14 @@ export function createDiveGear(model, colors = {}) {
     },
     /** 換造型時衣服會重新掛上去：每一格再藏一次 */
     keep() { if (on) hideClothes(true); },
+    /** 換顏色（造型室，2026-12-17）：{ suit, stripe, tank, goggle }，鏡帶不換 */
+    paint(colors = {}) {
+      const set = (m, v) => { if (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) m.color.set(v); };
+      set(suitMat, colors.suit);
+      set(stripeMat, colors.stripe);
+      set(tankMat, colors.tank);
+      set(lensMat, colors.goggle);
+    },
   };
 }
 

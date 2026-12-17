@@ -293,4 +293,61 @@ test('日記：領潛水衣、第一次潛水、只有第一個海上寶箱', ()
   assert.equal(ms.length, 3);
 });
 
+const { suitColorOf, currentSuitColor, suitColors, suitColorPrice, suitColorState, suitColorRecord } = await import('../engine/diving.js');
+const { salonRules } = await import('../engine/salon.js');
+const salonR = salonRules(JSON.parse(await readFile(new URL('config/salon.json', root), 'utf8')));
+test('換潛水衣顏色：12 組、第 1 組是原本的樣子、沒換過是第 1 組', () => {
+  assert.equal(R.palettes.length, 12);
+  const item = toysJson.items.find((i) => i.code === DIVE_CODE);
+  for (const k of ['suit', 'stripe', 'tank', 'goggle']) assert.equal(R.palettes[0][k], item.colors[k], k);
+  assert.ok(R.palettes.every((p) => p.name && /^#[0-9a-f]{6}$/i.test(p.suit)));
+  assert.equal(new Set(R.palettes.map((p) => p.name)).size, 12, '名字不重複');
+  assert.equal(currentSuitColor([], R), 0);
+  assert.deepEqual(suitColors([], R), { suit: '#1e6fd9', stripe: '#ff8fb1', tank: '#ffd166', goggle: '#7fd8ff' });
+  assert.equal(diveRules({}).palettes.length, 1, '設定壞掉也有一組');
+});
+test('換潛水衣顏色：價錢和換公主造型一樣、要先領潛水衣、錢不夠不能換', () => {
+  const rich = { coins: 9999, gems: { math: 99, english: 99 } };
+  const p = suitColorPrice({ kid: '妹妹', builds: [], salon: salonR });
+  assert.equal(p.coins, salonR.price.coins);
+  assert.equal(p.gemCount, salonR.price.gemCount);
+  assert.ok(salonR.price.gemPool.includes(p.gemCode));
+  assert.equal(suitColorState({ kid: '', wallet: rich, builds: [claim('2026-12-18')], salon: salonR }).state, 'locked');
+  assert.equal(suitColorState({ kid: '妹妹', wallet: rich, builds: [], salon: salonR }).state, 'notOwned');
+  assert.equal(suitColorState({ kid: '妹妹', wallet: rich, builds: [claim('2026-12-18')], salon: salonR }).state, 'ready');
+  const poor = suitColorState({ kid: '妹妹', wallet: { coins: 10, gems: {} }, builds: [claim('2026-12-18')], salon: salonR });
+  assert.equal(poor.state, 'short');
+  assert.equal(poor.short.coins, salonR.price.coins - 10);
+});
+test('換潛水衣顏色：紀錄 suit-、換了就是新顏色、錢包扣錢、不和滑板或公主造型混在一起', () => {
+  const list = [claim('2026-12-18')];
+  const price = suitColorPrice({ kid: '妹妹', builds: list, salon: salonR });
+  const rec = suitColorRecord({ id: 's1', at: at('2026-12-18') + 100, palette: 6, price, rules: R, existing: list });
+  assert.match(rec.key, /^suit-[0-9a-z]+-6$/);
+  assert.equal(rec.kind, 'look');
+  assert.ok(cleanBuild(rec), '後台收得下這一筆');
+  assert.equal(suitColorOf(rec), 6);
+  list.push(rec);
+  assert.equal(currentSuitColor(list, R), 6);
+  assert.equal(suitColors(list, R).suit, R.palettes[6].suit);
+  const again = suitColorRecord({ id: 's2', at: at('2026-12-18') + 100, palette: 2, price, rules: R, existing: list });
+  assert.notEqual(again.key, rec.key, '同一毫秒也不會撞 key');
+  list.push(again);
+  assert.equal(currentSuitColor(list, R), 2);
+  assert.equal(suitColorRecord({ id: 's3', palette: 12, price, rules: R }), null, '沒有第 13 組');
+  assert.equal(suitColorOf({ kind: 'look', key: 'sk8-abc-3' }), -1, '滑板的不算');
+  assert.equal(suitColorOf({ kind: 'place', key: 'suit-abc-3' }), -1);
+  const econ = economyRules({});
+  const base = computeWallet({ history: [], spends: [], bonuses: [], rules: econ });
+  const w = computeWallet({ history: [], spends: [cleanBuild(rec)], bonuses: [], rules: econ });
+  assert.equal(w.coins - base.coins, -salonR.price.coins, '扣歐巴幣');
+  assert.equal((w.gems[price.gemCode] || 0) - (base.gems[price.gemCode] || 0), -salonR.price.gemCount, '扣寶石');
+});
+test('換潛水衣顏色：text.json 有造型室和錢包的文字', () => {
+  const t = textJson.salon;
+  for (const k of ['groupSuit', 'suitIntro', 'suitCost', 'suitApply', 'suitSame', 'suitNow', 'suitDone', 'suitDoneTest', 'suitSheet', 'suitLocked']) assert.ok(t[k], k);
+  assert.ok(t.suitLocked.includes('{pct}'));
+  assert.ok(textJson.wallet?.suitLook || Object.values(textJson).some((v) => v && v.suitLook), '錢包明細的名字');
+});
+
 console.log(`diving: ${passed} 項通過`);

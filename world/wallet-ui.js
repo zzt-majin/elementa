@@ -169,6 +169,8 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
       if (row.kind === 'slot') return t.slot || '增加寵物額度';
       if (row.kind === 'look') {
         if (String(row.key || '').startsWith('sty-')) return t.salon || '造型室換新造型';
+        if (String(row.key || '').startsWith('sk8-')) return t.boardLook || '造型室換滑板顏色';
+        if (String(row.key || '').startsWith('suit-')) return t.suitLook || '造型室換潛水衣顏色'; // 2026-12-17
         return t.look || '寵物換毛色';
       }
       return t.spendOther || '建設花費';
