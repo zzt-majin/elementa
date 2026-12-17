@@ -10,7 +10,7 @@
   "schedule": {},
   "kids": {
     "姐姐": {
-      "國語": { "label": "第 7～12 課", "levels": ["jie-6a-zh-l07", "jie-6a-zh-l08", "jie-6a-zh-l09", "jie-6a-zh-l10", "jie-6a-zh-l11", "jie-6a-zh-l12"] },
+      "國語": { "label": "第 7～12 課", "levels": ["jie-6a-zh-l07", "jie-6a-zh-l08", "jie-6a-zh-l09", "jie-6a-zh-l10", "jie-6a-zh-l11", "jie-6a-zh-l12", "jie-6a-zh-r712"] },
       "英語": { "label": "Unit 3、Unit 4、Review 2", "levels": ["jie-6a-en-u3", "jie-6a-en-u4", "jie-6a-en-r2"] },
       "社會": { "label": "第三、四單元", "levels": ["jie-6a-soc-u3", "jie-6a-soc-u4"] },
       "自然": { "label": "第三、四單元", "levels": ["jie-6a-sci-u3", "jie-6a-sci-u4"] },

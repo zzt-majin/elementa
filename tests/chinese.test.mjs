@@ -190,7 +190,7 @@ const G6_BANKS = ['jie-6a-zh-l07', 'jie-6a-zh-l08', 'jie-6a-zh-l09', 'jie-6a-zh-
 test('教材檔與 25 個四上／六上國語關卡都能零錯誤載入', () => {
   assert.deepEqual(lvErrors, []);
   assert.deepEqual(bkErrors, []);
-  assert.equal(zhLevels.length, 63, '妹妹六課 30 關＋姐姐六課 30 關＋妹妹總複習 3 關，共 63 關');
+  assert.equal(zhLevels.length, 66, '妹妹六課 30 關＋姐姐六課 30 關＋兩人總複習各 3 關，共 66 關');
   for (const id of ALL_BANKS) assert.ok(banks[id], `缺少教材檔 ${id}`);
 });
 
@@ -443,6 +443,7 @@ test('教材資料防呆：改錯字含錯字、寫國字含空格、造句範�
 // ---------- 6. 第 7～12 課總複習（2026-12-17，家長 ok 方案 B：每人 3 關，跨課題目寫在 *-zh-r712.md） ----------
 const REVIEW = [
   { bank: 'mei-4a-zh-r712', kid: '妹妹', types: ['zh-poly-choose', 'zh-usage-choose', 'zh-similar-choose', 'zh-typo-choose', 'zh-word-choose', 'zh-synant-choose', 'zh-reading-choose'] },
+  { bank: 'jie-6a-zh-r712', kid: '姐姐', types: ['zh-poly-choose', 'zh-usage-choose', 'zh-similar-choose', 'zh-typo-choose', 'zh-word-choose', 'zh-synant-choose', 'zh-reading-choose'] },
 ];
 const REVIEW_TARGETS = { 'zh-poly-choose': 40, 'zh-usage-choose': 20, 'zh-similar-choose': 40, 'zh-typo-choose': 30, 'zh-word-choose': 50, 'zh-synant-choose': 30, 'zh-reading-choose': 30 };
 for (const R of REVIEW) {
