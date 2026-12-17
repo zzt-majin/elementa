@@ -9,6 +9,7 @@ import { wandReadyAt } from './harvest.js';
 import { parseCraft } from './craft.js';
 import { firstPlayType } from './playground.js';
 import { isFirstRide } from './skateboard.js';
+import { diveFirsts, FIRST_DIVE_KEY, DIVE_CODE } from './diving.js';
 
 const NUM = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
 /** 1 → 一、12 → 十二 */
@@ -39,6 +40,7 @@ export function milestones({ builds = [], plan = [], names = {}, text = {}, time
   }
   let n = 0;
   const dayOf = (d) => d.year + '-' + String(d.month).padStart(2, '0') + '-' + String(d.day).padStart(2, '0');
+  const firstBox = diveFirsts(builds).box; // 潛水衣（2026-12-17）：只有第一次在海上開寶箱寫日記
   for (const b of effectiveBuilds(builds)) {
     // 收服、放回大海的海洋寵物（pet-sea-…、pet-seaoff-…）：日記在 world/main.js 的 seaMilestones 另外寫
     if (b.kind === 'pet' && /^pet-sea(off)?-/.test(b.key)) continue;
@@ -73,6 +75,13 @@ export function milestones({ builds = [], plan = [], names = {}, text = {}, time
     }
     // 增加寵物額度、改顏色、商店買的裝備（寵物鈴鐺）、遊戲世界每日門票不寫日記
     if (b.kind === 'slot' || b.kind === 'look' || (b.kind === 'item' && b.coins > 0)) continue;
+    // 期末考熟練度到 50% 領到潛水衣（2026-12-17）
+    if (b.kind === 'item' && b.key === 'item-' + DIVE_CODE && text.diveClaimTitle) {
+      const d = localDate(b.at, timeZone);
+      const vals = { m: d.month, d: d.day };
+      out.push({ id: b.key, day: dayOf(d), at: b.at, art: 'chest', title: fill(text.diveClaimTitle, vals), body: fill(text.diveClaimBody, vals), line: fill(text.diveClaimDiary, vals) });
+      continue;
+    }
     if (b.kind === 'item') {
       // 打開寶箱拿到裝備：「11/28 打開寶箱，拿到飛盤！」（items：裝備代號 → 名字）
       const d = localDate(b.at, timeZone);
@@ -98,6 +107,17 @@ export function milestones({ builds = [], plan = [], names = {}, text = {}, time
       continue;
     }
     if (b.kind === 'place') {
+      // 第一次潛水、第一次在海上開寶箱（2026-12-17）；用掉氧氣、其他寶箱不寫日記
+      if (b.key === FIRST_DIVE_KEY || (firstBox && b.id === firstBox.id)) {
+        const box = b.key !== FIRST_DIVE_KEY;
+        if (!text[box ? 'diveBoxTitle' : 'diveTitle']) continue;
+        const d = localDate(b.at, timeZone);
+        const vals = { m: d.month, d: d.day };
+        const k = box ? 'diveBox' : 'dive';
+        out.push({ id: b.key, day: dayOf(d), at: b.at, art: 'craft', title: fill(text[k + 'Title'], vals), body: fill(text[k + 'Body'], vals), line: fill(text[k + 'Diary'], vals) });
+        continue;
+      }
+      if (b.key.startsWith('dive-')) continue;
       // 第一次溜滑板（2026-12-13）：「12/13 第一次溜滑板！」
       if (isFirstRide(b)) {
         if (!text.skateTitle) continue;

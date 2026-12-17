@@ -2,7 +2,7 @@
   "_說明": "寶箱、裝備、飛盤和寵物鈴鐺（2026-11-28／11-29 家長決定；items 寫了 price 的放在商店「道具」賣，規則在 docs/寶箱和飛盤.md）。文字在 config/text.json 的 toys。改這裡就好，不用動程式。",
   "slots": 4,
   "diving": {
-    "_說明": "潛水衣（2026-12-17 家長 ok；規則在 engine/diving.js、docs/潛水衣.md）。share：期末考範圍熟練＋精通佔幾成就能認領（不用錢，達到一次永遠開放）。perDay：有上線的那天加幾秒氧氣（180＝3 分鐘）；cap：最多存幾秒（900＝5 天份）；warnAt：剩幾秒變紅、閃爍；saveEvery：在水裡每幾秒記一次用掉的氧氣。swim：游泳是走路的幾倍（不跟滑板、飲料疊加）。shoreIn：游到島半徑幾倍以內算上岸；edge：最遠游到離群島中心多遠（最外面那座島的距離加島半徑的幾倍）。chest：海上寶箱，max 最多同時幾個、every 隔幾秒（範圍）浮出一個、firstAfter 下水後幾秒出第一個、near 離小公主幾公尺（範圍）、min～most 拿到幾個、gemShare 出寶石的機率（其他是歐巴幣，寶石五種平均）、touch 離多近算碰到。",
+    "_說明": "潛水衣（2026-12-17 家長 ok；規則在 engine/diving.js、docs/潛水衣.md）。share：期末考範圍熟練＋精通佔幾成就能認領（不用錢，達到一次永遠開放）。perDay：有上線的那天加幾秒氧氣（180＝3 分鐘）；cap：最多存幾秒（900＝5 天份）；warnAt：剩幾秒變紅、閃爍；saveEvery：在水裡每幾秒記一次用掉的氧氣。swim：游泳是走路的幾倍（不跟滑板、飲料疊加）。shoreIn：游到島半徑幾倍以內算上岸；edge：最遠游到離群島中心多遠（最外面那座島的距離加島半徑的幾倍）。chest：海上寶箱，max 最多同時幾個、every 隔幾秒（範圍）浮出一個、firstAfter 下水後幾秒出第一個、near 離小公主幾公尺（範圍）、min～most 拿到幾個、gemShare 出寶石的機率（其他是歐巴幣，寶石五種平均）、touch 離多近算碰到。第二段（畫面）：enterOut 下水時跳到沙灘邊外面幾公尺；swimY 游泳時小公主比海面低多少（乘小公主的大小，-1.05 大約到胸口）；rescue 氧氣用完女神送回岸上，rise 浮出來、lift 舉起來、carry 送到岸邊、down 放下來各幾秒。",
     "share": 0.5,
     "perDay": 180,
     "cap": 900,
@@ -11,6 +11,9 @@
     "swim": 1.2,
     "shoreIn": 0.9,
     "edge": 1.35,
+    "enterOut": 2.5,
+    "swimY": -1.05,
+    "rescue": { "rise": 0.7, "lift": 0.9, "carry": 2.2, "down": 0.7 },
     "chest": { "max": 3, "every": [25, 40], "firstAfter": 6, "near": [8, 22], "min": 5, "most": 15, "gemShare": 0.5, "touch": 1.8 }
   },
   "skateboard": {

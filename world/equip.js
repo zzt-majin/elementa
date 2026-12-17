@@ -60,6 +60,21 @@ export function itemPicture(item, size = 64) {
     return svg;
   }
   if (item?.code === 'skateboard') return boardPicture(c, size); // 滑板（2026-12-13）
+  if (item?.type === 'dive') {
+    // 潛水衣（2026-12-17）：後面一支氧氣筒、前面一副蛙鏡
+    svg.append(
+      svgEl('rect', { x: 23, y: 6, width: 18, height: 34, rx: 9, fill: c.tank || '#ffd166', stroke: '#c9971a', 'stroke-width': 2 }),
+      svgEl('rect', { x: 29, y: 2, width: 6, height: 6, rx: 1.5, fill: c.strap || '#263238' }),
+      svgEl('path', { d: 'M6 40 Q32 26 58 40', fill: 'none', stroke: c.strap || '#263238', 'stroke-width': 4, 'stroke-linecap': 'round' }),
+      svgEl('rect', { x: 8, y: 36, width: 48, height: 22, rx: 11, fill: c.suit || '#1e6fd9' }),
+      svgEl('ellipse', { cx: 21, cy: 47, rx: 9, ry: 7.5, fill: c.goggle || '#7fd8ff', stroke: c.strap || '#263238', 'stroke-width': 2.5 }),
+      svgEl('ellipse', { cx: 43, cy: 47, rx: 9, ry: 7.5, fill: c.goggle || '#7fd8ff', stroke: c.strap || '#263238', 'stroke-width': 2.5 }),
+      svgEl('ellipse', { cx: 18, cy: 44, rx: 2.5, ry: 2, fill: '#ffffff', opacity: 0.85 }),
+      svgEl('ellipse', { cx: 40, cy: 44, rx: 2.5, ry: 2, fill: '#ffffff', opacity: 0.85 }),
+      svgEl('rect', { x: 29, y: 45, width: 6, height: 4, rx: 2, fill: c.stripe || '#ff8fb1' }),
+    );
+    return svg;
+  }
   // 斧頭、鏟子、魔杖（2026-11-29，和示意圖一樣）
   if (item?.code === 'axe') {
     const g = svgEl('g', { transform: 'rotate(35 32 35)' });
@@ -143,13 +158,13 @@ export function createEquip({ button, root, hud, text = {}, onOpen = () => {} })
         grid.append(empty);
         continue;
       }
-      const onFeet = item.type === 'board' && !!st.riding; // 滑板踩在腳下（2026-12-13）
+      const onFeet = (item.type === 'board' && !!st.riding) || (item.type === 'dive' && !!st.dive?.on); // 滑板踩在腳下（2026-12-13）、潛水中（2026-12-17）
       const b = el('button', 'equip-slot' + (code === chosen ? ' on' : '') + (code === st.inHand || onFeet ? ' held' : ''));
       b.type = 'button';
       b.setAttribute('aria-pressed', String(code === chosen));
       b.append(itemPicture(item, 54), el('span', 'equip-name', item.name));
       if (code === st.inHand) b.append(el('span', 'equip-held', T.held));
-      else if (onFeet) b.append(el('span', 'equip-held', T.riding || T.held));
+      else if (onFeet) b.append(el('span', 'equip-held', item.type === 'dive' ? (T.diving || T.held) : (T.riding || T.held)));
       b.addEventListener('click', () => show(st, onBack, code));
       grid.append(b);
     }
@@ -159,12 +174,27 @@ export function createEquip({ button, root, hud, text = {}, onOpen = () => {} })
       const box = el('section', 'equip-detail');
       box.append(el('b', 'equip-d-name', item.name), el('p', '', item.blurb));
       const board = item.type === 'board';
+      if (item.type === 'dive' && st.dive) {
+        // 潛水衣（2026-12-17）：氧氣還剩多少、規則 4 條、「🤿 下水」／「🏖️ 上岸」
+        const d = st.dive;
+        box.append(el('p', 'equip-d-held dive-o2-line', d.o2));
+        box.append(el('b', 'dive-rules-title', d.rulesTitle || ''));
+        const ul = el('ul', 'dive-rules');
+        for (const r of d.rules) ul.append(el('li', '', r));
+        box.append(ul);
+        const go = el('button', 'btn ' + (d.on ? 'ghost equip-off' : 'equip-use'), d.on ? d.up : d.go);
+        go.type = 'button';
+        go.addEventListener('click', () => d.onDive());
+        box.append(go);
+      }
       const held = board ? !!st.riding : st.inHand === chosen;
-      if (held) box.append(el('p', 'equip-d-held', board ? T.ridingLine : T.heldLine));
-      const go = el('button', 'btn ' + (held ? 'ghost equip-off' : 'equip-use'), board ? (held ? T.rideStop : T.rideUse) : held ? T.putAway : T.use);
-      go.type = 'button';
-      go.addEventListener('click', () => (board ? st.onRide?.() : held ? st.onPutAway() : st.onUse(chosen)));
-      box.append(go);
+      if (item.type !== 'dive') {
+        if (held) box.append(el('p', 'equip-d-held', board ? T.ridingLine : T.heldLine));
+        const go = el('button', 'btn ' + (held ? 'ghost equip-off' : 'equip-use'), board ? (held ? T.rideStop : T.rideUse) : held ? T.putAway : T.use);
+        go.type = 'button';
+        go.addEventListener('click', () => (board ? st.onRide?.() : held ? st.onPutAway() : st.onUse(chosen)));
+        box.append(go);
+      }
       // 放到快捷列（2026-12-13）：按數字放進那一格，再按一次拿掉；別的道具占著的格子顏色淡一點（放進去會換掉）
       if (st.hot) {
         const hot = st.hot(chosen);

@@ -1445,3 +1445,23 @@ body.test-mode .salon-back { padding-bottom: 62px; }
 .craft-pic.furn svg .s { fill: #f48fb1; stroke: none; }
 .craft-pic.cabin svg .f { fill: #c98a4b; }
 .craft-pic.cabin svg .s { stroke: #4caf50; stroke-width: 3; fill: #a5d6a7; }
+
+/* 潛水衣（2026-12-17，world/dive-mode.js、world/main.js 的 showDiveClaim、world/equip.js） */
+.dive-o2 { position: absolute; top: calc(var(--hud-top, 68px) + 8px); left: 50%; transform: translateX(-50%); z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 16px 8px; border-radius: 18px; background: #e3f6ff; color: #0f4c75; font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; box-shadow: 0 2px 0 #9fd6f2, 0 6px 16px rgba(20, 40, 60, .18); pointer-events: none; white-space: nowrap; }
+.dive-o2[hidden] { display: none; }
+.dive-o2-bar { width: 150px; height: 10px; border-radius: 999px; background: #c4e6f7; overflow: hidden; }
+.dive-o2-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #36b3ec, #7fd8ff); transition: width .3s linear; }
+.dive-o2.warn { background: #ffe3e3; color: #b3261e; box-shadow: 0 2px 0 #f2a5a5, 0 6px 16px rgba(60, 20, 20, .2); animation: dive-blink .8s ease-in-out infinite; }
+.dive-o2.warn .dive-o2-bar { background: #f8caca; }
+.dive-o2.warn .dive-o2-bar i { background: linear-gradient(90deg, #e2483d, #ff8a80); }
+@keyframes dive-blink { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .dive-o2.warn { animation: none; } }
+.drink-timer:not([hidden]) ~ .dive-o2, .dive-o2:not([hidden]) ~ .drink-timer { top: calc(var(--hud-top, 68px) + 52px); }
+.dive-claim { text-align: left; }
+.dive-claim h2 { text-align: center; }
+.dive-pic { display: grid; place-items: center; margin: 0 auto 4px; }
+.dive-rules-title { display: block; margin: 10px 0 4px; font-size: 17px; color: #0f4c75; }
+.dive-rules { margin: 0 0 8px; padding: 10px 12px 10px 30px; border-radius: 14px; background: #e3f6ff; color: #134a6b; line-height: 1.7; font-weight: 600; }
+.dive-rules li + li { margin-top: 2px; }
+.exam-dive { background: #e3f6ff; color: #0f4c75; }
+@media (max-width: 640px) { .dive-o2 { font-size: 14px; padding: 5px 12px 7px; } .dive-o2-bar { width: 120px; } }

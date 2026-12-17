@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import {
   diveRules, suitState, claimRecord, hasSuit, o2Record, o2Status, clockText, rollChest, boxRecord, diveBonuses,
   diveFirsts, firstDiveRecord, createO2Clock, createChestTimer, chestSpot, touchedChest, swimSpeed, DIVE_CODE,
+  seaBounds, shoreHit, landSpot, waterSpot, nearestShore, insideSea, rescuePhase, createSwimState, swimPose,
 } from '../engine/diving.js';
 import { computeWallet, economyRules, walletStatement } from '../engine/economy.js';
 import { pressSlot, barView, hotbarRules, loadBar } from '../engine/hotbar.js';
@@ -204,6 +205,92 @@ test('文字：氧氣規則 4 條寫給小孩看、女神的話', () => {
   assert.equal(t.goddess, '氧氣瓶用完了，下次再來探險吧！');
   assert.ok(t.o2.includes('{time}'));
   assert.ok(JSON.stringify(textJson).includes('"diveChest"'), '收支明細要有「潛水寶箱」的文字');
+});
+
+// ---------- 第二段（畫面用的計算） ----------
+const isles = [{ cx: 0, cz: 0, r: 38 }, { cx: -108, cz: -51, r: 38 }, { cx: 108, cz: -51, r: 38 }, { cx: -72, cz: 96, r: 38 }, { cx: 72, cz: 96, r: 38 }];
+
+test('第二段設定：下水跳出去 2.5 公尺、游泳到胸口、女神送回去四段', () => {
+  assert.equal(R.enterOut, 2.5);
+  assert.ok(R.swimY < -0.5 && R.swimY > -1.6);
+  assert.deepEqual(Object.keys(R.rescue), ['rise', 'lift', 'carry', 'down']);
+  assert.equal(diveRules({ swimY: 5 }).swimY, -1.05, '亂填用預設');
+});
+
+test('外圈邊界：群島中心、最外面那座島再加島半徑 × 1.35', () => {
+  const b = seaBounds(isles, R);
+  assert.ok(Math.abs(b.cx) < 1e-9);
+  assert.ok(Math.abs(b.cz - 18) < 1e-9);
+  const far = Math.max(...isles.map((g) => Math.hypot(g.cx - b.cx, g.cz - b.cz)));
+  assert.ok(Math.abs(b.r - (far + 38 * 1.35)) < 1e-9);
+  assert.ok(insideSea(0, 18, b));
+  assert.ok(!insideSea(b.r + 1, 18, b));
+  assert.deepEqual(seaBounds([], R), { cx: 0, cz: 0, r: 0 });
+});
+
+test('碰到岸邊、上岸和下水的位置', () => {
+  assert.equal(shoreHit({ x: 39, z: 0 }, isles), null);
+  assert.equal(shoreHit({ x: 38.5, z: 0 }, isles, 0.6), isles[0]);
+  assert.equal(shoreHit({ x: -108, z: -51 + 37 }, isles), isles[1]);
+  const land = landSpot({ x: 50, z: 0 }, isles[0], R);
+  assert.ok(Math.abs(land.x - 38 * R.shoreIn) < 1e-9 && Math.abs(land.z) < 1e-9);
+  assert.ok(Math.abs(Math.sin(land.heading) + 1) < 1e-9, '臉朝島中間（往 -x）');
+  const sea = waterSpot({ x: 37, z: 0 }, isles[0], R);
+  assert.ok(Math.abs(sea.x - (38 + R.enterOut)) < 1e-9);
+  assert.equal(shoreHit(sea, isles), null, '下水的地方不會馬上又上岸');
+  // 有形狀的島：邊緣跟著形狀走
+  const shaped = { cx: 0, cz: 0, r: 38, shape: { waves: [[2, 0.2, 0]], bay: null, norm: 1, min: 0.8, max: 1.2 } };
+  const w = waterSpot({ x: 0, z: 30 }, shaped, R);
+  assert.equal(shoreHit(w, [shaped]), null);
+});
+
+test('最近的沙灘：女神把小公主送回最近的島', () => {
+  const n = nearestShore({ x: 60, z: 60 }, isles, R);
+  assert.equal(n.g, isles[4]);
+  assert.ok(shoreHit(n.land, isles) === isles[4], '放在島上');
+  assert.equal(shoreHit(n.sea, isles), null, '女神站在海上');
+  assert.equal(nearestShore({ x: 0, z: 0 }, [], R), null);
+});
+
+test('女神送回去的四段：浮出來、舉起來、送到岸邊、放下來', () => {
+  const r = R.rescue;
+  assert.equal(rescuePhase(0, R).phase, 'rise');
+  assert.equal(rescuePhase(r.rise + 0.01, R).phase, 'lift');
+  const c = rescuePhase(r.rise + r.lift + r.carry / 2, R);
+  assert.equal(c.phase, 'carry');
+  assert.ok(Math.abs(c.carry - 0.5) < 1e-9);
+  assert.equal(rescuePhase(r.rise + r.lift + r.carry + 0.1, R).phase, 'down');
+  assert.equal(rescuePhase(99, R).phase, 'done');
+});
+
+test('游泳姿勢：游的時候手往前划、腳往後踢；停著踩水', () => {
+  const st = createSwimState();
+  let p;
+  for (let i = 0; i < 60; i++) p = swimPose(st, 0.05, 4);
+  assert.ok(p.armLX < -0.8 && p.armRX < -0.8, '手往前');
+  assert.ok((p.legLX + p.legRX) / 2 > 0.3, '腳往後');
+  const st2 = createSwimState();
+  for (let i = 0; i < 60; i++) p = swimPose(st2, 0.05, 0);
+  assert.ok(p.armLZ < -0.6 && p.armRZ > 0.6, '停著手往兩邊撥水');
+  for (const k of ['bodyY', 'headX', 'legLX', 'legRX', 'kneeLX', 'armLX', 'armRZ', 'elbowLX']) assert.ok(Number.isFinite(p[k]), k);
+});
+
+const { milestones } = await import('../engine/diary.js');
+test('日記：領潛水衣、第一次潛水、只有第一個海上寶箱', () => {
+  const list = [
+    claim('2026-12-18'),
+    firstDiveRecord({ id: 'f1', at: at('2026-12-18') + 5000 }),
+    use('2026-12-18', 30),
+    boxRecord({ id: 'b1', at: at('2026-12-18') + 9000, coins: 8 }),
+    boxRecord({ id: 'b2', at: at('2026-12-19') + 9000, gems: { math: 5 } }),
+  ];
+  const ms = milestones({ builds: list, text: textJson.calendar, timeZone: TZ, items: { diving: '潛水衣' } });
+  const lines = ms.map((m) => m.line);
+  assert.ok(lines.includes('12/18 期末考複習得很認真，領到潛水衣！'), lines.join('｜'));
+  assert.ok(lines.includes('12/18 第一次穿潛水衣下海探險！'));
+  assert.equal(lines.filter((l) => l.includes('海上打開寶箱')).length, 1);
+  assert.ok(!lines.some((l) => l.includes('打開寶箱，拿到')), '領潛水衣不是「打開寶箱拿到」');
+  assert.equal(ms.length, 3);
 });
 
 console.log(`diving: ${passed} 項通過`);

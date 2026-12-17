@@ -15,6 +15,7 @@
 import { dayOf } from './exam.js';
 import { homeShare, needFor } from './home.js';
 import { effectiveBuilds } from './build.js';
+import { edgeR } from './island-shape.js';
 
 export const DIVE_CODE = 'diving';
 export const FIRST_DIVE_KEY = 'play-diving';
@@ -26,7 +27,8 @@ const LOGIN_KEY = /^login-(?:wait-)?(\d{8})$/;
 
 export const DIVE_DEFAULTS = Object.freeze({
   share: 0.5, perDay: 180, cap: 900, warnAt: 30, saveEvery: 30, swim: 1.2,
-  shoreIn: 0.9, edge: 1.35,
+  shoreIn: 0.9, edge: 1.35, enterOut: 2.5, swimY: -1.05,
+  rescue: Object.freeze({ rise: 0.7, lift: 0.9, carry: 2.2, down: 0.7 }),
   chest: Object.freeze({ max: 3, every: Object.freeze([25, 40]), near: Object.freeze([8, 22]), min: 5, most: 15, gemShare: 0.5, touch: 1.8, firstAfter: 6 }),
 });
 
@@ -56,6 +58,13 @@ export function diveRules(raw = {}) {
     swim: num(r.swim, D.swim, 0.2, 5),
     shoreIn: num(r.shoreIn, D.shoreIn, 0.5, 1.2),
     edge: num(r.edge, D.edge, 1, 5),
+    enterOut: num(r.enterOut, D.enterOut, 0.5, 10),
+    swimY: num(r.swimY, D.swimY, -3, 0),
+    rescue: (() => {
+      const q = isObj(r.rescue) ? r.rescue : {};
+      const Q = D.rescue;
+      return { rise: num(q.rise, Q.rise, 0.1, 10), lift: num(q.lift, Q.lift, 0.1, 10), carry: num(q.carry, Q.carry, 0.2, 20), down: num(q.down, Q.down, 0.1, 10) };
+    })(),
     chest: {
       max: int(c.max, C.max, 0, 10),
       every: pair(c.every, C.every, 1, 600),
@@ -240,3 +249,105 @@ export function touchedChest(x, z, chests = [], rules = diveRules()) {
 
 /** 游泳速度：走路的 swim 倍（不跟滑板、飲料疊加） */
 export const swimSpeed = (walk, rules = diveRules()) => Math.max(0, Number(walk) || 0) * rules.swim;
+
+// ---------- 第二段（畫面用的計算，2026-12-17） ----------
+// 島的寫法和 avatar/walk.js 的 grounds 一樣：{ cx, cz, r（走路範圍的半徑）, shape }，邊緣 = edgeR(g, x, z)。
+
+/** 群島中心（所有島的平均位置）和最遠能游到多遠：最外面那座島的距離 + 島半徑 × edge */
+export function seaBounds(islands = [], rules = diveRules()) {
+  const list = (Array.isArray(islands) ? islands : []).filter((g) => g && Number.isFinite(g.cx) && Number.isFinite(g.cz) && g.r > 0);
+  if (!list.length) return { cx: 0, cz: 0, r: 0 };
+  const cx = list.reduce((a, g) => a + g.cx, 0) / list.length;
+  const cz = list.reduce((a, g) => a + g.cz, 0) / list.length;
+  const r = Math.max(...list.map((g) => Math.hypot(g.cx - cx, g.cz - cz) + g.r * rules.edge));
+  return { cx, cz, r };
+}
+
+/** 游到哪座島的岸邊了（離走路範圍的邊 pad 公尺以內）：回傳那座島，沒有就 null */
+export function shoreHit(p, islands = [], pad = 0) {
+  for (const g of islands) if (g && Math.hypot(p.x - g.cx, p.z - g.cz) <= edgeR(g, p.x, p.z) + pad) return g;
+  return null;
+}
+
+const towards = (g, p) => {
+  const dx = p.x - g.cx;
+  const dz = p.z - g.cz;
+  const d = Math.hypot(dx, dz);
+  return d > 1e-6 ? { x: dx / d, z: dz / d } : { x: 0, z: 1 };
+};
+/** 從島中心往 p 的方向、離中心 edgeR × k + add 的點 */
+function alongEdge(g, p, k, add = 0) {
+  const u = towards(g, p);
+  const e = edgeR(g, g.cx + u.x, g.cz + u.z);
+  return { x: g.cx + u.x * (e * k + add), z: g.cz + u.z * (e * k + add), heading: Math.atan2(-u.x, -u.z) };
+}
+/** 上岸站的地方：走路範圍邊緣 × shoreIn（臉朝島中間） */
+export const landSpot = (p, g, rules = diveRules()) => alongEdge(g, p, rules.shoreIn);
+/** 下水的地方：沙灘邊再往外 enterOut 公尺（臉朝海） */
+export function waterSpot(p, g, rules = diveRules()) {
+  const s = alongEdge(g, p, 1, rules.enterOut);
+  return { x: s.x, z: s.z, heading: s.heading + Math.PI };
+}
+/** 最近的沙灘（女神送回去）：回傳 { g, land（上岸的點）, sea（女神站的海上，邊緣外 1.5 公尺）, dist } 或 null */
+export function nearestShore(p, islands = [], rules = diveRules()) {
+  let best = null;
+  for (const g of islands) {
+    if (!g) continue;
+    const dist = Math.hypot(p.x - g.cx, p.z - g.cz) - edgeR(g, p.x, p.z);
+    if (!best || dist < best.dist) best = { g, dist };
+  }
+  if (!best) return null;
+  return { ...best, land: landSpot(p, best.g, rules), sea: alongEdge(best.g, p, 1, 1.5) };
+}
+/** 在不在外圈邊界裡面（寶箱只放在海上、群島範圍內） */
+export const insideSea = (x, z, bounds, margin = 0) => Math.hypot(x - bounds.cx, z - bounds.cz) <= bounds.r - margin;
+
+/** 女神送回岸上的進度：t 秒 → { phase: 'rise'|'lift'|'carry'|'down'|'done', k（這一段 0～1）, carry（搬運 0～1） } */
+export function rescuePhase(t, rules = diveRules()) {
+  const R = rules.rescue;
+  const ends = [['rise', R.rise], ['lift', R.lift], ['carry', R.carry], ['down', R.down]];
+  let at = Math.max(0, Number(t) || 0);
+  for (const [phase, len] of ends) {
+    if (at < len) return { phase, k: at / len, carry: phase === 'carry' ? at / len : phase === 'down' ? 1 : 0 };
+    at -= len;
+  }
+  return { phase: 'done', k: 1, carry: 1 };
+}
+
+/** 游泳的動作狀態 */
+export const createSwimState = () => ({ t: 0, moving: 0 });
+/**
+ * 游泳姿勢（和 avatar/princess.js 的 animate(dt, speed, pose) 一樣的欄位）：
+ * 游的時候手往前划、腳往後上下踢；停著的時候手往兩邊輕輕撥水、腳慢慢踢（踩水）。
+ */
+export function swimPose(state, dt, speed = 0) {
+  const step = Math.max(0, Math.min(0.25, Number(dt) || 0));
+  state.t += step;
+  state.moving += (((Number(speed) || 0) > 0.2 ? 1 : 0) - state.moving) * Math.min(1, step * 5);
+  const m = state.moving;
+  const t = state.t;
+  const kick = Math.sin(t * (4 + m * 6));
+  const paddle = Math.sin(t * (2.2 + m * 3));
+  const mix = (a, b) => a + (b - a) * m;
+  return {
+    bodyY: Math.sin(t * 2.2) * 0.02,
+    headX: mix(-0.05, -0.18),
+    headZ: Math.sin(t * 1.3) * 0.03,
+    hairBackX: mix(0.15, 0.4),
+    hairBackZ: 0,
+    skirtZ: 0,
+    legLX: mix(0.15, 0.55) + kick * mix(0.2, 0.35),
+    legRX: mix(0.15, 0.55) - kick * mix(0.2, 0.35),
+    kneeLX: mix(0.2, 0.15) + Math.max(0, kick) * 0.25,
+    kneeRX: mix(0.2, 0.15) + Math.max(0, -kick) * 0.25,
+    armLX: mix(-0.35, -1.35) + paddle * mix(0.15, 0.4),
+    armRX: mix(-0.35, -1.35) - paddle * mix(0.15, 0.4),
+    armLZ: mix(-0.95, -0.3) + paddle * mix(0.18, 0.05),
+    armRZ: mix(0.95, 0.3) + paddle * mix(0.18, 0.05),
+    elbowLX: mix(-0.4, -0.55),
+    elbowRX: mix(-0.4, -0.55),
+    elbowLZ: 0.1,
+    elbowRZ: -0.1,
+    blink: false,
+  };
+}

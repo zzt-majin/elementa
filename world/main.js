@@ -20,6 +20,8 @@ import { clockText, msToNextMinute } from './clock.js';
 import { createCalendar } from './calendar.js';
 import { createPhoneUi } from './phone.js';
 import { milestones } from '../engine/diary.js';
+import { diveRules, suitState, claimRecord as diveClaimRecord, hasSuit, o2Status, o2Record, rollChest, boxRecord, diveBonuses, diveFirsts, firstDiveRecord, clockText as o2Clock, DIVE_CODE } from '../engine/diving.js'; // 潛水衣（2026-12-17）
+import { createDiveMode } from './dive-mode.js';
 import { petRules, ownedPets, petFees, feeSpends, shopState, petRecord, dailyFee, isHungry, pendingGift, giftRecord, petMax, slotState, slotRecord, recolorState, lookRecord, paletteSet, recolored, petPalettes, isDragon, breedFee } from '../engine/pets.js';
 import { loginRules, loginSummary, loginRecord, loginKey, nextReward, loginStatus, waitRecord, waitKey } from '../engine/login.js';
 import { newsRules, parseUpdates, readSeen, newsToShow, historyPage } from '../engine/news.js';
@@ -391,7 +393,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const w = computeWallet({
       history: ledger.history(k),
       spends: [...list.filter((b) => !NOT_MONEY.has(b.kind)), ...gwAdj.spends, ...feeSpends({ builds: list, rules: petConf, now: Date.now(), timeZone: calTz })],
-      bonuses: [...loginBonuses, ...gwAdj.bonuses],
+      bonuses: [...loginBonuses, ...gwAdj.bonuses, ...diveBonuses(list)], // 潛水寶箱（2026-12-17）
       rules: econ,
       islandOf,
     });
@@ -551,7 +553,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       spends: [...list.filter((b) => !NOT_MONEY.has(b.kind)), ...gwAdj.spends],
       fees,
       login,
-      extraBonuses: gwAdj.bonuses,
+      extraBonuses: [...gwAdj.bonuses, ...diveBonuses(list)],
       materialBuilds: list.filter((b) => b.kind === 'harvest' || b.kind === 'craft'),
       materialFees: seaFeeOf(k).pets, // 海洋寵物的飼料（2026-12-09）
       bag: k === kid ? bagOf() : null,
@@ -766,6 +768,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const playerPoint = () => princessModel.group.position;
   /** 回到自己數學島的出生點（一開始、切換姐姐／妹妹） */
   function placeAtHome() {
+    if (typeof diving === 'function' && diving()) diveMode.stop('quiet'); // 換小孩：先上岸（2026-12-17）
     area = computeArea();
     if (area) walker.place({ x: area.spawn.x, z: area.spawn.z, heading: 0 });
     princessModel.group.position.set(walker.x, area ? surfaceAt(walker, area, area.top).y : 0.9, walker.z);
@@ -1368,6 +1371,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const heldKey = () => 'equip.' + kid;
   function heldItem() {
     if (!kid) return '';
+    if (typeof diving === 'function' && diving()) return ''; // 潛水時手上不拿東西（2026-12-17）
     const code = store.get(heldKey()) || '';
     return code && ownedItems(builds.effective(kid)).includes(code) ? code : '';
   }
@@ -1388,6 +1392,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 這個小孩是不是踩著滑板（有買、記著踩上去、不在遊戲世界） */
   function riding() {
     if (!kid || offIsland() || store.get(rideKey()) !== '1') return false;
+    if (typeof diving === 'function' && diving()) return false;
     return ownedItems(builds.effective(kid)).includes(skR.code);
   }
   /** 板子的顏色照造型室最後一次換的（有變化才換） */
@@ -1427,6 +1432,87 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     return true;
   }
   const toggleRide = () => (riding() ? rideOff() : rideOn());
+  // ---------- 潛水衣（2026-12-17 家長 ok；規則 engine/diving.js、畫面 world/dive-mode.js、文件 docs/潛水衣.md）----------
+  const diveR = diveRules(toysConfig?.diving);
+  function DV() { return text.dive || {}; }
+  var diveMode = null; // eslint-disable-line no-var -- 做好以前 diving() 都是 false
+  function diving() { return !!diveMode && diveMode.active(); }
+  const islandCircle = (g) => { const w = walkAreaOf(g); return { type: 'circle', cx: w.cx, cz: w.cz, r: w.radius, shape: w.shape, island: w.island }; };
+  /** 氧氣還剩幾秒（潛水中照畫面上的） */
+  function o2Now() {
+    if (!kid) return 0;
+    if (diving()) return diveMode.left();
+    return o2Status({ builds: builds.effective(kid), rules: diveR, now: Date.now(), timeZone: calTz }).left;
+  }
+  const gemCodes = () => Object.keys(econ.gems || {}).filter((k) => !k.startsWith('_'));
+  /** 寫一筆建設本並存到試算表 */
+  function diveSave(rec, name = '') {
+    if (!kid || !rec || !builds.add(kid, rec)) return false;
+    try { hooks.onBuild?.(kid, name ? { ...rec, name } : { ...rec }); } catch (err) { console.error(err); }
+    return true;
+  }
+  diveMode = createDiveMode({
+    scene: view.scene,
+    root: hudRoot,
+    rules: diveR,
+    text: DV,
+    walker,
+    model: princessModel,
+    gearColors: itemOf(DIVE_CODE)?.colors || {},
+    goddess: toyConf.goddess,
+    body: Number(av.body) || 0.35,
+    lands: () => (area?.grounds || []).filter((g) => g.type === 'circle' && g.island),
+    islands: () => islandsGroup.children.filter((g) => g.userData?.walk).map(islandCircle),
+    o2Left: () => o2Now(),
+    saveO2: (sec) => { const now = Date.now(); diveSave(o2Record({ id: newEntryId(now), at: now, sec, timeZone: calTz })); },
+    openChest: () => {
+      const roll = rollChest(Math.random, diveR, gemCodes());
+      const now = Date.now();
+      if (!diveSave(boxRecord({ id: newEntryId(now), at: now, coins: roll.coins, gems: roll.gems }), DV().diaryBox || '')) return '';
+      showWallet();
+      toolSfx.play('fanfare');
+      const g = Object.keys(roll.gems)[0];
+      const n = roll.coins || roll.gems[g] || 0;
+      const what = roll.coins ? (DV().coins || econ.currencyName || '') : (econ.gems[g]?.name || g);
+      setTimeout(checkCelebrate, 1500); // 第一次開寶箱：寫進日記
+      return fill(DV().chest, { n, what });
+    },
+    firstDive: () => {
+      const list = builds.effective(kid);
+      if (diveFirsts(list).dive) return;
+      const now = Date.now();
+      diveSave(firstDiveRecord({ id: newEntryId(now), at: now }), DV().diaryDive || '');
+    },
+    flash: (t, ms) => hud.flash(t, ms),
+    onChange: (on) => {
+      applyHeld();
+      if (on) { rideOff(true); walker.stop(); door = null; hud.setEnter(null); }
+      else setTimeout(checkCelebrate, 800);
+      syncHotbar(true);
+    },
+    landY: (p) => (area ? surfaceAt(p, area, area.top).y : 0.6),
+  });
+  /** 站在沙灘邊（不是草地、不是橋上）才能下水 */
+  function onBeach() {
+    if (!area || offIsland() || onVisit) return false;
+    const g = groundUnder(walker, area);
+    if (!g || g.type !== 'circle') return false;
+    return !!surfaceAt(walker, area, area.top).beach;
+  }
+  function diveIn() {
+    if (diving() || !kid || offIsland() || !hasSuit(builds.effective(kid))) return false;
+    if (playMode?.active() || vendFx.drinking() || harvesting || craft?.active()) return false;
+    if (!onBeach()) { hud.flash(DV().needShore || '', 3500); return false; }
+    return diveMode.start();
+  }
+  function diveUp() {
+    if (!diving() || diveMode.rescuing()) return false;
+    // 在海中間按「上岸」：自己游回最近的沙灘，碰到沙灘就上岸（不是瞬間移動）
+    if (!diveMode.swimHome()) return false;
+    hud.flash(DV().upGo || '', 3500);
+    return true;
+  }
+  const toggleDive = () => (diving() ? diveUp() : diveIn());
   const applyHeld = () => {
     const h = heldItem();
     play.setHeld(isFrisbee(toyConf, h) ? h : ''); // 飛盤、銀飛盤、金飛盤
@@ -1550,6 +1636,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 進入遊戲世界前自動解除手中裝備（2026-12-03 家長定） */
   function unequipForGameWorld() {
     rideOff(true); // 滑板也先下來
+    if (diving()) diveMode.stop('quiet'); // 潛水也先上岸
     if (!heldItem()) return;
     store.set(heldKey(), '');
     applyHeld();
@@ -1564,6 +1651,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       inHand: heldItem(),
       riding: riding(),
       onRide: () => { toggleRide(); backToAll(); },
+      // 潛水衣（2026-12-17）：「🤿 下水」「🏖️ 上岸」、氧氣還剩多少、規則 4 條
+      dive: kid && hasSuit(builds.effective(kid)) ? { on: diving(), o2: fill(DV().o2, { time: o2Clock(o2Now()) }) + (o2Now() >= diveR.cap ? '（' + (DV().o2Full || '') + '）' : ''), go: DV().go, up: DV().up, rulesTitle: DV().rulesTitle, rules: DV().rules || [], onDive: () => { backToAll(); toggleDive(); } } : null,
       onUse: (code) => useItem(code),
       onPutAway: () => putAway(),
       // 2026-12-15 改善方案 C：「🧭 小怪提示 開／關」，只記在這台裝置
@@ -1597,7 +1686,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     root: hudRoot, text: TY(), touch,
     onSlot: (i) => pressHot(i),
     onAll: () => openWheel(true),
-    onPick: (code) => { if (canThrow()) { if (isBoard(toyConf.items, code)) toggleRide(); else if (heldItem() !== code) useItem(code); } syncHotbar(true); },
+    onPick: (code) => { if (canThrow()) { if (code === DIVE_CODE) toggleDive(); else if (diving()) hud.flash(DV().noItem || '', 3000); else if (isBoard(toyConf.items, code)) toggleRide(); else if (heldItem() !== code) useItem(code); } syncHotbar(true); },
   });
   hotReady = true;
   // ---------- 小怪箭頭（2026-12-13 家長 ok；規則 engine/monster-arrows.js、畫面 world/monster-arrows-ui.js）----------
@@ -1652,9 +1741,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 按快捷列第 i 格（鍵盤數字或點格子） */
   function pressHot(i) {
     if (!kid || !canThrow()) return false;
-    const r = pressSlot(barNow()[i], { held: heldItem(), owned: ownedNow(), items: toyConf.items, riding: riding() });
+    const r = pressSlot(barNow()[i], { held: heldItem(), owned: ownedNow(), items: toyConf.items, riding: riding(), diving: diving() });
     const T = TY();
-    if (r.act === 'ride') rideOn();
+    if (r.act === 'dive') diveIn();
+    else if (r.act === 'surface') diveUp();
+    else if (r.why === 'diving') hud.flash(DV().noItem || '', 3000);
+    else if (r.act === 'ride') rideOn();
     else if (r.act === 'getOff') rideOff();
     else if (r.act === 'use') useItem(r.code);
     else if (r.act === 'putAway') putAway();
@@ -1681,10 +1773,11 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const bar = on ? barNow() : [];
     const held = heldItem();
     const ride = riding();
-    const sig = JSON.stringify([on, bar, held, owned, ride]);
+    const dv = diving();
+    const sig = JSON.stringify([on, bar, held, owned, ride, dv]);
     if (!force && sig === hotSig) return;
     hotSig = sig;
-    if (on) hotbar.render(barView(bar, { held, owned, items: toyConf.items, riding: ride }), toyConf.items);
+    if (on) hotbar.render(barView(bar, { held, owned, items: toyConf.items, riding: ride, diving: dv }), toyConf.items);
     hotbar.show(on);
   }
   function openEquip(pick = '') {
@@ -1700,6 +1793,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 「使用」：拿在手上（手上原本的自動收起來），下方提示怎麼玩 */
   function useItem(code) {
     if (inGameWorld || !kid || !ownedItems(builds.effective(kid)).includes(code)) return false;
+    if (code === DIVE_CODE) { backToAll(); toggleDive(); return true; } // 潛水衣不是拿在手上的
+    if (diving()) { hud.flash(DV().noItem || '', 3000); return false; }
     store.set(heldKey(), code);
     applyHeld();
     backToAll();
@@ -2155,6 +2250,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (checkNews()) return; // 再來版本更新公告
     if (checkLogin()) return; // 再來每日登入領獎
     if (checkGift()) return; // 送的寵物先問，領了或關掉再跳祝賀
+    if (checkDiveClaim()) return; // 潛水衣可以領了（2026-12-17）
     try { checkHomeUnlock(); } catch (err) { console.error(err); } // 蓋房子解鎖（2026-12-16）：先寫紀錄，下面的祝賀就會跳
     const done = celebrated();
     const next = allMilestones().find((m) => !done.has(m.id));
@@ -2498,7 +2594,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   function roomCam(snap = false) { rig.follow(playerPoint, { snap, yaw: 0, distance: 9, height: 7 }); }
   function enterRoom(d) {
-    if (inRoom || inGameWorld || !kid || onVisit) return;
+    if (inRoom || inGameWorld || !kid || onVisit || diving()) return;
     if (craft?.active()) craft.cancel();
     playMode?.abort();
     pendingHarvest = null;
@@ -3394,6 +3490,72 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const st = unlockList(examRows(), b, homeR).find((u) => u.code === 'cabin');
     return st ? { open: st.open, need: st.need, built: hasCabin(b) } : null;
   }
+  // ---------- 潛水衣的認領（2026-12-17） ----------
+  /** 倒數卡那一行：「🤿 期末考熟練度到 50% 可以領潛水衣（現在 N%，還差 M 關）」 */
+  function diveGoalLine(rows) {
+    if (!kid) return '';
+    const st = suitState(rows, builds.effective(kid), diveR);
+    if (st.claimed || !st.total) return '';
+    return st.ready ? (DV().examLineReady || '') : fill(DV().examLine, { pct: st.pct, need: st.need });
+  }
+  let diveClaimOpen = false;
+  /** 期末考熟練度到 50%：跳祝賀卡（含氧氣瓶的規則），按「認領」寫一筆建設本 */
+  function checkDiveClaim() {
+    if (testMode) return false;
+    if (diveClaimOpen) return true;
+    if (!started || !kid || paused || growing || onVisit || offIsland() || calendar.isOpen() || hudRoot.querySelector('.intro-back')) return false;
+    if (!suitState(examRows(), builds.effective(kid), diveR).ready) return false;
+    diveClaimOpen = true;
+    walker.stop();
+    const who = kid;
+    showDiveClaim(() => {
+      diveClaimOpen = false;
+      if (who !== kid || hasSuit(builds.effective(kid))) return;
+      const now = Date.now();
+      if (!diveSave(diveClaimRecord({ id: newEntryId(now), at: now }), itemOf(DIVE_CODE)?.name || '')) return;
+      // 放進快捷列的空格（預設第 7 格已經是潛水衣就不用動）
+      const bar = barNow();
+      if (slotOf(bar, DIVE_CODE, toyConf.items) < 0) {
+        const at = bar.findIndex((c) => !c);
+        if (at >= 0) saveBar(assignSlot(bar, at, DIVE_CODE, toyConf.items));
+      }
+      syncHotbar(true);
+      const at = slotOf(barNow(), DIVE_CODE, toyConf.items);
+      hud.flash(fill(at >= 0 ? (touch ? DV().claimedTouch : DV().claimed) : DV().claimedNoKey, { n: at >= 0 ? slotLabel(at) : '' }), 7000);
+      refreshDiary();
+      setTimeout(checkCelebrate, 600);
+    });
+    return true;
+  }
+  /** 祝賀卡：標題、說明、氧氣瓶的規則 4 條、「認領」 */
+  function showDiveClaim(onClaim) {
+    const T = DV();
+    const back = document.createElement('div');
+    back.className = 'intro-back';
+    const box = document.createElement('section');
+    box.className = 'intro dive-claim';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', T.claimTitle || '');
+    const add = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; box.append(e); return e; };
+    const pic = add('div', 'dive-pic');
+    pic.append(itemPicture(itemOf(DIVE_CODE), 96));
+    add('h2', '', T.claimTitle || '');
+    add('p', 'intro-lead', T.claimBody || '');
+    add('h3', 'dive-rules-title', T.rulesTitle || '');
+    const ul = add('ul', 'dive-rules');
+    for (const r of T.rules || []) { const li = document.createElement('li'); li.textContent = r; ul.append(li); }
+    const row = add('div', 'notice-actions');
+    const ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'btn intro-ok';
+    ok.textContent = T.claimBtn || '';
+    row.append(ok);
+    back.append(box);
+    hudRoot.append(back);
+    ok.addEventListener('click', () => { back.remove(); onClaim(); });
+    setTimeout(() => ok.focus(), 50);
+  }
   /** 倒數卡上的內容 */
   function examView() {
     const ph = examNow();
@@ -3418,6 +3580,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       goLabel: T.go || '',
       close: ph.phase === 'after' ? T.afterOk : T.later,
       home: ph.phase === 'after' ? '' : (() => { try { return homeGoalLine(rows); } catch (err) { console.error(err); return ''; } })(),
+      dive: ph.phase === 'after' ? '' : (() => { try { return diveGoalLine(rows); } catch (err) { console.error(err); return ''; } })(), // 潛水衣（2026-12-17）
     };
   }
   let examOpenNow = false;
@@ -3936,6 +4099,14 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
           return false;
         }
       }
+    } else if (diving() && !p.visit) {
+      // 潛水時（2026-12-17）：跟在小公主後面游，一隻排一隻
+      const n = [...petViews.values()].filter((q) => q.sea && !q.visit && q.sea.mode === 'swim').indexOf(p);
+      const back = 2.2 + Math.max(0, n) * 1.5;
+      const side = (n % 2 ? 1 : -1) * 0.8;
+      tx = walker.x - Math.sin(walker.heading) * back + Math.cos(walker.heading) * side;
+      tz = walker.z - Math.cos(walker.heading) * back - Math.sin(walker.heading) * side;
+      s.wait = 0;
     } else if (!tired) {
       s.wait -= dt;
       if (Math.hypot(tx - s.x, tz - s.z) < 0.3 && s.wait <= 0) {
@@ -3948,8 +4119,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const dz = tz - s.z;
     const d = Math.hypot(dx, dz);
     s.moving = 0;
-    if (d > 0.05 && (coming || (!tired && s.wait <= 0))) {
-      const step = Math.min(d, swimSpeed * dt);
+    const follow = diving() && !p.visit && !coming;
+    if (d > 0.05 && (coming || follow || (!tired && s.wait <= 0))) {
+      const step = Math.min(d, (follow ? Math.max(swimSpeed, d * 1.6) : swimSpeed) * dt);
       s.x += (dx / d) * step;
       s.z += (dz / d) * step;
       s.moving = dt ? step / dt : 0;
@@ -4597,7 +4769,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     ghost: toysConfig?.craft?.ghost || {},
     touch,
     text: TY,
-    canBuild: (o = {}) => !offIsland() && !!kid && heldItem() === 'wand' && !riding() && toolsReady(ownedItems(builds.effective(kid))) && !onVisit && mode === 'walk' && !paused && (o.panel || !hud.isOpen()) && !growing && !harvesting && !calendar.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !!area && !playMode?.active(),
+    canBuild: (o = {}) => !offIsland() && !!kid && heldItem() === 'wand' && !riding() && !diving() && toolsReady(ownedItems(builds.effective(kid))) && !onVisit && mode === 'walk' && !paused && (o.panel || !hud.isOpen()) && !growing && !harvesting && !calendar.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !!area && !playMode?.active(),
     hasKid: () => !!kid,
     buildBlocked: () => { if (kid && riding() && heldItem() === 'wand') hud.flash(TY().rideNoBuild || '', 3500); }, // 溜滑板時按 B：提示先下來
     showAdjust: () => !offIsland() && !!kid && mode === 'walk' && !paused && !growing && !boardUI?.isOpen() && !salonUI?.isOpen && !!area && !playMode?.active(),
@@ -4845,10 +5017,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (rideActive) { walker.boost = rideBoost(walker.boost, skR.times); syncBoardLook(); }
     skateView.show(rideActive);
     stepPrincess(dt);
+    diveMode.update(dt, t); // 海上的寶箱、泡泡、女神（2026-12-17）
     if (!inGameWorld) {
       // 錯題小怪：每 8 秒重算一次哪些要上岸（換小孩、換日、雲端合併紀錄都會跟上），每一格爬來爬去
       if (performance.now() >= monRefreshAt) { monRefreshAt = performance.now() + 8000; refreshMonsters(); }
       monView.update(dt, t);
+      monView.group.visible = !diving(); // 潛水時小怪不出現（2026-12-17）
       stepPets(dt, t);
       for (const v of chestViews.values()) v.update(dt, t);
       stepHarvest(dt);
@@ -4876,6 +5050,19 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       syncThrow();
       syncPutAway();
       craft?.sync();
+      if (door) { door = null; hud.setEnter(null); }
+      return;
+    }
+    if (diving()) {
+      // 潛水（2026-12-17）：海上游泳，位置、姿勢、氧氣、寶箱都在 world/dive-mode.js
+      const freeSea = mode === 'walk' && !hud.isOpen() && !growing && !rpsUI.isOpen();
+      const ax = controls.axis();
+      const dir = freeSea ? screenToGround(ax.x, ax.y, rig.yaw()) : { x: 0, z: 0 };
+      diveMode.step(dt, dir, freeSea);
+      if (diving() && walker.moving > 0.2) markActive();
+      syncThrow();
+      syncPutAway();
+      monArrowView?.hide();
       if (door) { door = null; hud.setEnter(null); }
       return;
     }
@@ -4993,6 +5180,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       tickNature: (secs) => { lastInput = Date.now(); for (let i = 0; i < secs; i++) stepNature(1, true); },
       flushBag: () => flushBag(true),
       throwShown: () => throwShown, press: () => (canThrow() ? play.press() : false), letGo: (c) => play.letGo(c),
+      dive: () => diveMode.debug(), diveIn, diveUp, diveDrain: () => diveMode.drain(), diveChest: () => diveMode.chestHere(), o2: () => o2Now(), diveClaim: () => checkDiveClaim(), onBeach: () => onBeach(),
       visitPets: () => [...petViews.values()].filter((p) => p.visit).map((p) => ({ name: p.pet.name, x: p.walker.x, z: p.walker.z, busy: p.busy })) },
   };
 }

@@ -258,6 +258,7 @@ export function createNews({ dialog, text = {} }) {
     }
     if (v.body) nodes.push(el('p', 'exam-body', v.body));
     if (v.home) nodes.push(el('p', 'exam-home', v.home)); // 蓋房子（2026-12-16）：「🏠 再熟練 N 關期末考的關卡，就能蓋床！」
+    if (v.dive) nodes.push(el('p', 'exam-home exam-dive', v.dive)); // 潛水衣（2026-12-17）：「🤿 期末考熟練度到 50% 可以領潛水衣（現在 N%，還差 M 關）」
     dialog(nodes, v.kicker, { cls: 'exam-card lv-' + v.level, closeLabel: v.close, closeCls: 'btn exam-close', modal: true, onClose: () => { onDone?.(); if (picked) onPick?.(picked); } });
     const box = document.querySelector('.cal-dialog.exam-card');
     addX(box, v.close, () => box?.querySelector('.exam-close')?.click());
