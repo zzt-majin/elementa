@@ -154,6 +154,9 @@ subject: 英語
 - 2 | 🎂 生日派對邀請函 | Dear Leo,\nI have a birthday party on Saturday! The party is at my house. It's at three o'clock in the afternoon. We can play board games and eat a big mango cake. My dog Coco will be there, too! Please come and have fun!\nBest,\nGrace
 - 3 | 🦁 快樂動物園開放時間 | Welcome to Star Zoo!\nOpening Hours: Wednesday – Sunday, 9:00 a.m. – 5:00 p.m.\nThe zoo is closed on Monday and Tuesday.\nToday is Tuesday, and it's sunny. Ben wants to see the giraffes, so he will go to Star Zoo tomorrow!
 - 4 | 🌦️ 本週旅遊天氣預報 | Look at the weather for Taipei this week:\nMonday is sunny. Tuesday and Wednesday are rainy. Thursday is windy. Friday is cloudy. Saturday and Sunday are sunny and warm!\nKate wants to ride her bike in the park on a sunny weekend, so she plans to go on Saturday.
+- 5 | 📚 彩虹圖書館說故事時間 | Rainbow Library\nStory Time: every Wednesday and Saturday, 10:00 a.m.\nThe library is closed on Monday.\nToday is Friday. Amy loves stories, so she will go to the library tomorrow.
+- 6 | 🐶 Coco 的散步表 | Tom and his sister Lily walk their dog Coco every day.\nTom walks Coco on Monday, Wednesday, and Friday.\nLily walks Coco on Tuesday and Thursday.\nOn Saturday and Sunday, Dad walks Coco in the park.
+- 7 | 🎹 Ken 忙碌的一週 | Hi, I'm Ken. I'm busy this week.\nI have piano class on Tuesday.\nI have swimming class on Thursday.\nOn Saturday morning, I play soccer with my friends.\nOn Sunday, I visit my grandma.\nI don't have any classes on Monday and Wednesday.
 
 ## reading 閱讀理解題（短文編號 | 題目 | 正確答案 | wrong=錯選項用 ;; 隔開 | tip=解題說明）
 - 1 | When does Mia sweep the floor? | On Monday and Thursday. | wrong=On Tuesday and Friday. ;; On Wednesday. ;; On Sunday. | tip=第二句寫 On Monday and Thursday, I sweep the floor.（星期一和星期四掃地）。
@@ -168,3 +171,12 @@ subject: 英語
 - 4 | How's the weather on Tuesday and Wednesday? | It's rainy. | wrong=It's sunny. ;; It's windy. ;; It's cloudy. | tip=預報寫 Tuesday and Wednesday are rainy.（星期二和星期三是雨天）。
 - 4 | Which day is windy in Taipei? | Thursday. | wrong=Monday. ;; Friday. ;; Saturday. | tip=預報寫 Thursday is windy.（星期四有風）。
 - 4 | True or False: Kate plans to ride her bike on Friday. | False（錯） | wrong=True（對） | tip=最後一句寫 Kate 想在晴朗的週末騎車，計畫在 Saturday（星期六）去，不是星期五，所以是 False（錯）。
+- 5 | What days is Story Time? | On Wednesday and Saturday. | wrong=On Monday and Friday. ;; On Tuesday. ;; On Sunday. | tip=海報寫 Story Time: every Wednesday and Saturday（每個星期三和星期六）。
+- 5 | What day is the library closed? | On Monday. | wrong=On Wednesday. ;; On Saturday. ;; On Friday. | tip=海報寫 The library is closed on Monday.（星期一休館）。
+- 5 | What day will Amy go to the library? | On Saturday. | wrong=On Friday. ;; On Sunday. ;; On Monday. | tip=今天是星期五（Friday），Amy 明天（tomorrow）去，星期五的明天是 Saturday（星期六）。
+- 6 | Who walks Coco on Thursday? | Lily. | wrong=Tom. ;; Dad. ;; Mom. | tip=短文寫 Lily walks Coco on Tuesday and Thursday.（Lily 星期二和星期四遛狗）。
+- 6 | How many days a week does Tom walk Coco? | Three days. | wrong=Two days. ;; Four days. ;; Seven days. | tip=Tom 在 Monday、Wednesday、Friday 遛狗，一共 3 天。
+- 6 | True or False: Dad walks Coco on Sunday. | True（對） | wrong=False（錯） | tip=最後一句寫 On Saturday and Sunday, Dad walks Coco（星期六、日爸爸遛狗），所以是 True（對）。
+- 7 | When does Ken have swimming class? | On Thursday. | wrong=On Tuesday. ;; On Saturday. ;; On Monday. | tip=Ken 說 I have swimming class on Thursday.（星期四游泳課）。星期二是鋼琴課。
+- 7 | What does Ken do on Sunday? | He visits his grandma. | wrong=He plays soccer. ;; He has piano class. ;; He goes swimming. | tip=Ken 說 On Sunday, I visit my grandma.（星期日去看奶奶）。踢足球是星期六早上。
+- 7 | True or False: Ken has piano class on Monday. | False（錯） | wrong=True（對） | tip=鋼琴課在 Tuesday（星期二），而且 Ken 說星期一和星期三沒有課，所以是 False（錯）。

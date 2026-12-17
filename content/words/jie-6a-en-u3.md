@@ -168,6 +168,9 @@ subject: 英語
 - 2 | 🏛️ 博物館的一天 | Last Sunday, Grace and her dad went to a big museum in Tainan.\nThe museum is white and very beautiful. It looks like a palace.\nInside, they saw many statues and old paintings.\nGrace liked the room with musical instruments. She saw violins from many countries.\nAfter that, they were hungry. They ate two bowls of migao near the museum.
 - 3 | 🏰 台灣最老的城堡 | Anping Fort is in Tainan. It is the oldest fort in Taiwan.\nThe Dutch built it about four hundred years ago.\nToday, you can walk up the white tower and look at the city.\nMany people visit the fort on weekends.\nHenry visited it with his class. He bought a box of cookies for his mom there.
 - 4 | 🧋 快樂飲料店 | Happy Tea Shop\nblack tea: NT$30 / cup\ngreen tea: NT$30 / cup\nmilk tea: NT$50 / cup\nlemon juice: NT$40 / glass\nRita and Joe are thirsty after the soccer game.\nRita would like a cup of milk tea.\nJoe would like two cups of black tea.
+- 5 | 🍰 奶奶家的下午茶 | Grandma: Kids, what would you like to eat?\nAmy: I'd like a piece of cake, please.\nTim: I'd like two pieces of cake and a bag of chips.\nGrandma: What would you like to drink?\nAmy: A glass of milk, please.\nTim: A bottle of water. I'm thirsty!
+- 6 | 🌙 台南夜市 | Last Friday, Leo went to a night market in Tainan with his family.\nHe ate a plate of shrimp rolls. Then he ate two bowls of tofu pudding.\nHis sister had a cup of bubble tea.\nDad bought a box of pineapple cakes for Grandpa.
+- 7 | 🥪 早安早餐店 | Good Morning Breakfast\negg sandwich: NT$35\nhamburger: NT$45\nsoy milk: NT$20 / cup\nblack tea: NT$15 / cup\nKen would like a hamburger and a cup of soy milk.\nHis mom would like an egg sandwich and a cup of black tea.
 
 ## reading 閱讀理解題（短文編號 | 題目 | 正確答案 | wrong=錯選項用 ;; 隔開 | tip=解題說明）
 - 1 | What would Jenny like to eat? | A bowl of beef noodles. | wrong=A plate of fried rice. ;; A bowl of soup. ;; A cup of hot tea. | tip=Jenny 說 I'd like a bowl of beef noodles.（一碗牛肉麵）。熱茶是她要喝的。
@@ -182,3 +185,12 @@ subject: 英語
 - 4 | What would Rita like? | A cup of milk tea. | wrong=Two cups of black tea. ;; A glass of lemon juice. ;; A cup of green tea. | tip=Rita would like a cup of milk tea.（一杯奶茶）。
 - 4 | How much is Joe's tea? | NT$60. | wrong=NT$30. ;; NT$50. ;; NT$100. | tip=Joe 要兩杯紅茶，一杯 NT$30，30 × 2 ＝ 60。
 - 4 | True or False: Lemon juice is NT$50 a glass. | False（錯） | wrong=True（對） | tip=看價目表：lemon juice: NT$40 / glass，一杯 40 元；50 元的是 milk tea。
+- 5 | What would Tim like to eat? | Two pieces of cake and a bag of chips. | wrong=A piece of cake. ;; A bag of cookies. ;; Two bowls of noodles. | tip=Tim 說 I'd like two pieces of cake and a bag of chips.（兩塊蛋糕和一包洋芋片）。
+- 5 | What would Amy like to drink? | A glass of milk. | wrong=A bottle of water. ;; A cup of tea. ;; Two glasses of milk. | tip=Amy 說 A glass of milk, please.（一杯牛奶）。一瓶水是 Tim 要的。
+- 5 | True or False: Tim is thirsty. | True（對） | wrong=False（錯） | tip=Tim 說 I'm thirsty!（我口渴），所以是 True。
+- 6 | Where did Leo go last Friday? | A night market in Tainan. | wrong=A museum in Tainan. ;; A fort in Taipei. ;; A tea shop. | tip=第一句：went to a night market in Tainan（台南的夜市）。
+- 6 | How many bowls of tofu pudding did Leo eat? | Two bowls. | wrong=One bowl. ;; Three bowls. ;; Two plates. | tip=短文寫 he ate two bowls of tofu pudding.（兩碗豆花）。一盤是蝦捲。
+- 6 | What did Dad buy for Grandpa? | A box of pineapple cakes. | wrong=A cup of bubble tea. ;; A plate of shrimp rolls. ;; A bag of chips. | tip=最後一句 Dad bought a box of pineapple cakes for Grandpa.（一盒鳳梨酥）。
+- 7 | What would Ken like to drink? | A cup of soy milk. | wrong=A cup of black tea. ;; A glass of orange juice. ;; Two cups of soy milk. | tip=Ken would like a hamburger and a cup of soy milk.（一杯豆漿）。紅茶是媽媽要的。
+- 7 | How much is Ken's breakfast? | NT$65. | wrong=NT$45. ;; NT$35. ;; NT$50. | tip=漢堡 NT$45＋豆漿 NT$20 ＝ NT$65。
+- 7 | True or False: Ken's mom would like a hamburger. | False（錯） | wrong=True（對） | tip=媽媽要的是 an egg sandwich（蛋三明治）和一杯紅茶，漢堡是 Ken 的，所以是 False。

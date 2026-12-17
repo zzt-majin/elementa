@@ -147,6 +147,9 @@ subject: 英語
 - 2 | 🎤 演唱會行程表 | Lucky Star Music Tour\nJuly 12th: Taipei\nJuly 19th: Taichung\nAugust 2nd: Kaohsiung (Kaohsiung Music Center)\nAugust 9th: Hualien\nOn August 9th, tickets for kids are free!
 - 3 | 🚢 高雄兩天一夜 | November 8th\nToday my cousin Sam and I took a ferry to Qijin. It's a small island. We ate seafood and flew a kite on the beach. At night, we walked around the music center. The lights were beautiful!\nNovember 9th\nWe rode bikes at Sizihwan Bay. Then we watched the sunset. I love Kaohsiung!\nMia
 - 4 | 📅 Leo 的行事曆 | Leo's Calendar\nJan. 1st: New Year's Day\nFeb. 14th: Grandma's birthday\nApr. 4th: Children's Day\nJun. 21st: Leo's birthday\nOct. 31st: Halloween party\nDec. 25th: Christmas
+- 5 | 🎉 六年二班生日表 | Class 6-2 Birthdays\nAmy: January 9th\nBen: April 1st\nCindy: April 22nd\nDavid: August 30th\nEmma: December 3rd\nThe teacher says, "Ben's birthday is on April Fool's Day!"
+- 6 | ✈️ 暑假日本行 | Our Summer Trip\nJuly 5th: Fly to Japan\nJuly 6th: Visit a big zoo\nJuly 8th: Go to a famous temple\nJuly 10th: Fly back to Taiwan\nMy birthday is on July 7th. We will eat a birthday cake in Japan!\nMark
+- 7 | 🏅 學校活動公告 | Sunny School Events\nSports Day: October 25th\nBook Fair: November 12th – November 14th\nChristmas Party: December 24th\nOn Sports Day, all students wear their PE clothes.
 
 ## reading 閱讀理解題（短文編號 | 題目 | 正確答案 | wrong=錯選項用 ;; 隔開 | tip=解題說明）
 - 1 | When is Nina's birthday? | It's on March 23rd. | wrong=It's on March 22nd. ;; It's on May 23rd. ;; It's on March 3rd. | tip=邀請卡寫 My birthday is on March 23rd.（3 月 23 日）。March 是三月，May 是五月。
@@ -161,3 +164,12 @@ subject: 英語
 - 4 | When is Leo's birthday? | It's on June 21st. | wrong=It's on June 12th. ;; It's on January 21st. ;; It's in July. | tip=Jun. 21st: Leo's birthday。Jun. 是 June（六月）的縮寫。
 - 4 | Is Grandma's birthday in February? | Yes, it is. | wrong=No, it isn't. ;; Yes, I am. ;; No, it's in April. | tip=Feb. 14th: Grandma's birthday，Feb. 是 February（二月），所以 Yes, it is.
 - 4 | What is on October 31st? | A Halloween party. | wrong=Christmas. ;; Children's Day. ;; Leo's birthday. | tip=Oct. 31st: Halloween party（萬聖節派對）。Oct. 是 October 的縮寫。
+- 5 | When is Cindy's birthday? | It's on April 22nd. | wrong=It's on April 1st. ;; It's on August 22nd. ;; It's on April 2nd. | tip=表上寫 Cindy: April 22nd（4 月 22 日）。April 1st 是 Ben 的生日。
+- 5 | Whose birthday is in August? | David's. | wrong=Amy's. ;; Emma's. ;; Ben's. | tip=David: August 30th，August 是八月。
+- 5 | True or False: Emma's birthday is in December. | True（對） | wrong=False（錯） | tip=Emma: December 3rd（12 月 3 日），所以是 True。
+- 6 | When will Mark visit the zoo? | On July 6th. | wrong=On July 5th. ;; On July 8th. ;; On June 6th. | tip=July 6th: Visit a big zoo（7 月 6 日去動物園）。July 是七月，June 是六月。
+- 6 | When is Mark's birthday? | It's on July 7th. | wrong=It's on July 10th. ;; It's on June 7th. ;; It's on July 17th. | tip=Mark 寫 My birthday is on July 7th.（7 月 7 日）。
+- 6 | True or False: Mark will fly back to Taiwan on July 8th. | False（錯） | wrong=True（對） | tip=July 8th 是去廟（temple），飛回台灣是 July 10th，所以是 False。
+- 7 | When is the Book Fair? | From November 12th to November 14th. | wrong=On October 25th. ;; On December 24th. ;; From November 2nd to November 4th. | tip=Book Fair: November 12th – November 14th（11 月 12 日到 14 日）。
+- 7 | What is on October 25th? | Sports Day. | wrong=The Book Fair. ;; The Christmas Party. ;; Children's Day. | tip=Sports Day: October 25th（10 月 25 日運動會）。
+- 7 | True or False: The Christmas Party is on December 25th. | False（錯） | wrong=True（對） | tip=公告寫 Christmas Party: December 24th（12 月 24 日），所以是 False。

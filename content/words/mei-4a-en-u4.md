@@ -155,6 +155,9 @@ subject: 英語
 - 2 | ✉️ 給表哥的信 | Dear Max,\nHow are you? I'm in fourth grade now. My new school is big and nice.\nI have art class on Monday. I love art! I can paint flowers and birds.\nI don't like math. It's hard for me. What's your favorite subject?\nSee you on Sunday!\nLove,\nIvy
 - 3 | 🎤 小記者訪問桌球小選手 | Reporter: Hi, Owen. You play table tennis very well. Is PE your favorite subject?\nOwen: No. I'm good at PE, but my favorite subject is science.\nReporter: Why?\nOwen: I like plants and animals. I want to be a science teacher.\nReporter: When do you have science class?\nOwen: On Tuesday and Friday.
 - 4 | 🎵 學校社團介紹 | Welcome to Sunny Elementary School!\nThe Music Club meets on Wednesday. You can sing and play the flute.\nThe Art Club meets on Thursday. You can paint and make cards.\nThe Ball Club meets on Friday. You can play basketball and soccer.\nJoe and Mia both love music, so they go to the Music Club.
+- 5 | 🏫 新同學 Amy | Hi, everyone! I'm Amy. I'm a new student in Class 4.\nI like music and art, but my favorite subject is English.\nI can read English storybooks.\nI have English class on Monday and Thursday.\nMy brother Ben is in fifth grade. His favorite subject is PE.
+- 6 | 📋 四年級最喜歡的科目 | Class 4 Favorite Subjects\nmath: 6 students\nEnglish: 5 students\nPE: 9 students\nart: 4 students\nmusic: 3 students\nThe teacher says, "PE is number one!"
+- 7 | 🎵 雙胞胎姐妹 | Rose and Lily are twins. They are in fourth grade.\nRose likes numbers. Her favorite subject is math.\nLily likes to sing. Her favorite subject is music.\nThey both have PE on Friday. They like to play ball together.
 
 ## reading 閱讀理解題（短文編號 | 題目 | 正確答案 | wrong=錯選項用 ;; 隔開 | tip=解題說明）
 - 1 | What's Ruby's favorite subject? | Her favorite subject is PE. | wrong=Her favorite subject is math. ;; His favorite subject is PE. ;; Her favorite subject is art. | tip=最後兩句寫 I like PE the best.（最喜歡體育），Ruby 是女生，所以用 Her。
@@ -169,3 +172,12 @@ subject: 英語
 - 4 | What can you do in the Art Club? | Paint and make cards. | wrong=Sing and play the flute. ;; Play basketball and soccer. ;; Cook and eat. | tip=短文寫 The Art Club ... You can paint and make cards.
 - 4 | What day does the Ball Club meet? | On Friday. | wrong=On Wednesday. ;; On Thursday. ;; On Monday. | tip=短文寫 The Ball Club meets on Friday.（星期五）。
 - 4 | What's Joe and Mia's favorite subject? | Their favorite subject is music. | wrong=His favorite subject is music. ;; Their favorite subject is art. ;; Her favorite subject is PE. | tip=最後一句 Joe and Mia both love music.（兩個人都愛音樂），兩個人用 Their。
+- 5 | What's Amy's favorite subject? | Her favorite subject is English. | wrong=Her favorite subject is music. ;; His favorite subject is English. ;; Her favorite subject is PE. | tip=Amy 說 my favorite subject is English.（最喜歡英語）。Amy 是女生，用 Her。
+- 5 | When does Amy have English class? | On Monday and Thursday. | wrong=On Tuesday and Friday. ;; On Wednesday. ;; On Sunday. | tip=Amy 說 I have English class on Monday and Thursday.
+- 5 | What's Ben's favorite subject? | His favorite subject is PE. | wrong=Her favorite subject is PE. ;; His favorite subject is English. ;; His favorite subject is art. | tip=最後一句 His favorite subject is PE.（Ben 最喜歡體育），Ben 是男生，用 His。
+- 6 | How many students like math? | Six students. | wrong=Five students. ;; Nine students. ;; Three students. | tip=表上寫 math: 6 students（6 個人喜歡數學）。
+- 6 | Which subject do the most students like? | PE. | wrong=Math. ;; English. ;; Music. | tip=PE 有 9 個人，是最多的，老師也說 PE is number one!
+- 6 | True or False: Three students like music. | True（對） | wrong=False（錯） | tip=表上寫 music: 3 students（3 個人喜歡音樂），所以是 True（對）。
+- 7 | What's Rose's favorite subject? | Her favorite subject is math. | wrong=Her favorite subject is music. ;; His favorite subject is math. ;; Her favorite subject is PE. | tip=短文寫 Rose likes numbers. Her favorite subject is math.
+- 7 | Why does Lily like music? | She likes to sing. | wrong=She likes numbers. ;; She likes to paint. ;; She likes to play ball. | tip=短文寫 Lily likes to sing.（Lily 喜歡唱歌），所以最喜歡音樂。
+- 7 | When do Rose and Lily have PE? | On Friday. | wrong=On Monday. ;; On Wednesday. ;; On Sunday. | tip=短文寫 They both have PE on Friday.（兩個人星期五都有體育課）。

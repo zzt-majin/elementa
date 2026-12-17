@@ -79,6 +79,35 @@ function exposure(q, sec) {
   (q.options || []).forEach((o, i) => { if (!o.correct && showsSecret(sec, core + '\n' + String(o.text))) drop.push(i); });
   return drop;
 }
+/**
+ * 選擇題的答案也不能寫在別題的題目文字裡（2026-12-17 家長要求）：例如是非題寫「兩個燈泡並聯，一個壞了另一個還會亮」，
+ * 同一份考卷的選擇題就在問「另一個燈泡會怎樣？」。只看別題的題目文字（選項、技巧說明不算）。
+ * 不算露答案的：甲乙丙丁、正確錯誤這種通用答案；太短的答案（中文不到 3 個字、英文不到 4 個字母）；
+ * 別題的選項裡本來就有這個答案（那題也在問它）；只出現在「」裡（被問的名稱，例如「下列哪一項屬於「電的良導體」」）；
+ * 兩題都是同一篇短文的閱讀題（短文本來就寫著答案）。
+ */
+const GENERIC_ANS = /^(甲|乙|丙|丁|戊|己|⭕ 正確|❌ 錯誤|True（對）|False（錯）|正確|錯誤|對|錯|是|否)$/;
+const trimAns = (s) => String(s ?? '').trim().replace(/[.!?。！？]+$/, '');
+const squeeze2 = (s) => String(s).replace(/[\sˉ。．.，,！!？?、]/g, '');
+export function choiceSecretOf(q) {
+  if (q?.type !== '選擇' || q.noChoiceSecret) return null;
+  const right = (q.options || []).filter((o) => o.correct);
+  if (right.length !== 1) return null;
+  const a = trimAns(right[0].text);
+  if (!a || GENERIC_ANS.test(a)) return null;
+  if (ASCII.test(a)) return a.replace(/[^a-z]/gi, '').length >= 4 ? a : null;
+  return squeeze2(a).length >= 3 ? a : null;
+}
+export function revealsChoice(a, b) {
+  const sec = choiceSecretOf(a);
+  if (!sec || a === b) return false;
+  if (/reading/.test(a.gen || '') && /reading/.test(b.gen || '')) return false;
+  if ((b.options || []).some((o) => squeeze2(trimAns(o.text)) === squeeze2(sec))) return false;
+  const text = String(b.text || '').replace(/「[^」]*」/g, '');
+  if (ASCII.test(sec)) return new RegExp('(^|[^a-z])' + escRe(sec) + '($|[^a-z])', 'i').test(text);
+  return squeeze2(text).includes(squeeze2(sec));
+}
+
 /** 整份考卷有哪些題目露出別題的答案：[{ from: 第幾題（藏答案的）, to: 第幾題（露出的）, secret }]（測試用） */
 export function leaksIn(questions) {
   const out = [];
@@ -88,6 +117,7 @@ export function leaksIn(questions) {
       const text = [b.text || '', ...(b.options || []).map((o) => String(o.text))].join('\n');
       if (showsSecret(sec, text)) out.push({ from: a.no || String(i + 1), to: b.no || String(j + 1), secret: sec });
     }
+    if (revealsChoice(a, b)) out.push({ from: a.no || String(i + 1), to: b.no || String(j + 1), secret: choiceSecretOf(a), choice: true });
   }));
   return out;
 }
@@ -98,6 +128,7 @@ function leakGuard(minOptions = 3) {
   return {
     placed,
     fit(q) {
+      for (const p of placed) if (revealsChoice(p, q) || revealsChoice(q, p)) return null;
       const mine = new Set();
       for (const p of placed) for (const sec of secretsOf(p)) {
         const e = exposure(q, sec);

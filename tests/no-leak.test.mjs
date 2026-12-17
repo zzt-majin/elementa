@@ -55,6 +55,17 @@ for (const id of ['mei-4a-en-u2-01', 'mei-4a-en-u3-01']) {
 
 // 綜合練習：姐姐英語 Unit 4（月份拼字＋選字）
 const u4 = levels.filter((l) => /^jie-6a-en-u4-0[12]$/.test(l.meta.id));
+// 選擇題的答案也不能寫在別題的題目文字裡（2026-12-17）
+const ch = (no, text, right, wrongs = ['x1', 'x2', 'x3'], gen = 'sci-mcq-1') => ({ no, type: '選擇', gen, text, options: [{ text: right, correct: true }, ...wrongs.map((w) => ({ text: w, correct: false }))] });
+const qBulb = ch('1', '兩個燈泡並聯，其中一個壞了，另一個燈泡會怎樣？', '還會亮', ['不會亮', '變更亮', '一閃一閃']);
+ok(leaksIn([qBulb, ch('2', '【是非判斷】兩個燈泡並聯，一個壞了另一個還會亮。', '⭕ 正確', ['❌ 錯誤'], 'sci-tf-1')]).length === 1, '選擇題答案「還會亮」寫在是非題裡：算露');
+ok(leaksIn([ch('1', '誰發現通電的電線會讓磁針偏轉？', '奧斯特', ['牛頓', '莫斯', '愛迪生']), ch('2', '奧斯特是哪一年發現的？', '1820 年', ['1920 年', '1620 年', '2020 年'])]).length === 1, '「奧斯特」寫在另一題的題目裡：算露');
+ok(leaksIn([ch('1', '「木尺」是良導體還是不良導體？', '電的不良導體', ['電的良導體']), ch('2', '下列哪一項屬於「電的不良導體」？', '橡皮擦', ['迴紋針', '硬幣', '鐵尺'])]).length === 0, '只出現在「」裡的名稱：不算露');
+ok(leaksIn([ch('1', '「沙洲」屬於哪一種？', '海積地形', ['海蝕地形']), ch('2', '「海蝕崖」屬於哪一種？', '海蝕地形', ['海積地形'])]).length === 0, '別題的選項本來就有這個答案：不算露');
+ok(leaksIn([ch('1', '哪一個燈泡會亮？', '甲', ['乙', '丙', '丁']), ch('2', '甲和乙哪一個比較亮？', '乙', ['甲'])]).length === 0, '甲乙丙丁這種通用答案不管');
+ok(leaksIn([ch('1', 'Q1', 'On Saturday.', ['On Sunday.'], 'en-reading'), ch('2', 'Story: ... on Saturday ... Q2', 'Amy.', ['Ben.'], 'en-reading')]).length === 0, '同一篇短文的閱讀題不算露');
+ok(leaksIn([ch('1', 'What day?', 'On Saturday.', ['On Sunday.'], 'en-reading'), ch('2', 'I go to the park on Saturday.', 'park', ['zoo'], 'en-pattern')]).length === 1, '英文答案寫在別種題目裡：算露');
+
 let mixBad = 0;
 for (let k = 0; k < 30; k++) {
   const m = mixLevel([{ unit: 'Unit 4', levels: u4 }], { count: 10, seed: 900 + k, cfg });

@@ -188,6 +188,9 @@ subject: 英語
 - 1 | 📮 淡水生日明信片 | Dear Uncle Tom,\nToday is September 2nd. It's my birthday!\nI'm in Tamsui with Mom and Dad.\nIn the morning, we visited Fort San Domingo. It's red and very old.\nFor lunch, I ate a bowl of fish ball soup and a bowl of a-gei.\nI also drank a glass of sour plum juice. It was sweet and cold.\nNow we're walking to Fisherman's Wharf. We want to watch the sunset.\nLove,\nKevin
 - 2 | 🗓️ Joy 的一年 | Joy's Year\nJanuary: Joy made a snowman in Japan with her family.\nMarch: She planted a tree at school.\nMay: She made a card for Mom on Mother's Day.\nJune: She watched the dragon boat race.\nSeptember: Her birthday is on September 14th. She had a party with five friends.\nNovember: She ran in a race and won!\nDecember: She sang songs at the Christmas party.
 - 3 | 🧾 點餐單 | Sunny Cafe Order Form\nTable 5 / Date: October 3rd\nthree bowls of beef noodles\ntwo plates of fried rice\na box of cookies\nfour glasses of orange juice\na cup of coffee\nWaiter: Thank you! Your food is coming soon.
+- 4 | 🎂 媽媽的生日驚喜 | Today is May 10th. It's Mom's birthday!\nDad and I went to the bakery. We bought a big cake and a box of cookies.\nMy sister made a card for Mom. She wrote "I love you" on it.\nAt dinner, we had three plates of dumplings and a bowl of soup.\nMom was very happy!\nLucy
+- 5 | ⛰️ 爬山日記 | October 18th\nMy class climbed a mountain near Taipei. We walked for two hours. My knees hurt, but I didn't stop.\nAt the top, I ate a bag of bread and drank two bottles of water.\nWe saw a lamb near a farm. It was white and cute!\nJack
+- 6 | 🎄 聖誕市集 | Happy Christmas Market\nDecember 20th – December 25th\nhot chocolate: NT$40 / cup\napple pie: NT$60 / piece\nBuy two cups of hot chocolate, get one free!\nNick bought three cups of hot chocolate. He paid only NT$80.
 
 ## reading 閱讀理解題（短文編號 | 題目 | 正確答案 | wrong=錯選項用 ;; 隔開 | tip=解題說明）
 - 1 | When is Kevin's birthday? | It's on September 2nd. | wrong=It's on September 22nd. ;; It's on December 2nd. ;; It's in October. | tip=明信片寫 Today is September 2nd. It's my birthday!（9 月 2 日），明信片是 Kevin 寫的。
@@ -199,3 +202,12 @@ subject: 英語
 - 3 | How many bowls of beef noodles are on the order form? | Three bowls. | wrong=Two bowls. ;; Four bowls. ;; One bowl. | tip=three bowls of beef noodles（三碗牛肉麵）。兩盤是炒飯，四杯是柳橙汁。
 - 3 | What's the date on the order form? | October 3rd. | wrong=October 23rd. ;; August 3rd. ;; October 13th. | tip=Date: October 3rd（10 月 3 日）。
 - 3 | What did Table 5 order to drink? | Four glasses of orange juice and a cup of coffee. | wrong=Four cups of orange juice and a glass of coffee. ;; A glass of orange juice and four cups of coffee. ;; Three bowls of orange juice. | tip=喝的有 four glasses of orange juice（四杯柳橙汁）和 a cup of coffee（一杯咖啡）。
+- 4 | When is Lucy's mom's birthday? | It's on May 10th. | wrong=It's on May 1st. ;; It's on March 10th. ;; It's on May 20th. | tip=第一句 Today is May 10th. It's Mom's birthday!（5 月 10 日）。
+- 4 | What did Lucy and her dad buy? | A big cake and a box of cookies. | wrong=A card and a cake. ;; Three plates of dumplings. ;; A bag of chips. | tip=We bought a big cake and a box of cookies.（一個大蛋糕和一盒餅乾）。卡片是妹妹做的。
+- 4 | True or False: Lucy's sister wrote "I love you" on the card. | True（對） | wrong=False（錯） | tip=She wrote "I love you" on it.（wrote 是 write 的過去式，w 不發音），所以是 True。
+- 5 | When did Jack climb the mountain? | On October 18th. | wrong=On October 8th. ;; On August 18th. ;; On December 18th. | tip=日記日期 October 18th（10 月 18 日）。
+- 5 | What did Jack drink at the top? | Two bottles of water. | wrong=A bottle of water. ;; Two cups of tea. ;; A glass of juice. | tip=drank two bottles of water（喝了兩瓶水）。drank 是 drink 的過去式。
+- 5 | What animal did they see near a farm? | A lamb. | wrong=A dog. ;; A cat. ;; A bird. | tip=We saw a lamb near a farm.（看到一隻小羊），lamb 的 b 不發音。
+- 6 | When is the Christmas Market? | From December 20th to December 25th. | wrong=On December 2nd. ;; From November 20th to November 25th. ;; On December 31st. | tip=海報寫 December 20th – December 25th（12 月 20 日到 25 日）。
+- 6 | How much is a piece of apple pie? | NT$60. | wrong=NT$40. ;; NT$80. ;; NT$120. | tip=apple pie: NT$60 / piece（一塊 60 元）。40 元是一杯熱巧克力。
+- 6 | True or False: Nick paid NT$120 for three cups of hot chocolate. | False（錯） | wrong=True（對） | tip=買兩杯送一杯（Buy two, get one free），三杯只要付兩杯 40 × 2 ＝ 80 元，短文也寫 He paid only NT$80，所以是 False。

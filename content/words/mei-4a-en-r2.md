@@ -157,6 +157,9 @@ subject: 英語
 - 1 | 🍹 開心果汁屋本週優惠 | Happy Juice House\nMonday: Buy 1 drink, get 1 free!\nWednesday: Papaya milk is only 40 dollars.\nFriday: Guava juice and orange juice are 30 dollars.\nGet a 100 on your English test? You can get a free cookie!\nToday is Wednesday. Zoe wants papaya milk, so she goes to Happy Juice House.
 - 2 | 🏊 訪問游泳選手 Gary | Kid: Hi, Gary. You are a great swimmer. Is PE your favorite subject?\nGary: I'm good at PE, but my favorite subject is math.\nKid: Really? Why?\nGary: I like numbers. I have math class on Monday, Wednesday, and Friday.\nKid: What's your favorite drink?\nGary: Soy milk. It's good for me.
 - 3 | 🌳 公園裡的聊天 | Nancy: Jack, what's your favorite subject?\nJack: My favorite subject is Chinese. I have Chinese class on Tuesday.\nNancy: Today is Tuesday! Do you have Chinese class today?\nJack: Yes, I do.\nNancy: I like PE the best. I can run and dance in PE class.\nEddy: My favorite subject is science. I like animals. I want to be a zookeeper.
+- 4 | 🛒 週末市集 | Sunny Weekend Market\nOpen: Saturday and Sunday, 8:00 a.m. – 12:00 p.m.\nOrange juice: 25 dollars\nSoy milk: 20 dollars\nOn Saturday, Kelly and her mom go to the market.\nKelly buys a soy milk. Mom buys two orange juices.
+- 5 | ✏️ Sam 的一週 | Sam's Week\nOn Monday, Sam has math and music. He sings in music class.\nOn Tuesday, he has PE and English. He runs fast in PE class.\nOn Wednesday, he has art. He paints his dog, Lucky.\nSam's favorite subject is PE.
+- 6 | 🧃 好朋友最愛的飲料 | Ann, Bill, and Cathy are at the juice shop.\nAnn's favorite drink is papaya milk.\nBill's favorite drink is guava juice.\nCathy likes soy milk the best.\nAnn and Cathy both have music class on Friday. Bill has art class on Friday.
 
 ## reading 閱讀理解題（短文編號 | 題目 | 正確答案 | wrong=錯選項用 ;; 隔開 | tip=解題說明）
 - 1 | How much is papaya milk on Wednesday? | 40 dollars. | wrong=30 dollars. ;; 100 dollars. ;; It's free. | tip=海報寫 Wednesday: Papaya milk is only 40 dollars.（星期三木瓜牛奶 40 元）。
@@ -168,3 +171,12 @@ subject: 英語
 - 3 | What's Nancy's favorite subject? | Her favorite subject is PE. | wrong=Her favorite subject is Chinese. ;; His favorite subject is PE. ;; Her favorite subject is science. | tip=Nancy 說 I like PE the best.（最喜歡體育），Nancy 是女生，用 Her。
 - 3 | What day is today in the story? | It's Tuesday. | wrong=It's Monday. ;; It's Thursday. ;; It's Sunday. | tip=Nancy 說 Today is Tuesday!（今天星期二）。
 - 3 | What does Eddy want to be? | A zookeeper. | wrong=A swimmer. ;; A teacher. ;; A cook. | tip=Eddy 說 I want to be a zookeeper.（想當動物園管理員）。
+- 4 | When is the market open? | On Saturday and Sunday. | wrong=On Monday and Tuesday. ;; On Friday. ;; Every day. | tip=海報寫 Open: Saturday and Sunday（星期六和星期日開）。
+- 4 | What does Kelly buy? | A soy milk. | wrong=Two orange juices. ;; A papaya milk. ;; A guava juice. | tip=短文寫 Kelly buys a soy milk.（Kelly 買一杯豆漿）。兩杯柳橙汁是媽媽買的。
+- 4 | How much does Mom pay? | 50 dollars. | wrong=25 dollars. ;; 20 dollars. ;; 45 dollars. | tip=媽媽買兩杯柳橙汁，一杯 25 元，25 × 2 ＝ 50 元。
+- 5 | What does Sam have on Tuesday? | PE and English. | wrong=Math and music. ;; Art. ;; Science. | tip=短文寫 On Tuesday, he has PE and English.
+- 5 | What does Sam paint in art class? | His dog. | wrong=His cat. ;; Her dog. ;; A flower. | tip=短文寫 He paints his dog, Lucky.（畫他的狗 Lucky）。Sam 是男生，用 His。
+- 5 | What's Sam's favorite subject? | His favorite subject is PE. | wrong=His favorite subject is art. ;; Her favorite subject is PE. ;; His favorite subject is music. | tip=最後一句 Sam's favorite subject is PE.
+- 6 | What's Bill's favorite drink? | Guava juice. | wrong=Papaya milk. ;; Soy milk. ;; Orange juice. | tip=短文寫 Bill's favorite drink is guava juice.（芭樂汁）。
+- 6 | Who likes soy milk the best? | Cathy. | wrong=Ann. ;; Bill. ;; Nobody. | tip=短文寫 Cathy likes soy milk the best.
+- 6 | True or False: Bill has music class on Friday. | False（錯） | wrong=True（對） | tip=星期五有音樂課的是 Ann 和 Cathy，Bill 星期五是 art（美勞）課，所以是 False（錯）。

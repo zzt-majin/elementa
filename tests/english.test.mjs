@@ -356,7 +356,7 @@ const meiU3 = parseBank(await read(root + 'content/words/mei-4a-en-u3.md'));
 const meiU3Cfg = { ...enCfg, bank: meiU3 };
 test('妹妹 Unit 3 教材檔解析', () => {
   eq(meiU3.meta.id, 'mei-4a-en-u3');
-  for (const [k, n] of [['days', 7], ['proper', 12], ['common', 10], ['patterns', 6], ['make', 6], ['sentences', 8], ['long-o', 26], ['short-o', 15], ['extras', 28], ['passages', 4], ['reading', 12]]) {
+  for (const [k, n] of [['days', 7], ['proper', 12], ['common', 10], ['patterns', 6], ['make', 6], ['sentences', 8], ['long-o', 26], ['short-o', 15], ['extras', 28], ['passages', 7], ['reading', 21]]) {
     eq(meiU3.sections[k]?.items.length, n, k);
   }
 });
@@ -435,11 +435,11 @@ const meiU4Cfg = { ...enCfg, bank: meiU4 };
 const meiR2Cfg = { ...enCfg, bank: meiR2 };
 test('妹妹 Unit 4、Review 2 教材檔解析', () => {
   eq(meiU4.meta.id, 'mei-4a-en-u4');
-  for (const [k, n] of [['subjects', 8], ['people', 17], ['possess', 6], ['days', 7], ['patterns', 8], ['make', 7], ['sentences', 8], ['long-u', 19], ['short-u', 14], ['passages', 4], ['reading', 12]]) {
+  for (const [k, n] of [['subjects', 8], ['people', 17], ['possess', 6], ['days', 7], ['patterns', 8], ['make', 7], ['sentences', 8], ['long-u', 19], ['short-u', 14], ['passages', 7], ['reading', 21]]) {
     eq(meiU4.sections[k]?.items.length, n, 'U4 ' + k);
   }
   eq(meiR2.meta.id, 'mei-4a-en-r2');
-  for (const [k, n] of [['days', 7], ['subjects', 8], ['possess', 6], ['patterns', 9], ['vowel-a', 8], ['vowel-e', 8], ['vowel-i', 8], ['vowel-o', 8], ['vowel-u', 8], ['vowel-triples', 8], ['passages', 3], ['reading', 9]]) {
+  for (const [k, n] of [['days', 7], ['subjects', 8], ['possess', 6], ['patterns', 9], ['vowel-a', 8], ['vowel-e', 8], ['vowel-i', 8], ['vowel-o', 8], ['vowel-u', 8], ['vowel-triples', 8], ['passages', 6], ['reading', 18]]) {
     eq(meiR2.sections[k]?.items.length, n, 'R2 ' + k);
   }
   for (const it of meiU4.sections.subjects.items) ok(it.opts.pic && it.opts.tip, it.cols[0] + ' 要有圖和提醒');
@@ -651,7 +651,7 @@ const jieU3 = parseBank(await read(root + 'content/words/jie-6a-en-u3.md'));
 const jieU3Cfg = { ...enCfg, bank: jieU3 };
 test('姐姐 Unit 3 教材檔解析', () => {
   eq(jieU3.meta.id, 'jie-6a-en-u3');
-  for (const [k, n] of [['quantities', 8], ['containers', 8], ['numbers', 5], ['foods', 21], ['people', 15], ['patterns', 13], ['make', 7], ['sentences', 8], ['silent', 13], ['silent-rules', 2], ['silent-pairs', 6], ['passages', 4], ['reading', 12]]) {
+  for (const [k, n] of [['quantities', 8], ['containers', 8], ['numbers', 5], ['foods', 21], ['people', 15], ['patterns', 13], ['make', 7], ['sentences', 8], ['silent', 13], ['silent-rules', 2], ['silent-pairs', 6], ['passages', 7], ['reading', 21]]) {
     eq(jieU3.sections[k]?.items.length, n, 'U3 ' + k);
   }
   const cs = Object.fromEntries(jieU3.sections.containers.items.map((x) => [x.cols[0], x]));
@@ -728,7 +728,7 @@ const jieU4Cfg = { ...enCfg, bank: jieU4 };
 const U4_MONTHS = jieU4.sections.months.items.map((x) => ({ en: x.cols[0], n: Number(x.opts.n), days: Number(x.opts.days) }));
 test('姐姐 Unit 4 教材檔解析', () => {
   eq(jieU4.meta.id, 'jie-6a-en-u4');
-  for (const [k, n] of [['months', 12], ['ordinals', 15], ['people', 13], ['patterns', 11], ['make', 8], ['sentences', 7], ['silent', 14], ['silent-rules', 3], ['silent-pairs', 6], ['extras', 19], ['passages', 4], ['reading', 12]]) {
+  for (const [k, n] of [['months', 12], ['ordinals', 15], ['people', 13], ['patterns', 11], ['make', 8], ['sentences', 7], ['silent', 14], ['silent-rules', 3], ['silent-pairs', 6], ['extras', 19], ['passages', 7], ['reading', 21]]) {
     eq(jieU4.sections[k]?.items.length, n, 'U4 ' + k);
   }
   eq(U4_MONTHS.map((m) => m.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
@@ -817,7 +817,7 @@ const jieR2 = parseBank(await read(root + 'content/words/jie-6a-en-r2.md'));
 const jieR2Cfg = { ...enCfg, bank: jieR2 };
 test('姐姐 Review 2 教材檔解析（量詞、月份照抄 Unit 3、4）', () => {
   eq(jieR2.meta.id, 'jie-6a-en-r2');
-  for (const [k, n] of [['containers', 8], ['numbers', 5], ['foods', 24], ['months', 12], ['ordinals', 15], ['people', 13], ['patterns', 14], ['sentences', 6], ['silent', 24], ['silent-rules', 4], ['silent-pairs', 7], ['extras', 17], ['passages', 3], ['reading', 9]]) {
+  for (const [k, n] of [['containers', 8], ['numbers', 5], ['foods', 24], ['months', 12], ['ordinals', 15], ['people', 13], ['patterns', 14], ['sentences', 6], ['silent', 24], ['silent-rules', 4], ['silent-pairs', 7], ['extras', 17], ['passages', 6], ['reading', 18]]) {
     eq(jieR2.sections[k]?.items.length, n, 'R2 ' + k);
   }
   eq(JSON.stringify(jieR2.sections.months.items), JSON.stringify(jieU4.sections.months.items), '月份和 Unit 4 一樣');
