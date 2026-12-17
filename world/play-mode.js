@@ -390,17 +390,21 @@ export function createPlayMode(ctx) {
       each: (e) => { z.setHandle(ka + (kb - ka) * e); st.hang = true; first?.(); },
     });
     // 溜到一半的特寫：要按 C（或點「🎥 特寫」）才有（2026-12-16 家長試玩意見）；沒按就照平常的速度直接溜過去
+    // 2026-12-17 修正：下面的 each 會蓋掉 ride() 的 each，所以開始特寫（轉鏡頭、揮手）要在 each 裡自己叫，
+    // 不然按了 C 只會變慢、鏡頭沒有拉近
+    const startWave = () => {
+      if (st.phase === 'wave') return;
+      st.phase = 'wave';
+      st.waveT = 0;
+      status.textContent = T().playZipWave || '';
+      ctx.slideCam?.({ ...Z.close, yaw: closeYaw, snap: true, lock: true }); // 鎖住：鏡頭正中央一直是小公主的臉
+    };
     const closeStep = {
-      ...ride(k1, k2, Z.closeSec, closeYaw, () => {
-        if (st.phase === 'wave') return;
-        st.phase = 'wave';
-        st.waveT = 0;
-        status.textContent = T().playZipWave || '';
-        ctx.slideCam?.({ ...Z.close, yaw: closeYaw, snap: true, lock: true }); // 鎖住：鏡頭正中央一直是小公主的臉
-      }),
+      ...ride(k1, k2, Z.closeSec, closeYaw, startWave),
       // 轉過來面對鏡頭時，握把橫桿會從臉前後穿過去：身體往右邊移 closeSide 公尺，
       // 橫桿在左邊頭的外側，左手斜斜往上抓住（2026-12-12 家長試玩意見：手變透明）
       each: (e) => {
+        startWave();
         z.setHandle(k1 + (k2 - k1) * e);
         st.hang = true;
         const ramp = 0.25;

@@ -84,10 +84,17 @@ export function assignSlot(bar, idx, code, items = []) {
  *   { act: 'none', why }      why = 'empty'（空的格子）或 'notOwned'（還沒有這個道具）
  *   { act: 'ride', code }     腳下的道具（type 'board'，滑板，2026-12-13）：踩上去（手上拿的不動）
  *   { act: 'getOff' }         腳下的道具：已經踩著，下來
+ *   { act: 'dive', code }     潛水衣（type 'dive'，2026-12-17）：下水
+ *   { act: 'surface' }        潛水衣：已經在水裡，上岸
  */
-export function pressSlot(code, { held = '', owned = [], items = [], riding = false } = {}) {
+export function pressSlot(code, { held = '', owned = [], items = [], riding = false, diving = false } = {}) {
   const c = slotCode(code, items);
   if (!c) return { act: 'none', why: 'empty' };
+  if (items.some((i) => i.code === c && i.type === 'dive')) {
+    if (!owned.includes(c)) return { act: 'none', why: 'notOwned' };
+    return diving ? { act: 'surface' } : { act: 'dive', code: c };
+  }
+  if (diving) return { act: 'none', why: 'diving' }; // 潛水時不能用其他道具
   if (items.some((i) => i.code === c && i.type === 'board')) {
     if (!owned.includes(c)) return { act: 'none', why: 'notOwned' };
     return riding ? { act: 'getOff' } : { act: 'ride', code: c };
@@ -109,10 +116,11 @@ export function pressSlot(code, { held = '', owned = [], items = [], riding = fa
  *   飛盤那一格：拿著哪一種就畫那一種，沒拿就畫第一種有的
  *   滑板（腳下的道具）那一格：踩著的時候 held
  */
-export function barView(bar, { held = '', owned = [], items = [], riding = false } = {}) {
+export function barView(bar, { held = '', owned = [], items = [], riding = false, diving = false } = {}) {
   const fr = frisbeeCodes(items);
   return bar.map((code) => {
     if (!code) return { code: '', show: '', owned: false, held: false };
+    if (items.some((i) => i.code === code && i.type === 'dive')) return { code, show: code, owned: owned.includes(code), held: !!diving && owned.includes(code) };
     if (items.some((i) => i.code === code && i.type === 'board')) return { code, show: code, owned: owned.includes(code), held: !!riding && owned.includes(code) };
     if (fr.includes(code)) {
       const mine = fr.filter((x) => owned.includes(x));

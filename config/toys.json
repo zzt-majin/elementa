@@ -1,6 +1,18 @@
 {
   "_說明": "寶箱、裝備、飛盤和寵物鈴鐺（2026-11-28／11-29 家長決定；items 寫了 price 的放在商店「道具」賣，規則在 docs/寶箱和飛盤.md）。文字在 config/text.json 的 toys。改這裡就好，不用動程式。",
   "slots": 4,
+  "diving": {
+    "_說明": "潛水衣（2026-12-17 家長 ok；規則在 engine/diving.js、docs/潛水衣.md）。share：期末考範圍熟練＋精通佔幾成就能認領（不用錢，達到一次永遠開放）。perDay：有上線的那天加幾秒氧氣（180＝3 分鐘）；cap：最多存幾秒（900＝5 天份）；warnAt：剩幾秒變紅、閃爍；saveEvery：在水裡每幾秒記一次用掉的氧氣。swim：游泳是走路的幾倍（不跟滑板、飲料疊加）。shoreIn：游到島半徑幾倍以內算上岸；edge：最遠游到離群島中心多遠（最外面那座島的距離加島半徑的幾倍）。chest：海上寶箱，max 最多同時幾個、every 隔幾秒（範圍）浮出一個、firstAfter 下水後幾秒出第一個、near 離小公主幾公尺（範圍）、min～most 拿到幾個、gemShare 出寶石的機率（其他是歐巴幣，寶石五種平均）、touch 離多近算碰到。",
+    "share": 0.5,
+    "perDay": 180,
+    "cap": 900,
+    "warnAt": 30,
+    "saveEvery": 30,
+    "swim": 1.2,
+    "shoreIn": 0.9,
+    "edge": 1.35,
+    "chest": { "max": 3, "every": [25, 40], "firstAfter": 6, "near": [8, 22], "min": 5, "most": 15, "gemShare": 0.5, "touch": 1.8 }
+  },
   "skateboard": {
     "_說明": "滑板（2026-12-13 家長 ok；規則在 engine/skateboard.js、docs/滑板.md）。商店「道具」買（items 的 skateboard，price 300，只買一次）。times：比走路快幾倍（喝草莓飲料時照快的那個算，不疊加）。lift：踩上去小公主高幾公尺（板子的厚度加輪子）。pushEvery：滑行時每幾秒用腳往後蹬一下；pushTime：蹬一下幾秒。crouch：膝蓋彎多少（弧度）。palettes：造型室換顏色的 12 組（deck 板面、stripe 板面的條紋、wheel 輪子），價錢照 config/salon.json 的 price。",
     "times": 2,
@@ -27,7 +39,7 @@
   },
   "hotbar": {
     "_說明": "快捷列（2026-12-13 家長定）：畫面下方 10 格，鍵盤 1～9、0。按數字拿出那一格的道具、同一個數字再按一次收起來；飛盤、銀飛盤、金飛盤共用一格，拿著飛盤再按一次換下一種。按住 E（平板按「全部」）打開道具輪盤。defaults 是一開始的排法（第 1 格到第 10 格，空的寫 \"\"，還沒有的道具會先空著不顯示圖）；小孩可以在「裝備」裡換，排法只記在這台裝置。規則在 engine/hotbar.js。",
-    "defaults": ["frisbee", "bell", "axe", "shovel", "wand", "skateboard", "", "", "", ""]
+    "defaults": ["frisbee", "bell", "axe", "shovel", "wand", "skateboard", "diving", "", "", ""]
   },
   "_chests說明": "寶箱（2026-11-29 家長決定）：蓋好第 bridge 座橋（照蓋的順序），那座橋另一頭的島上出現一個寶箱，裡面是 item。位置、打開的樣子照 chest 的數字。",
   "chests": [
@@ -95,6 +107,7 @@
       "blurb": "頂端有一顆粉紅星星的魔杖。斧頭、鏟子、魔杖都拿到以後，就能把木材和石材變成建築，蓋在島上！",
       "colors": { "stick": "#f5e6b8", "grip": "#c99a3a", "star": "#ff8fb1", "starEdge": "#e8608a", "spark": "#ffd166" }
     },
+    { "code": "diving", "name": "潛水衣", "type": "dive", "blurb": "蛙鏡、潛水衣和氧氣筒，是期末考熟練度到 50% 的獎品。走到沙灘邊按快捷列就能下水，在海上游來游去找寶箱！氧氣用完了，海邊女神會送你回岸上。潛水的時候不能用其他道具喔！", "colors": { "suit": "#1e6fd9", "stripe": "#ff8fb1", "tank": "#ffd166", "goggle": "#7fd8ff", "strap": "#263238" } },
     { "code": "skateboard", "name": "滑板", "type": "board", "price": 300, "shopBlurb": "會跑很快的滑板！踩上去比走路快 2 倍，手上還能拿飛盤或鈴鐺喔！", "blurb": "四個輪子的滑板。按快捷列踩上去，比走路快 2 倍，再按一次就下來。溜滑板的時候不能砍樹、撿石頭、蓋東西，要先下來喔！到商店的「造型室」可以換板子和輪子的顏色。", "colors": { "deck": "#ff8fb1", "stripe": "#ffffff", "wheel": "#ffd166" } }
   ],
   "harvest": {

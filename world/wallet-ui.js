@@ -124,6 +124,7 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
         payout: row.payout || 0,
       });
     }
+    if (row.type === 'diveChest') return t.diveChest || '潛水時打開海上的寶箱';
     if (row.type === 'gift') return t.gift || '見面禮';
     if (row.type === 'harvest') {
       const hasW = !!(row.materials?.wood);

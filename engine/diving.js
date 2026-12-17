@@ -1,0 +1,242 @@
+// engine/diving.js
+// 潛水衣（2026-12-17 家長 ok）。純計算，不碰畫面、不碰 three.js；數字在 config/toys.json 的 diving，文字在 text.json 的 dive。
+//
+//   開放：期末考範圍「熟練或精通」的關卡佔所有科目合起來 share（0.5）以上（和蓋房子同一個算法 engine/home.js 的 homeShare），
+//     達到一次就永遠開放。跳祝賀卡按「認領」→ 建設本 kind 'item'、key 'item-diving'（和寶箱裡的道具一樣，coins 0，不用錢）。
+//   玩法：在沙灘邊按快捷列（type 'dive'）下水，穿蛙鏡、潛水衣、氧氣筒在海上游；游到沙灘自動上岸。
+//     潛水時不能用其他道具、小怪不出現；海洋寵物跟在後面游。
+//   氧氣：有上線的那一天才加 perDay 秒（180＝3 分鐘），沒用完的留著，最多存 cap 秒（900＝5 天份）。
+//     認領那一天也算（領了馬上可以玩）。只有在水裡才扣。
+//     紀錄：建設本 kind 'place'、key 'dive-o2-YYYYMMDD-<base36時間>'、gems { s: 用掉幾秒 }（place 不算錢；水裡每 saveEvery 秒記一筆，上岸再記剩下的）。
+//     「有上線的那一天」＝建設本有 login-YYYYMMDD／login-wait-YYYYMMDD，或有用氧氣的紀錄，再加上今天（正在玩）。
+//   寶箱：海上隨機浮出（最多 chest.max 個），碰到就打開，一半機率歐巴幣、一半寶石（五種平均），數量 chest.min～chest.max 之間。
+//     紀錄：kind 'place'、key 'dive-box-<base36時間>'、coins 或 gems 是拿到的數量 → diveBonuses() 轉成錢包的收入。
+//   日記：第一次潛水 kind 'place'、key 'play-diving'；第一次開寶箱看第一筆 dive-box-。
+import { dayOf } from './exam.js';
+import { homeShare, needFor } from './home.js';
+import { effectiveBuilds } from './build.js';
+
+export const DIVE_CODE = 'diving';
+export const FIRST_DIVE_KEY = 'play-diving';
+export const O2_PREFIX = 'dive-o2-';
+export const BOX_PREFIX = 'dive-box-';
+const O2_KEY = /^dive-o2-(\d{8})-[0-9a-z]{1,12}$/;
+const BOX_KEY = /^dive-box-[0-9a-z]{1,12}$/;
+const LOGIN_KEY = /^login-(?:wait-)?(\d{8})$/;
+
+export const DIVE_DEFAULTS = Object.freeze({
+  share: 0.5, perDay: 180, cap: 900, warnAt: 30, saveEvery: 30, swim: 1.2,
+  shoreIn: 0.9, edge: 1.35,
+  chest: Object.freeze({ max: 3, every: Object.freeze([25, 40]), near: Object.freeze([8, 22]), min: 5, most: 15, gemShare: 0.5, touch: 1.8, firstAfter: 6 }),
+});
+
+const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+const num = (v, d, lo, hi) => (v !== '' && v !== null && Number.isFinite(Number(v)) && Number(v) >= lo && Number(v) <= hi ? Number(v) : d);
+const int = (v, d, lo, hi) => Math.round(num(v, d, lo, hi));
+const pair = (v, d, lo, hi) => {
+  const a = Array.isArray(v) ? v.map((x) => num(x, NaN, lo, hi)) : [];
+  return a.length === 2 && a.every(Number.isFinite) ? [Math.min(a[0], a[1]), Math.max(a[0], a[1])] : [...d];
+};
+const compact = (s) => String(s).replace(/-/g, '');
+
+/** config/toys.json 的 diving → 規則 */
+export function diveRules(raw = {}) {
+  const r = isObj(raw) ? raw : {};
+  const c = isObj(r.chest) ? r.chest : {};
+  const D = DIVE_DEFAULTS;
+  const C = D.chest;
+  const perDay = int(r.perDay, D.perDay, 10, 3600);
+  const min = int(c.min, C.min, 1, 1000);
+  return {
+    share: num(r.share, D.share, 0, 1),
+    perDay,
+    cap: Math.max(perDay, int(r.cap, D.cap, 10, 36000)),
+    warnAt: int(r.warnAt, D.warnAt, 0, 600),
+    saveEvery: int(r.saveEvery, D.saveEvery, 5, 600),
+    swim: num(r.swim, D.swim, 0.2, 5),
+    shoreIn: num(r.shoreIn, D.shoreIn, 0.5, 1.2),
+    edge: num(r.edge, D.edge, 1, 5),
+    chest: {
+      max: int(c.max, C.max, 0, 10),
+      every: pair(c.every, C.every, 1, 600),
+      near: pair(c.near, C.near, 1, 200),
+      min,
+      most: Math.max(min, int(c.most, C.most, 1, 1000)),
+      gemShare: num(c.gemShare, C.gemShare, 0, 1),
+      touch: num(c.touch, C.touch, 0.3, 10),
+      firstAfter: num(c.firstAfter, C.firstAfter, 0, 600),
+    },
+  };
+}
+
+/** 有沒有領潛水衣 */
+export function hasSuit(builds = []) {
+  return effectiveBuilds(builds).some((b) => b.kind === 'item' && b.key === 'item-' + DIVE_CODE);
+}
+
+/**
+ * 能不能領：rows 是 examProgress() 的結果（所有科目）。
+ * 回傳 { claimed, ready（達到門檻、還沒領）, share, good, total, need（還差幾關）, pct（現在幾 %，整數） }
+ */
+export function suitState(rows, builds, rules = diveRules()) {
+  const s = homeShare(rows);
+  const claimed = hasSuit(builds);
+  const need = needFor(rules.share, s);
+  return { claimed, ready: !claimed && s.total > 0 && need === 0, share: s.share, good: s.good, total: s.total, need, pct: Math.floor(s.share * 100 + 1e-9) };
+}
+
+/** 認領的建設紀錄（不用錢） */
+export function claimRecord({ id, at = Date.now() } = {}) {
+  return { id: id || 'dive-' + Math.floor(at).toString(36), at, kind: 'item', key: 'item-' + DIVE_CODE, coins: 0, gems: {} };
+}
+
+/** 第一次潛水（日記） */
+export function firstDiveRecord({ id, at = Date.now() } = {}) {
+  return { id: id || 'divefirst-' + Math.floor(at).toString(36), at, kind: 'place', key: FIRST_DIVE_KEY, coins: 0, gems: {} };
+}
+
+/** 用掉氧氣的紀錄（sec 秒，四捨五入；0 秒不用記，回傳 null） */
+export function o2Record({ id, at = Date.now(), sec, timeZone = 'Asia/Taipei' } = {}) {
+  const s = Math.round(Number(sec) || 0);
+  if (s <= 0) return null;
+  const t36 = Math.floor(at).toString(36);
+  return { id: id || 'o2-' + t36, at, kind: 'place', key: O2_PREFIX + compact(dayOf(at, timeZone)) + '-' + t36, coins: 0, gems: { s: Math.min(s, 100000) } };
+}
+
+/**
+ * 氧氣還有幾秒：照日子從早到晚算——有上線的那天先加 perDay（最多到 cap），再扣那天用掉的。
+ * 認領那天以前的日子不算。回傳 { left, cap, perDay, full, todayUsed }
+ */
+export function o2Status({ builds = [], rules = diveRules(), now = Date.now(), timeZone = 'Asia/Taipei' } = {}) {
+  const list = effectiveBuilds(builds);
+  const claim = list.filter((b) => b.kind === 'item' && b.key === 'item-' + DIVE_CODE).map((b) => Number(b.at) || 0).sort((a, b) => a - b)[0];
+  const out = { left: 0, cap: rules.cap, perDay: rules.perDay, full: false, todayUsed: 0 };
+  if (claim === undefined) return out;
+  const from = compact(dayOf(claim, timeZone));
+  const today = compact(dayOf(now, timeZone));
+  const online = new Set([today]);
+  const used = new Map();
+  for (const b of list) {
+    if (b.kind === 'login') { const m = LOGIN_KEY.exec(b.key); if (m) online.add(m[1]); continue; }
+    if (b.kind !== 'place') continue;
+    const m = O2_KEY.exec(b.key);
+    if (!m) continue;
+    online.add(m[1]);
+    used.set(m[1], (used.get(m[1]) || 0) + Math.max(0, Math.floor(Number(b.gems?.s) || 0)));
+  }
+  let left = 0;
+  for (const d of [...online].filter((x) => x >= from && x <= today).sort()) {
+    left = Math.min(rules.cap, left + rules.perDay);
+    left = Math.max(0, left - (used.get(d) || 0));
+  }
+  return { ...out, left, full: left >= rules.cap, todayUsed: used.get(today) || 0 };
+}
+
+/** 氧氣顯示成「2:05」 */
+export function clockText(sec) {
+  const s = Math.max(0, Math.ceil(Number(sec) || 0));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
+/**
+ * 寶箱裡有什麼：一半機率歐巴幣、一半寶石（gemKeys 五種平均），數量 min～most。
+ * rand 是 0～1 的亂數（測試可以換）。回傳 { coins, gems }（其中一個有數字）
+ */
+export function rollChest(rand = Math.random, rules = diveRules(), gemKeys = []) {
+  const C = rules.chest;
+  const n = C.min + Math.min(C.most - C.min, Math.floor(rand() * (C.most - C.min + 1)));
+  const keys = (Array.isArray(gemKeys) ? gemKeys : []).filter((k) => /^[a-z0-9-]{1,30}$/.test(k));
+  if (keys.length && rand() < C.gemShare) {
+    const k = keys[Math.min(keys.length - 1, Math.floor(rand() * keys.length))];
+    return { coins: 0, gems: { [k]: n } };
+  }
+  return { coins: n, gems: {} };
+}
+
+/** 打開寶箱的建設紀錄 */
+export function boxRecord({ id, at = Date.now(), coins = 0, gems = {} } = {}) {
+  const t36 = Math.floor(at).toString(36);
+  const g = {};
+  for (const [k, v] of Object.entries(isObj(gems) ? gems : {})) { const n = Math.floor(Number(v)); if (/^[a-z0-9-]{1,30}$/.test(k) && n > 0) g[k] = n; }
+  return { id: id || 'box-' + t36, at, kind: 'place', key: BOX_PREFIX + t36, coins: Math.max(0, Math.floor(Number(coins) || 0)), gems: g };
+}
+
+/** 寶箱紀錄 → 錢包的收入 [{ id, at, type: 'diveChest', coins, gems }] */
+export function diveBonuses(builds = []) {
+  return effectiveBuilds(builds)
+    .filter((b) => b.kind === 'place' && BOX_KEY.test(b.key))
+    .map((b) => ({ id: b.id, at: b.at, type: 'diveChest', coins: Math.max(0, Math.floor(Number(b.coins) || 0)), gems: { ...(b.gems || {}) } }));
+}
+
+/** 有沒有潛水過、開過寶箱（日記用） */
+export function diveFirsts(builds = []) {
+  const list = effectiveBuilds(builds).filter((b) => b.kind === 'place');
+  const first = (test) => list.filter(test).sort((a, b) => a.at - b.at)[0] || null;
+  return { dive: first((b) => b.key === FIRST_DIVE_KEY), box: first((b) => BOX_KEY.test(b.key)) };
+}
+
+/**
+ * 在水裡的計時：每一格畫面叫 tick(dt)。
+ * 回傳 { left（剩幾秒）, save（這次要記幾秒，0 就不用記）, warn（最後 warnAt 秒）, out（用完了，女神送回岸上） }
+ * 上岸時叫 flush() 拿到還沒記的秒數。
+ */
+export function createO2Clock(startLeft, rules = diveRules()) {
+  let left = Math.max(0, Number(startLeft) || 0);
+  let unsaved = 0;
+  return {
+    get left() { return left; },
+    tick(dt) {
+      const d = Math.max(0, Math.min(left, Number(dt) || 0));
+      left -= d;
+      unsaved += d;
+      let save = 0;
+      if (unsaved >= rules.saveEvery || (left <= 0 && unsaved > 0)) { save = Math.round(unsaved); unsaved -= save; if (unsaved < 0) unsaved = 0; }
+      return { left, save, warn: left > 0 && left <= rules.warnAt, out: left <= 0 };
+    },
+    flush() { const s = Math.round(unsaved); unsaved = 0; return s; },
+  };
+}
+
+/**
+ * 寶箱什麼時候出現：createChestTimer(rand) → tick(dt, open) 回傳要不要多放一個（open 是現在海上有幾個）。
+ * 第一個在下水 firstAfter 秒後，之後每 every 秒（隨機）一個，最多 max 個。
+ */
+export function createChestTimer(rand = Math.random, rules = diveRules()) {
+  const C = rules.chest;
+  const gap = () => C.every[0] + rand() * (C.every[1] - C.every[0]);
+  let wait = C.firstAfter;
+  return {
+    tick(dt, open = 0) {
+      if (open >= C.max) return false;
+      wait -= Math.max(0, Number(dt) || 0);
+      if (wait > 0) return false;
+      wait = gap();
+      return true;
+    },
+  };
+}
+
+/**
+ * 寶箱放哪裡：在小公主周圍 near 公尺之內、是海（isSea(x, z) 由畫面給）、不要太靠近別的寶箱。
+ * 試 tries 次都找不到回傳 null。
+ */
+export function chestSpot({ x = 0, z = 0, isSea = () => true, others = [], rand = Math.random, rules = diveRules(), tries = 24 } = {}) {
+  const [n0, n1] = rules.chest.near;
+  for (let i = 0; i < tries; i++) {
+    const a = rand() * Math.PI * 2;
+    const d = n0 + rand() * (n1 - n0);
+    const p = { x: x + Math.cos(a) * d, z: z + Math.sin(a) * d };
+    if (!isSea(p.x, p.z)) continue;
+    if (others.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < rules.chest.touch * 3)) continue;
+    return p;
+  }
+  return null;
+}
+
+/** 碰到寶箱了嗎（回傳碰到的那一個的索引，沒有就 -1） */
+export function touchedChest(x, z, chests = [], rules = diveRules()) {
+  return chests.findIndex((c) => Math.hypot(c.x - x, c.z - z) <= rules.chest.touch);
+}
+
+/** 游泳速度：走路的 swim 倍（不跟滑板、飲料疊加） */
+export const swimSpeed = (walk, rules = diveRules()) => Math.max(0, Number(walk) || 0) * rules.swim;

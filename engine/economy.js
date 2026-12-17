@@ -532,7 +532,11 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
   }
 
   // 不是作答賺的歐巴幣（每日登入獎勵、累計登入成就，engine/login.js 算好的 [{ id, coins }]）
-  for (const b of Array.isArray(bonuses) ? bonuses : []) earned.coins += Math.max(0, Math.floor(Number(b?.coins)) || 0);
+  for (const b of Array.isArray(bonuses) ? bonuses : []) {
+    earned.coins += Math.max(0, Math.floor(Number(b?.coins)) || 0);
+    // 2026-12-17：潛水寶箱也會給寶石（engine/diving.js 的 diveBonuses）
+    for (const [k, v] of Object.entries(obj(b?.gems))) { const n = Math.max(0, Math.floor(Number(v)) || 0); if (n) earned.gems[k] = (earned.gems[k] || 0) + n; }
+  }
 
   const spent = { coins: 0, gems: {} };
   for (const s of spends) {
@@ -625,7 +629,7 @@ export function walletStatement({
     .map((f) => ({ ...f, coins: Math.floor(Number(f.coins)) }));
   const spendList = Array.isArray(spends) ? spends : [];
   const extraBonusList = (Array.isArray(extraBonuses) ? extraBonuses : [])
-    .filter((b) => b && Math.floor(Number(b.coins)) > 0);
+    .filter((b) => b && (Math.floor(Number(b.coins)) > 0 || Object.values(obj(b.gems)).some((v) => Math.floor(Number(v)) > 0)));
   const bonuses = [...(Array.isArray(login?.bonuses) ? login.bonuses : []), ...extraBonusList];
 
   const wallet = computeWallet({
@@ -707,7 +711,7 @@ export function walletStatement({
       payout: Math.floor(Number(b.payout)) || 0,
       at: Number(b.at) || 0,
       coins: Math.floor(Number(b.coins)) || 0,
-      gems: {},
+      gems: { ...obj(b.gems) },
     });
   }
 

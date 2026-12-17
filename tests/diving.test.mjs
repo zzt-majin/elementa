@@ -1,0 +1,209 @@
+// 用 Node 跑：node tests/diving.test.mjs
+// 潛水衣（2026-12-17 家長 ok）：認領門檻、氧氣（有上線才加、最多存 5 天、認領當天就有）、寶箱 5～15、錢包收入、快捷列。
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import {
+  diveRules, suitState, claimRecord, hasSuit, o2Record, o2Status, clockText, rollChest, boxRecord, diveBonuses,
+  diveFirsts, firstDiveRecord, createO2Clock, createChestTimer, chestSpot, touchedChest, swimSpeed, DIVE_CODE,
+} from '../engine/diving.js';
+import { computeWallet, economyRules, walletStatement } from '../engine/economy.js';
+import { pressSlot, barView, hotbarRules, loadBar } from '../engine/hotbar.js';
+import { toyRules, ownedItems, shopItems } from '../engine/toys.js';
+import { cleanBuild } from '../engine/build.js';
+
+let passed = 0;
+function test(name, fn) {
+  try { fn(); passed++; } catch (err) { console.error('✗', name, '\n ', err.message); process.exitCode = 1; }
+}
+const root = new URL('../', import.meta.url);
+const toysJson = JSON.parse(await readFile(new URL('config/toys.json', root), 'utf8'));
+const textJson = JSON.parse(await readFile(new URL('config/text.json', root), 'utf8'));
+const R = diveRules(toysJson.diving);
+const TZ = 'Asia/Taipei';
+const at = (s) => Date.parse(s + 'T12:00:00+08:00');
+const login = (d) => ({ id: 'l' + d, at: at(d), kind: 'login', key: 'login-' + d.replace(/-/g, ''), coins: 0, gems: {} });
+const claim = (d) => claimRecord({ id: 'c1', at: at(d) });
+const use = (d, sec, n = 0) => o2Record({ id: 'u' + d + n, at: at(d) + n * 1000, sec, timeZone: TZ });
+
+test('設定：50% 認領、每天 3 分鐘、最多存 15 分鐘、寶箱 5～15、一半寶石', () => {
+  assert.equal(R.share, 0.5);
+  assert.equal(R.perDay, 180);
+  assert.equal(R.cap, 900);
+  assert.deepEqual([R.chest.min, R.chest.most, R.chest.gemShare, R.chest.max], [5, 15, 0.5, 3]);
+  assert.equal(diveRules({}).cap, 900);
+  assert.equal(diveRules({ perDay: 300, cap: 100 }).cap, 300, 'cap 不能比一天少');
+});
+
+test('認領門檻：期末考範圍熟練＋精通佔所有科目合起來 50%', () => {
+  const rows = [{ total: 10, good: 4 }, { total: 10, good: 5 }];
+  let s = suitState(rows, [], R);
+  assert.equal(s.ready, false); assert.equal(s.need, 1); assert.equal(s.pct, 45);
+  s = suitState([{ total: 10, good: 5 }, { total: 10, good: 5 }], [], R);
+  assert.equal(s.ready, true); assert.equal(s.need, 0); assert.equal(s.pct, 50);
+  s = suitState([{ total: 10, good: 1 }], [claim('2026-12-18')], R);
+  assert.equal(s.claimed, true); assert.equal(s.ready, false, '領過就不再跳，熟練度掉下來也不收回');
+  assert.equal(suitState([], [], R).ready, false, '沒有範圍不能領');
+});
+
+test('認領紀錄：不用錢、是道具、試算表收得下、不在商店賣', () => {
+  const c = cleanBuild(claim('2026-12-18'));
+  assert.ok(c); assert.equal(c.coins, 0); assert.deepEqual(c.gems, {});
+  assert.ok(hasSuit([c]));
+  assert.ok(ownedItems([c]).includes(DIVE_CODE));
+  const toys = toyRules(toysJson);
+  const it = toys.items.find((i) => i.code === DIVE_CODE);
+  assert.equal(it.type, 'dive'); assert.equal(it.price, 0);
+  assert.ok(!shopItems(toys).some((i) => i.code === DIVE_CODE));
+});
+
+test('氧氣：認領當天馬上有 3 分鐘', () => {
+  const s = o2Status({ builds: [claim('2026-12-18')], rules: R, now: at('2026-12-18'), timeZone: TZ });
+  assert.equal(s.left, 180); assert.equal(s.full, false);
+  assert.equal(o2Status({ builds: [], rules: R, now: at('2026-12-18') }).left, 0, '沒領就沒有氧氣');
+});
+
+test('氧氣：有上線的那天才加 3 分鐘，沒來的日子不加', () => {
+  const b = [claim('2026-12-18'), login('2026-12-18'), login('2026-12-20')];
+  // 18、20、今天 22 有上線（19、21 沒來）
+  assert.equal(o2Status({ builds: b, rules: R, now: at('2026-12-22'), timeZone: TZ }).left, 540);
+  // 認領以前的登入不算
+  assert.equal(o2Status({ builds: [login('2026-12-10'), ...b], rules: R, now: at('2026-12-22'), timeZone: TZ }).left, 540);
+});
+
+test('氧氣：沒用完會累計，最多存 15 分鐘（5 天份）', () => {
+  const b = [claim('2026-12-18')];
+  for (const d of ['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24']) b.push(login(d));
+  const s = o2Status({ builds: b, rules: R, now: at('2026-12-25'), timeZone: TZ });
+  assert.equal(s.left, 900); assert.equal(s.full, true);
+});
+
+test('氧氣：用掉的會扣，用完了要等明天上線', () => {
+  const b = [claim('2026-12-18'), use('2026-12-18', 100), use('2026-12-18', 30, 1)];
+  let s = o2Status({ builds: b, rules: R, now: at('2026-12-18'), timeZone: TZ });
+  assert.equal(s.left, 50); assert.equal(s.todayUsed, 130);
+  b.push(use('2026-12-18', 50, 2));
+  assert.equal(o2Status({ builds: b, rules: R, now: at('2026-12-18'), timeZone: TZ }).left, 0);
+  assert.equal(o2Status({ builds: b, rules: R, now: at('2026-12-19'), timeZone: TZ }).left, 180);
+  // 存滿以後用掉一點，隔天又能加回去（但不超過 15 分鐘）
+  const c = [claim('2026-12-01')];
+  for (let d = 2; d <= 9; d++) c.push(login('2026-12-0' + d));
+  c.push(use('2026-12-09', 200));
+  assert.equal(o2Status({ builds: c, rules: R, now: at('2026-12-09'), timeZone: TZ }).left, 700);
+  assert.equal(o2Status({ builds: c, rules: R, now: at('2026-12-10'), timeZone: TZ }).left, 880);
+});
+
+test('氧氣紀錄：place 不算錢、0 秒不記、試算表收得下', () => {
+  assert.equal(o2Record({ at: at('2026-12-18'), sec: 0 }), null);
+  const r = cleanBuild(o2Record({ id: 'x', at: at('2026-12-18'), sec: 30, timeZone: TZ }));
+  assert.ok(r); assert.equal(r.kind, 'place'); assert.match(r.key, /^dive-o2-20261218-/); assert.equal(r.gems.s, 30);
+  assert.deepEqual(diveBonuses([r]), [], '用氧氣的紀錄不是收入');
+});
+
+test('氧氣顯示成分:秒', () => {
+  assert.equal(clockText(180), '3:00'); assert.equal(clockText(65), '1:05'); assert.equal(clockText(0.2), '0:01'); assert.equal(clockText(-3), '0:00');
+});
+
+test('在水裡計時：每 30 秒記一次、最後 30 秒提醒、用完送回岸上', () => {
+  const clk = createO2Clock(70, R);
+  let saved = 0; let warned = false; let out = false;
+  for (let i = 0; i < 200 && !out; i++) { const t = clk.tick(0.5); saved += t.save; warned ||= t.warn; out = t.out; }
+  assert.equal(out, true); assert.equal(saved, 70); assert.equal(warned, true);
+  const c2 = createO2Clock(100, R);
+  for (let i = 0; i < 25; i++) c2.tick(1);
+  assert.equal(c2.flush(), 25, '上岸時把還沒記的秒數記下來');
+  assert.equal(c2.flush(), 0);
+});
+
+test('寶箱：5～15 個，一半歐巴幣、一半寶石（五種都會出現）', () => {
+  const keys = ['math', 'chinese', 'english', 'science', 'social'];
+  let seed = 7; const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  let coinsN = 0; const gemSeen = new Set(); let lo = 99; let hi = 0;
+  for (let i = 0; i < 4000; i++) {
+    const r = rollChest(rand, R, keys);
+    const n = r.coins || Object.values(r.gems)[0];
+    lo = Math.min(lo, n); hi = Math.max(hi, n);
+    if (r.coins) coinsN++; else gemSeen.add(Object.keys(r.gems)[0]);
+    assert.ok((r.coins > 0) !== (Object.keys(r.gems).length > 0));
+  }
+  assert.equal(lo, 5); assert.equal(hi, 15);
+  assert.ok(coinsN > 1700 && coinsN < 2300, '歐巴幣大約一半：' + coinsN);
+  assert.equal(gemSeen.size, 5);
+  assert.deepEqual(rollChest(() => 0.99, R, []).gems, {}, '沒有寶石種類就給歐巴幣');
+});
+
+test('寶箱收入：歐巴幣和寶石都進錢包，收支明細看得到', () => {
+  const econ = economyRules({});
+  const b = [boxRecord({ id: 'b1', at: at('2026-12-18'), coins: 12 }), boxRecord({ id: 'b2', at: at('2026-12-18') + 1, gems: { english: 7 } })].map(cleanBuild);
+  assert.ok(b.every(Boolean));
+  const base = computeWallet({ history: [], spends: [], bonuses: [], rules: econ });
+  const w = computeWallet({ history: [], spends: [], bonuses: diveBonuses(b), rules: econ });
+  assert.equal(w.coins - base.coins, 12);
+  assert.equal((w.gems.english || 0) - (base.gems.english || 0), 7);
+  const st = walletStatement({ history: [], spends: [], extraBonuses: diveBonuses(b), rules: econ });
+  const rows = st.rows.filter((r) => r.type === 'diveChest');
+  assert.equal(rows.length, 2);
+  assert.equal(rows.find((r) => r.id === 'b2').gems.english, 7);
+  assert.equal(st.wallet.coins, w.coins);
+});
+
+test('日記：第一次潛水、第一次開寶箱', () => {
+  const b = [firstDiveRecord({ id: 'f', at: 5 }), boxRecord({ id: 'b9', at: 9, coins: 5 }), boxRecord({ id: 'b8', at: 8, coins: 6 })].map(cleanBuild);
+  const f = diveFirsts(b);
+  assert.equal(f.dive.id, 'f'); assert.equal(f.box.id, 'b8');
+  assert.deepEqual(diveFirsts([]), { dive: null, box: null });
+});
+
+test('寶箱出現：下水 6 秒出第一個、之後 25～40 秒一個、最多 3 個', () => {
+  const t = createChestTimer(() => 0.5, R);
+  let n = 0; let time = 0; let first = -1;
+  for (let i = 0; i < 1800; i++) { time += 0.1; if (t.tick(0.1, n)) { n++; if (first < 0) first = time; } }
+  assert.ok(Math.abs(first - 6) < 0.15); assert.equal(n, 3);
+  const t2 = createChestTimer(() => 0.5, R);
+  assert.equal(t2.tick(100, 3), false, '已經 3 個就不再出');
+});
+
+test('寶箱位置：在海上、離小公主 8～22 公尺、不擠在一起；碰到才打開', () => {
+  let seed = 3; const rand = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
+  const isSea = (x) => x > 0; // 假裝只有右邊是海
+  const others = [];
+  for (let i = 0; i < 3; i++) {
+    const p = chestSpot({ x: 0, z: 0, isSea, others, rand, rules: R });
+    assert.ok(p && p.x > 0);
+    const d = Math.hypot(p.x, p.z);
+    assert.ok(d >= 8 - 1e-9 && d <= 22 + 1e-9);
+    assert.ok(others.every((o) => Math.hypot(o.x - p.x, o.z - p.z) >= R.chest.touch * 3));
+    others.push(p);
+  }
+  assert.equal(chestSpot({ isSea: () => false, rand, rules: R }), null);
+  assert.equal(touchedChest(others[1].x + 1, others[1].z, others, R), 1);
+  assert.equal(touchedChest(100, 100, others, R), -1);
+});
+
+test('游泳速度是走路的 1.2 倍', () => {
+  assert.equal(swimSpeed(5, R), 6);
+});
+
+test('快捷列：潛水衣下水／上岸，潛水時不能用其他道具', () => {
+  const items = toyRules(toysJson).items;
+  const rules = hotbarRules(toysJson.hotbar, items);
+  assert.equal(rules.defaults[6], DIVE_CODE);
+  assert.equal(loadBar(null, rules, items)[6], DIVE_CODE);
+  assert.deepEqual(pressSlot(DIVE_CODE, { owned: [], items }), { act: 'none', why: 'notOwned' });
+  assert.deepEqual(pressSlot(DIVE_CODE, { owned: [DIVE_CODE], items }), { act: 'dive', code: DIVE_CODE });
+  assert.deepEqual(pressSlot(DIVE_CODE, { owned: [DIVE_CODE], items, diving: true }), { act: 'surface' });
+  assert.deepEqual(pressSlot('bell', { owned: ['bell', DIVE_CODE], items, diving: true }), { act: 'none', why: 'diving' });
+  assert.deepEqual(pressSlot('bell', { owned: ['bell'], items }), { act: 'use', code: 'bell' });
+  const v = barView(['bell', DIVE_CODE], { owned: ['bell', DIVE_CODE], items, diving: true });
+  assert.equal(v[1].held, true); assert.equal(v[0].held, false);
+});
+
+test('文字：氧氣規則 4 條寫給小孩看、女神的話', () => {
+  const t = textJson.dive;
+  assert.equal(t.rules.length, 4);
+  assert.ok(t.rules.some((s) => s.includes('15 分鐘')));
+  assert.equal(t.goddess, '氧氣瓶用完了，下次再來探險吧！');
+  assert.ok(t.o2.includes('{time}'));
+  assert.ok(JSON.stringify(textJson).includes('"diveChest"'), '收支明細要有「潛水寶箱」的文字');
+});
+
+console.log(`diving: ${passed} 項通過`);
