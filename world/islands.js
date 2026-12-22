@@ -17,6 +17,9 @@ import { stoneSpots } from '../engine/harvest.js';
 import { rectHitsCircle, rectCircles } from '../engine/craft.js';
 import { makeCraft } from './crafts.js';
 import { mergeStatic, instanceStatic, sharedModel } from './merge.js'; // 合併小零件（2026-12-22）
+import { grassSpots } from '../engine/look.js'; // 草（2026-12-22）
+import { makeGrass } from './grass.js';
+import { patchMat } from './fx.js';
 import { shapeFor, edgeK, warpPositions } from '../engine/island-shape.js'; // 島的形狀（2026-12-12）
 
 const MAKERS = { tower: makeTower, house: makeHouse, tent: makeTent };
@@ -325,6 +328,7 @@ function makeShell(rand) {
 }
 
 /** 村莊石板步道：從中央廣場串連到三棟建築門口、出生點與橋口 */
+/** 回傳石板的位置 [{ x, z }]（草不長在石板上） */
 function buildVillagePaths(g, colors, walk, paths, grassR, shape = null) {
   const geo = sharedGeos();
   const stoneCols = [
@@ -392,6 +396,7 @@ function buildVillagePaths(g, colors, walk, paths, grassR, shape = null) {
     const edge = { x: p.x * er, z: p.z * er };
     layLine(hub, edge, 1.35, 0.35);
   }
+  return placed;
 }
 
 /**
@@ -439,6 +444,7 @@ export function buildIsland(def, colors, opts) {
   const beachMat = beachTex
     ? smoothMat('#ffffff', { map: beachTex, roughness: 0.84 })
     : smoothMat(colors.sand, { roughness: 0.84 });
+  if (beachTex) wetSand(beachMat);
   const beachGeo = warpPositions(applyPlanarUV(latheGeo([
     [r * 0.86, -1.35],
     [r * 1.15, -0.42],
@@ -475,6 +481,7 @@ export function buildIsland(def, colors, opts) {
   const grassMat = grassTex
     ? smoothMat('#ffffff', { map: grassTex, roughness: 0.84 })
     : smoothMat(colors.grass, { roughness: 0.84 });
+  if (grassTex) groundGrain(grassMat);
   const grassGeo = warpPositions(applyPlanarUV(latheGeo([
     [r * 0.885, SAND_TOP - 0.03],
     [r * 0.876, 0.68],
@@ -607,7 +614,7 @@ export function buildIsland(def, colors, opts) {
   g.userData.decor = decor;
 
   // 村莊石板步道（僅有關卡的島，純裝飾、不擋路）
-  if (opts.levelCount > 0) buildVillagePaths(decor, colors, walk, paths, grassR, shape);
+  const steps = opts.levelCount > 0 ? buildVillagePaths(decor, colors, walk, paths, grassR, shape) : [];
 
   // 樹：種在島邊一圈
   const trees = isl.trees ?? 5;
@@ -720,6 +727,19 @@ export function buildIsland(def, colors, opts) {
   }
   g.add(instanceStatic(decor));
 
+  // 短短的草（2026-12-22）：不長在建築、石板、橋頭上；不擋路、不擋點擊
+  const G = opts.grass;
+  if (G?.count > 0) {
+    const nearEdge = (x, z) => Math.hypot(x, z) > grassR * kOf(x, z) - 3;
+    const onStep = stepFinder(steps, 0.5);
+    const spots = grassSpots({
+      grassR, shape, count: Math.round(G.count * (def.size || 1) ** 2), patch: G.patch, rand: makeRng(hashCode(def.code + ':grass')),
+      blocked: (x, z) => onStep(x, z) || (nearEdge(x, z) && onBridgePath(x, z, 0.3)) || hitsRect(x, z, 0.12) || (opts.keepOff || []).some((k) => Math.hypot(k.x - x, k.z - z) < k.r),
+    });
+    const grass = makeGrass(spots, { top: TOP, height: G.height, sway: G.sway, grass: colors.grass, grassDark: colors.grassDark });
+    if (grass) { decor.add(grass); g.userData.grass = grass; }
+  }
+
   const label = makeLabel(def.name, colors, { sub: opts.levelCount > 0 ? opts.labels.count.replace('{n}', opts.levelCount) : opts.labels.construction });
   label.position.set(0, 9.5 * s + 2, 0);
   label.userData.island = def.code;
@@ -735,6 +755,50 @@ function part(geo, material, y, tag, rx = 0) {
   m.castShadow = tag !== 'island' || y > 0;
   m.receiveShadow = true;
   return m;
+}
+
+/** 快快找：這個點離任何一塊石板夠不夠近（先分格子，不用每塊都量） */
+function stepFinder(steps, r) {
+  const grid = new Map();
+  for (const s of steps) {
+    const k = Math.round(s.x) + ',' + Math.round(s.z);
+    if (!grid.has(k)) grid.set(k, []);
+    grid.get(k).push(s);
+  }
+  return (x, z) => {
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      for (const s of grid.get((Math.round(x) + i) + ',' + (Math.round(z) + j)) || []) if (Math.hypot(s.x - x, s.z - z) < r) return true;
+    }
+    return false;
+  };
+}
+
+/** 沙灘：細細的沙粒；海浪碰得到的地方濕濕的、比較深色、會反光，跟著海浪一進一退（2026-12-22） */
+function wetSand(m) {
+  patchMat(m, 'sand', {
+    vertexHead: 'varying vec3 vLand;',
+    vertex: { begin_vertex: 'vLand = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;' },
+    fragmentHead: 'varying vec3 vLand;',
+    fragment: {
+      color_fragment: `
+        float grain = texture2D( fxNoise, vLand.xz * 0.35 ).g;
+        float dune = texture2D( fxNoise, vLand.xz * 0.03 ).r;
+        float tide = 0.40 + 0.055 * sin( fxTime * 0.9 + dune * 9.0 ) + ( dune - 0.5 ) * 0.10;
+        float wet = smoothstep( tide + 0.07, tide - 0.05, vLand.y );
+        diffuseColor.rgb *= ( 0.93 + 0.10 * grain + 0.07 * dune ) * mix( vec3( 1.0 ), vec3( 0.80, 0.76, 0.70 ), wet );`,
+      roughnessmap_fragment: 'roughnessFactor = mix( roughnessFactor, 0.28, wet );',
+    },
+  });
+}
+
+/** 草地：加一點細細的深淺，近看才不會糊糊一片 */
+function groundGrain(m) {
+  patchMat(m, 'ground', {
+    vertexHead: 'varying vec3 vLand;',
+    vertex: { begin_vertex: 'vLand = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;' },
+    fragmentHead: 'varying vec3 vLand;',
+    fragment: { color_fragment: 'diffuseColor.rgb *= 0.94 + 0.12 * texture2D( fxNoise, vLand.xz * 0.22 ).g;' },
+  });
 }
 
 /** 從被點到的物件往上找，得到 { island, building, bridge, harvest?, harvestKind? } */

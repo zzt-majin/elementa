@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { smoothMat, shadeHex, mixHex, torusGeo, strutMesh, textTexture } from './buildings.js';
 import { mergeStatic } from './merge.js'; // 合併小零件（2026-12-22）
+import { patchMat } from './fx.js';
 import { shapeFor, edgeK, warpPositions } from '../engine/island-shape.js'; // 島的形狀（2026-12-12）
 
 const TOP = 0.9; // 草地表面的高度（和 islands.js 一樣）
@@ -394,7 +395,7 @@ export function makeBridgeSite(line, colors, cfg, key, labelText, labelSub) {
   pole.position.y = 1.7;
   buoy.add(pole);
   const tex = textTexture(labelText, { fg: colors.label || '#4a3343', bg: 'rgba(255,255,255,0.95)', w: 512, h: 220, size: 92, sub: labelSub, round: true, border: colors.main });
-  const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false }));
+  const sign = new THREE.Sprite(new THREE.SpriteMaterial({ toneMapped: false, map: tex, depthWrite: false }));
   sign.scale.set(5, 5 * (220 / 512), 1);
   sign.position.y = 3.9;
   sign.renderOrder = 9;
@@ -414,6 +415,18 @@ export function makeMist(def, island, cfg) {
   const r = (island?.radius || 5.2) * (def.size || 1) * m.extra;
   const tex = mistTexture();
   const material = new THREE.MeshBasicMaterial({ color: m.color, map: tex, transparent: true, opacity: m.opacity, depthWrite: false, side: THREE.DoubleSide, fog: true });
+  // 霧牆轉彎的地方（從旁邊看過去）慢慢變透明，上面的邊高高低低、慢慢飄，才不會有直直的邊（2026-12-22）
+  patchMat(material, 'mist', {
+    vertexHead: 'varying vec3 vMist;\nvarying vec3 vMistN;\nvarying float vMistH;',
+    vertex: { begin_vertex: 'vMist = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vMistN = normalize( mat3( modelMatrix ) * normal ); vMistH = uv.y;' },
+    fragmentHead: 'varying vec3 vMist;\nvarying vec3 vMistN;\nvarying float vMistH;',
+    fragment: {
+      map_fragment: `
+        float face = abs( dot( normalize( ( cameraPosition - vMist ).xz ), normalize( vMistN.xz ) ) );
+        float puffs = texture2D( fxNoise, vec2( vMist.x + vMist.z, vMist.y * 1.6 ) * 0.011 + vec2( fxTime * 0.004, 0.0 ) ).r;
+        diffuseColor.a *= 1.7 * smoothstep( 0.02, 0.5, face ) * smoothstep( 0.0, 0.5, puffs * 1.1 - vMistH * 0.8 + 0.2 );`,
+    },
+  });
   const wall = new THREE.Mesh(warpPositions(new THREE.CylinderGeometry(r, r * 1.04, m.height, 144, 1, true), shapeFor(island, def.code)), material);
   wall.position.set(def.position[0], m.height / 2 - 0.6, def.position[1]);
   wall.raycast = () => {}; // 不擋住點擊島和建築

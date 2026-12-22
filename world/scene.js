@@ -1,12 +1,19 @@
 // world/scene.js
 // 天空、海、光線、相機。所有數字從 config/world.json 和 config/theme.json 來。
 import * as THREE from 'three';
+import { lookConf, calmAt, snapTo } from '../engine/look.js'; // 光影、天空（2026-12-22）
+import { fx, patchMat, softShadowEdges, canShade } from './fx.js';
+import { makeSky, makeSurroundings } from './sky.js';
 
 export function createScene(canvas, sceneColors, cfg) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.quality.maxPixelRatio));
   renderer.shadowMap.enabled = !!cfg.quality.shadows;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  softShadowEdges();
+  const look = lookConf(cfg.look);
+  let mood = look.mood;
+  if (THREE.NeutralToneMapping) renderer.toneMapping = THREE.NeutralToneMapping; // 亮的地方不會整片變白
 
   const scene = new THREE.Scene();
   const seaSky = skyTexture(sceneColors.skyTop, sceneColors.skyBottom);
@@ -15,12 +22,13 @@ export function createScene(canvas, sceneColors, cfg) {
   const seaFogNear = cfg.fog?.near ?? 70;
   const seaFogFar = cfg.fog?.far ?? 170;
   scene.background = seaSky;
-  scene.fog = new THREE.Fog(sceneColors.skyBottom, seaFogNear, seaFogFar);
+  scene.fog = new THREE.Fog(mood.horizon, seaFogNear, seaFogFar);
 
   const camera = new THREE.PerspectiveCamera(cfg.camera.fov, 1, 0.1, cfg.camera.far || 400);
 
-  scene.add(new THREE.HemisphereLight(sceneColors.skyTop, sceneColors.sand, 1.6));
-  const sun = new THREE.DirectionalLight('#fff6e8', 2.2);
+  const ambient = new THREE.HemisphereLight(mood.ambientSky, mood.ambientGround, mood.ambientPower);
+  scene.add(ambient);
+  const sun = new THREE.DirectionalLight(mood.sun, mood.sunPower);
   // 太陽跟著鏡頭看的地方移動，陰影只畫附近（島很大，整片都畫陰影會太糊、太慢）
   const SUN = new THREE.Vector3(25, 40, 18);
   sun.position.copy(SUN);
@@ -30,20 +38,50 @@ export function createScene(canvas, sceneColors, cfg) {
   const half = cfg.shadow?.size || 35;
   sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = 140;
   sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = look.shadow.normalBias;
+  sun.shadow.radius = look.shadow.soft;
   scene.add(sun);
   scene.add(sun.target);
 
-  const sea = makeSea(sceneColors, cfg.sea);
+  const sea = makeSea(sceneColors, cfg.sea, look.sea);
   scene.add(sea.mesh);
+
+  // 天空、周圍的反光、光的顏色：都照 mood（之後天氣和日夜就是換一種 mood）
+  const sky = makeSky(SUN, look.cloudSpeed);
+  if (sky) scene.add(sky.mesh);
+  let around = null;
+  function setMood(next) {
+    mood = next;
+    sky?.setMood(mood);
+    ambient.color?.set?.(mood.ambientSky);
+    ambient.groundColor?.set?.(mood.ambientGround);
+    ambient.intensity = mood.ambientPower;
+    sun.color?.set?.(mood.sun);
+    sun.intensity = mood.sunPower;
+    renderer.toneMappingExposure = mood.exposure;
+    const fresh = makeSurroundings(renderer, mood);
+    if (fresh) {
+      scene.environment = fresh.texture;
+      scene.environmentIntensity = mood.reflect;
+      around?.dispose();
+      around = fresh;
+    }
+    if (backdrop === 'sea') scene.fog.color?.set?.(mood.horizon);
+  }
+  // 陰影的格子對齊用：光從哪邊來，影子圖的左右和上下是哪個方向
+  const side = new THREE.Vector3(0, 1, 0).cross(SUN).normalize();
+  const upward = SUN.clone().cross(side).normalize();
+  const texel = (half * 2) / 2048;
 
   let backdrop = 'sea';
   function setBackdrop(mode = 'sea') {
     backdrop = mode === 'sky' ? 'sky' : 'sea';
     const isSky = backdrop === 'sky';
     sea.mesh.visible = !isSky;
+    if (sky) sky.mesh.visible = !isSky;
     scene.background = isSky ? cloudSky : seaSky;
     if (scene.fog) {
-      scene.fog.color?.set?.(isSky ? '#e4f4ff' : sceneColors.skyBottom);
+      scene.fog.color?.set?.(isSky ? '#e4f4ff' : mood.horizon);
       scene.fog.near = isSky ? 62 : seaFogNear;
       scene.fog.far = isSky ? 155 : seaFogFar;
     }
@@ -58,15 +96,23 @@ export function createScene(canvas, sceneColors, cfg) {
   }
   window.addEventListener('resize', resize);
   resize();
+  setMood(mood);
 
   return {
-    renderer, scene, camera, resize, setBackdrop,
+    renderer, scene, camera, resize, setBackdrop, setMood, look,
+    /** 島在哪裡：[{ x, z, r }]，島旁邊的浪比較小 */
+    setIslands: (list) => sea.setIslands(list),
     /** focus：鏡頭看的地方（太陽和陰影跟過去） */
     update(t, focus) {
+      fx.time.value = t;
       if (backdrop === 'sea') sea.update(t);
       if (focus) {
-        sun.target.position.set(focus.x, 0, focus.z);
-        sun.position.set(focus.x + SUN.x, SUN.y, focus.z + SUN.z);
+        // 照影子圖的格子一格一格移動，走路時影子的邊邊才不會抖
+        const at = sun.target.position.set(focus.x, 0, focus.z);
+        const a = at.dot(side);
+        const b = at.dot(upward);
+        at.addScaledVector(side, snapTo(a, texel) - a).addScaledVector(upward, snapTo(b, texel) - b);
+        sun.position.copy(at).add(SUN);
       }
     },
     render() { renderer.render(scene, camera); },
@@ -177,20 +223,37 @@ function makeWaveCrestTexture() {
   return tex;
 }
 
-function makeSea(colors, cfg) {
+function makeSea(colors, cfg, look) {
   const geo = new THREE.PlaneGeometry(cfg.size, cfg.size, cfg.segments || 70, cfg.segments || 70);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   const base = Float32Array.from(pos.array);
-  const rippleTex = makeSeaRippleTexture(colors.sea);
+  const rippleTex = canShade ? null : makeSeaRippleTexture(colors.sea);
   const material = new THREE.MeshStandardMaterial({
     color: rippleTex ? '#ffffff' : colors.sea,
     map: rippleTex || null,
-    roughness: 0.28,
+    roughness: canShade ? look.shine : 0.28,
     metalness: 0.04,
     flatShading: false,
     transparent: true,
     opacity: 0.95,
+  });
+  // 水波和深深淺淺的藍（2026-12-22）：兩層花紋往不同方向流，太陽照到的地方會亮
+  patchMat(material, 'sea', {
+    uniforms: { ripple: { value: look.ripple }, seaDeep: { value: new THREE.Color(colors.seaDeep) } },
+    vertexHead: 'varying vec3 vSea;',
+    vertex: { begin_vertex: 'vSea = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;' },
+    fragmentHead: 'varying vec3 vSea;\nuniform float ripple;\nuniform vec3 seaDeep;',
+    fragment: {
+      color_fragment: `
+        float big = texture2D( fxNoise, vSea.xz * 0.0052 + fxTime * 0.0012 ).r;
+        float mid = texture2D( fxNoise, vSea.xz * 0.021 - fxTime * vec2( 0.004, 0.0025 ) ).r;
+        diffuseColor.rgb = mix( diffuseColor.rgb, seaDeep, clamp( smoothstep( 0.25, 0.8, big * 0.65 + mid * 0.35 ) * 0.6, 0.0, 1.0 ) );`,
+      normal_fragment_maps: `
+        vec2 w1 = texture2D( fxNoise, vSea.xz * 0.045 + fxTime * vec2( 0.012, 0.007 ) ).ba - 0.502;
+        vec2 w2 = texture2D( fxNoise, vSea.xz * 0.11 + fxTime * vec2( -0.016, 0.013 ) ).ba - 0.502;
+        normal = normalize( normal + ( viewMatrix * vec4( w1.x + w2.x, 0.0, w1.y + w2.y, 0.0 ) ).xyz * ripple );`,
+    },
   });
   const mesh = new THREE.Mesh(geo, material);
   mesh.receiveShadow = true;
@@ -239,14 +302,22 @@ function makeSea(colors, cfg) {
     + Math.sin((x * 0.09 - z * 0.12) + s * 1.35) * 0.45
   ) * waveH * 0.72;
 
+  const size = new Float32Array(pos.count).fill(1); // 每個地方的浪多大（島旁邊比較小）
+  let homes = [];
+
   return {
     mesh,
+    setIslands(list) {
+      homes = list || [];
+      for (let i = 0; i < pos.count; i++) size[i] = calmAt(base[i * 3], base[i * 3 + 2], homes, look);
+      for (const c of crests) c.size = calmAt(c.bx, c.bz, homes, look);
+    },
     update(t) {
       const s = t * waveS;
       for (let i = 0; i < pos.count; i++) {
         const x = base[i * 3];
         const z = base[i * 3 + 2];
-        pos.array[i * 3 + 1] = waveY(x, z, s);
+        pos.array[i * 3 + 1] = waveY(x, z, s) * size[i];
       }
       pos.needsUpdate = true;
       frame += 1;
@@ -258,7 +329,7 @@ function makeSea(colors, cfg) {
         const sway = Math.sin(t * c.speed + c.phase);
         const cx = c.bx + sway * c.amp;
         const cz = c.bz + Math.cos(t * c.speed * 0.7 + c.phase) * (c.amp * 0.65);
-        c.mesh.position.set(cx, waveY(cx, cz, s) + 0.12, cz);
+        c.mesh.position.set(cx, waveY(cx, cz, s) * (c.size ?? 1) + 0.12, cz);
         const pulse = 0.5 + 0.5 * Math.sin(t * 0.95 + c.phase * 1.4);
         c.mat.opacity = 0.14 + pulse * 0.44;
       }

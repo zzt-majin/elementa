@@ -27,7 +27,7 @@ export function makeOctopus(color) { return makeSeaCreature('octopus', color); }
 function makeSign(name, days, need, color, sub = '') {
   const dots = sub || '●'.repeat(days) + '○'.repeat(Math.max(0, need));
   const tex = textTexture(name, { fg: '#5a3d4f', bg: 'rgba(255,248,240,0.95)', w: 512, h: 190, size: 60, sub: dots, round: true, border: color });
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false }));
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ toneMapped: false, map: tex, depthWrite: false }));
   s.scale.set(2.3, 2.3 * (190 / 512), 1);
   s.renderOrder = 9;
   return s;

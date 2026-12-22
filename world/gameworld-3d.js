@@ -373,7 +373,7 @@ export function makeMagicPortal(colors = {}, { labelText = '遊戲世界', label
   }
 
   // 招牌 Sprite（依副標字數自動調整寬度，避免「100 歐巴幣＋5 鑽石＋5 黃金＋5 紅寶石」被壓扁）
-  const sign = new THREE.Sprite(new THREE.SpriteMaterial({ depthWrite: false }));
+  const sign = new THREE.Sprite(new THREE.SpriteMaterial({ toneMapped: false, depthWrite: false }));
   sign.position.set(0, 5.1, 0);
   sign.renderOrder = 9;
   g.add(sign);
@@ -1408,7 +1408,7 @@ function makeMysteryBooth(tag, accent) {
   g.add(awning);
 
   const tex = textTexture('？', { fg: '#7a4b00', bg: '#fff3c4', w: 256, h: 160, size: 110, round: true, border: '#f5b829' });
-  const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false }));
+  const sign = new THREE.Sprite(new THREE.SpriteMaterial({ toneMapped: false, map: tex, depthWrite: false }));
   sign.scale.set(1.6, 1.0, 1);
   sign.position.set(0, 3.8, 0);
   sign.renderOrder = 9;

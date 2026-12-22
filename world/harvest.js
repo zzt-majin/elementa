@@ -87,7 +87,7 @@ export function createHarvestView({ scene, colors = {}, growSeconds = 10, label 
     /** 頭上飄的字（+10 木材），往上飄、慢慢變透明 */
     float(x, y, z, text) {
       const tex = textTexture(text, { fg: label.fg || '#6e4a00', bg: label.bg || 'rgba(255,243,207,0.95)', w: 360, h: 110, size: 60, round: true, border: label.border || '#e0b84a' });
-      const mat = new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true });
+      const mat = new THREE.SpriteMaterial({ toneMapped: false, map: tex, depthWrite: false, transparent: true });
       const s = new THREE.Sprite(mat);
       s.scale.set(1.6, 0.49, 1);
       s.position.set(x, y, z);

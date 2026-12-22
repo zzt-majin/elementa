@@ -9,6 +9,7 @@ import { createCameraRig } from './camera.js';
 import { buildIsland, whatWasHit, walkAreaOf } from './islands.js';
 import { freeMerged } from './merge.js'; // 合併小零件（2026-12-22）
 import { decorSeen } from '../engine/bake.js';
+import { grassShare } from '../engine/look.js';
 import { createControls } from './controls.js';
 import { makePrincess } from '../avatar/princess.js';
 import { createWalker, screenToGround, nearestDoor, surfaceAt, groundAt as groundUnder, resolve as resolveWalk, seaAhead } from '../avatar/walk.js';
@@ -357,6 +358,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   let kid = kids.includes(store.get('kid')) ? store.get('kid') : kids[0] || null;
   const otherKid = () => kids.find((k) => k !== kid) || null;
   waves.build(subjects.islands, world.island);
+  view.setIslands?.(subjects.islands.map((d) => ({ x: d.position[0], z: d.position[1], r: (world.island?.radius || 5.2) * (d.size || 1) * 1.24 })));
   let focused = null;
   let lastBuilding = null;
 
@@ -798,7 +800,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (p.tag) { p.model.group.remove(p.tag); p.tagMat?.map?.dispose?.(); p.tagMat?.dispose?.(); }
     if (!want) { p.tag = null; return; }
     const tex = textTexture(want, { fg: sad ? '#2f5f8a' : (colors.label || '#4a3343'), bg: 'rgba(255,255,255,0.92)', w: 360, h: 96, size: 50, round: true, border: sad ? '#5aa9e6' : colors.main });
-    const mat = new THREE.SpriteMaterial({ map: tex, depthWrite: false });
+    const mat = new THREE.SpriteMaterial({ toneMapped: false, map: tex, depthWrite: false });
     const tag = new THREE.Sprite(mat);
     p.tagMat = mat;
     tag.scale.set(1.5, 0.4, 1);
@@ -2995,6 +2997,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         labels: { construction: text.construction, count: text.islandCount },
         paths: pathsFor(def.code),
         stones: { count: harvestConf.stonesPerIsland, colors: harvestConf.colors },
+        grass: view.look?.grass,
         layout: islandLayout(def.code, lay, zipParts[def.code] || []),
         board: def.code === (av.homeIsland || 'math') ? {
           w: (craftConf.board?.w || 3) * craftConf.cell,
@@ -5111,7 +5114,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function stepDecor() {
     const c = view.camera.position;
     for (const g of islandsGroup.children) {
-      if (g.userData.decor) g.userData.decor.visible = decorSeen(c, { x: g.position.x, z: g.position.z, r: g.userData.radius || 0 }, decorFar);
+      const at = { x: g.position.x, z: g.position.z, r: g.userData.radius || 0 };
+      if (g.userData.decor) g.userData.decor.visible = decorSeen(c, at, decorFar);
+      const grass = g.userData.grass; // 離得越遠草畫越少
+      if (grass) grass.count = Math.round(grass.userData.full * grassShare(Math.hypot(c.x - at.x, c.z - at.z, c.y) - at.r, view.look.grass));
     }
   }
 

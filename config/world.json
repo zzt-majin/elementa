@@ -152,6 +152,19 @@
     "doves": 6
   },
   "fog": { "near": 270, "far": 690 },
+  "look": {
+    "_說明": "光影、天空、草、海邊（2026-12-22 家長 ok，說明在 docs/光影天空草.md）。day 是白天晴天：zenith 頭頂的天空、horizon 天邊（遠處的霧也用這個顏色）、cloud／cloudShade 雲亮的和暗的地方、clouds 雲多不多（0 沒有～1 滿天）、sun／sunPower 太陽的顏色和亮度、ambientSky／ambientGround／ambientPower 影子裡的顏色和亮度、reflect 皇冠和水面反光多少、exposure 整個畫面的亮度。cloudSpeed 雲飄多快。shadow：soft 影子的邊邊多柔（0 最硬）、normalBias 影子離開表面多遠（太小會有條紋）。grass：count 一座島幾叢草、height 多高（公尺）、sway 風吹時搖多少（公尺）、patch 一叢一叢（1）還是平均（0）、離島邊 near 公尺內全部畫、到 far 公尺只畫 least 成（省力氣）。sea：ripple 水波明不明顯、calm 島旁邊的浪剩幾成、calmWidth 離岸多遠才是最大的浪、shine 越小水面越亮。",
+    "day": {
+      "zenith": "#4fa8ee", "horizon": "#e2f4ff", "cloud": "#ffffff", "cloudShade": "#c6daf0", "clouds": 0.45,
+      "sun": "#fff1d8", "sunPower": 2.2,
+      "ambientSky": "#e4f0ff", "ambientGround": "#efe0bd", "ambientPower": 0.95,
+      "reflect": 0.4, "exposure": 1
+    },
+    "cloudSpeed": 0.004,
+    "shadow": { "soft": 2, "normalBias": 0.03 },
+    "grass": { "count": 7000, "height": 0.16, "sway": 0.04, "patch": 0.7, "near": 6, "far": 70, "least": 0.12 },
+    "sea": { "ripple": 0.35, "calm": 0.15, "calmWidth": 26, "shine": 0.2 }
+  },
   "shadow": {
     "_說明": "陰影只畫在鏡頭看的地方附近（半邊長 size 公尺），平板才不會變慢。",
     "size": 40

@@ -66,7 +66,7 @@ function glowTexture(color) {
   return new THREE.CanvasTexture(cv);
 }
 export function makeGlow(color = 'rgba(255,214,90,0.8)', size = 2) {
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(color), transparent: true, depthWrite: false, opacity: 0 }));
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ toneMapped: false, map: glowTexture(color), transparent: true, depthWrite: false, opacity: 0 }));
   s.scale.set(size, size, 1);
   s.raycast = () => {};
   s.renderOrder = 7;
@@ -143,7 +143,7 @@ export function makePowerBar() {
   const cv = canvasOf(256, 48);
   const ctx = cv.getContext('2d');
   const tex = new THREE.CanvasTexture(cv);
-  const bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, depthTest: false, transparent: true }));
+  const bar = new THREE.Sprite(new THREE.SpriteMaterial({ toneMapped: false, map: tex, depthWrite: false, depthTest: false, transparent: true }));
   bar.scale.set(1.3, 0.24, 1);
   bar.renderOrder = 10;
   bar.raycast = () => {};
@@ -214,7 +214,7 @@ export function makeSpeech(text, w = 4.2) {
   ctx.textBaseline = 'middle';
   ctx.font = '700 58px "LXGW WenKai TC", "Noto Sans TC", sans-serif';
   lines.forEach((l, i) => ctx.fillText(l, 320, 8 + (H - 8) / 2 + (i - (lines.length - 1) / 2) * 76, 580));
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthWrite: false, depthTest: false, transparent: true }));
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ toneMapped: false, map: new THREE.CanvasTexture(cv), depthWrite: false, depthTest: false, transparent: true }));
   s.scale.set(w, w * (cv.height / 640), 1);
   s.renderOrder = 12;
   s.raycast = () => {};
