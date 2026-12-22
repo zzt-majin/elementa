@@ -254,6 +254,7 @@ export function createShoreWaves(scene, raw) {
         w.m.scale.set(s, s, 1);
         w.m.rotation.z = w.rot0 + Math.sin(t * 0.35 + w.phase * 6.28) * w.wobble;
         w.mat.opacity = Math.max(0, Math.min(1, op));
+        w.m.visible = w.mat.opacity > 0.01; // 看不見的就不畫（2026-12-22）
       }
 
       // 水面小閃光錯落眨亮
@@ -261,6 +262,7 @@ export function createShoreWaves(scene, raw) {
         const wave = Math.sin(t * sp.speed + sp.phase);
         const glint = wave > 0 ? Math.pow(wave, 5) : 0;
         sp.mat.opacity = glint * 0.85;
+        sp.m.visible = glint > 0.02;
         const sc = sp.baseScale * (0.65 + glint * 0.65);
         sp.m.scale.set(sc, sc, 1);
       }

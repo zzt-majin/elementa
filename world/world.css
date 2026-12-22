@@ -87,6 +87,11 @@ button:focus-visible { outline: 3px solid var(--deep); outline-offset: 2px; }
 @keyframes enter-pop { from { transform: translateX(-50%) scale(.8); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
 .map-btn[aria-pressed="true"] { background: var(--deep); }
 .reset-view-btn { white-space: nowrap; }
+.cam-btn { white-space: nowrap; }
+.cam-btn[hidden] { display: none; }
+.cam-btn span { margin-left: 4px; }
+@media (max-width: 1400px) { .cam-btn { padding: 0 11px !important; font-size: 18px !important; } .cam-btn span { display: none; } }
+.cam-btn[aria-pressed="true"] { background: #f2c14e; color: #5a3d00; box-shadow: 0 3px 0 #c9962a; }
 .reset-view-btn:active { transform: translateY(2px); }
 
 /* 遊戲世界遊樂園頂部狀態條（進入 3D 遊樂園時顯示，2026-12-03） */

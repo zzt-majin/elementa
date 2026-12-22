@@ -30,6 +30,10 @@
 #hud.phone .top > #map[aria-pressed="true"]::before { content: "👸"; }
 #hud.phone .top > #reset-view { top: calc(100% + 54px); font-size: 0; }
 #hud.phone .top > #reset-view::before { content: "↺"; font-size: 22px; line-height: 1; }
+/* 換鏡頭：放在地圖鈕的左邊，直排才不會太長 */
+#hud.phone .top > #cam:not([hidden]) { position: absolute; right: 62px; top: calc(100% + 2px); width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: 20px !important; }
+#hud.phone .top > #cam span { display: none; }
+#hud.phone.ph-clock-open .top > #cam { visibility: hidden; }
 #hud.phone .top > .adjust-btn { top: calc(100% + 106px); font-size: 0; }
 #hud.phone .top > .adjust-btn::before { content: "✥"; font-size: 24px; color: #fff; }
 #hud.phone .top > .adjust-btn span { display: none; }

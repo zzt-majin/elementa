@@ -3,6 +3,7 @@
 // T：拿著飛盤時按住蓄力、放開丟出去（onThrowDown／onThrowUp；視窗失去焦點時 onThrowUp(true) 取消）。
 // R：拿著寵物鈴鐺時搖鈴（onRing）；Q：手上的東西收起來（onPutAway）。
 // 1～9、0：快捷列第幾格（onSlot）；按住 E 打開道具輪盤、放開 E 選（onWheel('open'／'release'／'cancel')）（2026-12-13）。
+// C：換鏡頭（從後面看／小公主的眼睛，onCamera，2026-12-22）。
 // enabled() 回傳 false 時（作答、看卡、面板打開、地圖模式）不攔鍵盤，方向鍵照常捲動頁面。
 import { keyToSlot } from '../engine/hotbar.js';
 
@@ -13,7 +14,7 @@ const KEYS = {
   ArrowRight: [1, 0], KeyD: [1, 0],
 };
 
-export function createControls({ enabled = () => true, onAction = () => {}, onEscape = () => {}, onThrowDown = () => {}, onThrowUp = () => {}, onRing = () => false, onPutAway = () => false, onSlot = () => false, onWheel = () => false } = {}) {
+export function createControls({ enabled = () => true, onAction = () => {}, onEscape = () => {}, onThrowDown = () => {}, onThrowUp = () => {}, onRing = () => false, onPutAway = () => false, onSlot = () => false, onWheel = () => false, onCamera = () => false } = {}) {
   const down = new Set();
   const typing = (e) => {
     const t = e.target;
@@ -29,6 +30,10 @@ export function createControls({ enabled = () => true, onAction = () => {}, onEs
     }
     if ((e.code === 'KeyR' || e.code === 'KeyQ') && !e.ctrlKey && !e.metaKey && !e.altKey) {
       if (!e.repeat && (e.code === 'KeyR' ? onRing() : onPutAway()) !== false) e.preventDefault();
+      return;
+    }
+    if (e.code === 'KeyC' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (!e.repeat && onCamera() !== false) e.preventDefault();
       return;
     }
     const slot = keyToSlot(e.code);

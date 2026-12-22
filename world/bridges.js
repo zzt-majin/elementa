@@ -6,6 +6,7 @@
 // 數字都從 config/world.json 的 bridge / road 來；顏色從 theme 的場景色＋公主色來；相容 fake-three。
 import * as THREE from 'three';
 import { smoothMat, shadeHex, mixHex, torusGeo, strutMesh, textTexture } from './buildings.js';
+import { mergeStatic } from './merge.js'; // 合併小零件（2026-12-22）
 import { shapeFor, edgeK, warpPositions } from '../engine/island-shape.js'; // 島的形狀（2026-12-12）
 
 const TOP = 0.9; // 草地表面的高度（和 islands.js 一樣）
@@ -233,7 +234,7 @@ function makeRopeSpan(z1, z2, lineHalf, ropeMat) {
 
 /**
  * 蓋好的橋。回傳 { group, grow(p) }：p 從 0 到 1，木板一片一片出現（最新那片從上面落下來）。
- * 一開始就蓋好的橋直接 grow(1)。
+ * 一開始就蓋好的橋直接 grow(1)，再叫 settle() 把幾百個零件合成幾個（合併以後就不能再 grow）。
  */
 export function makeBridge(line, colors, cfg, key) {
   const g = new THREE.Group();
@@ -328,7 +329,9 @@ export function makeBridge(line, colors, cfg, key) {
 
   g.traverse((o) => { o.userData.bridge = key; });
 
+  let settled = false;
   function grow(p) {
+    if (settled) return;
     const k = Math.max(0, Math.min(1, p));
     const shown = k * n;
     planks.forEach((pl, i) => {
@@ -344,8 +347,13 @@ export function makeBridge(line, colors, cfg, key) {
     const reach = Math.max(0.001, Math.min(line.len, Math.floor(shown) * step));
     for (const r of stringers) { r.scale.z = reach; r.visible = shown >= 1; }
   }
+  function settle() {
+    settled = true;
+    mergeStatic(g);
+    g.traverse((o) => { o.userData.bridge = key; });
+  }
   grow(1);
-  return { group: g, grow };
+  return { group: g, grow, settle };
 }
 
 /**

@@ -366,6 +366,8 @@ export function createWalker(start, opts = {}) {
       s.target = s.via.shift();
       s.stuck = 0;
     },
+    /** 直接面向某個方向（第一人稱：看哪裡就面向哪裡，往後退也不轉身） */
+    face(h) { if (Number.isFinite(h)) s.heading = h; },
     stop() { s.target = null; s.via = []; s.det = 0; resetStuck(); },
     /** dir：鍵盤給的地面方向（長度 0 表示沒按）；回傳 { arrived } */
     update(dt, dir, area) {

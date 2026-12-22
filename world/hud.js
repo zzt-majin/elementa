@@ -20,6 +20,7 @@ export function createHud(root, text) {
   const walletBox = $('#wallet');
   const mapBtn = $('#map');
   const resetViewBtn = $('#reset-view');
+  const camBtn = $('#cam');
   const enterBtn = $('#enter');
   let enterAction = null;
   let walletAction = null;
@@ -794,6 +795,18 @@ export function createHud(root, text) {
       resetViewBtn.textContent = label;
       resetViewBtn.setAttribute('aria-label', text.walk?.resetViewLabel || label);
       resetViewBtn.onclick = onReset;
+    },
+
+    /** 「🎥 換鏡頭」：on = 正在用小公主的眼睛看；show = false 藏起來（地圖、遊戲世界、玩設施…） */
+    setCam(on, show, onToggle) {
+      if (!camBtn) return;
+      const label = text.walk?.cam || '';
+      const [icon, ...rest] = label.split(' ');
+      camBtn.replaceChildren(icon, el('span', '', rest.join(' '))); // 螢幕窄時只留圖示
+      camBtn.setAttribute('aria-label', text.walk?.camLabel || label);
+      camBtn.setAttribute('aria-pressed', String(!!on));
+      camBtn.hidden = !show;
+      camBtn.onclick = onToggle;
     },
 
     showErrors(list) {

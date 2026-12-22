@@ -16,6 +16,7 @@ import {
 import { stoneSpots } from '../engine/harvest.js';
 import { rectHitsCircle, rectCircles } from '../engine/craft.js';
 import { makeCraft } from './crafts.js';
+import { mergeStatic, instanceStatic, sharedModel } from './merge.js'; // 合併小零件（2026-12-22）
 import { shapeFor, edgeK, warpPositions } from '../engine/island-shape.js'; // 島的形狀（2026-12-12）
 
 const MAKERS = { tower: makeTower, house: makeHouse, tent: makeTent };
@@ -201,10 +202,10 @@ function makeShallowWaterTexture() {
 /** 共用小物幾何體（省記憶體） */
 function sharedGeos() {
   if (!geoCache.petal) {
-    geoCache.petal = new THREE.SphereGeometry(0.056, 8, 6);
-    geoCache.center = new THREE.SphereGeometry(0.048, 8, 6);
+    geoCache.petal = new THREE.SphereGeometry(0.056, 7, 5);
+    geoCache.center = new THREE.SphereGeometry(0.048, 7, 5);
     geoCache.stem = new THREE.CylinderGeometry(0.012, 0.015, 0.13, 6);
-    geoCache.leaf = new THREE.SphereGeometry(0.045, 7, 5);
+    geoCache.leaf = new THREE.SphereGeometry(0.045, 6, 4);
     geoCache.blade = new THREE.ConeGeometry(0.036, 0.24, 5);
     geoCache.pebble = new THREE.SphereGeometry(0.14, 10, 8);
     geoCache.shellFan = new THREE.CylinderGeometry(0.095, 0.03, 0.03, 7);
@@ -502,7 +503,7 @@ export function buildIsland(def, colors, opts) {
       const home = vil[kind] || { x: 0, z: 0, ry: 0 };
       const moved = lay.spots?.[kind] || null;
       const spot = moved || home;
-      const b = MAKERS[kind](colors);
+      const b = sharedModel(kind + '|' + JSON.stringify(colors), () => MAKERS[kind](colors));
       b.position.set(spot.x, TOP, spot.z);
       b.rotation.y = spot.ry || 0;
       b.scale.setScalar(s);
@@ -530,7 +531,7 @@ export function buildIsland(def, colors, opts) {
     }
   } else {
     const at = vil.construction || { x: 0, z: 0 };
-    const sign = makeConstruction(colors, opts.labels.construction);
+    const sign = mergeStatic(makeConstruction(colors, opts.labels.construction));
     sign.position.set(at.x, TOP, at.z);
     sign.scale.setScalar(s * 1.1);
     sign.traverse((o) => { o.userData.island = def.code; });
@@ -548,7 +549,7 @@ export function buildIsland(def, colors, opts) {
     const moved = lay.spots?.board;
     const spot = moved || home;
     const ry = spot.ry || 0;
-    const mb = makeMessageBoard(colors, opts.board.sign, { w: bw, d: bd });
+    const mb = mergeStatic(makeMessageBoard(colors, opts.board.sign, { w: bw, d: bd }));
     mb.position.set(spot.x, TOP, spot.z);
     mb.rotation.y = ry;
     const target = def.code + '-board';
@@ -566,7 +567,7 @@ export function buildIsland(def, colors, opts) {
 
   // 魔杖蓋的建築和溜索的高台（2026-11-29 第 2 段）：擋路用幾個圓，前面（溜索是樓梯那頭）是「玩」的門口
   for (const c of [...(lay.crafts || []), ...(lay.zips || [])]) {
-    const m = makeCraft(c.type, c.colors, c.size);
+    const m = mergeStatic(makeCraft(c.type, c.colors, c.size));
     m.position.set(c.x, TOP, c.z);
     m.rotation.y = c.ry || 0;
     const zip = c.type === 'zipline';
@@ -601,8 +602,12 @@ export function buildIsland(def, colors, opts) {
     return t > 0 && Math.abs(-x * p.z + z * p.x) < p.half + pad;
   });
 
+  // 小裝飾（石板、小花、草叢、貝殼、卵石）都放在 decor，最後同一種一次畫完；鏡頭很遠時整組不畫（world/main.js）
+  const decor = new THREE.Group();
+  g.userData.decor = decor;
+
   // 村莊石板步道（僅有關卡的島，純裝飾、不擋路）
-  if (opts.levelCount > 0) buildVillagePaths(g, colors, walk, paths, grassR, shape);
+  if (opts.levelCount > 0) buildVillagePaths(decor, colors, walk, paths, grassR, shape);
 
   // 樹：種在島邊一圈
   const trees = isl.trees ?? 5;
@@ -615,7 +620,8 @@ export function buildIsland(def, colors, opts) {
     const z = Math.cos(a) * d;
     // 橋要接過來的那條路上不種樹（不管橋蓋了沒，樹的位置都一樣）
     if (paths.some((p) => { const t = x * p.x + z * p.z; return t > 0 && Math.abs(-x * p.z + z * p.x) < p.half + 0.5 * k + 1.2; })) continue;
-    const t = makeTree(colors, k);
+    const t = sharedModel('tree|' + JSON.stringify(colors), () => makeTree(colors, 1));
+    t.scale.setScalar(k);
     t.position.set(x, TOP, z);
     t.rotation.y = i;
     g.add(t);
@@ -634,7 +640,8 @@ export function buildIsland(def, colors, opts) {
   if (sc > 0) {
     const spots = stoneSpots({ code: def.code, grassR, shape, count: sc, village: 6 * s, avoid: [...defaultObs, ...treeObs], paths });
     spots.forEach((p, j) => {
-      const st = makePinkStone(opts.stones.colors || {}, p.k);
+      const st = sharedModel('stone|' + JSON.stringify(opts.stones.colors || {}), () => makePinkStone(opts.stones.colors || {}, 1));
+      st.scale.setScalar(p.k);
       st.position.set(p.x, TOP, p.z);
       st.rotation.y = j * 1.7;
       g.add(st);
@@ -664,7 +671,7 @@ export function buildIsland(def, colors, opts) {
     f.position.set(x, TOP, z);
     f.rotation.y = rand() * Math.PI * 2;
     f.scale.setScalar(0.9 + rand() * 0.5);
-    g.add(f);
+    decor.add(f);
   }
 
   // 小草叢（草地邊緣與開闊草坡點綴）
@@ -678,7 +685,7 @@ export function buildIsland(def, colors, opts) {
     const tuft = makeGrassTuft(colors.grass, colors.grassDark, 0.85 + rand() * 0.55);
     tuft.position.set(x, TOP, z);
     tuft.rotation.y = rand() * Math.PI * 2;
-    g.add(tuft);
+    decor.add(tuft);
   }
 
   // 沙灘小貝殼（散落於乾沙與潮濕沙緣，避開橋路）
@@ -692,7 +699,7 @@ export function buildIsland(def, colors, opts) {
     const sh = makeShell(rand);
     sh.position.set(x, SAND_TOP + 0.018, z);
     sh.scale.multiplyScalar(0.85 + rand() * 0.5);
-    g.add(sh);
+    decor.add(sh);
   }
 
   // 海岸與草坡溫潤天然卵石（純裝飾不擋路）
@@ -709,8 +716,9 @@ export function buildIsland(def, colors, opts) {
     // 沿著草坡腳或入水緩坡貼合高度
     const py = onSlope ? SAND_TOP + 0.01 : SAND_TOP - Math.max(0, (d - r * ka * 0.955) / (r * ka * 0.055)) * 0.24;
     peb.position.set(x, py, z);
-    g.add(peb);
+    decor.add(peb);
   }
+  g.add(instanceStatic(decor));
 
   const label = makeLabel(def.name, colors, { sub: opts.levelCount > 0 ? opts.labels.count.replace('{n}', opts.levelCount) : opts.labels.construction });
   label.position.set(0, 9.5 * s + 2, 0);

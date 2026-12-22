@@ -7,6 +7,8 @@ import { createProgress, localStorageStorage } from '../engine/progress.js';
 import { createScene } from './scene.js';
 import { createCameraRig } from './camera.js';
 import { buildIsland, whatWasHit, walkAreaOf } from './islands.js';
+import { freeMerged } from './merge.js'; // 合併小零件（2026-12-22）
+import { decorSeen } from '../engine/bake.js';
 import { createControls } from './controls.js';
 import { makePrincess } from '../avatar/princess.js';
 import { createWalker, screenToGround, nearestDoor, surfaceAt, groundAt as groundUnder, resolve as resolveWalk, seaAhead } from '../avatar/walk.js';
@@ -1736,7 +1738,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     monArrowV.set(p.x, p.y + 1.2, p.z).project(cam);
     const px = (monArrowV.x + 1) / 2 * w;
     const py = (1 - monArrowV.y) / 2 * h;
-    if (monArrowV.z < 1) avoid.push({ x: px - 60, y: py - 90, w: 120, h: 170 });
+    if (monArrowV.z < 1 && princessModel.group.visible) avoid.push({ x: px - 60, y: py - 90, w: 120, h: 170 });
     monArrowView.show(arrowMarks(list, { w, h, hot: hudRoot.classList.contains('hot-on'), rules: monArrowR, label: MON().arrowLabel, avoid }));
   }
   /** 按快捷列第 i 格（鍵盤數字或點格子） */
@@ -2316,6 +2318,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 畫橋、虛線、淡霧（照這個小孩蓋過的） */
   function drawBridges() {
+    freeMerged(bridgesGroup);
+    freeMerged(mistGroup);
     bridgesGroup.clear();
     mistGroup.clear();
     bridgeViews.clear();
@@ -2326,6 +2330,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const line = lineOf(b);
       if (built.has(b.key)) {
         const v = makeBridge(line, colors, bcfg, b.key);
+        v.settle();
         bridgesGroup.add(v.group);
         bridgeViews.set(b.key, { b, line, kind: 'built', view: v });
       } else if (canStart(b, reach)) {
@@ -2402,6 +2407,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
 
   function drawPortal() {
+    freeMerged(portalGroup);
     portalGroup.clear();
     gwPortal = null;
     const unlocked = !!(kid && isGameWorldUnlocked(builds.effective(kid)));
@@ -2959,7 +2965,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function buildOwnIslands() {
     craft?.abort();
     playMode?.abort();
+    freeMerged(islandsGroup);
     islandsGroup.clear();
+    freeMerged(zipGroup);
     zipGroup.clear();
     const lay = kid ? layoutOf(builds.effective(kid)) : { originals: {}, crafts: [], ziplines: [] };
     layoutNow = lay;
@@ -3010,6 +3018,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     buriedIds = new Set(islandsGroup.children.flatMap((g) => g.userData.walk?.buried || []));
     // 砍掉的樹、撿走的石頭照樣藏起來（換小孩時換成那個小孩的）
     harvestView.attach(islandsGroup, kid ? natureNow().cut.map((c) => c.id) : []);
+    showLabels(); // 重畫以後，走路時島的名字牌照樣藏起來
   }
   /** 蓋了建築、調整好位置：重畫島、重算能走的地方（不用整個重來，小公主不回家） */
   function refreshOwn() {
@@ -4338,7 +4347,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       rig.follow(playerPoint);
     }
     hud.setMap(m === 'map', () => setMode(mode === 'map' ? 'walk' : 'map'));
-    hud.setHint(m === 'map' ? (W.hintMap || text.hint) : touch ? (W.hintTouch || text.hint) : text.hint);
+    hud.setHint(m === 'map' ? (W.hintMap || text.hint) : hintNow());
   }
 
   // ---------- 隱藏測試模式（2026-12-03 家長定）：點視角重置後 8 秒內鍵盤輸入 BABA 切換；全功能解鎖、不留任何紀錄 ----------
@@ -4519,6 +4528,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const controls = createControls({
     enabled: () => mode === 'walk' && !paused && !roomMode?.active() && !hud.isOpen() && !calendar.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !craft?.active() && !playMode?.active() && !rpsUI.isOpen() && !play.locked && !vendFx.drinking(),
     onAction: enterDoor,
+    onCamera: () => toggleEye(), // C：小公主的眼睛（2026-12-22）
     // T：拿著飛盤時按住蓄力、放開丟出去
     onThrowDown: () => (canThrow() ? play.press() : false),
     onThrowUp: (cancel) => { play.letGo(cancel); },
@@ -4823,7 +4833,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     followPrincess: () => { if (mode === 'walk') rig.follow(playerPoint); },
     lockDrag: (on) => rig.lockDrag(on),
     setHint: (t) => hud.setHint(t),
-    restoreHint: () => hud.setHint(mode === 'map' ? (W.hintMap || text.hint) : touch ? (W.hintTouch || text.hint) : text.hint),
+    restoreHint: () => hud.setHint(mode === 'map' ? (W.hintMap || text.hint) : hintNow()),
     back: () => backToAll(),
     onCraft: doCraft,
     homeCabin, // 蓋房子（2026-12-16）
@@ -4853,7 +4863,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     colors: () => homeColors.furniture || {},
     hideObj: (target, hide) => { const o = furnObjs.get(target); if (o) o.visible = !hide; },
     setHint: (t) => hud.setHint(t),
-    restoreHint: () => hud.setHint(touch ? (W.hintTouch || text.hint) : text.hint),
+    restoreHint: () => hud.setHint(hintNow()),
     princess: () => ({ x: walker.x, z: walker.z, r: Number(av.body) || 0.35, heading: walker.heading }),
     screenDir: (x, y) => screenToGround(x, y, rig.yaw()),
     floorPoint: (e) => { setRay(e); const p = groundAt(); return p && Number.isFinite(p.x) ? { x: p.x, z: p.z } : null; },
@@ -4968,7 +4978,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     slideCam: (o) => { if (mode === 'walk') rig.follow(playerPoint, o); },
     zipCam: (getPoint, o) => { if (mode === 'walk') rig.follow(getPoint, o); }, // 溜索快到對面：鏡頭轉向對面高台（2026-12-12）
     setHint: (t) => hud.setHint(t),
-    restoreHint: () => hud.setHint(mode === 'map' ? (W.hintMap || text.hint) : touch ? (W.hintTouch || text.hint) : text.hint),
+    restoreHint: () => hud.setHint(mode === 'map' ? (W.hintMap || text.hint) : hintNow()),
     finish(exit) {
       // 玩完：小公主放回地上（門口），鏡頭跟著她；玩到一半雲端合併進來的建設現在重畫
       walker.stop();
@@ -5040,6 +5050,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     rideActive = riding() && !playMode?.active();
     if (rideActive) { walker.boost = rideBoost(walker.boost, skR.times); syncBoardLook(); }
     skateView.show(rideActive);
+    syncEye();
     stepPrincess(dt);
     diveMode.update(dt, t); // 海上的寶箱、泡泡、女神（2026-12-17）
     if (!inGameWorld) {
@@ -5061,9 +5072,48 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     footprints.update(t);
     wheelTracks?.update(t);
     rig.update(dt);
+    stepDecor();
     view.update(t, rig.target);
     view.render();
   });
+
+  // ---------- 小公主的眼睛（第一人稱，2026-12-22 家長 ok；world/camera.js 的 setEye、engine/eye-cam.js）----------
+  // 開站時 setMode 就會問到提示文字，所以用 var／function
+  var eyeWant = false; // 小孩選了「小公主的眼睛」
+  let eyeNow = false; // 這一格真的用第一人稱（玩設施、蓋東西、潛水、特寫時先換回來，結束再切回去）
+  let camSig = '';
+  function eyeAllowed() {
+    return mode === 'walk' && !offIsland() && !growing && !diving() && !playMode?.active() && !craft?.active() && !play.locked && !vendFx.drinking() && !rpsUI.isOpen();
+  }
+  function hintNow() { return (eyeWant ? (touch ? W.hintEyeTouch : W.hintEye) : touch ? W.hintTouch : text.hint) || text.hint; }
+  /** C 鍵、「🎥 換鏡頭」 */
+  function toggleEye() {
+    if (!eyeAllowed()) { hud.flash(W.eyeNotHere || '', 2500); return true; }
+    eyeWant = !eyeWant;
+    syncEye();
+    hud.setHint(hintNow());
+    hud.flash((eyeWant ? (touch ? W.eyeOnTouch : W.eyeOn) : W.eyeOff) || '', eyeWant ? 5000 : 2000);
+    return true;
+  }
+  function syncEye() {
+    const can = eyeAllowed();
+    const now = eyeWant && can;
+    if (now !== eyeNow) {
+      eyeNow = now;
+      rig.setEye(now, walker.heading);
+      princessModel.group.visible = !now; // 自己看不到自己的頭，不然鏡頭會在頭髮裡面
+    }
+    const sig = eyeWant + '|' + can;
+    if (sig !== camSig) { camSig = sig; hud.setCam(eyeWant, can, toggleEye); }
+  }
+  /** 鏡頭離得很遠的島：小花、石板、草叢不畫 */
+  const decorFar = Number(world.quality?.decorDistance) || 130;
+  function stepDecor() {
+    const c = view.camera.position;
+    for (const g of islandsGroup.children) {
+      if (g.userData.decor) g.userData.decor.visible = decorSeen(c, { x: g.position.x, z: g.position.z, r: g.userData.radius || 0 }, decorFar);
+    }
+  }
 
   /** 每一格：小公主走路、動畫、門口按鈕 */
   function stepPrincess(dt) {
@@ -5093,8 +5143,11 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const free = mode === 'walk' && !hud.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !growing && !harvesting && !craft?.active() && !roomMode?.active() && !rpsUI.isOpen() && !play.locked && !vendFx.drinking(); // 放家具時門口按鈕也藏起來（2026-12-16）；喝飲料時（2026-12-05）、女神猜拳、金飛盤特寫時也不能走； 蓋橋動畫、砍樹、蓋建築、調整位置、看留言板、造型室時先不能走
     if (area) {
       const ax = controls.axis();
-      const dir = free ? screenToGround(ax.x, ax.y, rig.yaw()) : { x: 0, z: 0 };
+      // 第一人稱：上下鍵前進後退、左右鍵轉身；看哪裡就面向哪裡（往後退不轉身）
+      const eyeAx = eyeNow ? rig.eyeStep(dt, free ? ax : { x: 0, y: 0 }, !!walker.target, walker.heading) : null;
+      const dir = !free ? { x: 0, z: 0 } : eyeAx ? eyeAx.dir : screenToGround(ax.x, ax.y, rig.yaw());
       if (free || (walker.target && !growing)) walker.update(dt, dir, area);
+      if (eyeAx && !walker.target && free) walker.face(eyeAx.yaw);
       // 葡萄飲料漂浮：想往海上漂，女神出來說「海邊很危險，不可以用漂的過去」（還是要走橋）
       if (vendLift > 0 && !offIsland() && (dir.x || dir.z) && walker.moving < 0.5 && seaAhead(walker, dir, area, vendConf.sea.look, Number(av.body) || 0.35)) vendFx.seaWarn(dir);
       // 點樹／點石頭自動走過去採集：走到範圍內立刻開砍／開挖；中途改動作或換工具則取消
@@ -5180,7 +5233,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   return {
     ...api, openIsland, openBuilding, backToAll, setMode, resetView, mode: () => mode, quiz, cards: cardsUI, race: raceUI, bigTwo: bigTwoUI, boardUI, openBoard, openGameWorldPortal, enterGameWorld, exitGameWorld, openGameWorldRecords, enterTestMode, exitTestMode, testMode: () => testMode, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
     /** 檢查用（自動測試讀小公主在哪、走得到哪些島）；網站本身不用 */
-    debug: { monsters: () => monView.debug(), arrows: () => monArrowView?.debug() || [], ride: () => ({ on: riding(), active: rideActive, boost: walker.boost, y: princessModel.group.position.y, board: skateView.group.visible }), rideOn, rideOff, battle: () => (lastMonLv ? lastMonLv.questions.map((q) => (q.type === '選擇' ? { pick: q.options.findIndex((o) => o.correct) } : { ans: (q.answers || [])[0] ?? '' , tiles: Array.isArray(q.tiles) })) : null), monsterList, startMonster, refreshMonsters: () => { monRefreshAt = 0; }, focusNow, news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory, openLoginInfo, progressNow,
+    debug: { eye: () => ({ want: eyeWant, now: eyeNow }), toggleEye, monsters: () => monView.debug(), arrows: () => monArrowView?.debug() || [], ride: () => ({ on: riding(), active: rideActive, boost: walker.boost, y: princessModel.group.position.y, board: skateView.group.visible }), rideOn, rideOff, battle: () => (lastMonLv ? lastMonLv.questions.map((q) => (q.type === '選擇' ? { pick: q.options.findIndex((o) => o.correct) } : { ans: (q.answers || [])[0] ?? '' , tiles: Array.isArray(q.tiles) })) : null), monsterList, startMonster, refreshMonsters: () => { monRefreshAt = 0; }, focusNow, news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory, openLoginInfo, progressNow,
       footprints: () => footprints.count(), wheelTracks: () => wheelTracks?.count() || 0, walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,
       pets: () => [...petViews.values()].map((p) => ({ key: p.pet.key, name: p.pet.name, gift: !!p.pet.gift, look: p.look.look, voice: p.look.voice, x: p.walker.x, z: p.walker.z, moving: p.walker.moving, tag: p.tagText, target: !!p.walker.target, size: p.look.size, speed: p.look.speed, body: petBody(p.look), palette: p.pet.palette || 0, color: p.look.colors.body, gather: p.gather?.phase || '', wait: !!p.gather?.fixed, parade: !!p.gather?.parade, slot: p.gather?.parade ? p.gather.slot ?? -1 : -1, cat: p.look.look === 'cat', trick: p.brain.trick ? { name: p.brain.trick.name, t: p.brain.trick.t, dur: p.brain.trick.dur } : null, rotY: p.model.group.rotation.y, heading: p.walker.heading, boost: p.walker.boost })),
       seaPets: () => [...petViews.values()].filter((p) => p.sea).map((p) => ({ key: p.pet.key, name: p.pet.name, species: p.look.species, mode: p.sea.mode, x: p.sea.x, z: p.sea.z, gather: p.gather?.phase || '', wx: p.walker.x, wz: p.walker.z, color: p.look.colors.body, palette: p.pet.palette || 0, y: p.model.group.position.y })),
