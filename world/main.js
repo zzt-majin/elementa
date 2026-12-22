@@ -43,6 +43,7 @@ import { createToolSfx } from './sfx.js';
 import { createHandTools } from './tools.js';
 import { craftRules, layoutOf, sizeOf, dims, rectOf, fitCell, turnOf, ziplineRects, toLocal, craftRecord, ziplineRecord, placeRecord, lackOf, seqOf, ORIGINALS } from '../engine/craft.js';
 import { makeCable, ZIP_TOP, setVendingDrinks } from './crafts.js';
+import { ZIP_INSET } from '../engine/headroom.js';
 import { paradeOrder, createTrail, paradeDist } from '../engine/parade.js'; // 蘇打餅乾排隊（2026-12-10）
 import { vendingRules, vendingRecord, vendingTarget, vendingShopState, drinkRecord, activeDrink, drinkState, formatLeft } from '../engine/vending.js';
 import { createVendingFx } from './vending-fx.js';
@@ -4883,11 +4884,14 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const end = info[other];
     const len = Math.hypot(end.x - start.x, end.z - start.z);
     const handle = info.cable.getObjectByName('handle');
-    const z0 = (d.end === 'a' ? -1 : 1) * (len / 2 - 0.4);
+    const grips = info.cable.getObjectByName('grips');
+    const z0 = (d.end === 'a' ? -1 : 1) * (len / 2 - ZIP_INSET);
     return {
       from: from.rect, to: to.rect, size: from.size, start, end, len, door: { x: far.x, z: far.z },
       toName: islandNames[other === 'a' ? b.from : b.to] || '',
       setHandle: (k) => { if (handle) handle.position.z = z0 + (-2 * z0) * k; },
+      /** 吊環轉成和小公主同一個方向（揮手時她會轉身，2026-12-22） */
+      turnGrips: (yaw) => { if (grips) grips.rotation.y = yaw - info.cable.rotation.y; },
     };
   }
   playMode = createPlayMode({

@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { ANCHOR_NAMES, DEFAULT_SLOTS, createMotionState, stepPrincessPose, createSlotManager } from './slots.js';
 import { shadeHex, mixHex, renderFaceCanvas } from './face-draw.js';
+import { sealMat } from './seal.js';
 import {
   buildHair3D,
   buildGlasses3D,
@@ -129,7 +130,7 @@ export function makePrincess(colors, look = {}) {
     return mats.get(key);
   };
   const mesh = (geo, material, x = 0, y = 0, z = 0) => {
-    const o = new THREE.Mesh(geo, material);
+    const o = new THREE.Mesh(geo, sealMat(geo, material));
     o.position.set(x, y, z);
     o.castShadow = true;
     o.receiveShadow = true;

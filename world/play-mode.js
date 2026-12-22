@@ -10,6 +10,7 @@
 // 小公主這時候不照走路的規則動，由這裡直接擺位置；玩完由 ctx.finish 放回地上。
 import { swingStart, swingStep, swingPump, swingAngle, heightOf, ringOn, zipSeconds, cycleOf, carouselGreetStart, carouselGreetStep } from '../engine/playground.js';
 import { SWING_GEO, SLIDE_GEO, ZIP_GEO, makeRing, makeDust } from './crafts.js';
+import { zipHang, zipArmOut, ZIP_INSET } from '../engine/headroom.js';
 
 const TOP = 0.9;
 const fill = (s, vals) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String(vals[k] ?? ''));
@@ -367,11 +368,14 @@ export function createPlayMode(ctx) {
     const B = z.to;
     const deckY = geo.H + 0.11;
     const face = A.a || 0;
-    const hang = 0.72 + 1.68 * sc; // 把手下面的橫桿到小公主腳底
+    const hang = zipHang(sc); // 滑輪到小公主腳底（吊環在頭的兩邊，2026-12-22）
     const secs = zipSeconds(z.len, ctx.speed(), rules);
     const rideFace = Math.atan2(z.end.x - z.start.x, z.end.z - z.start.z);
-    const p0 = { x: z.start.x, y: z.start.y - hang, z: z.start.z };
-    const p1 = { x: z.end.x, y: z.end.y - hang, z: z.end.z };
+    // 兩頭各留 ZIP_INSET 公尺，和滑輪停的地方一樣，手才對得到吊環
+    const inset = ZIP_INSET / Math.max(1, z.len);
+    const cableAt = (k) => ({ x: lerp(z.start.x, z.end.x, k), y: lerp(z.start.y, z.end.y, k) - hang, z: lerp(z.start.z, z.end.z, k) });
+    const p0 = cableAt(inset);
+    const p1 = cableAt(1 - inset);
     const at = (k) => ({ x: lerp(p0.x, p1.x, k), y: lerp(p0.y, p1.y, k), z: lerp(p0.z, p1.z, k) });
     // 鏡頭（2026-12-12 家長試玩意見）：爬樓梯從背後拉近照 → 上了高台繞到前面特寫（和溜滑梯一樣）→
     // 溜到一半鏡頭拉近、小公主面對鏡頭一手抓溜索一手揮手，鏡頭跟著移動 closeSec 秒 → 鏡頭轉向對面高台 → 抵達後馬力歐跳
@@ -401,21 +405,11 @@ export function createPlayMode(ctx) {
     };
     const closeStep = {
       ...ride(k1, k2, Z.closeSec, closeYaw, startWave),
-      // 轉過來面對鏡頭時，握把橫桿會從臉前後穿過去：身體往右邊移 closeSide 公尺，
-      // 橫桿在左邊頭的外側，左手斜斜往上抓住（2026-12-12 家長試玩意見：手變透明）
       each: (e) => {
         startWave();
         z.setHandle(k1 + (k2 - k1) * e);
         st.hang = true;
-        const ramp = 0.25;
-        const f = Math.max(0, Math.min(1, (e * Z.closeSec) / ramp, ((1 - e) * Z.closeSec) / ramp));
-        st.zipSide = f;
-        const g = P().group;
-        const off = Z.closeSide * f * sc;
-        g.position.x += Math.cos(closeYaw) * off;
-        g.position.z -= Math.sin(closeYaw) * off;
       },
-      then: () => { st.zipSide = 0; },
     };
     const plainStep = ride(k1, k2, Math.max(0.2, secs * (k2 - k1)), rideFace);
     run([
@@ -441,7 +435,7 @@ export function createPlayMode(ctx) {
       { to: toWorld(A, 0, deckY, geo.edge), dur: Z.pan, face, each: (e) => panAt((across + e * Z.pan) / (across + Z.pan)) },
       {
         to: p0, dur: 0.3, face: rideFace,
-        each: () => { st.hang = true; },
+        each: () => { z.setHandle(0); st.hang = true; },
         then: () => {
           ctx.onFirst('zipline'); status.textContent = T().playZipGo || ''; st.phase = 'ride'; z.setHandle(0); ctx.followPrincess();
         },
@@ -796,15 +790,14 @@ export function createPlayMode(ctx) {
         // 溜到一半面對鏡頭：左手抓著溜索、右手向螢幕揮手（2026-12-12）
         const w = state.waveT || 0;
         const up = Math.min(1, w / 0.25);
-        // 左手往外斜，抓住頭旁邊的橫桿（肩膀在 0.215、橫桿在 closeSide，高度差約 0.38 公尺）
-        const side = state.zipSide || 0;
-        const reach = Math.atan2(Math.max(0, (rules.zipline.closeSide || 0) - 0.215), 0.38);
+        // 左手抓著左邊的吊環（2026-12-22 吊環在頭的兩邊，身體不用再往旁邊移）
+        state.z.turnGrips?.(P().group.rotation.y);
         p.armL.rotation.x = Math.PI;
-        p.armL.rotation.z = -reach * side;
+        p.armL.rotation.z = -zipArmOut();
         p.armR.rotation.x = lerp(Math.PI, -2.5, up);
         p.armR.rotation.z = (0.7 + Math.sin(w * 9) * 0.2) * up;
         if (p.elbowL && p.elbowR) {
-          p.elbowL.rotation.x = -0.14; p.elbowL.rotation.z = 0;
+          p.elbowL.rotation.x = 0; p.elbowL.rotation.z = 0;
           p.elbowR.rotation.x = -0.3 * up;
           p.elbowR.rotation.z = (0.15 + Math.sin(w * 9 - 0.55) * 0.3) * up;
         }
@@ -812,10 +805,13 @@ export function createPlayMode(ctx) {
         p.legR.rotation.x = -0.2;
         if (p.kneeL && p.kneeR) { p.kneeL.rotation.x = 0.35; p.kneeR.rotation.x = 0.25; }
       } else if (state.kind === 'zipline' && state.hang) {
+        state.z.turnGrips?.(P().group.rotation.y);
         p.armL.rotation.x = Math.PI;
         p.armR.rotation.x = Math.PI;
+        p.armL.rotation.z = -zipArmOut(); // 兩手往外斜，抓住頭兩邊的吊環
+        p.armR.rotation.z = zipArmOut();
         if (p.elbowL && p.elbowR) {
-          p.elbowL.rotation.x = -0.14; p.elbowR.rotation.x = -0.14;
+          p.elbowL.rotation.x = 0; p.elbowR.rotation.x = 0;
           p.elbowL.rotation.z = 0; p.elbowR.rotation.z = 0;
         }
         p.legL.rotation.x = -0.35;

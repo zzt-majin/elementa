@@ -3,9 +3,10 @@
 //   盪鞦韆（圓角安全墊、斜撐與金球收頭、橫樑小彩旗、雙股繩環、圓邊木座）、
 //   溜滑梯（白邊涼亭屋頂與柵欄護欄、圓管防滑梯、光澤圓邊滑道與緩衝尾）、
 //   溜索（探險木塔斜撐與石柱腳、完整樓梯欄杆、雙層屋頂、金屬滑輪座與握把）。
-// 所有 SWING_GEO / SLIDE_GEO / ZIP_GEO / ZIP_TOP 尺寸與互動掛點（seat / chute / zipTop / handle）完全不變。
+// 互動掛點：seat / chute / zipTop / handle（裡面的 grips 是吊環）。橫樑、屋頂要多高在 engine/headroom.js（2026-12-22）。
 // 顏色從 config/toys.json 的 craft.types[].colors 來；所有 LatheGeometry 由下往上排並相容 fake-three。
 import * as THREE from 'three';
+import { SWING_H, SWING_ROPE, SLIDE_ROOF, ZIP_LIFT, ZIP_ANCHOR, ZIP_GRIP } from '../engine/headroom.js';
 import { smoothMat, shadeHex, mixHex, latheGeo, torusGeo, strutMesh, makeBuntingGarland } from './buildings.js';
 import { makeVending } from './vending3d.js';
 import { makeCabin } from './cabin3d.js'; // 小木屋（2026-12-16）
@@ -94,7 +95,7 @@ export function makeSwing(c = {}, { w = 2, d = 6 } = {}) {
   const g = new THREE.Group();
   g.add(makeSafetyPad(w - 0.1, d - 0.1, c.base || '#f8bbd0'));
 
-  const H = 2.6;
+  const H = SWING_H;
   const zEnd = d / 2 - 0.4;
   const frameCol = c.frame || '#e2557a';
   const beamCol = c.beam || '#c43d63';
@@ -144,12 +145,12 @@ export function makeSwing(c = {}, { w = 2, d = 6 } = {}) {
 
   // 橫樑中段可愛小彩旗（懸掛在兩座鞦韆中間空白處，不會與繩索打架）
   g.add(makeBuntingGarland(
-    { x: 0, y: H - 0.04, z: -zEnd * 0.26 },
-    { x: 0, y: H - 0.04, z: zEnd * 0.26 },
+    { x: 0, y: H - 0.04, z: -zEnd * 0.2 },
+    { x: 0, y: H - 0.04, z: zEnd * 0.2 },
     { sag: 0.16, count: 5, colors: ['#ffd166', '#ff8fb1', '#7ad3f0', '#9be07f', '#ffffff'], flagW: 0.13, flagH: 0.16 }
   ));
 
-  // 兩個鞦韆座位（name = 'seat'、userData.z = z，位置與 drop 完全維持原尺寸！）
+  // 兩個鞦韆座位（name = 'seat'、userData.z = z；座位離地 0.68，繩子跟著橫樑變長）
   const drop = H - 0.68;
   for (const z of [-zEnd * 0.45, zEnd * 0.45]) {
     const seat = new THREE.Group();
@@ -157,7 +158,7 @@ export function makeSwing(c = {}, { w = 2, d = 6 } = {}) {
     seat.userData.z = z;
     seat.position.set(0, H, z);
 
-    for (const dz of [-0.32, 0.32]) {
+    for (const dz of [-SWING_ROPE, SWING_ROPE]) { // 繩子比最寬的帽簷還寬，才不會穿過帽子（2026-12-22）
       // 橫樑金屬掛環
       const topRing = mesh(torusGeo(0.105, 0.022, 8, 16), metalM, 0, 0, dz);
       seat.add(topRing);
@@ -175,13 +176,13 @@ export function makeSwing(c = {}, { w = 2, d = 6 } = {}) {
     }
 
     // 圓邊木座（中央主座板＋前後光滑圓邊條＋左右收邊蓋）
-    seat.add(mesh(new THREE.BoxGeometry(0.34, 0.072, 0.78), seatM, 0, -drop, 0));
+    seat.add(mesh(new THREE.BoxGeometry(0.34, 0.072, SWING_ROPE * 2 + 0.14), seatM, 0, -drop, 0));
     for (const sx of [-0.17, 0.17]) {
-      const edge = mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.78, 10), seatEdgeM, sx, -drop, 0);
+      const edge = mesh(new THREE.CylinderGeometry(0.036, 0.036, SWING_ROPE * 2 + 0.14, 10), seatEdgeM, sx, -drop, 0);
       edge.rotation.x = Math.PI / 2;
       seat.add(edge);
     }
-    for (const sz of [-0.39, 0.39]) {
+    for (const sz of [-SWING_ROPE - 0.07, SWING_ROPE + 0.07]) {
       const cap = mesh(new THREE.BoxGeometry(0.38, 0.076, 0.035), seatEdgeM, 0, -drop, sz);
       seat.add(cap);
     }
@@ -214,8 +215,8 @@ export function makeSlide(c = {}, { w = 4, d = 8 } = {}) {
   const slideRimM = smoothMat(mixHex(slideCol, '#ffffff', 0.16), { roughness: 0.24, metalness: 0.06 });
 
   // 1. 四根圓滑涼亭主柱＋基座套筒
-  // 屋頂要比站在平台上的小公主高（含皇冠約 2.25 公尺；2026-12-05 家長：爬上去不能超出屋頂）
-  const roofY = H + 2.6;
+  // 屋頂要比站在平台上的小公主高（2026-12-05 家長：爬上去不能超出屋頂；2026-12-22 改照最高的巫師帽算）
+  const roofY = H + SLIDE_ROOF;
   const postH = roofY + 0.04;
   for (const [x, z] of [[-0.84, dz - 0.84], [0.84, dz - 0.84], [-0.84, dz + 0.84], [0.84, dz + 0.84]]) {
     g.add(mesh(new THREE.CylinderGeometry(0.082, 0.092, postH, 12), frameM, x, postH / 2, z));
@@ -495,7 +496,7 @@ export function makeZipPlatform(c = {}, { w = 6, d = 8 } = {}) {
  * 溜滑梯：H 平台多高、ladderTop／ladderBottom 梯子上下兩頭的 z、deck 平台中心、z0／z1 滑道上下兩頭的 z。
  * 溜索高台：H 平台多高、deck 平台中心的 z、stairTop／stairBottom 樓梯上下兩頭的 z、edge 平台前緣（抓把手的地方）。
  */
-export const SWING_GEO = (d = 6) => { const zEnd = d / 2 - 0.4; return { H: 2.6, drop: 2.6 - 0.68, seats: [-zEnd * 0.45, zEnd * 0.45] }; };
+export const SWING_GEO = (d = 6) => { const zEnd = d / 2 - 0.4; return { H: SWING_H, drop: SWING_H - 0.68, seats: [-zEnd * 0.45, zEnd * 0.45] }; };
 export const SLIDE_GEO = (d = 8) => { const dz = -d / 2 + 1.9; return { H: 2.4, deck: dz, ladderTop: dz - 1.0, ladderBottom: dz - 1.9, z0: dz + 0.95, z1: d / 2 - 0.5 }; };
 export const ZIP_GEO = (d = 8) => { const tz = d / 2 - 1.8; return { H: 4.2, deck: tz, stairTop: tz - 1.35, stairBottom: -d / 2 + 0.4, edge: tz + 0.9 }; };
 
@@ -543,11 +544,9 @@ export function makeDust() {
 }
 
 /** 溜索高台上綁鋼索的地方，在模型自己的座標（給 world/main.js 算世界座標） */
-/** 溜索高台的屋頂、立柱、鋼索升高幾公尺（2026-12-12）：小公主抓著把手時腳剛好在平台上，頭不會穿過屋頂 */
-export const ZIP_LIFT = 1.56;
-export const ZIP_TOP = (d = 8) => ({ y: 4.2 + 0.95 + ZIP_LIFT, z: d / 2 - 1.8 + 1.1 });
+export const ZIP_TOP = (d = 8) => ({ y: ZIP_ANCHOR, z: d / 2 - 1.8 + 1.1 });
 
-/** 鋼索：從 p 到 q（世界座標 {x, y, z}），中間掛一個精緻雙輪金屬滑輪座與防滑握把 */
+/** 鋼索：從 p 到 q（世界座標 {x, y, z}），中間掛一個雙輪滑輪座和兩個吊環 */
 export function makeCable(p, q, c = {}) {
   const g = new THREE.Group();
   const dx = q.x - p.x;
@@ -574,25 +573,32 @@ export function makeCable(p, q, c = {}) {
   for (const sx of [-0.085, 0.085]) {
     handle.add(mesh(new THREE.BoxGeometry(0.042, 0.22, 0.36), bodyM, sx, -0.09, 0));
   }
-  handle.add(mesh(new THREE.BoxGeometry(0.20, 0.05, 0.34), bodyM, 0, -0.21, 0));
+  handle.add(mesh(new THREE.BoxGeometry(0.20, 0.05, 0.34), bodyM, 0, -0.19, 0));
   // 兩顆騎在鋼索上的亮銀滑輪
   for (const sz of [-0.09, 0.09]) {
     const wWheel = mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.05, 14), wheelM, 0, -0.04, sz);
     wWheel.rotation.z = Math.PI / 2;
     handle.add(wWheel);
   }
-  // 掛鉤環＋垂桿＋雙手人體工學握把（維持 y = -0.72 對齊小公主雙手高度！）
-  handle.add(mesh(torusGeo(0.052, 0.016, 8, 14), wheelM, 0, -0.26, 0));
-  handle.add(mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.44, 10), cableM, 0, -0.50, 0));
-  const bar = mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.64, 12), bodyM, 0, -0.72, 0);
-  bar.rotation.z = Math.PI / 2;
-  handle.add(bar);
-  for (const sx of [-0.21, 0.21]) {
-    const grip = mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.20, 12), gripM, sx, -0.72, 0);
-    grip.rotation.z = Math.PI / 2;
-    handle.add(grip);
-    handle.add(mesh(new THREE.SphereGeometry(0.046, 10, 8), bodyM, sx * 1.55, -0.72, 0));
+  // 吊環（2026-12-22）：以前是一根橫桿，會從小公主的頭中間穿過去。改成上面一根撐開的橫桿、
+  // 左右各一條帶子垂到頭的兩邊，下面是握把；帽簷再寬、帽子再高都碰不到。轉身揮手時 grips 跟著小公主轉（world/main.js 的 turnGrips）
+  const grips = new THREE.Group();
+  grips.name = 'grips';
+  grips.add(mesh(torusGeo(0.052, 0.016, 8, 14), wheelM, 0, -0.23, 0));
+  const { side, wide, bar: barY, bend, y: gripY } = ZIP_GRIP;
+  const spread = mesh(new THREE.CylinderGeometry(0.03, 0.03, wide * 2, 12), bodyM, 0, barY, 0);
+  spread.rotation.z = Math.PI / 2;
+  grips.add(spread);
+  for (const s of [-1, 1]) {
+    grips.add(mesh(new THREE.SphereGeometry(0.044, 10, 8), bodyM, s * wide, barY, 0));
+    grips.add(strutMesh({ x: s * wide, y: barY, z: 0 }, { x: s * wide, y: bend, z: 0 }, 0.016, cableM, 8));
+    grips.add(strutMesh({ x: s * wide, y: bend, z: 0 }, { x: s * side, y: gripY, z: 0 }, 0.016, cableM, 8));
+    const grip = mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.2, 12), gripM, s * side, gripY, 0);
+    grip.rotation.x = Math.PI / 2;
+    grips.add(grip);
+    for (const e of [-0.11, 0.11]) grips.add(mesh(new THREE.SphereGeometry(0.042, 10, 8), bodyM, s * side, gripY, e));
   }
+  handle.add(grips);
   g.add(handle);
   g.traverse((o) => { o.raycast = () => {}; });
   return g;

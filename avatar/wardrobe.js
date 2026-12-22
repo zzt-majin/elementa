@@ -4,6 +4,7 @@
 //   - 涵蓋：20 種 3D 髮型（支援自訂髮色與走路輕擺）、20 種眼鏡、20 種帽子／頭飾、
 //     20 種上衣、20 種褲子／下身（長褲與吊帶褲隨膝蓋彎曲）、20 種套裝、20 種鞋子。
 import * as THREE from 'three';
+import { sealMat } from './seal.js';
 import { shadeHex, mixHex } from './face-draw.js';
 
 function capsuleGeo(radius, length, capSegs = 8, radialSegs = 12) {
@@ -31,7 +32,7 @@ function makeMatFactory() {
 }
 
 function mesh(geo, material, x = 0, y = 0, z = 0) {
-  const o = new THREE.Mesh(geo, material);
+  const o = new THREE.Mesh(geo, sealMat(geo, material)); // 有開口的形狀兩面都畫，才不會破洞（avatar/seal.js）
   o.position.set(x, y, z);
   o.castShadow = true;
   o.receiveShadow = true;
