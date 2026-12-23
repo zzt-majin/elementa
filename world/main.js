@@ -12,6 +12,7 @@ import { decorSeen } from '../engine/bake.js';
 import { grassShare } from '../engine/look.js';
 import { weatherRules } from '../engine/weather.js'; // 天氣和日夜（2026-12-22）
 import { createWeather } from './weather.js';
+import { setUpdateHost } from './updater.js'; // 有新版自己更新（2026-12-23）
 import { createControls } from './controls.js';
 import { makePrincess } from '../avatar/princess.js';
 import { createWalker, screenToGround, nearestDoor, surfaceAt, groundAt as groundUnder, resolve as resolveWalk, seaAhead } from '../avatar/walk.js';
@@ -5121,6 +5122,16 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const sig = eyeWant + '|' + can;
     if (sig !== camSig) { camSig = sig; hud.setCam(eyeWant, can, toggleEye); }
   }
+  // ---------- 網站有新版自己更新（2026-12-23 家長 ok；world/updater.js）----------
+  /** 現在重新整理會不會打斷小孩：測驗、搶答賽、小怪、遊戲世界、小視窗、蓋東西、打字打到一半都不行 */
+  function updateReady() {
+    const f = document.activeElement;
+    if (testMode || growing || harvesting || loginOpen || (f && /^(INPUT|TEXTAREA)$/.test(f.tagName) && f.value)) return false;
+    if (paused || hud.isOpen() || calendar.isOpen() || boardUI?.isOpen() || salonUI?.isOpen || bigTwoUI?.isOpen) return false;
+    return !started || eyeAllowed();
+  }
+  setUpdateHost({ ready: updateReady, say: (sec) => hud.flash(text.updater?.notice || '', sec * 1000 + 3000) });
+
   /** 鏡頭離得很遠的島：小花、石板、草叢不畫 */
   const decorFar = Number(world.quality?.decorDistance) || 130;
   function stepDecor() {

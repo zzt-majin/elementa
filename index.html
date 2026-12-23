@@ -58,6 +58,11 @@
 <main id="quiz" hidden></main>
 <main id="cards" hidden></main>
 <main id="game" hidden></main>
+<!-- 有新版時自己更新（docs/網站自動更新.md）：放在主程式前面，主程式壞掉也能換新版 -->
+<script type="module">
+  import { startUpdater } from './world/updater.js';
+  startUpdater({ configPath: 'config/' });
+</script>
 <script type="module">
   import { startWorld } from './world/main.js';
   import { createAccount } from './world/account.js';
