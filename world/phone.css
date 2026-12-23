@@ -15,6 +15,11 @@
 #hud.phone .wallet { gap: 8px; padding: 4px 10px; }
 #hud.phone .w-item { font-size: 13px; }
 #hud.phone .w-icon { width: 14px; height: 14px; }
+/* 手機直拿：資源自己一整排、兩行各 4 個（2026-12-23）。4～6 位數才不會擠在一起；108px 是上面收起來的日曆佔的寬度 */
+@media (max-width: 640px) {
+  #hud.phone .wallet:not([hidden]) { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 4px 8px; box-sizing: border-box; flex: 0 0 auto; width: calc(100% + 108px); margin-left: -108px; padding: 6px 14px; border-radius: 16px; }
+  #hud.phone .w-item { flex-shrink: 0; white-space: nowrap; }
+}
 
 /* 姐妹切換：收起來時只看得到目前的人（▾），登入狀態也收起來；有問題（⚠️）或要登入時照樣顯示 */
 #hud.phone:not(.ph-kids-open) #kids .chip[aria-pressed="false"] { display: none; }
