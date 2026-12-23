@@ -7,9 +7,10 @@
 //         每一棟只能在自己那座島上移；溜索不能移；調整時小公主不動。
 // 能不能放、紀錄的格式在 engine/crafts.js；建築的樣子在 world/crafts.js；存檔、重畫島由 world/main.js 做（ctx 的 onCraft、onZip、onPlace、restore）。
 import * as THREE from 'three';
-import { lackOf, sizeOf, dims, rectOf, cellNear, turnOf, checkSpot, ziplineRects, toLocal, ZIP_SPOTS, ORIGINALS } from '../engine/craft.js';
+import { lackOf, sizeOf, dims, rectOf, cellNear, turnOf, checkSpot, zipCheck, bestZipSpot, ORIGINALS } from '../engine/craft.js';
 import { makeCraft, makeGhost, makeMarker, makeGrid, makeBridgeGlow } from './crafts.js';
 import { edgeK } from '../engine/island-shape.js'; // 島的形狀（2026-12-12）
+import { watchBarHeight } from './bar-height.js';
 
 const TOP = 0.9;
 const fill = (s, vals) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String(vals[k] ?? ''));
@@ -66,6 +67,7 @@ export function createCraftMode(ctx) {
   const btns = el('div', 'craft-btns');
   bar.append(status, btns);
   root.append(bar);
+  watchBarHeight(root, bar);
   function setButtons(list) {
     btns.replaceChildren(...list.map(([label, cls, fn]) => {
       const b = el('button', 'btn ' + cls, label);
@@ -198,12 +200,7 @@ export function createCraftMode(ctx) {
     ctx.groupOf(code)?.add(gh.group);
     return gh;
   }
-  /** skipDir：不看這個方向的路（溜索的高台本來就蓋在自己那座橋旁邊） */
-  const reasonAt = (code, rect, except = new Set(), skipDir = null) => {
-    const b = ctx.blockers(code, except);
-    const paths = skipDir ? b.paths.filter((p) => p.x * skipDir.x + p.z * skipDir.z < 0.999) : b.paths;
-    return checkSpot({ rect, ...b, paths }, rules);
-  };
+  const reasonAt = (code, rect, except = new Set()) => checkSpot({ rect, ...ctx.blockers(code, except) }, rules);
   const badText = (why) => (T().spotBad || {})[why] || why;
   const worldRect = (code, rc) => { const p = ctx.islandPos(code); return { ...rc, cx: rc.cx + p.x, cz: rc.cz + p.z }; };
 
@@ -255,29 +252,28 @@ export function createCraftMode(ctx) {
   }
 
   // ---------- 蓋溜索 ----------
-  function zipCheck(s) {
-    const rr = ziplineRects(s.line, s.side, s.n, rules);
-    const pa = ctx.islandPos(s.from);
-    const pb = ctx.islandPos(s.to);
-    const a = toLocal(rr.a, pa.x, pa.z);
-    const b = toLocal(rr.b, pb.x, pb.z);
-    const u = s.line.u;
-    const why = reasonAt(s.from, a, new Set(), u) || reasonAt(s.to, b, new Set(), { x: -u.x, z: -u.z });
-    return { a, b, why, world: rr };
-  }
-  /** 這一邊第一個放得下的候選位置（都放不下就回傳 0） */
-  function firstFree(s, side) {
-    for (let n = 1; n <= ZIP_SPOTS.length; n++) if (!zipCheck({ ...s, side, n }).why) return n;
-    return 0;
+  /** 兩頭島上會擋到的東西（蓋的時候小公主不會動，開始時看一次就好） */
+  const zipEnds = (s) => ({ from: { ...ctx.islandPos(s.from), ...ctx.blockers(s.from) }, to: { ...ctx.islandPos(s.to), ...ctx.blockers(s.to) } });
+  /** 這一邊最好的候選位置（都放不下就回傳 0） */
+  const firstFree = (s, side) => bestZipSpot({ line: s.line, side, ends: s.ends }, rules);
+  /** 「擋到的 2 棵樹、1 顆石頭會自動移開」 */
+  function clearText({ tree, stone }) {
+    const parts = [];
+    if (tree) parts.push(fill(T().zipClearTree, { n: tree }));
+    if (stone) parts.push(fill(T().zipClearStone, { n: stone }));
+    return parts.length ? fill(T().zipClear, { list: parts.join('、') }) : '';
   }
   function startZip(key) {
     const b = ctx.bridges().find((x) => x.key === key && !x.hasZip);
     if (!b) return false;
     ctx.back();
     const s = { kind: 'zip', bridge: key, from: b.from, to: b.to, line: b.line, side: 1, n: 1, why: '' };
+    s.ends = zipEnds(s);
     const n1 = firstFree(s, 1);
-    const n2 = n1 ? 0 : firstFree(s, 2);
-    if (n1) s.n = n1; else if (n2) { s.side = 2; s.n = n2; }
+    const n2 = firstFree(s, 2);
+    // 先給離橋頭近的那一邊（前 9 個都算近，兩邊一樣就右邊）
+    const far = (n) => (n ? Math.max(9, n) : Infinity);
+    if (far(n2) < far(n1)) { s.side = 2; s.n = n2; } else if (n1) s.n = n1;
     state = s;
     const ride = ctx.nextRide();
     ghost = newGhost('zipline', b.from, ride);
@@ -297,7 +293,7 @@ export function createCraftMode(ctx) {
   }
   function refreshZip() {
     const s = state;
-    const c = zipCheck(s);
+    const c = zipCheck(s, rules);
     for (const [gh, rc] of [[ghost, c.a], [ghost2, c.b]]) {
       gh.group.position.set(rc.cx, TOP, rc.cz);
       gh.group.rotation.y = rc.a;
@@ -307,7 +303,7 @@ export function createCraftMode(ctx) {
     s.why = why;
     ghost.setOk(!why);
     ghost2.setOk(!why);
-    setStatus(why ? badText(why) : T().spotOk || '', !why);
+    setStatus(why ? badText(why) : clearText(c.clear) || T().spotOk || '', !why);
   }
 
   // ---------- 調整位置 ----------

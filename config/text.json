@@ -803,7 +803,10 @@
       "island": "只能蓋在自己走得到的島上",
       "money": "木材或石材不夠了"
     },
-    "zipNoRoom": "這座橋兩邊都太擠了：先砍掉旁邊的樹、撿走石頭，或把建築搬開，再來蓋{name}",
+    "zipNoRoom": "這座橋兩邊都沒有空位了：按「調整位置」把旁邊的建築搬開，再來蓋{name}",
+    "zipClear": "可以蓋在這裡！擋到的 {list}會自動移開",
+    "zipClearTree": "{n} 棵樹",
+    "zipClearStone": "{n} 顆石頭",
     "buildDone": "{name}蓋好了！",
     "playDoor": "{name}",
     "playSwingHint": "盪到後面最高點、黃圈亮起來的時候按空白鍵，越盪越高！（C 換鏡頭、Esc 下來）",

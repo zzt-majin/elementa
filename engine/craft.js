@@ -313,8 +313,17 @@ export function layoutOf(builds) {
  * 回傳 { a: rect, b: rect }，高台本身的 +z 朝海（朝對面的島）
  */
 export const ZIP_SPOTS = (() => {
+  // 建設本只記「第幾個」（n），所以這張表的順序不能改、不能刪，只能往最後面加，不然以前蓋好的會換位置。
   const out = [];
-  for (const off of [0, 1.5, 3]) for (const deep of [1, 2.5, 4]) out.push({ off, deep });
+  for (const off of [0, 1.5, 3]) for (const deep of [1, 2.5, 4]) out.push({ off, deep, deepB: deep });
+  // 2026-12-23 家長試玩意見（旁邊有建築、太靠海就不能蓋）：離橋更遠、更往島裡面，兩頭的深度各選各的；離橋頭近的排前面
+  const more = [];
+  for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) for (let k = 0; k <= 8; k++) {
+    if (i <= 2 && j === k && j <= 2) continue; // 上面 9 個已經有了
+    more.push({ i, j, k });
+  }
+  more.sort((p, q) => (p.i + p.j + p.k) - (q.i + q.j + q.k) || p.i - q.i || p.j - q.j);
+  for (const { i, j, k } of more) out.push({ off: i * 1.5, deep: 1 + j * 1.5, deepB: 1 + k * 1.5 });
   return out;
 })();
 export function ziplineRects(line, side, n, rules) {
@@ -326,17 +335,60 @@ export function ziplineRects(line, side, n, rules) {
   const right = { x: -line.u.z * s, z: line.u.x * s }; // 從 a 往 b 看的右邊（s = 1）
   const off = (line.half || 1.5) + rules.zipGap + hw + sp.off;
   const back = hh + sp.deep;
+  const backB = hh + sp.deepB;
   const aAng = Math.atan2(line.u.x, line.u.z);
   const bAng = Math.atan2(-line.u.x, -line.u.z);
   return {
     a: { cx: line.a.x - line.u.x * back + right.x * off, cz: line.a.z - line.u.z * back + right.z * off, hw, hh, a: aAng },
     // 對面那頭：一樣在同一邊（從 a 往 b 看的右邊），才會和橋平行
-    b: { cx: line.b.x + line.u.x * back + right.x * off, cz: line.b.z + line.u.z * back + right.z * off, hw, hh, a: bAng },
+    b: { cx: line.b.x + line.u.x * backB + right.x * off, cz: line.b.z + line.u.z * backB + right.z * off, hw, hh, a: bAng },
   };
 }
 
 /** 世界座標的方塊 → 某座島自己的座標 */
 export const toLocal = (rc, ox, oz) => ({ ...rc, cx: rc.cx - ox, cz: rc.cz - oz });
+
+/** 高台後面樓梯口那一小塊（要留空，小公主才走得上去） */
+const stairSpot = (rc) => { const d = rc.hh + 1; return { cx: rc.cx - Math.sin(rc.a) * d, cz: rc.cz - Math.cos(rc.a) * d, hw: 0.8, hh: 0.9, a: rc.a }; };
+/**
+ * 橋旁邊的設施蓋在第 n 個候選位置行不行（2026-12-23 家長試玩意見）。
+ * ends：{ from: { x, z, ...島上會擋到的東西 }, to: {…} }，擋到的東西和 checkSpot 一樣（grassR、shape、rects、circles、paths）。
+ * 高台底下的樹和粉紅石頭不算擋到：蓋好以後會藏起來（world/islands.js 的 buried）。樓梯口的還在，所以要避開。
+ * 回傳 { a, b（島自己的座標）, world, why（'' 可以）, clear: { tree, stone }（會移開幾個） }
+ */
+export function zipCheck({ line, side, n, ends }, rules) {
+  const world = ziplineRects(line, side, n, rules);
+  const clear = { tree: 0, stone: 0 };
+  const one = (rect, end, dir) => {
+    const { x, z, circles = [], paths = [], ...rest } = end;
+    const soft = (c) => c.kind === 'tree' || c.kind === 'stone';
+    const under = circles.filter((c) => soft(c) && rectHitsCircle(rect, c));
+    for (const c of under) clear[c.kind]++;
+    // 高台本來就蓋在自己那座橋旁邊：不看這個方向的路
+    const why = checkSpot({ rect, ...rest, circles: circles.filter((c) => !soft(c)), paths: paths.filter((p) => p.x * dir.x + p.z * dir.z < 0.999) }, rules);
+    if (why) return why;
+    const stair = stairSpot(rect);
+    if ((rest.rects || []).some((o) => rectsOverlap(stair, o))) return 'building';
+    return circles.find((c) => soft(c) && !under.includes(c) && rectHitsCircle(stair, c))?.kind || '';
+  };
+  const u = line.u;
+  const a = toLocal(world.a, ends.from.x, ends.from.z);
+  const b = toLocal(world.b, ends.to.x, ends.to.z);
+  const whyA = one(a, ends.from, u);
+  const whyB = one(b, ends.to, { x: -u.x, z: -u.z });
+  return { a, b, world, why: whyA || whyB, clear };
+}
+/** 橋的這一邊蓋在第幾個候選位置最好：離橋頭近的先；最近的 9 個裡有不用移樹石的就用那個。都不行回傳 0 */
+export function bestZipSpot(q, rules) {
+  let first = 0;
+  for (let n = 1; n <= ZIP_SPOTS.length; n++) {
+    const c = zipCheck({ ...q, n }, rules);
+    if (!c.why && !c.clear.tree && !c.clear.stone) { if (n <= 9 || !first) return n; }
+    if (!c.why && !first) first = n;
+    if (first && n >= 9) return first;
+  }
+  return first;
+}
 
 /** 很長的方塊 → 幾個擋路的圓（avatar/walk.js 只認圓） */
 export function rectCircles(rc) {

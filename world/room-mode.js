@@ -12,6 +12,7 @@ import { makeGhost } from './crafts.js';
 import { createRoomDesign } from './room-design.js';
 import { ROOM_TOP } from './room3d.js';
 import { makeFurniture } from './furniture.js';
+import { watchBarHeight } from './bar-height.js';
 
 const fill = (s, vals) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String(vals[k] ?? ''));
 
@@ -70,6 +71,7 @@ export function createRoomMode(ctx) {
   const btns = el('div', 'craft-btns');
   bar.append(status, btns);
   root.append(bar);
+  watchBarHeight(root, bar);
 
   function sync() {
     const on = ctx.inRoom() && !ctx.busy?.() && !design?.isOpen(); // 看書、改變設計時收起來

@@ -461,7 +461,12 @@ button.shop-tab.on { background: var(--main); color: #fff; }
 .adjust-btn { background: #43a87a; box-shadow: 0 3px 0 #2c7a55; }
 .adjust-btn[aria-pressed="true"] { background: #2c7a55; }
 .adjust-btn[hidden] { display: none; }
-.craftbar { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: calc(100% - 24px); }
+.craftbar, .playbar { --bar-bottom: 18px; width: max-content; }
+body.test-mode .craftbar, body.test-mode .playbar { --bar-bottom: 72px; } /* 測試模式那一列的上面 */
+/* 按鈕列在最下面，提示字放在它上面，不疊在一起（2026-12-23 家長試玩意見）。--bar-h：按鈕列現在多高（手機會變兩排），world/bar-height.js 量的 */
+#hud:has(.craftbar:not([hidden]), .playbar:not([hidden])) .hint { bottom: calc(var(--bar-h, 100px) + 28px); z-index: 4; }
+body.test-mode #hud:has(.craftbar:not([hidden]), .playbar:not([hidden])) .hint { bottom: calc(var(--bar-h, 100px) + 82px); }
+.craftbar { position: absolute; left: 50%; bottom: var(--bar-bottom); transform: translateX(-50%); z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: calc(100% - 24px); }
 .craftbar[hidden] { display: none; }
 .craft-status { margin: 0; padding: 7px 16px; border-radius: 999px; background: rgba(255,255,255,.92); font-weight: 700; font-size: 15px; text-align: center; box-shadow: 0 3px 10px rgba(60, 40, 50, .15); }
 .craft-status.ok { color: #1f7a3d; background: #e3f7e9; }
@@ -469,7 +474,7 @@ button.shop-tab.on { background: var(--main); color: #fff; }
 .craft-btns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .craft-btns .btn { min-height: 52px; font-size: 17px; padding: 0 20px; }
 .craft-btns .btn.go { background: #43a87a; box-shadow: 0 3px 0 #2c7a55; }
-.playbar { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: calc(100% - 24px); }
+.playbar { position: absolute; left: 50%; bottom: var(--bar-bottom); transform: translateX(-50%); z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: calc(100% - 24px); }
 .playbar[hidden] { display: none; }
 .play-status { margin: 0; padding: 7px 16px; border-radius: 999px; background: rgba(255,255,255,.92); font-weight: 700; font-size: 15px; text-align: center; box-shadow: 0 3px 10px rgba(60, 40, 50, .15); }
 .play-status:empty { display: none; }

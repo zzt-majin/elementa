@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import {
   craftRules, lackOf, seqOf, dims, sizeOf, rectOf, cellNear, turnOf, corners, rectsOverlap, rectHitsCircle, insideGrass, onPath,
-  checkSpot, craftRecord, ziplineRecord, placeRecord, parseCraft, parsePlace, layoutOf, ziplineRects, toLocal, rectCircles, ZIP_SPOTS,
+  checkSpot, craftRecord, ziplineRecord, placeRecord, parseCraft, parsePlace, layoutOf, ziplineRects, toLocal, rectCircles, ZIP_SPOTS, zipCheck, bestZipSpot,
 } from '../engine/craft.js';
 import { cleanBuild, effectiveBuilds, createBuildBook } from '../engine/build.js';
 import { materialsOf, harvestRecord, NOT_MONEY, tickNature, harvestRules } from '../engine/harvest.js';
@@ -124,6 +124,29 @@ ok(book.add('姐姐', swing) && book.add('姐姐', pl) && book.add('姐姐', plB
 ok(!book.add('姐姐', swing), '同一棟不重複蓋');
 ok(layoutOf(book.effective('姐姐')).originals['math-tower'].ci === 5, '建設本裡的位置');
 
+/** 照 config 算出四座橋兩邊的樣子（bridgeLine 在 world/bridges.js，要 three.js，這裡照一樣的算法） */
+async function realBridges() {
+  const { readFileSync } = await import('node:fs');
+  const { shapesOf, edgeK } = await import('../engine/island-shape.js');
+  const J = (f) => JSON.parse(readFileSync(new URL('../config/' + f, import.meta.url), 'utf8'));
+  const w = J('world.json');
+  const isl = J('subjects.json').islands;
+  const sh = shapesOf(w.island.shapes);
+  const G = (i) => w.island.radius * (i.size || 1) * 0.84;
+  const home = isl.find((i) => i.code === 'math');
+  const bridgeEnds = [];
+  for (const o of isl.filter((i) => i !== home)) {
+    const d = Math.hypot(o.position[0] - home.position[0], o.position[1] - home.position[1]);
+    const u = { x: (o.position[0] - home.position[0]) / d, z: (o.position[1] - home.position[1]) / d };
+    const eA = G(home) * edgeK(sh[home.code], u.x, u.z) - w.bridge.overlap;
+    const eB = G(o) * edgeK(sh[o.code], -u.x, -u.z) - w.bridge.overlap;
+    const end = (i) => ({ x: i.position[0], z: i.position[1], grassR: G(i), shape: sh[i.code], rects: [], circles: [], paths: [] });
+    const line = { a: { x: home.position[0] + u.x * eA, z: home.position[1] + u.z * eA }, b: { x: o.position[0] - u.x * eB, z: o.position[1] - u.z * eB }, u, half: w.bridge.width / 2 };
+    for (const side of [1, 2]) bridgeEnds.push({ line, side, ends: { from: end(home), to: end(o) } });
+  }
+  return { bridgeEnds };
+}
+
 // ---- 溜索的高台 ----
 const line = { a: { x: 10, z: 0 }, b: { x: 30, z: 0 }, u: { x: 1, z: 0 }, half: 1.5 };
 const zr = ziplineRects(line, 1, 1, C);
@@ -135,6 +158,33 @@ ok(ziplineRects(line, 2, 1, C).a.cz < 0, '換一邊');
 ok(ziplineRects(line, 1, ZIP_SPOTS.length, C).a.cx < zr.a.cx, '候選位置：往島裡面一點');
 ok(near(zr.a.a, Math.PI / 2) && near(Math.abs(zr.b.a), Math.PI / 2) && zr.b.a < 0, '高台朝海');
 ok(!rectsOverlap(zr.a, { cx: 20, cz: 0, hw: 10, hh: line.half, a: 0 }), '高台不在橋上');
+// ---- 溜索兩頭有樹、石頭、建築、太靠海（2026-12-23 家長試玩意見）----
+ok(JSON.stringify(ZIP_SPOTS.slice(0, 9).map((p) => [p.off, p.deep, p.deepB])) === JSON.stringify([0, 1.5, 3].flatMap((o) => [1, 2.5, 4].map((d) => [o, d, d]))), '前 9 個候選位置不能變（以前蓋好的照這個擺）');
+ok(ZIP_SPOTS.length === 729 && new Set(ZIP_SPOTS.map((p) => [p.off, p.deep, p.deepB].join())).size === 729, '候選位置不重複');
+ok(JSON.stringify([ZIP_SPOTS[9], ZIP_SPOTS[15], ZIP_SPOTS[100]]) === '[{"off":0,"deep":1,"deepB":2.5},{"off":0,"deep":1,"deepB":5.5},{"off":3,"deep":2.5,"deepB":7}]', '後面的順序也固定，不能改');
+const big = { grassR: 45, rects: [], circles: [], paths: [] };
+const L2 = { a: { x: 40, z: 0 }, b: { x: 80, z: 0 }, u: { x: 1, z: 0 }, half: 1.5 };
+const q = (from = {}, to = {}) => ({ line: L2, side: 1, ends: { from: { x: 0, z: 0, ...big, ...from }, to: { x: 120, z: 0, ...big, ...to } } });
+const n0 = bestZipSpot(q(), C);
+const z0 = zipCheck({ ...q(), n: n0 }, C);
+ok(n0 >= 1 && n0 <= 9 && !z0.why, '空空的島：用最近的位置');
+const under = [{ x: z0.a.cx, z: z0.a.cz, r: 0.5, kind: 'tree' }, { x: z0.a.cx + 1, z: z0.a.cz + 1, r: 0.4, kind: 'stone' }];
+const zt = zipCheck({ ...q({ circles: under }), n: n0 }, C);
+ok(!zt.why && zt.clear.tree === 1 && zt.clear.stone === 1, '底下有樹和石頭：可以蓋，會移開 1 棵、1 顆');
+ok(!zipCheck({ ...q({ circles: under }), n: bestZipSpot(q({ circles: under }), C) }, C).why, '有樹有石頭也找得到位置');
+ok(zipCheck({ ...q({ circles: [{ x: z0.a.cx - z0.a.hh - 1, z: z0.a.cz, r: 0.5, kind: 'tree' }] }), n: n0 }, C).why === 'tree', '樓梯口有樹：會擋住小公主，換位置');
+const wall = { cx: z0.a.cx, cz: z0.a.cz, hw: 2, hh: 2, a: 0 };
+const nb = bestZipSpot(q({ rects: [wall] }), C);
+const zb = zipCheck({ ...q({ rects: [wall] }), n: nb }, C);
+ok(nb > 0 && nb !== n0 && !zb.why && !rectsOverlap(zb.a, wall), '有建築：自己換到旁邊的空位');
+ok(bestZipSpot(q({ rects: [{ cx: 0, cz: 0, hw: 60, hh: 60, a: 0 }] }), C) === 0, '整座島都是建築：找不到');
+ok(zipCheck({ ...q({ circles: [{ x: z0.a.cx, z: z0.a.cz, r: 0.6, kind: 'chest' }] }), n: n0 }, C).why === 'chest', '寶箱不能蓋掉');
+ok(text.toys.zipClear.includes('{list}') && text.toys.zipClearTree.includes('{n}') && text.toys.zipClearStone.includes('{n}'), '會移開樹石的文字');
+// 真的島：每一座橋、每一邊都要有位置
+{
+  const { bridgeEnds } = await realBridges();
+  ok(bridgeEnds.length === 8 && bridgeEnds.every((b) => bestZipSpot(b, C) > 0), '真的島：四座橋兩邊都蓋得下（以前數學島—自然島的右邊怎麼都太靠海）');
+}
 const loc = toLocal(zr.a, 10, 5);
 ok(loc.cx === zr.a.cx - 10 && loc.cz === zr.a.cz - 5 && loc.hw === 3, '換成島自己的座標');
 const circ = rectCircles({ cx: 0, cz: 0, hw: 1, hh: 3, a: 0 });

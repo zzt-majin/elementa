@@ -14,6 +14,7 @@ import { readStart, readStep, readPose, camWide, camYaw, wallsHid, DESK_GEO } fr
 import { sitSkirt } from './sit-skirt.js';
 import { createRides } from './play-rides.js';
 import { SEAT_UP, zipHang, zipArmOut, ZIP_INSET } from '../engine/headroom.js';
+import { watchBarHeight } from './bar-height.js';
 
 const TOP = 0.9;
 const fill = (s, vals) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String(vals[k] ?? ''));
@@ -53,6 +54,7 @@ export function createPlayMode(ctx) {
   const btns = el('div', 'play-btns');
   bar.append(note, status, meter, btns);
   root.append(bar);
+  watchBarHeight(root, bar);
   function setButtons(list) {
     btns.replaceChildren(...list.map(([label, cls, fn]) => {
       const b = el('button', 'btn ' + cls, label);
