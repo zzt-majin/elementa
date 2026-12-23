@@ -55,7 +55,8 @@ import { vendingRules, vendingRecord, vendingTarget, vendingShopState, drinkReco
 import { createVendingFx } from './vending-fx.js';
 import { drinkPanel } from './vending-ui.js';
 import { playRules, playRecord, bestRecord, playsOf } from '../engine/playground.js';
-import { createPlayMode } from './play-mode.js';
+import { createPlayMode, toWorld } from './play-mode.js';
+import { readRules, readSpots } from '../engine/reading.js'; // 坐在書桌看書（2026-12-23）
 import { createCraftMode } from './craft-mode.js';
 import { createRoomMode } from './room-mode.js'; // 小木屋房間放家具（2026-12-16）
 import { makeRoom, makeFurniture, ROOM_TOP } from './room3d.js';
@@ -2603,7 +2604,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const furnObjs = new Map(); // 'desk-room-xxxx' → 家具模型
   function offIsland() { return inGameWorld || inRoom; }
   /** 房間裡沒在放家具、沒開面板：快捷列照樣能用（拿魔杖） */
-  function roomFree() { return inRoom && mode === 'walk' && !paused && !hud.isOpen() && !roomMode?.active(); }
+  function roomFree() { return inRoom && mode === 'walk' && !paused && !hud.isOpen() && !roomMode?.active() && !playMode?.active(); }
   function furnLayout() { return kid ? roomLayout(builds.effective(kid), homeR) : []; }
   function drawFurniture() {
     for (const o of furnObjs.values()) o.parent?.remove(o);
@@ -2629,7 +2630,28 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const hh = (rc.z1 - rc.z0) / 2;
       return { type: 'rect', x: rc.cx, z: rc.cz, hw, hh, a: 0, r: Math.hypot(hw, hh), kind: 'furniture' };
     });
-    return { ...roomView.area, obstacles: roomView.area.obstacles.concat(extra) };
+    const obstacles = roomView.area.obstacles.concat(extra);
+    return { ...roomView.area, obstacles, doors: roomView.area.doors.concat(readDoors(obstacles)) };
+  }
+  /** 房間裡的書桌：模型和位置（看書用，2026-12-23） */
+  function deskOf() {
+    const f = furnLayout().find((x) => x.code === 'desk');
+    const obj = f && furnObjs.get(f.target);
+    if (!obj) return null;
+    const fr = homeR.furniture.desk;
+    return { obj, rect: { cx: obj.position.x, cz: obj.position.z, a: obj.rotation.y }, size: { w: fr.w * homeR.room.cell, d: fr.h * homeR.room.cell } };
+  }
+  /** 這個地方站得下小公主嗎（在房間裡、沒有家具） */
+  function roomFits(p, obstacles, pad = (Number(av.body) || 0.35) - 0.05) {
+    const c = homeR.room.cell / 2;
+    return Math.abs(p.x) < homeR.room.w * c - pad && Math.abs(p.z) < homeR.room.h * c - pad
+      && !obstacles.some((o) => o.type === 'rect' && Math.abs(p.x - o.x) < o.hw + pad && Math.abs(p.z - o.z) < o.hh + pad);
+  }
+  /** 按「看書」的地方：椅子後面、左邊、右邊，站得下的才算 */
+  function readDoors(obstacles) {
+    const d = deskOf();
+    if (!d) return [];
+    return readSpots(d.size).map(([x, z]) => ({ ...toWorld(d.rect, x, 0, z), kind: 'read', id: 'read', reach: 0.9 })).filter((p) => roomFits(p, obstacles));
   }
   /** 點到哪一樣家具（沒有回傳 ''） */
   function furnitureAt(e) {
@@ -2638,7 +2660,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     for (const h of raycaster.intersectObjects([...furnObjs.values()], true)) for (let o = h.object; o; o = o.parent) if (o.userData?.furn) return o.userData.furn;
     return '';
   }
-  function roomCam(snap = false) { rig.follow(playerPoint, { snap, yaw: 0, distance: 9, height: 7 }); }
+  function roomCam(snap = false) { rig.follow(playerPoint, { snap, yaw: 0, ...homeR.room.cam }); }
   function enterRoom(d) {
     if (inRoom || inGameWorld || !kid || onVisit || diving()) return;
     if (craft?.active()) craft.cancel();
@@ -2674,6 +2696,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   function exitRoom() {
     if (!inRoom) return;
+    playMode?.abort();
     roomMode?.abort();
     inRoom = false;
     hud.close();
@@ -4572,6 +4595,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     else if (door.kind === 'board') openBoard();
     else if (door.kind === 'cabin') enterRoom(door); // 小木屋：進房間（2026-12-16）
     else if (door.kind === 'room-exit') exitRoom();
+    else if (door.kind === 'read') { if (playMode.start(door)) { door = null; hud.setEnter(null); roomMode?.sync(); } } // 坐在書桌看書（2026-12-23）
     else if (door.kind === 'vending') openVending(); // 販賣機：買飲料（2026-12-05）
     else if (door.kind === 'monster') { startMonster(door.island, door.code); } // 錯題小怪（2026-12-07）；學會了的在岸邊等收服（2026-12-09）
     else openBuilding(door.island, door.kind, !!door.visit);
@@ -4953,7 +4977,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     text: HM,
     inRoom: () => inRoom,
     leave: exitRoom,
-    canUse: () => inRoom && !!kid && !onVisit && mode === 'walk' && !paused && !growing && !calendar.isOpen(),
+    busy: () => !!playMode?.active(),
+    canUse: () => inRoom && !!kid && !onVisit && mode === 'walk' && !playMode?.active() && !paused && !growing && !calendar.isOpen(),
     holdingWand: () => heldItem() === 'wand',
     hasWand,
     lendWand,
@@ -5073,7 +5098,15 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     dogsWait,
     dogsLanded,
     dogsRelease,
-    followPrincess: () => { if (mode === 'walk') rig.follow(playerPoint); },
+    followPrincess: () => { if (mode === 'walk') { if (inRoom) roomCam(); else rig.follow(playerPoint); } },
+    // 坐在書桌看書（2026-12-23）
+    deskOf,
+    readRules: readRules(homeConfig?.reading),
+    readText: () => HM().read || {},
+    roomHalf: () => ({ w: (homeR.room.w * homeR.room.cell) / 2, h: (homeR.room.h * homeR.room.cell) / 2 }),
+    aspect: () => view.camera.aspect || 1,
+    hideWalls: (hid) => roomView?.showWalls(hid),
+    canStand: (p) => !!area && roomFits(p, area.obstacles),
     /** 溜滑梯開始時手上有道具就收起來（2026-12-05 家長） */
     putAway: () => (heldItem() ? putAway() !== false : false),
     /** 溜滑梯的特寫鏡頭（2026-12-05）：{ distance, height, lookHeight, yaw } */
@@ -5087,7 +5120,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       walker.place({ x: exit.x, z: exit.z, heading: exit.heading ?? walker.heading });
       door = null;
       if (needRebuild) { needRebuild = false; refreshOwn(); }
-      if (mode === 'walk') rig.follow(playerPoint);
+      if (mode === 'walk') { if (inRoom) roomCam(); else rig.follow(playerPoint); }
+      roomMode?.sync();
       setTimeout(checkCelebrate, 700); // 第一次玩：「第一次玩盪鞦韆！」，寫進日記
     },
   });
@@ -5328,6 +5362,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         label = fill(TY().playDoor || '{name}', { name: want.name || '' }) || null;
       } else if (want?.kind === 'cabin') {
         label = HM().enter || null; // 小木屋（2026-12-16）
+      } else if (want?.kind === 'read') {
+        label = HM().read?.door || null; // 坐在書桌看書（2026-12-23）
       } else if (want?.kind === 'room-exit') {
         label = HM().leave || null;
       } else if (want?.kind === 'vending') {

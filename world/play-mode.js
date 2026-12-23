@@ -10,7 +10,8 @@
 // 小公主這時候不照走路的規則動，由這裡直接擺位置；玩完由 ctx.finish 放回地上。
 import { swingStart, swingStep, swingPump, swingAngle, heightOf, ringOn, zipSeconds, cycleOf, carouselGreetStart, carouselGreetStep } from '../engine/playground.js';
 import { SWING_GEO, SLIDE_GEO, ZIP_GEO, makeRing, makeDust } from './crafts.js';
-import { zipHang, zipArmOut, ZIP_INSET } from '../engine/headroom.js';
+import { readStart, readStep, readPose, camWide, camYaw, wallsHid, DESK_GEO } from '../engine/reading.js';
+import { SEAT_UP, zipHang, zipArmOut, ZIP_INSET } from '../engine/headroom.js';
 
 const TOP = 0.9;
 const fill = (s, vals) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String(vals[k] ?? ''));
@@ -21,6 +22,14 @@ export function toWorld(rc, x, y, z) {
   const c = Math.cos(rc.a || 0);
   const s = Math.sin(rc.a || 0);
   return { x: rc.cx + x * c + z * s, y: TOP + y, z: rc.cz - x * s + z * c };
+}
+
+/** 坐著時裙襬往前翻，不然看起來像站著（k 0～1；穿褲子沒有裙子） */
+function sitSkirt(p, k) {
+  const s = p?.skirt;
+  if (!s) return;
+  s.rotation.x = -0.62 * k;
+  s.scale.set(1, 1 - 0.15 * k, 1 + 0.1 * k);
 }
 
 export function createPlayMode(ctx) {
@@ -189,6 +198,13 @@ export function createPlayMode(ctx) {
       st.camView = ((st.camView || 0) + 1) % 3;
       swingCam(st);
       const names = T().playCamNames || [];
+      if (names[st.camView]) say(names[st.camView], 1200);
+      return true;
+    }
+    if (st.kind === 'read' && st.phase === 'read') {
+      st.camView = (st.camView + 1) % ctx.readRules.cams.length;
+      readCam(st);
+      const names = ctx.readText().camNames || [];
       if (names[st.camView]) say(names[st.camView], 1200);
       return true;
     }
@@ -566,13 +582,103 @@ export function createPlayMode(ctx) {
     }
   }
 
+  // ---------- 坐在書桌看書（2026-12-23 家長 ok；小木屋房間裡，規則在 engine/reading.js） ----------
+  // 走到椅子旁邊 → 坐上去 → 雙手拿起桌上的書 → 隔幾秒隨機翻一頁。C 換鏡頭，空白鍵、方向鍵、Esc 站起來。
+  const RT = (k) => { const t = ctx.readText?.() || {}; return (touch && t[k + 'Touch']) || t[k] || ''; };
+  function startRead(door) {
+    const info = ctx.deskOf?.();
+    const book = info?.obj.userData.book;
+    if (!book) return false;
+    ctx.putAway?.();
+    const G = DESK_GEO;
+    const rc = info.rect;
+    const start = here();
+    const ca = Math.cos(rc.a || 0);
+    const sa = Math.sin(rc.a || 0);
+    const lx = (start.x - rc.cx) * ca - (start.z - rc.cz) * sa;
+    const lz = (start.x - rc.cx) * sa + (start.z - rc.cz) * ca;
+    const side = lx < 0 ? -1 : 1;
+    const sc = P().group.scale.x || 1;
+    const face = (rc.a || 0) + Math.PI; // 面向書桌
+    const beside = toWorld(rc, side * 0.66, 0, G.chairZ);
+    const seat = toWorld(rc, 0, G.seat - SEAT_UP * sc, G.chairZ);
+    state = { kind: 'read', door, info, book, sc, side, face, beside, seat, phase: 'walk', moving: 0, heading: face, camView: 0, hold: 0, s: null, shown: '',
+      home: { p: book.group.position.clone(), r: book.group.rotation.clone() }, exit: { x: start.x, z: start.z, heading: face } };
+    enterUI('read');
+    ctx.setHint(RT('hint'));
+    status.textContent = '';
+    setButtons([]);
+    // 從椅子後面來的：先繞到椅子旁邊，不穿過椅背
+    const round = lz > info.size.d / 2 - 0.1 && Math.abs(lx) < 0.66 ? [toWorld(rc, side * 0.75, 0, info.size.d / 2 + 0.2)] : [];
+    run([
+      ...walkSteps([...round, beside], ctx.speed() * 0.7, start),
+      { to: beside, dur: 0.15, face },
+      { to: seat, dur: ctx.readRules.sit, face, hop: 0.12, each: (e) => { state.sit = e; } },
+    ], () => {
+      state.sit = 1;
+      state.phase = 'pick';
+      readCam(state);
+      say(RT('start'), 1800);
+      setButtons([[RT('cam'), 'ghost cam', camKey], [RT('stand'), 'go off', stop]]);
+    });
+    return true;
+  }
+  function readCam(st) {
+    const c = ctx.readRules.cams[st.camView] || ctx.readRules.cams[0];
+    P().parts.head.visible = !c.page; // 看書頁時頭藏起來，才不會擋住
+    const wide = camWide(ctx.aspect());
+    if (c.page) {
+      // 看書頁：從小公主眼睛的地方看下去
+      const at = () => { const b = toWorld(st.info.rect, 0, 0, DESK_GEO.chairZ - DESK_GEO.book.z * st.sc); return { x: b.x, y: st.seat.y + DESK_GEO.book.y * st.sc, z: b.z }; };
+      ctx.hideWalls({});
+      ctx.zipCam?.(at, { distance: c.distance, height: c.height * wide, lookHeight: 0, yaw: st.face + Math.PI, lock: true, snap: true, fixed: true });
+      return;
+    }
+    const half = ctx.roomHalf();
+    const yaw = camYaw(st.seat, st.face, c, half);
+    const distance = c.distance * wide;
+    ctx.hideWalls(wallsHid(st.seat, yaw, distance * 1.4, half)); // 1.4：小孩把鏡頭拉到最遠時
+    ctx.zipCam?.(() => P().group.position, { distance, height: c.height * wide, lookHeight: c.lookHeight, yaw });
+  }
+  function stepRead(dt) {
+    const st = state;
+    const R = ctx.readRules;
+    if (st.phase === 'pick') {
+      st.hold = Math.min(1, st.hold + dt / Math.max(0.05, R.pick));
+      if (st.hold >= 1) { st.phase = 'read'; st.s = readStart(R); }
+    } else if (st.phase === 'read') {
+      const r = readStep(st.s, dt, R);
+      if (r) ctx.active();
+    } else if (st.phase === 'put') {
+      st.hold = Math.max(0, st.hold - dt / 0.4);
+      if (st.hold <= 0) { st.phase = 'off'; run([
+        { to: st.beside, dur: 0.4, face: st.face, hop: 0.12, each: (e) => { st.sit = 1 - e; } },
+        ...walkSteps([toWorld(st.info.rect, st.side * (st.info.size.w / 2 + 0.5), 0, DESK_GEO.chairZ)].filter((q) => ctx.canStand(q)), ctx.speed(), st.beside),
+      ], () => { const p = here(); st.exit = ctx.canStand(p) ? { x: p.x, z: p.z, heading: P().group.rotation.y } : st.exit; finish(true); }); }
+    }
+    const txt = st.s ? fill(RT('status'), { n: st.s.page }) : '';
+    if (status.textContent !== txt) status.textContent = txt;
+    if (st.s) st.book.show(st.s.page, st.s.flip);
+    placeBook(st);
+  }
+  /** 書從桌上拿到小公主面前（書桌自己的座標） */
+  function placeBook(st) {
+    const G = DESK_GEO;
+    const k = st.hold * st.hold * (3 - 2 * st.hold);
+    const b = st.book.group;
+    const y = G.seat - SEAT_UP * st.sc + G.book.y * st.sc;
+    b.position.set(0, lerp(st.home.p.y, y, k), lerp(st.home.p.z, G.chairZ - G.book.z * st.sc, k));
+    b.rotation.x = lerp(-Math.PI / 2, -0.75, k); // 平放 → 斜斜立起來，書頁朝著小公主
+  }
+
   // ---------- 開始、結束 ----------
   function start(door) {
     if (state || !door) return false;
     if (door.kind === 'gw-carousel') return startParkRide('carousel', door);
     if (door.kind === 'gw-ferris') return startParkRide('ferris', door);
-    if (door.kind !== 'play') return false;
+    if (door.kind !== 'play' && door.kind !== 'read') return false;
     if (!ctx.canPlay()) { hud.flash(T().playBusy || '', 3000); return false; }
+    if (door.kind === 'read') return startRead(door);
     const fn = { swing: startSwing, slide: startSlide, zipline: startZip }[door.craft];
     return fn ? fn(door) : false;
   }
@@ -584,6 +690,14 @@ export function createPlayMode(ctx) {
       st.seat.rotation.z = 0;
       if (ok && st.s.top > st.best) ctx.onBest(st.s.top);
       if (st.camView) ctx.followPrincess();
+    }
+    if (st.kind === 'read') {
+      st.book.show(1);
+      st.book.group.position.copy(st.home.p);
+      st.book.group.rotation.copy(st.home.r);
+      sitSkirt(P().parts, 0);
+      P().parts.head.visible = true;
+      ctx.hideWalls({});
     }
     if (st.kind === 'slide') {
       ctx.dogsRelease(rules.slide.dogStay);
@@ -614,6 +728,16 @@ export function createPlayMode(ctx) {
   function stop() {
     const st = state;
     if (!st || st.kind === 'zipline') return false;
+    if (st.kind === 'read') {
+      if (st.phase !== 'read' && st.phase !== 'pick') return false;
+      if (st.s) st.s.flip = null;
+      st.phase = 'put';
+      setButtons([]);
+      P().parts.head.visible = true;
+      ctx.hideWalls({});
+      ctx.followPrincess();
+      return true;
+    }
     if (st.leaving) return true;
     st.leaving = true;
     ring.visible = false;
@@ -660,9 +784,10 @@ export function createPlayMode(ctx) {
     let used = true;
     if (e.code === 'Space' || e.code === 'Enter') {
       if (tg && tg.tagName === 'BUTTON') return; // 焦點在按鈕上：讓按鈕自己處理
-      if (!e.repeat) { if (state.kind === 'swing') pump(); else if (state.kind === 'slide') again(); }
+      if (!e.repeat) { if (state.kind === 'swing') pump(); else if (state.kind === 'slide') again(); else if (state.kind === 'read') stop(); }
     } else if (e.code === 'Escape') stop();
     else if (e.code === 'KeyC') { if (!e.repeat) camKey(); }
+    else if (state.kind === 'read' && /^(Arrow|Key[WASD]$)/.test(e.code)) { if (!e.repeat) stop(); }
     else if (/^(Arrow|Key[WASD]$)/.test(e.code)) { /* 玩的時候方向鍵不走路 */ }
     else used = false;
     if (used) { e.preventDefault(); e.stopImmediatePropagation(); }
@@ -689,8 +814,9 @@ export function createPlayMode(ctx) {
       if (state.wait > 0) state.wait -= dt;
       if (state.kind === 'slide' || state.kind === 'zipline') state.waveT = (state.waveT || 0) + dt;
       const moved = stepPath(dt);
-      if (!moved && state.kind === 'swing') stepSwing(dt, t);
-      if (!moved && (state.kind === 'carousel' || state.kind === 'ferris')) stepParkRide(dt);
+      if (!moved && state?.kind === 'swing') stepSwing(dt, t);
+      if (!moved && state?.kind === 'read') stepRead(dt);
+      if (!moved && (state?.kind === 'carousel' || state?.kind === 'ferris')) stepParkRide(dt);
     },
     /** 小公主擺好動作（在 princess.animate 之後叫）：坐鞦韆腳往前伸、溜索手舉高、旋轉木馬騎坐扶杆、摩天輪坐著揮手 */
     pose() {
@@ -705,6 +831,19 @@ export function createPlayMode(ctx) {
         p.armL.rotation.x = -0.5;
         p.armR.rotation.x = -0.5;
         if (p.elbowL && p.elbowR) { p.elbowL.rotation.x = -0.68; p.elbowR.rotation.x = -0.68; }
+      } else if (state.kind === 'read') {
+        const k = state.sit || 0;
+        const q = readPose(state.s, state.hold);
+        for (const l of [p.legL, p.legR]) l.rotation.x = lerp(l.rotation.x, q.leg, k);
+        for (const l of [p.kneeL, p.kneeR]) if (l) l.rotation.x = lerp(l.rotation.x, q.knee, k);
+        sitSkirt(p, k);
+        if (state.phase === 'pick' || state.phase === 'read' || state.phase === 'put') {
+          p.armL.rotation.set(q.armLX, 0, q.armLZ);
+          p.armR.rotation.set(q.armRX, 0, q.armRZ);
+          if (p.elbowL && p.elbowR) { p.elbowL.rotation.set(q.elbowX, 0, q.elbowLZ); p.elbowR.rotation.set(q.elbowX, 0, q.elbowRZ); }
+          p.head.rotation.x = q.headX;
+          p.head.rotation.y = q.headY;
+        }
       } else if (state.kind === 'carousel') {
         // 騎小木馬：雙腿微張跨坐馬鞍，平時雙手前伸扶著金色立柱；隨機轉頭面向鏡頭並舉起靠鏡頭那一側的手揮手（2026-12-03）
         p.legL.rotation.x = -0.95;
@@ -824,6 +963,7 @@ export function createPlayMode(ctx) {
       const base = { mode: state.kind, phase: state.phase, status: status.textContent, note: note.textContent, step: state.path ? state.path.i : -1 };
       if (state.kind === 'swing') return { ...base, amp: state.s.amp, angle: swingAngle(state.s), top: state.s.top, best: state.best, ring: ring.visible, cycle: state.s.cycle };
       if (state.kind === 'slide') return { ...base, n: state.n, wait: state.wait || 0, camYaw: state.cam?.yaw ?? null, face: state.info.rect.a || 0 };
+      if (state.kind === 'read') return { ...base, cam: state.camView, page: state.s?.page || 0, flip: !!state.s?.flip, hold: state.hold };
       if (state.kind === 'carousel' || state.kind === 'ferris') return { ...base, seatIdx: state.seatIdx, wide: !!state.wide, speed: state.ride?.speedMult?.() || 1 };
       return { ...base, hang: !!state.hang, len: state.z.len, to: state.z.toName, camYaw: state.cam?.yaw ?? null };
     },

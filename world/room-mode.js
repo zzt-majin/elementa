@@ -55,7 +55,7 @@ export function createRoomMode(ctx) {
   root.append(bar);
 
   function sync() {
-    const on = ctx.inRoom();
+    const on = ctx.inRoom() && !ctx.busy?.(); // 看書時收起來
     top.hidden = !on;
     if (!on) return;
     tag.textContent = T().roomTag || '';

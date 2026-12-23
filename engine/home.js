@@ -25,7 +25,7 @@ export const HOME_DEFAULTS = {
     { code: 'bath', share: 0.8 },
   ],
   cabin: { w: 4, h: 4 },
-  room: { cell: 1, w: 8, h: 8 },
+  room: { cell: 1, w: 12, h: 12 },
   furniture: {
     desk: { unlock: 'desk', w: 2, h: 2 },
     bed: { unlock: 'bed', w: 2, h: 3 },
@@ -58,7 +58,7 @@ export function homeRules(raw = {}) {
   return {
     unlocks,
     cabin: { w: int(c.w, D.cabin.w, 1, 10), h: int(c.h, D.cabin.h, 1, 10) },
-    room: { cell: num(room.cell, D.room.cell, 0.25, 4), w: int(room.w, D.room.w, 2, 30), h: int(room.h, D.room.h, 2, 30) },
+    room: { cell: num(room.cell, D.room.cell, 0.25, 4), w: int(room.w, D.room.w, 2, 30), h: int(room.h, D.room.h, 2, 30), cam: { distance: num(room.cam?.distance, 10.5, 4, 30), height: num(room.cam?.height, 8, 2, 30) } },
     furniture,
   };
 }
@@ -131,6 +131,8 @@ export function furnitureOpen(code, builds, rules = homeRules()) {
 // 小木屋：engine/craft.js 的 cabin（key 'craft-cabin-<島>-<編號>'，不花材料），每人 1 間，用「調整位置」移動、旋轉。
 // 家具：建設本 kind 'craft'、key 'craft-<家具>-room-<編號>'、gems { x: ci+1000, z: cj+1000, r: 轉幾次+1 }（沒有 wood、stone，所以不扣材料）；
 //   在房間裡搬動：kind 'place'、key 'place-<家具>-room-<編號>--<編號>'（和島上一樣，用最晚的那一筆）。每樣家具 1 個。
+// 2026-12-23 房間從 8×8 變成 12×12 格：新紀錄的 r 寫 5～8（轉幾次+5），舊紀錄是 1～4。讀到舊紀錄時，本來靠著牆的家具跟著牆往外移（grown），
+//   不會突然站在房間中間；本來沒靠牆的留在原地。舊家具不會疊在一起，也不會擋到門口（tests/home.test.mjs 有檢查）。
 // 房間的座標：房間中心是原點，x 往東、z 往南；門在南邊牆（+z）的中間。一格 room.cell 公尺、共 room.w×room.h 格，
 //   位置記左上角那一格 (ci, cj)，ci 從 -room.w/2 到 room.w/2 - 1。
 const OFF = 1000;
@@ -140,10 +142,10 @@ const posOf = (g) => {
   const x = Math.floor(Number(g?.x));
   const z = Math.floor(Number(g?.z));
   const r = Math.floor(Number(g?.r));
-  if (!(x > 0) || !(z > 0) || !(r >= 1 && r <= 4)) return null;
-  return { ci: x - OFF, cj: z - OFF, r: r - 1 };
+  if (!(x > 0) || !(z > 0) || !(r >= 1 && r <= 8)) return null;
+  return { ci: x - OFF, cj: z - OFF, r: (r - 1) % 4, old: r <= 4 };
 };
-const posGems = (ci, cj, r) => ({ x: Math.round(ci) + OFF, z: Math.round(cj) + OFF, r: ((((Math.round(r) || 0) % 4) + 4) % 4) + 1 });
+const posGems = (ci, cj, r) => ({ x: Math.round(ci) + OFF, z: Math.round(cj) + OFF, r: ((((Math.round(r) || 0) % 4) + 4) % 4) + 5 });
 const cleanSeq = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14);
 
 /** 已經蓋了小木屋沒（建設本裡有 craft-cabin-*） */
@@ -163,6 +165,18 @@ export function furniturePlaceRecord({ id, at, target, ci, cj, r = 0, seq } = {}
   const key = 'place-' + String(target || '') + '--' + seqS;
   if (!seqS || !PLACE_KEY.test(key) || key.length > 60) return null;
   return { id, at, kind: 'place', key, coins: 0, gems: posGems(ci, cj, r) };
+}
+
+/** 舊房間（8×8）的一個位置 → 現在的房間：靠哪一面牆就跟著那面牆往外移 */
+const OLD_ROOM = { w: 8, h: 8 };
+function grown(code, p, rules) {
+  if (!p.old) return { ci: p.ci, cj: p.cj, r: p.r };
+  const d = furnDims(code, p.r, rules);
+  const move = (c, size, was, now) => {
+    const out = Math.max(0, Math.floor((now - was) / 2));
+    return c <= -was / 2 ? c - out : c + size >= was / 2 ? c + out : c;
+  };
+  return { ci: move(p.ci, d.w, OLD_ROOM.w, rules.room.w), cj: move(p.cj, d.h, OLD_ROOM.h, rules.room.h), r: p.r };
 }
 
 /** 房間裡的家具擺在哪裡：[{ code, target, ci, cj, r }]（每樣只算最早放的那一個，搬過的用最晚的位置） */
@@ -188,7 +202,7 @@ export function roomLayout(builds = [], rules = homeRules()) {
     const f = first.get(code);
     if (!f) continue;
     const p = latest.get(f.target);
-    out.push({ code, target: f.target, ci: p ? p.ci : f.ci, cj: p ? p.cj : f.cj, r: p ? p.r : f.r });
+    out.push({ code, target: f.target, ...grown(code, p || f, rules) });
   }
   return out;
 }

@@ -1,5 +1,5 @@
 {
-  "_說明": "小木屋和房間家具（2026-12-16 家長決定；規則在 engine/home.js、說明在 docs/蓋房子.md）。不花歐巴幣、寶石、木材、石材：unlocks 是「期末考範圍內熟練或精通的關卡佔幾成」（所有科目合起來，share 0～1）就解鎖，達到一次就永遠解鎖（記在建設本 item 的 home-unlock-<代號>）。cabin：小木屋（木頭西式平房，家長選造型 C），在島上佔 w×h 格（一格 2 公尺，照 toys.json 的 craft.cell）。room：房間裡的格子，一格 cell 公尺、w×h 格。furniture：房間裡用魔杖放的家具，unlock 是哪一個解鎖代號打開它（sofa 打開沙發和沙發桌），w、h 佔幾格。名字在 text.json 的 home。",
+  "_說明": "小木屋和房間家具（2026-12-16 家長決定；規則在 engine/home.js、說明在 docs/蓋房子.md）。不花歐巴幣、寶石、木材、石材：unlocks 是「期末考範圍內熟練或精通的關卡佔幾成」（所有科目合起來，share 0～1）就解鎖，達到一次就永遠解鎖（記在建設本 item 的 home-unlock-<代號>）。cabin：小木屋（木頭西式平房，家長選造型 C），在島上佔 w×h 格（一格 2 公尺，照 toys.json 的 craft.cell）。room：房間裡的格子，一格 cell 公尺、w×h 格（2026-12-23 從 8×8 變 12×12，外面的小木屋不變；舊家具自動跟著牆往外移），cam 是房間鏡頭的距離和高度。furniture：房間裡用魔杖放的家具，unlock 是哪一個解鎖代號打開它（sofa 打開沙發和沙發桌），w、h 佔幾格。名字在 text.json 的 home。",
   "_open說明": "open：false 時小孩看不到蓋房子（魔杖選單沒有小木屋、不跳解鎖祝賀、倒數卡沒有那一行）。2026-12-16 深夜畫面檢查做完，改成 true（小孩看得到）。",
   "open": true,
   "unlocks": [
@@ -11,7 +11,16 @@
     { "code": "bath", "share": 0.8 }
   ],
   "cabin": { "w": 4, "h": 4 },
-  "room": { "cell": 1, "w": 8, "h": 8 },
+  "room": { "cell": 1, "w": 12, "h": 12, "cam": { "distance": 10.5, "height": 8 } },
+  "_reading說明": "坐在書桌看書（2026-12-23，規則在 engine/reading.js）：page 是隔幾秒翻一頁 [最快, 最慢]（隨機）；turn 翻一頁幾秒；back 往回翻的機會（0～1）；nod 是隔幾秒點點頭 [最快, 最慢]；pick 拿起書幾秒、sit 坐下幾秒。cams 是按 C 輪流換的鏡頭（第 1 個是一坐下的）：turn 從小公主正面往旁邊轉幾度（0 正面、90 側面）、distance 離多遠、height 比看的點高多少、lookHeight 看腳底往上多高；page 是看書頁（從小公主的眼睛看下去，頭先藏起來）。鏡頭跑到牆外面時，那一面牆會先藏起來；手機直著拿會自動拉遠。",
+  "reading": {
+    "page": [3, 7], "turn": 0.9, "back": 0.2, "nod": [5, 11], "pick": 0.8, "sit": 0.5,
+    "cams": [
+      { "turn": 62, "distance": 3.3, "height": 0.95, "lookHeight": 1.1 },
+      { "turn": 0, "distance": 2.5, "height": 0.35, "lookHeight": 1.4 },
+      { "page": true, "distance": 0.2, "height": 0.56 }
+    ]
+  },
   "furniture": {
     "desk": { "unlock": "desk", "w": 2, "h": 2 },
     "bed": { "unlock": "bed", "w": 2, "h": 3 },

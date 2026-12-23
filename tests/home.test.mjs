@@ -74,7 +74,7 @@ ok(mats.wood === 30 && mats.stone === 20, '蓋小木屋木材石材不會變少'
 // 房間裡的家具
 ok(furnDims('bed', 0, R).w === 2 && furnDims('bed', 1, R).w === 3, '床 2×3，轉 90 度變 3×2');
 const bedRec = furnitureRecord({ id: 'f1', at: 200, code: 'bed', ci: -4, cj: -4, r: 0, seq: 'b1', rules: R });
-ok(bedRec && bedRec.kind === 'craft' && bedRec.key === 'craft-bed-room-b1' && !bedRec.gems.wood && bedRec.gems.x === 996, '家具紀錄：craft-<家具>-room-<編號>，不扣材料');
+ok(bedRec && bedRec.kind === 'craft' && bedRec.key === 'craft-bed-room-b1' && !bedRec.gems.wood && bedRec.gems.x === 996 && bedRec.gems.r === 5, '家具紀錄：craft-<家具>-room-<編號>，不扣材料');
 ok(furnitureRecord({ id: 'x', at: 1, code: 'tv', ci: 0, cj: 0, seq: 'a', rules: R }) === null, '沒有的家具不能放');
 ok(parseCraft(bedRec) === null && layoutOf([bedRec]).crafts.length === 0, '家具不會跑到島上');
 ok(materialsOf([bedRec]).wood === 0, '家具不扣材料');
@@ -86,11 +86,11 @@ const lay = roomLayout([bed2, bedRec, mv], R);
 ok(lay.length === 1 && lay[0].target === 'bed-room-b1' && lay[0].ci === 2 && lay[0].r === 1, '每樣家具 1 個（用最早的），搬過的用最晚的位置');
 ok(layoutOf([mv]).crafts.length === 0 && Object.keys(layoutOf([mv]).originals).length === 0, '搬家具的紀錄不影響島上');
 // 能不能放
-ok(roomSpot({ code: 'bed', ci: -4, cj: -4, r: 0 }, R) === '', '左上角放得下床');
-ok(roomSpot({ code: 'bed', ci: 3, cj: -4, r: 0 }, R) === 'wall', '超出房間');
+ok(roomSpot({ code: 'bed', ci: -6, cj: -6, r: 0 }, R) === '', '左上角放得下床');
+ok(roomSpot({ code: 'bed', ci: 5, cj: -6, r: 0 }, R) === 'wall', '超出房間');
 const dz = doorZone(R);
-ok(dz.z1 === 4 && dz.x0 === -1 && dz.x1 === 1, '門在南邊牆中間，門口 2 格寬');
-ok(roomSpot({ code: 'desk', ci: -1, cj: 2, r: 0 }, R) === 'door', '不能擋住門口');
+ok(dz.z1 === 6 && dz.x0 === -1 && dz.x1 === 1, '門在南邊牆中間，門口 2 格寬');
+ok(roomSpot({ code: 'desk', ci: -1, cj: 4, r: 0 }, R) === 'door', '不能擋住門口');
 ok(roomSpot({ code: 'desk', ci: -3, cj: -3, r: 0, others: [{ code: 'bed', ci: -4, cj: -4, r: 0 }] }, R) === 'furniture', '不能疊到別的家具');
 ok(roomSpot({ code: 'desk', ci: -4, cj: -4, r: 0, others: [{ code: 'desk', ci: -4, cj: -4, r: 0 }] }, R) === '', '自己不算疊到');
 ok(roomSpot({ code: 'desk', ci: 0, cj: 0, r: 0, princess: { x: 1, z: 1, r: 0.35 } }, R) === 'princess', '小公主站的地方不能放');
@@ -98,5 +98,32 @@ ok(roomSpot({ code: 'desk', ci: 0, cj: 0, r: 0, princess: { x: 1, z: 1, r: 0.35 
 const placed = [];
 for (const code of Object.keys(R.furniture)) { const s = firstFreeSpot(code, placed, R); ok(s, code + " 找得到位置"); placed.push({ code, ...s }); }
 ok(placed.every((f) => roomSpot({ ...f, others: placed }, R) === ''), '六樣家具一起放得下');
+
+// 房間變大（2026-12-23）：8×8 時放的家具（r 是 1～4）靠牆的跟著牆往外移，新放的（r 是 5～8）照原本的位置
+ok(R.room.w === 12 && R.room.h === 12, '房間 12×12 格');
+const oldRec = (code, ci, cj, r = 0, at = 100) => ({ id: 'o' + code, at, kind: 'craft', key: 'craft-' + code + '-room-o1', coins: 0, gems: { x: ci + 1000, z: cj + 1000, r: r + 1 } });
+const at1 = (recs, code) => { const f = roomLayout(recs, R).find((x) => x.code === code); return [f.ci, f.cj, f.r].join(); };
+ok(at1([oldRec('bed', -4, -4)], 'bed') === '-6,-6,0', '舊的床靠西北角：還是靠西北角');
+ok(at1([oldRec('sofa', 1, 3)], 'sofa') === '3,5,0', '舊的沙發靠東南角：還是靠東南角');
+ok(at1([oldRec('desk', -1, -1, 2)], 'desk') === '-1,-1,2', '沒靠牆的留在原地');
+ok(at1([oldRec('bed', -4, -4), furniturePlaceRecord({ id: 'n', at: 900, target: 'bed-room-o1', ci: -4, cj: -4, r: 3, seq: 'n1' })], 'bed') === '-4,-4,3', '變大以後搬的，照搬的位置');
+ok(effectiveBuilds([furnitureRecord({ id: 'z1', at: 1, code: 'bed', ci: 0, cj: 0, r: 3, seq: 'z', rules: R })]).length === 1, '新的 r（5～8）建設本認得');
+{
+  // 隨便擺 300 間舊房間：變大以後每一樣都還放得下、不會疊在一起、不擋門口
+  const R8 = { ...R, room: { ...R.room, w: 8, h: 8 } };
+  let seed = 7;
+  const rnd = (n) => { seed = (seed * 16807) % 2147483647; return seed % n; };
+  let n = 0;
+  for (let k = 0; k < 300; k++) {
+    const put = [];
+    for (const code of Object.keys(R.furniture)) for (let t = 0; t < 40; t++) {
+      const s = { code, ci: rnd(8) - 4, cj: rnd(8) - 4, r: rnd(4) };
+      if (!roomSpot({ ...s, others: put }, R8)) { put.push(s); break; }
+    }
+    const big = roomLayout(put.map((s) => oldRec(s.code, s.ci, s.cj, s.r)), R);
+    if (big.length === put.length && big.every((f) => roomSpot({ ...f, others: big }, R) === '')) n++;
+  }
+  ok(n === 300, '舊房間變大：家具都還放得好好的');
+}
 
 console.log(`home: ${pass} 項通過`);

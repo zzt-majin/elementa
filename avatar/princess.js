@@ -732,6 +732,8 @@ export function makePrincess(colors, look = {}) {
       handR: rightArm.hand,
       anchors,
       slots,
+      /** 現在穿的裙子（褲子沒有）：坐著時裙襬往前翻（2026-12-23） */
+      get skirt() { return skirtPivot; },
     },
     /** 更新臉部顏色或表情 */
     setLook(nextLook) {
