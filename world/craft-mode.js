@@ -19,6 +19,7 @@ const PICS = {
   swing: '<path d="M8 44 L20 8 L32 44 M40 44 L52 8 L64 44 M18 8 H54" stroke-width="4"/><path d="M30 8 V32 M42 8 V32" stroke-width="2"/><rect x="27" y="32" width="18" height="5" rx="2" class="f"/>',
   slide: '<path d="M14 44 V16 M30 44 V16 M10 16 H34 M14 22 H30 M14 30 H30 M14 38 H30" stroke-width="3"/><path d="M30 16 C44 18 50 40 66 42" stroke-width="6" class="s"/>',
   zipline: '<path d="M6 44 V14 H20 V44 M52 44 V14 H66 V44" stroke-width="3"/><path d="M4 14 L13 6 L22 14 M50 14 L59 6 L68 14" stroke-width="3"/><path d="M13 10 L59 10" stroke-width="2"/><rect x="31" y="11" width="8" height="9" rx="2" class="f"/>',
+  gondola: '<path d="M4 12 L68 8" stroke-width="3"/><path d="M36 10 V18" stroke-width="3"/><rect x="20" y="18" width="32" height="26" rx="7" class="s"/><rect x="25" y="23" width="10" height="11" rx="2" class="f"/><rect x="37" y="23" width="10" height="11" rx="2" class="f"/>',
   cabin: '<path d="M8 24 L36 6 L64 24 Z" class="s"/><rect x="14" y="24" width="44" height="20" class="f"/><rect x="31" y="30" width="10" height="14"/><rect x="18" y="28" width="9" height="8"/><rect x="45" y="28" width="9" height="8"/>',
 };
 
@@ -103,6 +104,7 @@ export function createCraftMode(ctx) {
     const nodes = [el('h2', '', t.buildTitle || ''), el('p', 'craft-lead', t.buildLead || ''), el('p', 'craft-have', fill(t.buildHave, mats))];
     const bridges = ctx.bridges();
     const free = bridges.filter((b) => !b.hasZip);
+    const ride = ctx.nextRide(bridges.length > 0 && !free.length); // 溜索、觀光纜車…照蓋的先後（2026-12-23）
     let anyLack = false;
     for (const type of ['swing', 'slide', 'zipline']) {
       const ty = rules.types[type];
@@ -110,10 +112,10 @@ export function createCraftMode(ctx) {
       const card = el('div', 'craft-card');
       card.dataset.type = type;
       const pic = el('div', 'craft-pic ' + type);
-      pic.innerHTML = '<svg viewBox="0 0 72 50" aria-hidden="true">' + PICS[type] + '</svg>';
+      pic.innerHTML = '<svg viewBox="0 0 72 50" aria-hidden="true">' + PICS[type === 'zipline' ? ride.code : type] + '</svg>';
       const info = el('div', 'craft-info');
-      info.append(el('b', 'craft-name', ty.name), el('span', 'craft-size', fill(t.buildSize, { w: ty.w, h: ty.h })), el('span', 'craft-cost', fill(t.buildCost, ty)));
-      if (type === 'zipline') info.append(el('span', 'craft-tip', t.buildZipTip || ''));
+      info.append(el('b', 'craft-name', type === 'zipline' ? ride.name : ty.name), el('span', 'craft-size', fill(t.buildSize, { w: ty.w, h: ty.h })), el('span', 'craft-cost', fill(t.buildCost, ty)));
+      if (type === 'zipline') info.append(el('span', 'craft-tip', fill(t.buildRideTip, ride)), el('span', 'craft-tip', t.buildZipTip || ''));
       let why = '';
       if (!lack.ok) {
         anyLack = true;
@@ -188,9 +190,9 @@ export function createCraftMode(ctx) {
     glows = [];
   }
   const sizeM = (type) => ({ w: rules.types[type].w * cell, d: rules.types[type].h * cell });
-  function newGhost(type, code) {
+  function newGhost(type, code, ride = null) {
     const t = rules.types[type];
-    const gh = makeGhost(makeCraft(type, t.colors, sizeM(type)), sizeM(type), gconf);
+    const gh = makeGhost(makeCraft(ride?.code || type, ride?.colors || t.colors, sizeM(type)), sizeM(type), gconf);
     ctx.groupOf(code)?.add(gh.group);
     return gh;
   }
@@ -275,8 +277,9 @@ export function createCraftMode(ctx) {
     const n2 = n1 ? 0 : firstFree(s, 2);
     if (n1) s.n = n1; else if (n2) { s.side = 2; s.n = n2; }
     state = s;
-    ghost = newGhost('zipline', b.from);
-    ghost2 = newGhost('zipline', b.to);
+    const ride = ctx.nextRide();
+    ghost = newGhost('zipline', b.from, ride);
+    ghost2 = newGhost('zipline', b.to, ride);
     const glow = makeBridgeGlow(b.line, gconf);
     scene.add(glow.mesh);
     glows.push(glow);
@@ -285,9 +288,9 @@ export function createCraftMode(ctx) {
     bar.hidden = false;
     bar.dataset.mode = 'zip';
     setButtons([[L('zipSide'), 'ghost rot', rotate], [L('buildHere'), 'go', confirm], [L('buildCancel'), 'ghost no', cancel]]);
-    ctx.setHint(L('buildZipHint'));
+    ctx.setHint(fill(L('buildZipHint'), ride));
     refresh();
-    if (!n1 && !n2) hud.flash(T().zipNoRoom || '', 7000);
+    if (!n1 && !n2) hud.flash(fill(T().zipNoRoom, ride), 7000);
     return true;
   }
   function refreshZip() {

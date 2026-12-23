@@ -10,6 +10,7 @@ import { SWING_H, SWING_ROPE, SLIDE_ROOF, ZIP_LIFT, ZIP_ANCHOR, ZIP_GRIP } from 
 import { smoothMat, shadeHex, mixHex, latheGeo, torusGeo, strutMesh, makeBuntingGarland } from './buildings.js';
 import { makeVending } from './vending3d.js';
 import { makeCabin } from './cabin3d.js'; // 小木屋（2026-12-16）
+import { makeStation } from './rides3d.js'; // 觀光纜車（2026-12-23）
 import { edgeK, maxK } from '../engine/island-shape.js'; // 島的形狀（2026-12-12）
 
 function mesh(geo, material, x = 0, y = 0, z = 0, shadow = true) {
@@ -607,7 +608,7 @@ export function makeCable(p, q, c = {}) {
 // 販賣機（2026-12-05，商店買的，world/vending3d.js）：窗戶裡、按鈕的飲料顏色由 world/main.js 先設定好
 let vendDrinks = [];
 export const setVendingDrinks = (list) => { vendDrinks = Array.isArray(list) ? list : []; };
-const MAKERS = { swing: makeSwing, slide: makeSlide, zipline: makeZipPlatform, vending: (c, size) => makeVending(c, size, vendDrinks), cabin: makeCabin };
+const MAKERS = { swing: makeSwing, slide: makeSlide, zipline: makeZipPlatform, gondola: makeStation, vending: (c, size) => makeVending(c, size, vendDrinks), cabin: makeCabin };
 /** 照種類做模型。size：{ w, d } 公尺（照 config 的格數 × 一格多大） */
 export function makeCraft(type, colors, size) {
   return (MAKERS[type] || makeSwing)(colors || {}, size);

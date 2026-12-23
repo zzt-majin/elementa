@@ -104,7 +104,7 @@ ok(!!cleanBuild(p1), '建設本收得下');
 const b1 = bestRecord({ id: 'b1', at: 2000, cm: 123.4 });
 ok(b1.key === 'best-swing-123' && b1.kind === 'place', '最高紀錄：best-swing-123');
 ok(bestRecord({ id: 'b', at: 1, cm: 0 }) === null, '0 公分不記');
-ok(PLAY_TYPES.join() === 'swing,slide,zipline', '三種設施');
+ok(PLAY_TYPES.join() === 'swing,slide,zipline,gondola,cannon,portal', '六種設施');
 const list = [
   p1,
   playRecord({ id: 'p2', at: 3000, type: 'swing' }), // 另一台裝置也記了：只算第一筆

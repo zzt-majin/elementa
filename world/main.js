@@ -50,6 +50,8 @@ import { createHandTools } from './tools.js';
 import { craftRules, layoutOf, sizeOf, dims, rectOf, fitCell, turnOf, ziplineRects, toLocal, craftRecord, ziplineRecord, placeRecord, lackOf, seqOf, ORIGINALS } from '../engine/craft.js';
 import { makeCable, ZIP_TOP, setVendingDrinks } from './crafts.js';
 import { ZIP_INSET } from '../engine/headroom.js';
+import { rideOrder, rideAt } from '../engine/rides.js'; // 橋旁邊的設施是哪一種（2026-12-23）
+import { makeRideLink } from './rides3d.js';
 import { paradeOrder, createTrail, paradeDist } from '../engine/parade.js'; // 蘇打餅乾排隊（2026-12-10）
 import { vendingRules, vendingRecord, vendingTarget, vendingShopState, drinkRecord, activeDrink, drinkState, formatLeft } from '../engine/vending.js';
 import { createVendingFx } from './vending-fx.js';
@@ -2275,7 +2277,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   const breedNames = Object.fromEntries(petConf.breeds.map((b) => [b.code, b.name]));
   const allMilestones = () => (kid ? [...baseMilestones(), ...masteryMilestones(), ...monsterMilestones(), ...seaMilestones()].sort((a, b) => a.at - b.at) : []);
-  const baseMilestones = () => (kid ? milestones({ builds: builds.list(kid), plan, names: islandNames, text: CT(), timeZone: calTz, other: otherKid() || '', breeds: breedNames, login: loginConf, items: Object.fromEntries(toyConf.items.map((x) => [x.code, x.name])), prizes: rpsConf.prizes.map((p) => p.item), crafts: Object.fromEntries(Object.values(craftConf.types).map((t) => [t.code, t.name])), homes: text.home?.unlocks || {} }) : []);
+  const baseMilestones = () => (kid ? milestones({ builds: builds.list(kid), plan, names: islandNames, text: CT(), timeZone: calTz, other: otherKid() || '', breeds: breedNames, login: loginConf, items: Object.fromEntries(toyConf.items.map((x) => [x.code, x.name])), prizes: rpsConf.prizes.map((p) => p.item), crafts: Object.fromEntries(Object.values(craftConf.types).map((t) => [t.code, t.name])), homes: text.home?.unlocks || {}, rides: craftConf.rides }) : []);
   function todayKey() {
     const t = calendar.today?.();
     return t ? t.year + '-' + String(t.month).padStart(2, '0') + '-' + String(t.day).padStart(2, '0') : '';
@@ -3062,16 +3064,18 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const zipParts = {};
     const cables = [];
     const zt = craftConf.types.zipline;
+    const order = rideOrder(lay.ziplines); // 第 1 座溜索、第 2 座觀光纜車…：照蓋的先後
     for (const z of lay.ziplines) {
+      const ride = rideAt(order.get(z.bridge), craftConf);
       const b = plan.find((x) => x.key === z.bridge);
       if (!b || !built.has(b.key)) continue;
       const rr = ziplineRects(lineOf(b), z.side, z.n, craftConf);
       for (const [end, code, rc] of [['a', b.from, rr.a], ['b', b.to, rr.b]]) {
         const d = isl(code);
         const loc = toLocal(rc, d.position[0], d.position[1]);
-        (zipParts[code] ||= []).push({ target: z.target, type: 'zipline', bridge: b.key, end, x: loc.cx, z: loc.cz, ry: rc.a, rect: loc, size: { w: zt.w * craftConf.cell, d: zt.h * craftConf.cell }, colors: zt.colors, name: zt.name });
+        (zipParts[code] ||= []).push({ target: z.target, type: 'zipline', ride: ride.code, bridge: b.key, end, x: loc.cx, z: loc.cz, ry: rc.a, rect: loc, size: { w: zt.w * craftConf.cell, d: zt.h * craftConf.cell }, colors: ride.colors, name: ride.name });
       }
-      cables.push([rr.a, rr.b, b.key]);
+      cables.push([rr.a, rr.b, b.key, ride]);
     }
     for (const def of subjects.islands) {
       const info = levelsFor(levels, { kid, subject: def.subject });
@@ -3098,7 +3102,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const top = ZIP_TOP(zt.h * craftConf.cell);
     const anchor = (rc) => ({ x: rc.cx + Math.sin(rc.a) * top.z, y: 0.9 + top.y, z: rc.cz + Math.cos(rc.a) * top.z });
     zipInfo.clear();
-    for (const [a, b, key] of cables) {
+    for (const [a, b, key, ride] of cables) {
+      const link = ride.code === 'zipline' ? null : makeRideLink(ride.code, a, b, ride.colors, 0.9, zt.h * craftConf.cell);
+      if (link) { zipGroup.add(link.group); zipInfo.set(key, { ride: ride.code, link }); continue; }
       const cable = makeCable(anchor(a), anchor(b), zt.colors);
       zipGroup.add(cable);
       zipInfo.set(key, { a: anchor(a), b: anchor(b), cable });
@@ -4921,7 +4927,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const b = plan.find((x) => x.key === bridge);
     const now = Date.now();
     const rec = ziplineRecord({ id: newEntryId(now), at: now, bridge, side, n, rules: craftConf });
-    return saveCraft(rec, craftConf.types.zipline.name + (b ? '（' + (islandNames[b.from] || '') + '—' + (islandNames[b.to] || '') + '）' : ''), craftConf.types.zipline.name);
+    const name = rideAt(layoutNow.ziplines.length, craftConf).name; // 這一座會是哪一種
+    return saveCraft(rec, name + (b ? '（' + (islandNames[b.from] || '') + '—' + (islandNames[b.to] || '') + '）' : ''), name);
   }
   function saveCraft(rec, sheetName, name) {
     if (!rec || !builds.add(kid, rec)) return false;
@@ -5006,6 +5013,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     homeCabin, // 蓋房子（2026-12-16）
     homeText: () => HM(),
     onZip: doZip,
+    /** 下一座橋旁邊會蓋出哪一種；都蓋好了就是最後一座（2026-12-23） */
+    nextRide: (all) => { const n = layoutNow.ziplines.length; return { n: all ? n : n + 1, ...rideAt(all ? n - 1 : n, craftConf) }; },
     onPlace: doPlace,
     restore: () => refreshOwn(),
   });
@@ -5080,6 +5089,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const to = craftOf({ target: d.target, end: other });
     const far = area?.doors.find((x) => x.kind === 'play' && x.target === d.target && x.end === other);
     if (!from || !to || !far) return null;
+    const toName = islandNames[other === 'a' ? b.from : b.to] || '';
+    if (info.link) return { ride: info.ride, link: info.link, end: d.end, from: from.rect, to: to.rect, size: from.size, door: { x: far.x, z: far.z }, toName };
     const start = info[d.end];
     const end = info[other];
     const len = Math.hypot(end.x - start.x, end.z - start.z);
@@ -5088,7 +5099,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const z0 = (d.end === 'a' ? -1 : 1) * (len / 2 - ZIP_INSET);
     return {
       from: from.rect, to: to.rect, size: from.size, start, end, len, door: { x: far.x, z: far.z },
-      toName: islandNames[other === 'a' ? b.from : b.to] || '',
+      toName,
       setHandle: (k) => { if (handle) handle.position.z = z0 + (-2 * z0) * k; },
       /** 吊環轉成和小公主同一個方向（揮手時她會轉身，2026-12-22） */
       turnGrips: (yaw) => { if (grips) grips.rotation.y = yaw - info.cable.rotation.y; },
@@ -5148,7 +5159,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const now = Date.now();
       const rec = playRecord({ id: newEntryId(now), at: now, type });
       if (!rec || !builds.add(kid, rec)) return;
-      try { hooks.onBuild?.(kid, { ...rec, name: fill(TY().playSheet || '第一次玩{name}', { name: craftConf.types[type]?.name || type }) }); } catch (err) { console.error(err); }
+      try { hooks.onBuild?.(kid, { ...rec, name: fill(TY().playSheet || '第一次玩{name}', { name: craftConf.types[type]?.name || craftConf.rides.find((r) => r.code === type)?.name || type }) }); } catch (err) { console.error(err); }
     },
     onBest(cm) {
       if (!kid) return;
@@ -5173,6 +5184,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     /** 溜滑梯開始時手上有道具就收起來（2026-12-05 家長） */
     putAway: () => (heldItem() ? putAway() !== false : false),
     /** 溜滑梯的特寫鏡頭（2026-12-05）：{ distance, height, lookHeight, yaw } */
+    flash: (t, ms) => hud.flash(t, ms),
     slideCam: (o) => { if (mode === 'walk') rig.follow(playerPoint, o); },
     zipCam: (getPoint, o) => { if (mode === 'walk') rig.follow(getPoint, o); }, // 溜索快到對面：鏡頭轉向對面高台（2026-12-12）
     setHint: (t) => hud.setHint(t),

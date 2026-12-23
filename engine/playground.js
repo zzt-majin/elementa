@@ -11,7 +11,10 @@
 //   盪鞦韆最高紀錄：kind 'place'、key 'best-swing-<公分>'，最高紀錄 = 這種紀錄裡最大的數字（換裝置也看得到）。
 //   這兩種 key 不是 'place-' 開頭，engine/craft.js 的 parsePlace 不會當成調整位置。
 
-export const PLAY_TYPES = ['swing', 'slide', 'zipline'];
+import { rideRules } from './rides.js';
+
+export const PLAY_TYPES = ['swing', 'slide', 'zipline', 'gondola', 'cannon', 'portal']; // 後三個是橋旁邊的新設施（2026-12-23）
+const FIRST = new RegExp('^play-(' + PLAY_TYPES.join('|') + ')$');
 const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
 const num = (v, def, min, max) => {
   const n = Number(v);
@@ -73,6 +76,7 @@ export function playRules(raw = {}) {
   if (swing.min > swing.max) swing.min = swing.max;
   swing.start = Math.min(swing.max, Math.max(swing.min, swing.start));
   return {
+    rides: rideRules(c),
     swing,
     slide: {
       walk: num(l.walk, D.slide.walk, 0.5, 10),
@@ -185,7 +189,7 @@ export function playsOf(builds) {
   let best = 0;
   for (const b of Array.isArray(builds) ? builds : []) {
     if (b?.kind !== 'place' || typeof b.key !== 'string') continue;
-    let m = /^play-(swing|slide|zipline)$/.exec(b.key);
+    let m = FIRST.exec(b.key);
     if (m) { if (!(m[1] in first) || b.at < first[m[1]]) first[m[1]] = b.at; continue; }
     m = /^best-swing-(\d{1,6})$/.exec(b.key);
     if (m) best = Math.max(best, Number(m[1]));
@@ -195,7 +199,7 @@ export function playsOf(builds) {
 /** 日記：哪一筆是第一次玩（回傳種類或 ''） */
 export function firstPlayType(b) {
   if (b?.kind !== 'place') return '';
-  const m = /^play-(swing|slide|zipline)$/.exec(b.key || '');
+  const m = FIRST.exec(b.key || '');
   return m ? m[1] : '';
 }
 

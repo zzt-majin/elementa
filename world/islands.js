@@ -574,7 +574,7 @@ export function buildIsland(def, colors, opts) {
 
   // 魔杖蓋的建築和溜索的高台（2026-11-29 第 2 段）：擋路用幾個圓，前面（溜索是樓梯那頭）是「玩」的門口
   for (const c of [...(lay.crafts || []), ...(lay.zips || [])]) {
-    const m = mergeStatic(makeCraft(c.type, c.colors, c.size));
+    const m = mergeStatic(makeCraft(c.ride || c.type, c.colors, c.size));
     m.position.set(c.x, TOP, c.z);
     m.rotation.y = c.ry || 0;
     const zip = c.type === 'zipline';
@@ -588,7 +588,7 @@ export function buildIsland(def, colors, opts) {
     const k = zip ? -1 : 1; // 溜索從後面的樓梯上去
     // 販賣機（2026-12-05）：前面是「買飲料」的門口；其他是「玩」的門口
     walk.doors.push({ kind: c.type === 'vending' ? 'vending' : c.type === 'cabin' ? 'cabin' : 'play', // 小木屋（2026-12-16）：門口按空白鍵進房間
-      craft: c.type, target: c.target, name: c.name || '', end: c.end || '', bridge: c.bridge || '', x: c.x + Math.sin(ry) * out * k, z: c.z + Math.cos(ry) * out * k, face: zip ? ry : ry + Math.PI });
+      craft: c.type, ride: c.ride || '', target: c.target, name: c.name || '', end: c.end || '', bridge: c.bridge || '', x: c.x + Math.sin(ry) * out * k, z: c.z + Math.cos(ry) * out * k, face: zip ? ry : ry + Math.PI });
     // 溜滑梯（2026-12-05 家長）、盪鞦韆（2026-12-16 家長試玩意見）：後面、左邊、右邊也能開始玩（side 讓每個門口的 id 不一樣）
     if (c.type === 'slide' || c.type === 'swing') {
       const sideOut = c.rect.hw + 0.9;

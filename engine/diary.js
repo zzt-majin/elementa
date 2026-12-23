@@ -6,8 +6,9 @@ import { effectiveBuilds } from './build.js';
 import { localDate } from './lunar.js';
 import { loginSummary } from './login.js';
 import { wandReadyAt } from './harvest.js';
-import { parseCraft } from './craft.js';
+import { parseCraft, layoutOf } from './craft.js';
 import { firstPlayType } from './playground.js';
+import { rideOrder } from './rides.js';
 import { isFirstRide } from './skateboard.js';
 import { diveFirsts, FIRST_DIVE_KEY, DIVE_CODE } from './diving.js';
 
@@ -29,8 +30,9 @@ const fill = (s, vals) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String
  * other：公路通到誰的群島（姐妹的稱呼）；breeds：寵物種類代號 → 名字（臺灣土狗），pet 開頭的文字是買寵物的；items：裝備代號 → 名字（飛盤），item 開頭的文字是打開寶箱的。
  * 回傳 [{ id, day: '2026-11-27', title, body, line }]，照時間排好
  */
-export function milestones({ builds = [], plan = [], names = {}, text = {}, timeZone = 'Asia/Taipei', other = '', breeds = {}, login = null, items = {}, crafts = {}, prizes = [], homes = {} }) {
+export function milestones({ builds = [], plan = [], names = {}, text = {}, timeZone = 'Asia/Taipei', other = '', breeds = {}, login = null, items = {}, crafts = {}, prizes = [], homes = {}, rides = [] }) {
   const out = [];
+  const zipOrder = rideOrder(layoutOf(effectiveBuilds(builds)).ziplines); // 橋旁邊的設施是第幾座（2026-12-23）
   // 累計登入 50、100、200…天（login 是 engine/login.js 的 loginRules()；沒給就不算）
   if (login) {
     for (const m of loginSummary({ builds, rules: login, timeZone }).milestones) {
@@ -101,7 +103,8 @@ export function milestones({ builds = [], plan = [], names = {}, text = {}, time
       if (!c || !text.craftTitle) continue;
       const d = localDate(b.at, timeZone);
       const p = c.type === 'zipline' ? plan.find((x) => x.key === c.bridge) || {} : {};
-      const vals = { m: d.month, d: d.day, name: crafts[c.type] || '', island: names[c.island] || '', from: names[p.from] || '', to: names[p.to] || '' };
+      const ride = c.type === 'zipline' ? rides[zipOrder.get(c.bridge)] : null; // 第 2 座以後是觀光纜車…（2026-12-23）
+      const vals = { m: d.month, d: d.day, name: ride?.name || crafts[c.type] || '', island: names[c.island] || '', from: names[p.from] || '', to: names[p.to] || '' };
       const body = c.type === 'zipline' && text.zipBody ? text.zipBody : c.type === 'cabin' && text.cabinBody ? text.cabinBody : text.craftBody; // 小木屋不花材料（2026-12-16）
       out.push({ id: b.key, day: dayOf(d), at: b.at, art: 'craft', title: fill(text.craftTitle, vals), body: fill(body, vals), line: fill(text.craftDiary, vals) });
       continue;
@@ -130,7 +133,7 @@ export function milestones({ builds = [], plan = [], names = {}, text = {}, time
       const type = firstPlayType(b);
       if (!type || !text.playTitle) continue;
       const d = localDate(b.at, timeZone);
-      const vals = { m: d.month, d: d.day, name: crafts[type] || '' };
+      const vals = { m: d.month, d: d.day, name: crafts[type] || rides.find((r) => r.code === type)?.name || '' };
       out.push({ id: b.key, day: dayOf(d), at: b.at, art: 'craft', title: fill(text.playTitle, vals), body: fill(text.playBody, vals), line: fill(text.playDiary, vals) });
       continue;
     }

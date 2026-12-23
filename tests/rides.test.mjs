@@ -1,0 +1,58 @@
+// tests/rides.test.mjs：橋旁邊的設施是哪一種、多快、尺寸、日記（engine/rides.js，2026-12-23 家長 ok）
+import { readFileSync } from 'node:fs';
+import { rideOrder, rideAt, rideSeconds, rideRules, gondolaGeo, GONDOLA } from '../engine/rides.js';
+import { craftRules, layoutOf, ziplineRecord } from '../engine/craft.js';
+import { playRules, playRecord, playsOf, firstPlayType } from '../engine/playground.js';
+import { effectiveBuilds } from '../engine/build.js';
+import { milestones } from '../engine/diary.js';
+import { TALLEST, SEAT_UP } from '../engine/headroom.js';
+
+let pass = 0;
+function ok(cond, msg) { if (!cond) { console.error('失敗：' + msg); process.exit(1); } pass++; }
+const json = (p) => JSON.parse(readFileSync(new URL('../' + p, import.meta.url), 'utf8'));
+const toys = json('config/toys.json');
+const text = json('config/text.json');
+const C = craftRules(toys.craft);
+const R = playRules(toys.play);
+
+// ---- 哪一種：照蓋的先後，不看是哪一座橋 ----
+ok(C.rides[0].code === 'zipline' && C.rides[0].name === '溜索' && C.rides[0].colors.deck === C.types.zipline.colors.deck, '第 1 座是溜索，顏色照舊');
+ok(C.rides[1].code === 'gondola' && C.rides[1].name === '觀光纜車' && C.rides[1].tip && C.rides[1].colors.main, '第 2 座是觀光纜車');
+ok(C.types.zipline.wood === 1000 && C.types.zipline.stone === 1000, '價錢照舊');
+const zip = (bridge, at) => ziplineRecord({ id: 'z' + at, at, bridge, side: 1, n: 1, rules: C });
+const list = [zip('math-social', 4000), zip('math-chinese', 9000), zip('math-science', 2000)];
+const lay = layoutOf(effectiveBuilds(list));
+const order = rideOrder(lay.ziplines);
+ok(order.get('math-science') === 0 && order.get('math-social') === 1 && order.get('math-chinese') === 2, '照蓋的時間排，不照存的順序');
+ok(rideAt(order.get('math-social'), C).code === 'gondola', '以前蓋好的第 2 座自動變成纜車');
+ok(rideAt(99, C).code === 'zipline' && rideOrder(null).size === 0, '清單外面的用溜索');
+ok(craftRules({}).rides.length === 1 && craftRules({ rides: [{ code: 'gondola' }, { code: 'X!' }] }).rides.map((r) => r.code).join() === 'zipline,gondola', '設定亂寫：第 1 座還是溜索');
+
+// ---- 速度 ----
+const t = (times) => rideSeconds(52, 5.04, times);
+ok(Math.abs(R.rides.gondola.times / R.zipline.times - 1.15) < 1e-9, '纜車比溜索快 15%');
+ok(Math.abs(t(3) / t(3.45) - 1.15) < 1e-9 && rideSeconds(0.1, 5, 3) === 0.5, '時間照速度算，最少 0.5 秒');
+const bad = rideRules({ gondola: { times: 'x', camRide: { distance: -3 }, eye: 5 } }).gondola;
+ok(bad.times === 3.45 && bad.camRide.distance === 9 && bad.eye.up === 1.6, '亂填用預設');
+
+// ---- 纜車的尺寸 ----
+const G = gondolaGeo(8);
+ok(G.edge < G.deck + 1.45 && G.dock - G.L / 2 >= G.deck + 1.45 && G.dock - G.L / 2 < G.deck + 1.7, '車廂停在高台前面，跨一步就上車');
+ok(GONDOLA.T - 0.03 > TALLEST + GONDOLA.bench.y, '戴最高的帽子坐著、站著都不會碰到車頂');
+ok(Math.abs(GONDOLA.bench.y + SEAT_UP - 0.52) < 0.01, '坐在椅墊上面');
+ok(Math.abs(GONDOLA.bench.x) + 0.2 < GONDOLA.W / 2 && R.rides.gondola.camClose.distance + GONDOLA.bench.x < GONDOLA.W / 2, '椅子和車廂裡的鏡頭都在車廂裡面');
+
+// ---- 第一次玩、日記 ----
+const first = playRecord({ id: 'p', at: 9500, type: 'gondola' });
+ok(first.key === 'play-gondola' && firstPlayType(first) === 'gondola' && playsOf([first]).first.gondola === 9500, '第一次坐纜車的紀錄');
+const ms = milestones({ builds: [...list, first], plan: [{ key: 'math-social', from: 'math', to: 'social' }], names: { math: '數學島', social: '社會島' }, text: text.calendar, crafts: { zipline: '溜索' }, rides: C.rides });
+const line = (id) => ms.find((x) => x.id === id);
+ok(line('craft-zipline-math-science').line.includes('溜索') && line('craft-zipline-math-social').line.includes('觀光纜車') && line('craft-zipline-math-social').body.includes('觀光纜車'), '日記寫對是哪一種');
+ok(line('play-gondola').line.includes('第一次玩觀光纜車'), '日記：第一次玩觀光纜車');
+
+// ---- 文字 ----
+const T = text.toys;
+for (const r of C.rides.slice(1)) for (const k of ['playRideHint', 'playRideHintTouch']) ok(T[k][r.code], r.code + ' 的提示');
+ok(['Up', 'Open', 'Sit', 'Go', 'Here', 'Done'].every((k) => T.playRide['gondola' + k]) && T.playRide.gondolaCams.length === 3 && T.playRide.gondolaDone.includes('{to}') && T.buildRideTip.includes('{name}'), '文字都有');
+
+console.log(`rides: ${pass} 項通過`);

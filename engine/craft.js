@@ -66,7 +66,16 @@ export function craftRules(raw = {}) {
     princess: num(c.princess, 0.5, 0, 3),
     zipGap: num(c.zipGap, 1, 0, 6), // 溜索高台離橋邊多遠
     types,
+    rides: ridesOf(c.rides, types.zipline),
   };
+}
+
+/** 橋旁邊的設施照蓋的先後是哪幾種（2026-12-23，engine/rides.js）：[{ code, name, tip, colors }]，第 1 種一定是溜索 */
+function ridesOf(raw, zip) {
+  const first = { code: 'zipline', name: zip.name, tip: '', colors: zip.colors };
+  const list = (Array.isArray(raw) ? raw : []).filter((r) => isObj(r) && /^[a-z]{1,20}$/.test(r.code || ''))
+    .map((r) => (r.code === 'zipline' ? { ...first, tip: String(r.tip || '') } : { code: r.code, name: String(r.name || r.code), tip: String(r.tip || ''), colors: isObj(r.colors) ? r.colors : {} }));
+  return list[0]?.code === 'zipline' ? list : [first, ...list.filter((r) => r.code !== 'zipline')];
 }
 
 /** 現在的木材石材夠不夠：回傳 { ok, wood: 還差多少, stone: 還差多少 } */

@@ -37,5 +37,6 @@ export const ROOMS = {
   swing: SWING_H - 0.088 - (SWING_SEAT - SEAT_UP),
   slide: SLIDE_ROOF - 0.08 - 0.08,
   zipBeam: ZIP_ANCHOR - 0.17 - ZIP_DECK,
+  gondola: 2.69, // 纜車車廂裡（engine/rides.js 照這個做，2026-12-23）
   zipBar: ZIP_ANCHOR + ZIP_GRIP.bar - 0.05 - ZIP_DECK,
 };
