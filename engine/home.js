@@ -58,7 +58,7 @@ export function homeRules(raw = {}) {
   return {
     unlocks,
     cabin: { w: int(c.w, D.cabin.w, 1, 10), h: int(c.h, D.cabin.h, 1, 10) },
-    room: { cell: num(room.cell, D.room.cell, 0.25, 4), w: int(room.w, D.room.w, 2, 30), h: int(room.h, D.room.h, 2, 30), cam: { distance: num(room.cam?.distance, 10.5, 4, 30), height: num(room.cam?.height, 8, 2, 30) } },
+    room: { cell: num(room.cell, D.room.cell, 0.25, 4), w: int(room.w, D.room.w, 2, 30), h: int(room.h, D.room.h, 2, 30), cam: { distance: num(room.cam?.distance, 10.5, 4, 30), height: num(room.cam?.height, 8, 2, 30) }, lookCam: { distance: num(room.lookCam?.distance, 12, 4, 40), height: num(room.lookCam?.height, 11, 2, 40), z: num(room.lookCam?.z, 2, -10, 10) } },
     furniture,
   };
 }

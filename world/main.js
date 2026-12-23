@@ -60,6 +60,8 @@ import { readRules, readSpots } from '../engine/reading.js'; // 坐在書桌看�
 import { createCraftMode } from './craft-mode.js';
 import { createRoomMode } from './room-mode.js'; // 小木屋房間放家具（2026-12-16）
 import { makeRoom, makeFurniture, ROOM_TOP } from './room3d.js';
+import { stylePicture } from './room-styles.js'; // 改變設計（2026-12-23）
+import { styleRules, styleOf, stylePicks, currentStyles, openStyleRecord, setStyleRecord } from '../engine/room-style.js';
 import { createBell } from './bell.js';
 import { createEquip, itemPicture } from './equip.js';
 import { createHotbar } from './hotbar-ui.js';
@@ -92,7 +94,7 @@ import { createRaceUI } from '../games/quiz-race/race-ui.js';
 import { fetchRetry } from '../engine/fetch-retry.js';
 import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry, exploreStatus, raceLowAccuracy, focusSubjects, exploreOrder, battleAllKnown } from '../engine/economy.js';
 import { localDate } from '../engine/lunar.js';
-import { masteryOf, masteryUps, recommend, sortTowerLevels, towerSections, needsBonus, subjectProgress } from '../engine/mastery.js';
+import { masteryOf, everGood, masteryUps, recommend, sortTowerLevels, towerSections, needsBonus, subjectProgress } from '../engine/mastery.js';
 import { createParentPin, createPendingStore } from '../engine/chinese.js';
 import { ensureZhuyinFont } from './zhuyin.js';
 import {
@@ -314,6 +316,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   // 小木屋（2026-12-16，config/home.json、engine/home.js）：大小和名字跟著 home.json、text.json 的 home
   const homeR = homeRules(homeConfig);
   const homeColors = homeConfig?.colors || {};
+  const styleR = styleRules(homeConfig?.styles); // 改變設計：牆壁、地板的樣式（2026-12-23）
   const homeOn = homeConfig?.open !== false; // home.json 的 open：false 時先藏起來（畫面檢查前）
   Object.assign(craftConf.types.cabin, { w: homeR.cabin.w, h: homeR.cabin.h, wood: 0, stone: 0, name: text.home?.unlocks?.cabin || craftConf.types.cabin.name, colors: homeColors.cabin || {} });
   // 商店的販賣機和飲料（2026-12-05 事件 2，engine/vending.js）：販賣機的大小、顏色在 craftConf.types.vending
@@ -2661,6 +2664,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     return '';
   }
   function roomCam(snap = false) { rig.follow(playerPoint, { snap, yaw: 0, ...homeR.room.cam }); }
+  /** 改變設計：看得到整個房間；直的螢幕拉遠一點 */
+  function lookCam() {
+    const { z, distance, height } = homeR.room.lookCam;
+    const far = Math.max(1, Math.min(2.4, 1.1 / (view.camera.aspect || 1)));
+    rig.follow(() => ({ x: 0, y: ROOM_TOP, z: z * far }), { yaw: 0, distance: distance * far, height: height * far });
+  }
   function enterRoom(d) {
     if (inRoom || inGameWorld || !kid || onVisit || diving()) return;
     if (craft?.active()) craft.cancel();
@@ -2673,6 +2682,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     hud.setEnter(null);
     if (!roomGroup) { roomGroup = new THREE.Group(); roomGroup.visible = false; view.scene.add(roomGroup); }
     if (!roomView) { roomView = makeRoom(homeR.room, homeColors.room || {}); roomGroup.add(roomView.group); }
+    drawRoomStyle();
     inRoom = true;
     drawFurniture();
     setWorldVisibility(false);
@@ -2716,6 +2726,37 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     syncEquipButton();
     syncThrow();
     syncPutAway();
+  }
+  // 改變設計（2026-12-23，engine/room-style.js、world/room-design.js）
+  function roomStyles() { return currentStyles(kid ? builds.effective(kid) : [], styleR); }
+  /** 照存好的樣式畫房間；look 是面板上正在看的（還沒存） */
+  function drawRoomStyle(look = null) {
+    const s = look || roomStyles();
+    roomView?.setStyle({ wall: styleOf('wall', s.wall, styleR), floor: styleOf('floor', s.floor, styleR) });
+  }
+  /** 期末考範圍內熟練過幾關（之後降級也算）／共幾關 */
+  function everGoodCount() {
+    if (!kid) return { good: 0, total: 0 };
+    const byLevel = entriesByLevel();
+    const items = levels.filter((l) => l.meta.kid === kid && l.questions.length).map((l) => ({ subject: l.meta.subject, id: l.meta.id, rank: everGood(byLevel.get(l.meta.id) || [], { rules: econ.mastery, limitOf: limitOfFor(l) }) ? 'good' : 'none' }));
+    return homeShare(examProgress(kid, subjects.islands.map((i) => ({ code: i.code, subject: i.subject })), items, examR));
+  }
+  function addStyle(rec, name) {
+    if (!rec || !kid || onVisit || !builds.add(kid, rec)) return false;
+    try { hooks.onBuild?.(kid, { ...rec, name }); } catch (err) { console.error(err); }
+    markActive();
+    return true;
+  }
+  const styleName = (item, code) => (HM().style?.items?.[item] || item) + '・' + (HM().style?.names?.[item]?.[code] || code);
+  function pickStyle(item, code) {
+    const now = Date.now();
+    return addStyle(openStyleRecord({ id: newEntryId(now), at: now, item, code, progress: everGoodCount(), builds: builds.effective(kid), rules: styleR }), styleName(item, code));
+  }
+  function saveStyles(list) {
+    const now = Date.now();
+    let n = 0;
+    list.forEach(({ item, code }, i) => { if (addStyle(setStyleRecord({ id: newEntryId(now + i), at: now + i, item, code, seq: seqOf(now + i), builds: builds.effective(kid), rules: styleR }), styleName(item, code))) n++; });
+    if (n) hud.flash(HM().style?.saved || '', 4000);
   }
   /** 放好或搬好一樣家具：記一筆建設本 */
   function putFurniture({ code, target, ci, cj, r }) {
@@ -4995,6 +5036,17 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     screenDir: (x, y) => screenToGround(x, y, rig.yaw()),
     floorPoint: (e) => { setRay(e); const p = groundAt(); return p && Number.isFinite(p.x) ? { x: p.x, z: p.z } : null; },
     pickFurniture: (e) => furnitureAt(e),
+    design: {
+      rules: styleR,
+      builds: () => (kid ? builds.effective(kid) : []),
+      current: roomStyles,
+      picks: () => stylePicks(everGoodCount(), builds.effective(kid), styleR),
+      picture: (item, s) => stylePicture(s),
+      preview: drawRoomStyle,
+      onPick: pickStyle,
+      onSave: saveStyles,
+      onToggle: (on) => { if (on) lookCam(); else if (inRoom) roomCam(); },
+    },
     onPut: putFurniture,
   });
 

@@ -1,6 +1,7 @@
 // world/room-mode.js
 // 小木屋房間裡的按鈕和「用魔杖放家具」（2026-12-16 家長 ok）：
-//   房間上方一條：「🏠 我的小木屋」「✦ 放家具」「🚪 出門」。
+//   房間上方一條：「🏠 我的小木屋」「✦ 放家具」「🎨 改變設計」「🚪 出門」。
+//   改變設計（2026-12-23）：world/room-design.js，打開時算「正在用」（active），不能走路、放家具。
 //   放家具：不用先拿魔杖（2026-12-23），開始放時自己拿出來。選一樣（還沒解鎖的顯示 🔒 和還差幾關）→ 半透明家具跟著滑鼠、手指或方向鍵一格一格移，綠色可以、紅色不行；
 //     「旋轉」（R）「放在這裡」（空白鍵）「取消」（Esc）。已經放好的按「搬動」，或拿著魔杖點一下家具。每樣家具 1 個。
 // 能不能放、紀錄的格式在 engine/home.js；家具和房間的樣子在 world/room3d.js；存檔、重畫由 world/main.js 做（ctx.onPut）。
@@ -8,6 +9,7 @@ import * as THREE from 'three';
 import { furnDims, furnRect, furnCellNear, roomSpot, firstFreeSpot } from '../engine/home.js';
 import { turnOf } from '../engine/craft.js';
 import { makeGhost } from './crafts.js';
+import { createRoomDesign } from './room-design.js';
 import { makeFurniture, ROOM_TOP } from './room3d.js';
 
 const fill = (s, vals) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String(vals[k] ?? ''));
@@ -40,11 +42,25 @@ export function createRoomMode(ctx) {
   const furnBtn = el('button', 'btn small room-furn', '');
   furnBtn.type = 'button';
   furnBtn.addEventListener('click', (e) => { e.preventDefault(); openMenu(); });
+  const designBtn = el('button', 'btn small room-look', '');
+  designBtn.type = 'button';
+  designBtn.addEventListener('click', (e) => { e.preventDefault(); designBtn.blur(); openDesign(); });
   const outBtn = el('button', 'btn small room-out', '');
   outBtn.type = 'button';
   outBtn.addEventListener('click', (e) => { e.preventDefault(); if (state) cancel(); ctx.leave(); });
-  top.append(tag, furnBtn, outBtn);
+  top.append(tag, furnBtn, designBtn, outBtn);
   root.append(top);
+  const design = ctx.design && createRoomDesign({
+    root,
+    touch,
+    text: () => T().style,
+    ...ctx.design,
+    onToggle: (on) => { ctx.design.onToggle?.(on); if (on) ctx.setHint(''); else ctx.restoreHint(); sync(); },
+  });
+  function openDesign() {
+    if (!design || state || !ctx.inRoom() || !ctx.canUse() || hud.isOpen()) return false;
+    return design.start();
+  }
   // 下方的操作列（借魔杖建造的樣式）
   const bar = el('div', 'craftbar room-craftbar');
   bar.hidden = true;
@@ -55,18 +71,21 @@ export function createRoomMode(ctx) {
   root.append(bar);
 
   function sync() {
-    const on = ctx.inRoom() && !ctx.busy?.(); // 看書時收起來
+    const on = ctx.inRoom() && !ctx.busy?.() && !design?.isOpen(); // 看書、改變設計時收起來
     top.hidden = !on;
     if (!on) return;
     tag.textContent = T().roomTag || '';
     furnBtn.textContent = T().furnBtn || '';
     outBtn.textContent = T().leave || '';
+    designBtn.textContent = T().style?.btn || '';
+    designBtn.hidden = !design;
     furnBtn.disabled = !!state;
+    designBtn.disabled = !!state;
   }
 
   // ---------- 選家具的面板 ----------
   function openMenu() {
-    if (state || !ctx.inRoom() || !ctx.canUse()) return false;
+    if (state || design?.isOpen() || !ctx.inRoom() || !ctx.canUse()) return false;
     const t = T();
     if (!ctx.hasWand()) { hud.flash(t.noWand || '', 6000); return false; } // 不用先拿在手上（2026-12-23）
     ctx.freshUnlock?.();
@@ -119,7 +138,7 @@ export function createRoomMode(ctx) {
   const princessCircle = () => { const p = ctx.princess(); return { x: p.x, z: p.z, r: p.r }; };
 
   function start(code, opts = {}) {
-    if (state || !ctx.inRoom()) return false;
+    if (state || design?.isOpen() || !ctx.inRoom()) return false;
     const st = ctx.unlock(rules.furniture[code]?.unlock);
     if (!rules.furniture[code] || !st.open) return false;
     if (!ctx.hasWand()) { hud.flash(T().noWand || '', 6000); return false; }
@@ -207,6 +226,7 @@ export function createRoomMode(ctx) {
     const tg = e.target;
     if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
     if (e.ctrlKey || e.metaKey || e.altKey || !ctx.inRoom()) return;
+    if (design?.isOpen()) { if (e.code === 'Escape') { design.cancel(); e.preventDefault(); e.stopImmediatePropagation(); } return; }
     if (!state) {
       if (e.code === 'KeyB' && !e.repeat && ctx.canUse() && !hud.isOpen()) { openMenu(); e.preventDefault(); }
       return;
@@ -244,13 +264,13 @@ export function createRoomMode(ctx) {
     if (!tap || !ctx.inRoom()) return;
     if (state) { aimAt(e); return; }
     // 拿著魔杖點一下家具：搬動它
-    if (!ctx.canUse() || hud.isOpen()) return;
+    if (design?.isOpen() || !ctx.canUse() || hud.isOpen()) return;
     const code = ctx.pickFurniture(e);
     if (code) { if (ctx.holdingWand()) start(code); else hud.flash(T().needWand || '', 5000); }
   });
 
   return {
-    active: () => !!state,
+    active: () => !!state || !!design?.isOpen(),
     sync,
     openMenu,
     start,
@@ -258,7 +278,9 @@ export function createRoomMode(ctx) {
     confirm,
     cancel,
     step,
-    abort() { if (state) exitUI(); },
+    abort() { if (state) exitUI(); design?.cancel(); },
+    openDesign,
+    design,
     debug: () => (state ? { code: state.code, target: state.target, ci: state.ci, cj: state.cj, r: state.r, why: state.why, status: status.textContent } : null),
   };
 }

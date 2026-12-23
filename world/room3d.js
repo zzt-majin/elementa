@@ -6,10 +6,11 @@
 import * as THREE from 'three';
 import { smoothMat, shadeHex } from './buildings.js';
 import { DESK_GEO } from '../engine/reading.js';
+import { styleMat, tileBox } from './room-styles.js';
 
 export const ROOM_TOP = 0.9; // 地板高度（和島上小公主站的高度一樣）
 export const ROOM_COLORS = {
-  floor: '#d9a86c', floorLine: '#b9864f', wall: '#fff3e0', wallLow: '#f3d9b8', trim: '#c98a4b', rug: '#f8bbd0', rugEdge: '#e2557a',
+  floor: '#d9a86c', wall: '#fff3e0', trim: '#c98a4b', rug: '#f8bbd0', rugEdge: '#e2557a',
   window: '#bfe6ff', frame: '#ffffff', picture: '#ffd166', doorway: '#7b4a26', mat: '#8bc34a', light: '#ffe0b2',
 };
 export const FURN_COLORS = {
@@ -34,6 +35,7 @@ function cyl(r, h, mat, x, y, z, seg = 16) {
 
 /**
  * 房間：{ group, area, doorExit }。room：{ cell, w, h }（engine/home.js 的 homeRules().room）。
+ * setStyle({ wall, floor })：換牆壁、地板的圖案（config/home.json 的 styles 裡的一種，2026-12-23）。
  * area 給 avatar/walk.js 用（和遊戲世界一樣：一塊圓形地面＋四面牆擋路）；doors 有出門的門口 kind 'room-exit'。
  */
 export function makeRoom(room, colors = {}, { reach = 1.4 } = {}) {
@@ -43,28 +45,32 @@ export function makeRoom(room, colors = {}, { reach = 1.4 } = {}) {
   const g = new THREE.Group();
   g.name = 'room';
   const T = ROOM_TOP;
-  // 地板：一條一條木板
+  // 地板：圖案照 setStyle（1.6 公尺貼一張）；地板的 rug 是 true 才鋪地毯
   g.add(box(W * 2 + 0.6, T, H * 2 + 0.6, smoothMat(shadeHex(c.floor, 0.8)), 0, T / 2 - 0.02, 0));
-  g.add(box(W * 2, 0.04, H * 2, smoothMat(c.floor, { roughness: 0.8 }), 0, T, 0));
-  for (let x = -W + 0.5; x < W; x += 0.5) g.add(box(0.03, 0.01, H * 2, smoothMat(c.floorLine), x, T + 0.025, 0, false));
+  const floor = tileBox(box(W * 2, 0.04, H * 2, smoothMat(c.floor, { roughness: 0.8 }), 0, T, 0), W * 2, 0.04, H * 2, 1.6);
+  g.add(floor);
   // 地毯
   const rw = W * 0.8, rd = H * 0.55, rz = H * 0.15; // 房間變大，地毯跟著變大（2026-12-23）
-  g.add(box(rw, 0.03, rd, smoothMat(c.rugEdge), 0, T + 0.035, rz, false));
-  g.add(box(rw - 0.3, 0.03, rd - 0.3, smoothMat(c.rug), 0, T + 0.045, rz, false));
+  const rug = new THREE.Group();
+  rug.name = 'rug';
+  rug.add(box(rw, 0.03, rd, smoothMat(c.rugEdge), 0, T + 0.035, rz, false));
+  rug.add(box(rw - 0.3, 0.03, rd - 0.3, smoothMat(c.rug), 0, T + 0.045, rz, false));
+  g.add(rug);
   // 牆：北、東、西高 2.8；南邊矮 0.6（鏡頭看得進來），門口 2 公尺寬
   const WH = 2.8;
   const wall = smoothMat(c.wall, { roughness: 0.9 });
-  const low = smoothMat(c.wallLow, { roughness: 0.9 });
+  const walls = []; // 四面牆：圖案 1.1 公尺貼一張
+  const wallBox = (w, h, d, x, y, z) => { const m = tileBox(box(w, h, d, wall, x, y, z), w, h, d, 1.1); walls.push(m); return m; };
   const trim = smoothMat(c.trim);
   const t = 0.3;
   // 每一面牆（和牆上的東西）一組：看書的鏡頭跑到牆外面時可以整面藏起來（showWalls，2026-12-23）
   const sides = {};
   for (const k of ['n', 's', 'e', 'w']) { sides[k] = new THREE.Group(); sides[k].name = 'wall-' + k; g.add(sides[k]); }
-  sides.n.add(box(W * 2 + t * 2, WH, t, wall, 0, T + WH / 2, -H - t / 2));
-  sides.w.add(box(t, WH, H * 2, wall, -W - t / 2, T + WH / 2, 0));
-  sides.e.add(box(t, WH, H * 2, wall, W + t / 2, T + WH / 2, 0));
+  sides.n.add(wallBox(W * 2 + t * 2, WH, t, 0, T + WH / 2, -H - t / 2));
+  sides.w.add(wallBox(t, WH, H * 2, -W - t / 2, T + WH / 2, 0));
+  sides.e.add(wallBox(t, WH, H * 2, W + t / 2, T + WH / 2, 0));
   const side = W - 1;
-  for (const sx of [-1, 1]) sides.s.add(box(side + t, 0.6, t, low, sx * (1 + (side + t) / 2), T + 0.3, H + t / 2));
+  for (const sx of [-1, 1]) sides.s.add(wallBox(side + t, 0.6, t, sx * (1 + (side + t) / 2), T + 0.3, H + t / 2));
   // 牆腳的木條
   sides.n.add(box(W * 2, 0.15, 0.05, trim, 0, T + 0.08, -H + 0.03, false));
   sides.w.add(box(0.05, 0.15, H * 2, trim, -W + 0.03, T + 0.08, 0, false));
@@ -112,7 +118,11 @@ export function makeRoom(room, colors = {}, { reach = 1.4 } = {}) {
     visitPets: null,
   };
   const showWalls = (hid = {}) => { for (const k of Object.keys(sides)) sides[k].visible = !hid[k]; };
-  return { group: g, area, spawn, walls: obstacles.slice(), showWalls };
+  function setStyle({ wall: w, floor: f } = {}) {
+    if (w) for (const m of walls) m.material = styleMat(w);
+    if (f) { floor.material = styleMat(f); rug.visible = !!f.rug; }
+  }
+  return { group: g, area, spawn, walls: obstacles.slice(), showWalls, setStyle };
 }
 
 // ---------- 家具 ----------
@@ -371,8 +381,8 @@ function makeBath(c, { w, d }) {
   g.add(box(0.36, 0.02, 0.26, smoothMat(c.water), sx, 0.865, sz, false));
   g.add(cyl(0.02, 0.18, metal, sx, 0.95, sz - 0.14, 8));
   // 浴室的地墊（藍色）
-  g.add(box(w * 0.95, 0.02, d * 0.95, smoothMat(c.blue, { roughness: 0.9 }), 0, 0.01, 0, false));
-  g.add(box(0.7, 0.03, 0.45, smoothMat(c.pink), bx, 0.025, bz + bd / 2 + 0.35, false));
+  g.add(box(w * 0.95, 0.04, d * 0.95, smoothMat(c.blue, { roughness: 0.9 }), 0, 0.02, 0, false)); // 比地板高一點，才不會閃
+  g.add(box(0.7, 0.03, 0.45, smoothMat(c.pink), bx, 0.045, bz + bd / 2 + 0.35, false));
   return g;
 }
 const MAKERS = { desk: makeDesk, bed: makeBed, sofa: makeSofa, coffee: makeCoffee, kitchen: makeKitchen, bath: makeBath };

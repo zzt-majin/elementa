@@ -212,3 +212,9 @@ export function subjectProgress(subjects = [], items = []) {
   }
   return { rows, total: rows.reduce((a, r) => a + r.total, 0), good: rows.reduce((a, r) => a + r.good, 0) };
 }
+
+/** 這一關有沒有「熟練」過（2026-12-23，小木屋改變設計）：每次寫完那時候的等級到過熟練就算，之後 14 天沒寫降級也算 */
+export function everGood(list, { rules, limitOf } = {}) {
+  const all = (Array.isArray(list) ? list : []).filter((e) => e && Number.isFinite(e.at) && e.total > 0);
+  return all.some((e, i) => rankIndex(masteryOf(all.slice(0, i + 1), { now: e.at, rules, limitOf }).rank) >= rankIndex('good'));
+}

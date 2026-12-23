@@ -1485,6 +1485,27 @@ body.test-mode .hot-on .putaway-btn.low, body.test-mode.hot-on .putaway-btn.low 
 .room-bar[hidden] { display: none; }
 .room-bar-tag { font-weight: 700; font-size: 15px; color: var(--deep); padding: 0 6px; white-space: nowrap; }
 .room-bar .btn.small { min-height: 38px; padding: 0 12px; }
+/* 小木屋改變設計（2026-12-23，world/room-design.js）：畫面下面一塊，上面看得到房間 */
+.room-design { position: absolute; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 6; width: min(760px, calc(100% - 20px)); box-sizing: border-box; padding: 10px 12px; border-radius: 20px; background: rgba(255, 250, 253, 0.96); box-shadow: 0 4px 0 var(--soft), 0 10px 24px rgba(80, 40, 65, 0.22); }
+#hud:has(.room-design:not([hidden])) .hint { display: none; }
+.room-design[hidden], .rs-btns .btn[hidden] { display: none; }
+.rs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.rs-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.rs-tab { min-height: 40px; padding: 0 16px; border: 2px solid var(--soft); border-radius: 999px; background: #fff; color: var(--deep); font: 700 15px "Noto Sans TC", sans-serif; cursor: pointer; }
+.rs-tab.on { background: var(--deep); border-color: var(--deep); color: #fff; }
+.rs-left { font-weight: 700; font-size: 14px; color: #7b4a26; }
+.rs-list { display: flex; gap: 8px; margin: 8px 0 6px; padding: 4px 2px 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.rs-item { flex: 0 0 auto; width: 88px; padding: 4px; border: 3px solid transparent; border-radius: 14px; background: #fff; cursor: pointer; font: 700 13px "Noto Sans TC", sans-serif; color: #5b3a48; }
+.rs-item.lock { border: 3px solid transparent; }
+.rs-item.on, .rs-item.lock.on { border-color: var(--deep); }
+.rs-pic { position: relative; display: block; height: 52px; border-radius: 9px; background-size: cover; background-position: center; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1); }
+.rs-item.using .rs-pic::after { content: "✓"; position: absolute; left: 4px; top: 4px; width: 20px; height: 20px; border-radius: 50%; background: #2c7a55; color: #fff; font-size: 13px; line-height: 20px; text-align: center; }
+.rs-lock { position: absolute; right: 4px; bottom: 4px; padding: 1px 4px; border-radius: 8px; background: rgba(255, 255, 255, .9); font-style: normal; font-size: 13px; }
+.rs-name { display: block; margin-top: 3px; white-space: nowrap; }
+.rs-status { margin: 0 0 8px; text-align: center; font-weight: 700; font-size: 15px; color: #4a3540; }
+.rs-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.rs-btns .btn { min-height: 44px; }
+.rs-btns .rs-done { background: #43a87a; box-shadow: 0 3px 0 #2c7a55; }
 #hud:has(.drink-timer:not([hidden])) .cabin-bar { top: calc(var(--hud-top, 68px) + 52px); } /* 飲料倒數在上面時往下讓 */
 #hud:has(.login-card:not([hidden])) .cabin-bar { display: none; } /* 登入卡打開時不要疊上去 */
 .craft-pic.furn svg .f { fill: #b07744; }

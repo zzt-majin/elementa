@@ -1,5 +1,5 @@
 {
-  "_說明": "小木屋和房間家具（2026-12-16 家長決定；規則在 engine/home.js、說明在 docs/蓋房子.md）。不花歐巴幣、寶石、木材、石材：unlocks 是「期末考範圍內熟練或精通的關卡佔幾成」（所有科目合起來，share 0～1）就解鎖，達到一次就永遠解鎖（記在建設本 item 的 home-unlock-<代號>）。cabin：小木屋（木頭西式平房，家長選造型 C），在島上佔 w×h 格（一格 2 公尺，照 toys.json 的 craft.cell）。room：房間裡的格子，一格 cell 公尺、w×h 格（2026-12-23 從 8×8 變 12×12，外面的小木屋不變；舊家具自動跟著牆往外移），cam 是房間鏡頭的距離和高度。furniture：房間裡用魔杖放的家具，unlock 是哪一個解鎖代號打開它（sofa 打開沙發和沙發桌），w、h 佔幾格。名字在 text.json 的 home。",
+  "_說明": "小木屋和房間家具（2026-12-16 家長決定；規則在 engine/home.js、說明在 docs/蓋房子.md）。不花歐巴幣、寶石、木材、石材：unlocks 是「期末考範圍內熟練或精通的關卡佔幾成」（所有科目合起來，share 0～1）就解鎖，達到一次就永遠解鎖（記在建設本 item 的 home-unlock-<代號>）。cabin：小木屋（木頭西式平房，家長選造型 C），在島上佔 w×h 格（一格 2 公尺，照 toys.json 的 craft.cell）。room：房間裡的格子，一格 cell 公尺、w×h 格（2026-12-23 從 8×8 變 12×12，外面的小木屋不變；舊家具自動跟著牆往外移），cam 是房間鏡頭的距離和高度；lookCam 是改變設計時看整個房間的鏡頭（z：看的點往門口移幾公尺，面板才不會蓋住），手機直著拿會自動拉遠。furniture：房間裡用魔杖放的家具，unlock 是哪一個解鎖代號打開它（sofa 打開沙發和沙發桌），w、h 佔幾格。名字在 text.json 的 home。",
   "_open說明": "open：false 時小孩看不到蓋房子（魔杖選單沒有小木屋、不跳解鎖祝賀、倒數卡沒有那一行）。2026-12-16 深夜畫面檢查做完，改成 true（小孩看得到）。",
   "open": true,
   "unlocks": [
@@ -11,7 +11,7 @@
     { "code": "bath", "share": 0.8 }
   ],
   "cabin": { "w": 4, "h": 4 },
-  "room": { "cell": 1, "w": 12, "h": 12, "cam": { "distance": 10.5, "height": 8 } },
+  "room": { "cell": 1, "w": 12, "h": 12, "cam": { "distance": 10.5, "height": 8 }, "lookCam": { "distance": 12, "height": 11, "z": 2 } },
   "_reading說明": "坐在書桌看書（2026-12-23，規則在 engine/reading.js）：page 是隔幾秒翻一頁 [最快, 最慢]（隨機）；turn 翻一頁幾秒；back 往回翻的機會（0～1）；nod 是隔幾秒點點頭 [最快, 最慢]；pick 拿起書幾秒、sit 坐下幾秒。cams 是按 C 輪流換的鏡頭（第 1 個是一坐下的）：turn 從小公主正面往旁邊轉幾度（0 正面、90 側面）、distance 離多遠、height 比看的點高多少、lookHeight 看腳底往上多高；page 是看書頁（從小公主的眼睛看下去，頭先藏起來）。鏡頭跑到牆外面時，那一面牆會先藏起來；手機直著拿會自動拉遠。",
   "reading": {
     "page": [3, 7], "turn": 0.9, "back": 0.2, "nod": [5, 11], "pick": 0.8, "sit": 0.5,
@@ -28,6 +28,55 @@
     "coffee": { "unlock": "sofa", "w": 2, "h": 1 },
     "kitchen": { "unlock": "kitchen", "w": 3, "h": 1 },
     "bath": { "unlock": "bath", "w": 3, "h": 2 }
+  },
+  "_styles說明": "改變設計（2026-12-23 家長 ok，規則在 engine/room-style.js、圖案在 world/room-styles.js）。每一項的第 1 個是還沒選過時的樣子；前 free 種一開始就能用；期末考範圍內每熟練 perPick 關（熟練過就算，之後降級也不收回）可以自己選 1 種解鎖。code 是紀錄用的代號（小寫英文數字、不能改、不能重複），p 是圖案的畫法，c 是顏色（第 1 個是底色）；地板的 rug：true 時中間鋪原本的粉紅地毯。名字在 text.json 的 home.style。",
+  "styles": {
+    "free": 4,
+    "perPick": 1,
+    "wall": [
+      { "code": "cream", "p": "plain", "c": ["#fff3e0"] },
+      { "code": "pink", "p": "plain", "c": ["#ffd9e4"] },
+      { "code": "sky", "p": "plain", "c": ["#cfeafb"] },
+      { "code": "mint", "p": "plain", "c": ["#d3f2df"] },
+      { "code": "lav", "p": "plain", "c": ["#e4dbfa"] },
+      { "code": "lemon", "p": "plain", "c": ["#fff3b8"] },
+      { "code": "peach", "p": "plain", "c": ["#ffdcc2"] },
+      { "code": "cloudy", "p": "plain", "c": ["#e6e9ee"] },
+      { "code": "stpink", "p": "stripe", "c": ["#fffafc", "#ffc9d9"] },
+      { "code": "stblue", "p": "stripe", "c": ["#fafdff", "#b9defa"] },
+      { "code": "stgreen", "p": "stripe", "c": ["#fafffb", "#bfe8cd"] },
+      { "code": "styellow", "p": "stripe", "c": ["#fffef6", "#ffe58f"] },
+      { "code": "dots", "p": "dots", "c": ["#fff0f4", "#ff9fbb"] },
+      { "code": "stars", "p": "stars", "c": ["#dfe6ff", "#ffc93c", "#ffffff"] },
+      { "code": "hearts", "p": "hearts", "c": ["#fff5f7", "#ff7fa8", "#ffc4d6"] },
+      { "code": "flowers", "p": "flowers", "c": ["#f4fbef", "#ff9fbb", "#ffd166", "#a78bfa", "#ffd166", "#7cc8f0", "#ffffff", "#ffb27a", "#ffffff"] },
+      { "code": "clouds", "p": "clouds", "c": ["#bfe4fb", "#ffffff"] },
+      { "code": "check", "p": "check", "c": ["#fffdf8", "rgba(255,140,170,.38)"] },
+      { "code": "bows", "p": "bows", "c": ["#f3ecff", "#b48cf2", "#ffb3cb"] },
+      { "code": "waves", "p": "waves", "c": ["#e3f7fb", "#4fb6d8", "#8fd6ea"] }
+    ],
+    "floor": [
+      { "code": "oak", "p": "wood", "c": ["#d9a86c"], "rug": true },
+      { "code": "honey", "p": "wood", "c": ["#eab96a"] },
+      { "code": "walnut", "p": "wood", "c": ["#8d5f3f"] },
+      { "code": "white", "p": "wood", "c": ["#efe6d8"] },
+      { "code": "pinkwood", "p": "wood", "c": ["#f3c6c4"] },
+      { "code": "graywood", "p": "wood", "c": ["#b9b4ae"] },
+      { "code": "herlight", "p": "herring", "c": ["#e6c79c"] },
+      { "code": "hermid", "p": "herring", "c": ["#c08a54"] },
+      { "code": "herdark", "p": "herring", "c": ["#80543a"] },
+      { "code": "tilewhite", "p": "tile", "c": ["#f5f6f8"] },
+      { "code": "tilepink", "p": "tile", "c": ["#ffd3de"] },
+      { "code": "tileblue", "p": "tile", "c": ["#bfe0f5"] },
+      { "code": "tilegreen", "p": "tile", "c": ["#c5e8d0"] },
+      { "code": "chess", "p": "chess", "c": ["#ffffff", "#3f4650"] },
+      { "code": "rugpink", "p": "carpet", "c": ["#f7b5c8"] },
+      { "code": "rugblue", "p": "carpet", "c": ["#9fcdee"] },
+      { "code": "rugpurple", "p": "carpet", "c": ["#c6b3ef"] },
+      { "code": "rugbeige", "p": "carpet", "c": ["#eadcc2"] },
+      { "code": "grass", "p": "grass", "c": ["#93d280", "#7cc169", "#a6df94", "#68ad58", "#ffffff", "#ffd166", "#ffb3cb", "#ffffff", "#fff59d", "#ff9f5a"] },
+      { "code": "night", "p": "night", "c": ["#2f3a78", "#ffffff", "#cfe3ff", "#ffe9a8", "#ffd95e", "#b9a5ff"] }
+    ]
   },
   "_顏色說明": "colors：小木屋外面（cabin）、房間（room）、家具（furniture）的顏色；沒寫的用 world/cabin3d.js、world/room3d.js 裡的預設。",
   "colors": {

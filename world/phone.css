@@ -59,6 +59,9 @@
 
 /* 蓋建築、調整位置的下方操作列：手機上按鈕小一點 */
 #hud.phone .craftbar { bottom: 40px; }
+#hud.phone .room-bar { flex-wrap: nowrap; gap: 6px; padding: 6px 8px; width: max-content; max-width: calc(100% - 16px); box-sizing: border-box; } /* 3 個按鈕一排（2026-12-23） */
+#hud.phone .room-bar-tag { display: none; }
+#hud.phone .room-bar .btn.small { padding: 0 10px; font-size: 14px; white-space: nowrap; }
 #hud.phone .craft-status { font-size: 13px; padding: 6px 12px; }
 #hud.phone .craft-btns .btn { min-height: 46px; font-size: 15px; padding: 0 14px; }
 #hud.phone .playbar { bottom: 40px; }
