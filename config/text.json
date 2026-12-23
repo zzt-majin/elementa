@@ -1453,7 +1453,13 @@
       "title": "🎨 改變設計",
       "items": {
         "wall": "牆壁",
-        "floor": "地板"
+        "floor": "地板",
+        "desk": "書桌椅",
+        "bed": "床",
+        "sofa": "沙發",
+        "coffee": "沙發桌",
+        "kitchen": "廚房",
+        "bath": "浴室"
       },
       "names": {
         "wall": {
@@ -1499,6 +1505,28 @@
           "rugbeige": "米地毯",
           "grass": "草地",
           "night": "星空"
+        },
+        "furniture": {
+          "country1": "鄉村・原木粉",
+          "country2": "鄉村・淺木綠",
+          "country3": "鄉村・紅木藍",
+          "country4": "鄉村・白漆黃",
+          "palace1": "宮廷・白金粉",
+          "palace2": "宮廷・白金紫",
+          "palace3": "宮廷・粉紅金",
+          "palace4": "宮廷・天藍銀",
+          "simple1": "簡約・白灰",
+          "simple2": "簡約・白粉",
+          "simple3": "簡約・白綠",
+          "simple4": "簡約・白藍",
+          "ocean1": "海洋・海水藍",
+          "ocean2": "海洋・珊瑚粉",
+          "ocean3": "海洋・珍珠紫",
+          "ocean4": "海洋・沙灘黃",
+          "candy1": "糖果・草莓牛奶",
+          "candy2": "糖果・薄荷巧克力",
+          "candy3": "糖果・檸檬汽水",
+          "candy4": "糖果・葡萄軟糖"
         }
       },
       "left": "🔓 還可以選 {n} 種",
@@ -1516,7 +1544,8 @@
       "cancelTouch": "取消",
       "picked": "解鎖「{name}」了！喜歡就按「換好了」。",
       "saved": "小木屋換新樣子了！",
-      "locked": "🔒 還沒解鎖"
+      "locked": "🔒 還沒解鎖",
+      "noFurn": "（{name}還沒放進房間，按「取消」再按「✦ 放家具」就能放。）"
     },
     "read": {
       "door": "📖 看書",

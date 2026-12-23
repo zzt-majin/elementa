@@ -85,3 +85,27 @@ export function wallsHid(p, yaw, distance, half, gap = 0.15) {
 
 /** 書桌旁邊可以按「看書」的地方（書桌自己的座標）：椅子後面、左邊、右邊 */
 export const readSpots = (size) => [[0, size.d / 2 + 0.5], [-size.w / 2 - 0.5, DESK_GEO.chairZ], [size.w / 2 + 0.5, DESK_GEO.chairZ]];
+
+/**
+ * 坐著時裙子鋪在大腿上，前面從桌面底下過去（2026-12-23 家長：裙子穿透桌子）。
+ * 小公主自己的座標（公尺，y 往上、f 往前、腳底是 0）：在 f 這個地方，裙子最高只能到哪裡。
+ * front 是桌邊離椅子中間多遠、under 是桌子底面的高度；都先留一點空隙，換哪一套裙子都不會碰到桌子。
+ */
+export const LAP = { waistF: 0.2, waistY: 0.97, front: DESK_GEO.chairZ - DESK_GEO.edgeZ, under: DESK_GEO.top - 0.075 + (0.47 - DESK_GEO.seat), gap: 0.05, soft: 0.05, side: 0.42 };
+export function lapTop(f, L = LAP) {
+  const k = Math.min(1, Math.max(0, (f - L.waistF) / Math.max(0.01, L.front - L.gap - L.waistF)));
+  return L.waistY + (L.under - L.gap * 0.6 - L.waistY) * k;
+}
+/** 裙子上的一點壓到大腿上以後的高度：比 lapTop 低的不動，高的慢慢壓平（不會全部擠在同一個高度，裡外兩層才不會閃） */
+export function lapY(f, y, L = LAP) {
+  const low = lapTop(f, L) - L.soft;
+  return y <= low ? y : low + L.soft * (1 - Math.exp(-(y - low) / L.soft));
+}
+/** 伸進桌子底下的地方，裙子往中間收，不會穿進右邊的抽屜櫃（左右都收，桌子哪一邊有櫃子都可以） */
+export function lapX(f, x, L = LAP) {
+  const k = Math.min(1, Math.max(0, (f - L.waistF) / Math.max(0.01, L.front - L.gap - L.waistF)));
+  const max = L.side + (1 - k) * 0.4;
+  const low = max - 0.12;
+  const a = Math.abs(x);
+  return a <= low ? x : Math.sign(x) * (low + 0.12 * (1 - Math.exp(-(a - low) / 0.12)));
+}

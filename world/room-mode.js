@@ -4,13 +4,14 @@
 //   改變設計（2026-12-23）：world/room-design.js，打開時算「正在用」（active），不能走路、放家具。
 //   放家具：不用先拿魔杖（2026-12-23），開始放時自己拿出來。選一樣（還沒解鎖的顯示 🔒 和還差幾關）→ 半透明家具跟著滑鼠、手指或方向鍵一格一格移，綠色可以、紅色不行；
 //     「旋轉」（R）「放在這裡」（空白鍵）「取消」（Esc）。已經放好的按「搬動」，或拿著魔杖點一下家具。每樣家具 1 個。
-// 能不能放、紀錄的格式在 engine/home.js；家具和房間的樣子在 world/room3d.js；存檔、重畫由 world/main.js 做（ctx.onPut）。
+// 能不能放、紀錄的格式在 engine/home.js；房間的樣子在 world/room3d.js、家具在 world/furniture.js；存檔、重畫由 world/main.js 做（ctx.onPut）。
 import * as THREE from 'three';
 import { furnDims, furnRect, furnCellNear, roomSpot, firstFreeSpot } from '../engine/home.js';
 import { turnOf } from '../engine/craft.js';
 import { makeGhost } from './crafts.js';
 import { createRoomDesign } from './room-design.js';
-import { makeFurniture, ROOM_TOP } from './room3d.js';
+import { ROOM_TOP } from './room3d.js';
+import { makeFurniture } from './furniture.js';
 
 const fill = (s, vals) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String(vals[k] ?? ''));
 
@@ -157,7 +158,7 @@ export function createRoomMode(ctx) {
     state = { code, target: placed?.target || '', ...pos, why: '' };
     const f = rules.furniture[code];
     const size = { w: f.w * cell, d: f.h * cell };
-    ghost = makeGhost(makeFurniture(code, ctx.colors(), size), size, gconf);
+    ghost = makeGhost(makeFurniture(code, ctx.lookOf(code), size), size, gconf);
     ctx.group().add(ghost.group);
     if (state.target) ctx.hideObj(state.target, true);
     showGrid();

@@ -1,6 +1,6 @@
 // tests/reading.test.mjs：坐在小木屋的書桌看書（engine/reading.js、config/home.json 的 reading，2026-12-23）
 import { readFileSync } from 'node:fs';
-import { readRules, readStart, readStep, readPose, nodOf, wallDist, camWide, camYaw, wallsHid, readSpots, DESK_GEO } from '../engine/reading.js';
+import { readRules, readStart, readStep, readPose, nodOf, wallDist, camWide, camYaw, wallsHid, readSpots, DESK_GEO, LAP, lapTop, lapX, lapY } from '../engine/reading.js';
 import { SEAT_UP } from '../engine/headroom.js';
 
 let pass = 0;
@@ -53,5 +53,14 @@ ok(wh.n && !wh.s && !wh.e && !wh.w, '書桌靠北牆、從正面看：北牆藏�
 ok(Object.values(wallsHid({ x: 0, z: 0 }, 1, 3, half)).every((v) => !v), '房間中間：牆都在');
 ok(camWide(1.6) === 1 && camWide(0.46) === 2 && camWide(0) === 1, '手機直著拿：鏡頭拉遠');
 ok(readSpots({ w: 2, d: 2 }).every(([x, z]) => Math.abs(x) > 1 || Math.abs(z) > 1), '按「看書」的地方在書桌外面');
+
+// 裙子從桌子底下過去（2026-12-23 家長：裙子穿透桌子）
+const under = DESK_GEO.top - 0.075; // 桌面的底面
+const cabinet = 0.92 - 0.46; // 抽屜櫃離中間多遠（world/furniture.js）
+for (let f = -0.6; f < 1; f += 0.05) for (let y = 0; y < 1.3; y += 0.05) for (let x = -0.8; x <= 0.8; x += 0.1) {
+  if (f >= LAP.front) ok(lapY(f, y) < under && Math.abs(lapX(f, x)) < cabinet, '桌邊往裡：裙子在桌面底下、抽屜櫃旁邊');
+  ok(lapY(f, y) <= y + 1e-9 && lapY(f, y + 0.05) > lapY(f, y) && lapY(f, y) <= lapTop(f), '只會往下壓，裡外兩層不會對調');
+}
+ok(lapY(0, 0.8) === 0.8 && lapX(0, 0.3) === 0.3, '腰和旁邊不動');
 
 console.log(`reading: ${pass} 項通過`);

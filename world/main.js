@@ -59,7 +59,8 @@ import { createPlayMode, toWorld } from './play-mode.js';
 import { readRules, readSpots } from '../engine/reading.js'; // 坐在書桌看書（2026-12-23）
 import { createCraftMode } from './craft-mode.js';
 import { createRoomMode } from './room-mode.js'; // 小木屋房間放家具（2026-12-16）
-import { makeRoom, makeFurniture, ROOM_TOP } from './room3d.js';
+import { makeRoom, ROOM_TOP } from './room3d.js';
+import { makeFurniture, createFurniturePics } from './furniture.js'; // 2026-12-23
 import { stylePicture } from './room-styles.js'; // 改變設計（2026-12-23）
 import { styleRules, styleOf, stylePicks, currentStyles, openStyleRecord, setStyleRecord } from '../engine/room-style.js';
 import { createBell } from './bell.js';
@@ -2609,14 +2610,15 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 房間裡沒在放家具、沒開面板：快捷列照樣能用（拿魔杖） */
   function roomFree() { return inRoom && mode === 'walk' && !paused && !hud.isOpen() && !roomMode?.active() && !playMode?.active(); }
   function furnLayout() { return kid ? roomLayout(builds.effective(kid), homeR) : []; }
-  function drawFurniture() {
-    for (const o of furnObjs.values()) o.parent?.remove(o);
+  const furnSize = (code) => { const fr = homeR.furniture[code]; return { w: fr.w * homeR.room.cell, d: fr.h * homeR.room.cell }; };
+  /** 家具全部重擺；樣子照存好的樣式，look 是改變設計面板上正在看的 */
+  function drawFurniture(look = null) {
+    for (const o of furnObjs.values()) { o.parent?.remove(o); freeMerged(o); }
     furnObjs.clear();
     if (!roomGroup) return;
-    const cell = homeR.room.cell;
+    const s = look || roomStyles();
     for (const f of furnLayout()) {
-      const fr = homeR.furniture[f.code];
-      const obj = makeFurniture(f.code, homeColors.furniture || {}, { w: fr.w * cell, d: fr.h * cell });
+      const obj = makeFurniture(f.code, styleOf(f.code, s[f.code], styleR), furnSize(f.code));
       const rc = furnRect(f.code, f.ci, f.cj, f.r, homeR);
       obj.position.set(rc.cx, ROOM_TOP, rc.cz);
       obj.rotation.y = turnOf(f.r);
@@ -2733,6 +2735,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function drawRoomStyle(look = null) {
     const s = look || roomStyles();
     roomView?.setStyle({ wall: styleOf('wall', s.wall, styleR), floor: styleOf('floor', s.floor, styleR) });
+    if ([...furnObjs.values()].some((o) => o.userData.look !== (s[o.userData.furn] || ''))) drawFurniture(s); // 家具換了樣子才重擺
   }
   /** 期末考範圍內熟練過幾關（之後降級也算）／共幾關 */
   function everGoodCount() {
@@ -2747,7 +2750,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     markActive();
     return true;
   }
-  const styleName = (item, code) => (HM().style?.items?.[item] || item) + '・' + (HM().style?.names?.[item]?.[code] || code);
+  const styleName = (item, code) => (HM().style?.items?.[item] || item) + '・' + (HM().style?.names?.[item]?.[code] || HM().style?.names?.furniture?.[code] || code);
   function pickStyle(item, code) {
     const now = Date.now();
     return addStyle(openStyleRecord({ id: newEntryId(now), at: now, item, code, progress: everGoodCount(), builds: builds.effective(kid), rules: styleR }), styleName(item, code));
@@ -5007,6 +5010,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     restore: () => refreshOwn(),
   });
 
+  const furnPics = createFurniturePics(); // 改變設計面板上的家具小圖
   // 房間裡放家具（2026-12-16，world/room-mode.js）
   roomMode = createRoomMode({
     canvas,
@@ -5028,7 +5032,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     unlock: (code) => (kid ? unlockList(examRows(), builds.effective(kid), homeR).find((u) => u.code === code) : null) || { open: false, need: 0 },
     nameOf: (code) => (HM().furniture || {})[code] || code,
     group: () => roomGroup,
-    colors: () => homeColors.furniture || {},
+    lookOf: (code) => styleOf(code, roomStyles()[code], styleR),
     hideObj: (target, hide) => { const o = furnObjs.get(target); if (o) o.visible = !hide; },
     setHint: (t) => hud.setHint(t),
     restoreHint: () => hud.setHint(hintNow()),
@@ -5041,7 +5045,14 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       builds: () => (kid ? builds.effective(kid) : []),
       current: roomStyles,
       picks: () => stylePicks(everGoodCount(), builds.effective(kid), styleR),
-      picture: (item, s) => stylePicture(s),
+      picture: (item, s, done) => (homeR.furniture[item] ? furnPics.get(item, s, furnSize(item), done) : stylePicture(s)),
+      clearPictures: (stop) => (stop ? furnPics.stop() : furnPics.clear()),
+      lockText: (item) => { // 這樣家具還沒解鎖：「🔒 再熟練 N 關期末考的關卡就能蓋床」
+        const f = homeR.furniture[item];
+        const u = f && unlockList(examRows(), builds.effective(kid), homeR).find((x) => x.code === f.unlock);
+        return f && !u?.open ? fill(HM().locked, { n: u?.need || 0 }) + ((HM().furniture || {})[item] || item) : '';
+      },
+      missing: (item) => !!homeR.furniture[item] && !furnLayout().some((f) => f.code === item),
       preview: drawRoomStyle,
       onPick: pickStyle,
       onSave: saveStyles,

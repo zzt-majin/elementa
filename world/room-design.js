@@ -39,17 +39,19 @@ export function createRoomDesign(ctx) {
   root.append(box);
 
   const isOpen = (item, code) => styleOpen(item, code, ctx.builds(), rules);
-  const nameOf = (item, code) => T().names?.[item]?.[code] || code;
+  const nameOf = (item, code) => T().names?.[item]?.[code] || T().names?.furniture?.[code] || code;
 
   /** 清單整個重畫（換分頁、解鎖以後）；點一種只改框框，捲到哪裡才不會跑掉 */
   function drawList() {
+    ctx.clearPictures?.();
     list.replaceChildren(...rules.items[tab].map((s) => {
       const lock = !isOpen(tab, s.code);
       const b = button('rs-item', undefined, () => choose(s.code));
       b.dataset.code = s.code;
       b.classList.toggle('lock', lock);
       const pic = el('span', 'rs-pic');
-      pic.style.backgroundImage = 'url(' + ctx.picture(tab, s) + ')';
+      const paint = (url) => { if (url) pic.style.backgroundImage = 'url(' + url + ')'; };
+      paint(ctx.picture(tab, s, paint)); // 家具的小圖一張一張慢慢畫好
       if (lock) pic.append(el('i', 'rs-lock', '🔒'));
       b.append(pic, el('span', 'rs-name', nameOf(tab, s.code)));
       if (lock) b.setAttribute('aria-label', nameOf(tab, s.code) + ' ' + (T().locked || ''));
@@ -59,12 +61,15 @@ export function createRoomDesign(ctx) {
   function sync() {
     const t = T();
     const p = ctx.picks();
+    const at = tabs.scrollLeft; // 手機的分頁可以左右滑，重畫以後停在原本的地方
     tabs.replaceChildren(...items.map((it) => {
       const b = button('rs-tab', t.items?.[it] || it, () => setTab(it));
       b.classList.toggle('on', it === tab);
       b.setAttribute('aria-pressed', String(it === tab));
+      if (ctx.lockText?.(it)) { b.classList.add('lock'); b.prepend('🔒 '); }
       return b;
     }));
+    tabs.scrollLeft = at;
     left.textContent = p.left ? fill(t.left, { n: p.left }) : p.need ? fill(t.leftNone, { n: p.need }) : t.leftAll || '';
     for (const b of list.children) {
       const on = b.dataset.code === look[tab];
@@ -75,6 +80,7 @@ export function createRoomDesign(ctx) {
     const name = nameOf(tab, look[tab]);
     const lock = !isOpen(tab, look[tab]);
     status.textContent = note || (lock ? fill(p.left ? t.canPick : p.need ? t.cantPick : t.cantPickAll, { name, n: p.need })
+      : ctx.missing?.(tab) ? fill(t.noFurn, { name: t.items?.[tab] || tab })
       : look[tab] === saved[tab] ? fill(t.using, { name }) + (t.tip || '') : fill(t.ok, { name }));
     pickBtn.textContent = t.pick || '';
     pickBtn.hidden = !lock;
@@ -94,13 +100,14 @@ export function createRoomDesign(ctx) {
   }
   function setTab(it) {
     if (!open || !rules.items[it]) return;
-    note = '';
+    note = ctx.lockText?.(it) || ''; // 這樣家具還沒解鎖：告訴小孩還差幾關，不換分頁
+    if (note) { sync(); return; }
     look = { ...good }; // 只是看看的（還沒解鎖）變回來
     tab = it;
     show();
     drawList();
     sync();
-    list.querySelector('.on')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+    for (const box2 of [tabs, list]) box2.querySelector('.on')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
   }
   /** 用 1 次，把現在看的這一種解鎖 */
   function pick() {
@@ -128,6 +135,7 @@ export function createRoomDesign(ctx) {
     open = false;
     box.hidden = true;
     ctx.onToggle?.(false);
+    ctx.clearPictures?.(true);
   }
 
   return {
@@ -141,7 +149,7 @@ export function createRoomDesign(ctx) {
       open = true;
       box.hidden = false;
       ctx.onToggle?.(true);
-      setTab(rules.items[tab] ? tab : items[0]);
+      setTab(rules.items[tab] && !ctx.lockText?.(tab) ? tab : items[0]);
       return true;
     },
     cancel,

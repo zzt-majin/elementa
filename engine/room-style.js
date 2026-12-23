@@ -15,11 +15,13 @@ const OPEN_KEY = /^room-open-([a-z0-9]{1,14})-([a-z0-9]{1,14})$/;
 const SET_KEY = /^room-set-([a-z0-9]{1,14})-([a-z0-9]{1,14})-([a-z0-9]{1,14})$/;
 const listOf = (b) => (Array.isArray(b) ? b : []);
 
-/** config/home.json 的 styles → { free, perPick, items: { 項目: [{ code, … }] } }；代號亂寫、重複的拿掉，空的項目不要 */
+/** config/home.json 的 styles → { free, perPick, items: { 項目: [{ code, … }] } }；代號亂寫、重複的拿掉，空的項目不要。furniture＋furnitureItems 是家具共用的清單 */
 export function styleRules(raw = {}) {
   const r = isObj(raw) ? raw : {};
   const items = {};
-  for (const [item, list] of Object.entries(r)) {
+  const { furniture, furnitureItems, ...own } = r;
+  for (const it of listOf(furnitureItems)) if (!own[it]) own[it] = furniture; // 每一樣家具用同一份清單，但分開選、分開解鎖
+  for (const [item, list] of Object.entries(own)) {
     if (!CODE.test(item) || !Array.isArray(list)) continue;
     const seen = new Set();
     const ok = list.filter((s) => isObj(s) && CODE.test(String(s.code)) && !seen.has(s.code) && seen.add(s.code));

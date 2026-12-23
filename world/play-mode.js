@@ -11,6 +11,7 @@
 import { swingStart, swingStep, swingPump, swingAngle, heightOf, ringOn, zipSeconds, cycleOf, carouselGreetStart, carouselGreetStep } from '../engine/playground.js';
 import { SWING_GEO, SLIDE_GEO, ZIP_GEO, makeRing, makeDust } from './crafts.js';
 import { readStart, readStep, readPose, camWide, camYaw, wallsHid, DESK_GEO } from '../engine/reading.js';
+import { sitSkirt } from './sit-skirt.js';
 import { SEAT_UP, zipHang, zipArmOut, ZIP_INSET } from '../engine/headroom.js';
 
 const TOP = 0.9;
@@ -22,14 +23,6 @@ export function toWorld(rc, x, y, z) {
   const c = Math.cos(rc.a || 0);
   const s = Math.sin(rc.a || 0);
   return { x: rc.cx + x * c + z * s, y: TOP + y, z: rc.cz - x * s + z * c };
-}
-
-/** 坐著時裙襬往前翻，不然看起來像站著（k 0～1；穿褲子沒有裙子） */
-function sitSkirt(p, k) {
-  const s = p?.skirt;
-  if (!s) return;
-  s.rotation.x = -0.62 * k;
-  s.scale.set(1, 1 - 0.15 * k, 1 + 0.1 * k);
 }
 
 export function createPlayMode(ctx) {
@@ -597,10 +590,12 @@ export function createPlayMode(ctx) {
     const sa = Math.sin(rc.a || 0);
     const lx = (start.x - rc.cx) * ca - (start.z - rc.cz) * sa;
     const lz = (start.x - rc.cx) * sa + (start.z - rc.cz) * ca;
-    const side = lx < 0 ? -1 : 1;
     const sc = P().group.scale.x || 1;
     const face = (rc.a || 0) + Math.PI; // 面向書桌
-    const beside = toWorld(rc, side * 0.66, 0, G.chairZ);
+    // 從沒有抽屜櫃的左邊坐進去，裙子才不會掃過抽屜櫃（2026-12-23）；從右邊來的先繞過椅子後面，後面站不下才從右邊
+    const rear = (sd) => toWorld(rc, sd * 0.75, 0, info.size.d / 2 + 0.2);
+    const side = lx < 0 || [-1, 1].every((sd) => ctx.canStand(rear(sd))) ? -1 : 1;
+    const beside = toWorld(rc, side * 0.66, 0, G.chairZ + 0.2); // 離桌邊遠一點，裙襬才不會碰到桌腳
     const seat = toWorld(rc, 0, G.seat - SEAT_UP * sc, G.chairZ);
     state = { kind: 'read', door, info, book, sc, side, face, beside, seat, phase: 'walk', moving: 0, heading: face, camView: 0, hold: 0, s: null, shown: '',
       home: { p: book.group.position.clone(), r: book.group.rotation.clone() }, exit: { x: start.x, z: start.z, heading: face } };
@@ -608,8 +603,8 @@ export function createPlayMode(ctx) {
     ctx.setHint(RT('hint'));
     status.textContent = '';
     setButtons([]);
-    // 從椅子後面來的：先繞到椅子旁邊，不穿過椅背
-    const round = lz > info.size.d / 2 - 0.1 && Math.abs(lx) < 0.66 ? [toWorld(rc, side * 0.75, 0, info.size.d / 2 + 0.2)] : [];
+    // 從椅子後面、右邊來的：先繞到椅子旁邊，不穿過椅背
+    const round = lx > 0.66 && side < 0 ? [rear(1), rear(-1)] : lz > info.size.d / 2 - 0.1 && Math.abs(lx) < 0.66 ? [rear(side)] : [];
     run([
       ...walkSteps([...round, beside], ctx.speed() * 0.7, start),
       { to: beside, dur: 0.15, face },
@@ -695,7 +690,7 @@ export function createPlayMode(ctx) {
       st.book.show(1);
       st.book.group.position.copy(st.home.p);
       st.book.group.rotation.copy(st.home.r);
-      sitSkirt(P().parts, 0);
+      sitSkirt(P(), 0);
       P().parts.head.visible = true;
       ctx.hideWalls({});
     }
@@ -836,7 +831,7 @@ export function createPlayMode(ctx) {
         const q = readPose(state.s, state.hold);
         for (const l of [p.legL, p.legR]) l.rotation.x = lerp(l.rotation.x, q.leg, k);
         for (const l of [p.kneeL, p.kneeR]) if (l) l.rotation.x = lerp(l.rotation.x, q.knee, k);
-        sitSkirt(p, k);
+        sitSkirt(P(), k);
         if (state.phase === 'pick' || state.phase === 'read' || state.phase === 'put') {
           p.armL.rotation.set(q.armLX, 0, q.armLZ);
           p.armR.rotation.set(q.armRX, 0, q.armRZ);
