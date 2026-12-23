@@ -142,9 +142,11 @@ test('applyTestWallet 與 applyTestMaterials 疊加測試資源且不修改原�
   assert.equal(orig.coins, 50);
   assert.equal(orig.gems.english, undefined);
 
-  const m = applyTestMaterials({ wood: 2, stone: 4 });
-  assert.equal(m.wood, 2 + TEST_MODE_DEFAULTS.bonusWood);
-  assert.equal(m.stone, 4 + TEST_MODE_DEFAULTS.bonusStone);
+  // 木材石材：不管原本有多少（海洋寵物吃到負的也一樣），一進去就是 9999，之後照樣加減
+  for (const start of [{ wood: 2, stone: 4 }, { wood: 1999, stone: 0 }, { wood: -60, stone: -710 }]) {
+    assert.deepEqual(applyTestMaterials(start), { wood: 9999, stone: 9999 });
+    assert.deepEqual(applyTestMaterials({ wood: start.wood - 1000, stone: start.stone + 10 }, start), { wood: 8999, stone: 10009 });
+  }
 });
 
 console.log(`test-mode: ${passed} 通過`);

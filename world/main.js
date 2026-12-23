@@ -146,6 +146,7 @@ async function getJSON(url) {
 export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoot, configPath = 'config/', levelsPath = 'content/levels/', wordsPath = 'content/words/', hooks: rawHooks = {} }) {
   // 2026-12-03：隱藏測試模式狀態與記憶體沙盒（宣告在最前面，避免 TDZ；啟用後所有寫入皆只留在記憶體，不碰 localStorage 與雲端）
   let testMode = false;
+  const testMatStart = new Map(); // 測試模式：每個小孩剛進去時有多少木材石材（當作 9999）
   let testMemStore = null;
   let testProgress = null;
   let testLedger = null;
@@ -1170,7 +1171,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     // 收服的海洋寵物每天吃的木材石材（2026-12-09）：可以扣到負的
     const f = kid ? seaFeeOf(kid) : { wood: 0, stone: 0 };
     const net = { wood: m.wood - f.wood, stone: m.stone - f.stone };
-    return testMode ? applyTestMaterials(net) : net;
+    if (!testMode || !kid) return net;
+    if (!testMatStart.has(kid)) testMatStart.set(kid, net);
+    return applyTestMaterials(net, testMatStart.get(kid));
   };
   // 樹和石頭的狀態（哪些砍掉了、玩了多久）：放在記憶體，每幾秒存一次
   let natureMem = null;
@@ -1213,7 +1216,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     // 溜滑板時不能砍樹、撿石頭（2026-12-13）：要先下來
     if (riding()) { pendingHarvest = null; hud.flash(TY().rideNoHarvest || '', 3500); return false; }
     // 木材、石材到上限（2026-12-10）：不砍，只跳訊息，用掉以後才能再砍
-    if (harvestFull(materialsNow(), kind, harvestConf)) {
+    if (!testMode && harvestFull(materialsNow(), kind, harvestConf)) { // 測試模式有 9999，不看上限，才能試砍樹
       pendingHarvest = null;
       hud.flash((kind === 'tree' ? TY().fullWood : TY().fullStone) || '', 3000);
       return false;
@@ -4547,6 +4550,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const extras = buildTestModeBuilds({ plan, items: toyConf.items, existing: testBuilds.effective(k), now, day });
       for (const rec of extras) testBuilds.add(k, rec);
     }
+    testMatStart.clear();
     testMode = true;
     natureKid = '';
     natureMem = null;

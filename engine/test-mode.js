@@ -3,15 +3,15 @@
 //   1. createSecretTrigger：按「視角重置」後於時限內以實體鍵盤連續輸入 BABA（不分大小寫、注音輸入法下依 keyCode 亦有效）
 //   2. createMemoryStorage：純記憶體暫存，與 localStorage 完全隔離（離開或重整即清空）
 //   3. buildTestModeBuilds：在記憶體沙盒補齊所有橋樑、裝備道具與遊戲世界任意門，且不扣款、不上傳雲端
-//   4. applyTestWallet / applyTestMaterials：提供充裕測試資源（+99999 歐巴幣、+999 各科寶石、+999 木材石材），消費時仍可觀察增減
+//   4. applyTestWallet / applyTestMaterials：提供充裕測試資源（+99999 歐巴幣、+999 各科寶石、木材石材一進去就是 9999），消費時仍可觀察增減
 
 export const TEST_MODE_DEFAULTS = {
   code: 'BABA',
   windowMs: 8000,
   bonusCoins: 99999,
   bonusGems: 999,
-  bonusWood: 999,
-  bonusStone: 999,
+  wood: 9999, // 一進測試模式就是這麼多（2026-12-23 家長）
+  stone: 9999,
 };
 
 /** 從鍵盤事件抽出大寫英文字母：優先看實體鍵位 code（避免注音輸入法輸出 Process 或注音符號），再退回 key */
@@ -151,12 +151,8 @@ export function applyTestWallet(wallet, gemCodes = [], opts = {}) {
   };
 }
 
-/** 在測試模式為木材與石材疊加充裕數量 */
-export function applyTestMaterials(mats, opts = {}) {
-  const bonusWood = opts.bonusWood ?? TEST_MODE_DEFAULTS.bonusWood;
-  const bonusStone = opts.bonusStone ?? TEST_MODE_DEFAULTS.bonusStone;
-  return {
-    wood: (mats?.wood || 0) + bonusWood,
-    stone: (mats?.stone || 0) + bonusStone,
-  };
+/** 測試模式的木材石材：start（剛進去時有多少）當作 9999，之後用掉、撿到照樣加減 */
+export function applyTestMaterials(mats, start = mats, opts = {}) {
+  const one = (k) => (opts[k] ?? TEST_MODE_DEFAULTS[k]) + (mats?.[k] || 0) - (start?.[k] || 0);
+  return { wood: one('wood'), stone: one('stone') };
 }
