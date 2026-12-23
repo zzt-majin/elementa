@@ -21,12 +21,33 @@
       { "page": true, "distance": 0.2, "height": 0.56 }
     ]
   },
+  "_fun說明": "床、沙發可以玩（2026-12-23，動作在 engine/home-fun.js）：blend 從站著變成動作要幾秒；jump 跳一下幾秒、跳多高（公尺）；angel 躺大字手腳滑一次幾秒；roll 滾過去再滾回來幾秒、往旁邊滾多遠（公尺，太大會滾到床外面）；wave 揮手一次幾秒。cams：每個動作的鏡頭，main 旁邊、face 小公主的臉，top 是從上面看：turn 從家具正面往旁邊轉幾度、distance 離多遠、height 比看的點高多少、x／y／z 看家具的哪裡（face 是看臉，y 是比頭高多少）。",
+  "fun": {
+    "blend": 0.4,
+    "jump": { "period": 0.95, "high": { "bed": 0.6, "sofa": 0.42 } },
+    "angel": { "period": 2.4 },
+    "roll": { "period": 5.5, "side": 0.78 },
+    "wave": { "period": 0.8 },
+    "cams": {
+      "bed": {
+        "jump": { "main": { "turn": 32, "distance": 5.4, "height": 1.5, "y": 1.5, "z": 0.3 }, "face": { "turn": 0, "distance": 2.6, "height": 0.3 } },
+        "angel": { "main": { "turn": 0, "distance": 2.6, "height": 3.9, "y": 0.6 }, "face": { "turn": 0, "distance": 0.7, "height": 1.7 } },
+        "roll": { "main": { "turn": 22, "distance": 3.2, "height": 3.2, "y": 0.6 }, "face": { "turn": 0, "distance": 1.1, "height": 1.9 } }
+      },
+      "sofa": {
+        "lounge": { "main": { "turn": 12, "distance": 3.9, "height": 1.1, "x": -0.25, "y": 0.7 }, "face": { "turn": 0, "distance": 1.7, "height": 0.25 } },
+        "jump": { "main": { "turn": 28, "distance": 4.9, "height": 1.2, "y": 1.35 }, "face": { "turn": 0, "distance": 2.5, "height": 0.3 } },
+        "wave": { "main": { "turn": 24, "distance": 3.9, "height": 0.9, "y": 1.15, "z": 0.3 }, "face": { "turn": 0, "distance": 1.9, "height": 0.2 } }
+      },
+      "top": { "turn": 0, "distance": 0.8, "height": 6, "y": 0.6 }
+    }
+  },
   "furniture": {
     "desk": { "unlock": "desk", "w": 2, "h": 2 },
-    "bed": { "unlock": "bed", "w": 2, "h": 3 },
-    "sofa": { "unlock": "sofa", "w": 3, "h": 1 },
+    "bed": { "unlock": "bed", "w": 3, "h": 4 },
+    "sofa": { "unlock": "sofa", "w": 4, "h": 2 },
     "coffee": { "unlock": "sofa", "w": 2, "h": 1 },
-    "kitchen": { "unlock": "kitchen", "w": 3, "h": 1 },
+    "kitchen": { "unlock": "kitchen", "w": 4, "h": 1 },
     "bath": { "unlock": "bath", "w": 3, "h": 2 }
   },
   "_styles說明": "改變設計（2026-12-23 家長 ok，規則在 engine/room-style.js、圖案在 world/room-styles.js）。每一項的第 1 個是還沒選過時的樣子；前 free 種一開始就能用；期末考範圍內每熟練 perPick 關（熟練過就算，之後降級也不收回）可以自己選 1 種解鎖。code 是紀錄用的代號（小寫英文數字、不能改、不能重複），p 是圖案的畫法，c 是顏色（第 1 個是底色）；地板的 rug：true 時中間鋪原本的粉紅地毯。furniture 是六樣家具共用的樣式（m 造型、c 四個顏色：本體、布、深色或邊、裝飾，模型在 world/furniture.js），furnitureItems 是哪幾樣家具可以換，每一樣分開選、分開解鎖。名字在 text.json 的 home.style。",

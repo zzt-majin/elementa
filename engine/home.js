@@ -28,10 +28,10 @@ export const HOME_DEFAULTS = {
   room: { cell: 1, w: 12, h: 12 },
   furniture: {
     desk: { unlock: 'desk', w: 2, h: 2 },
-    bed: { unlock: 'bed', w: 2, h: 3 },
-    sofa: { unlock: 'sofa', w: 3, h: 1 },
+    bed: { unlock: 'bed', w: 3, h: 4 },
+    sofa: { unlock: 'sofa', w: 4, h: 2 },
     coffee: { unlock: 'sofa', w: 2, h: 1 },
-    kitchen: { unlock: 'kitchen', w: 3, h: 1 },
+    kitchen: { unlock: 'kitchen', w: 4, h: 1 },
     bath: { unlock: 'bath', w: 3, h: 2 },
   },
 };
@@ -133,6 +133,8 @@ export function furnitureOpen(code, builds, rules = homeRules()) {
 //   在房間裡搬動：kind 'place'、key 'place-<家具>-room-<編號>--<編號>'（和島上一樣，用最晚的那一筆）。每樣家具 1 個。
 // 2026-12-23 房間從 8×8 變成 12×12 格：新紀錄的 r 寫 5～8（轉幾次+5），舊紀錄是 1～4。讀到舊紀錄時，本來靠著牆的家具跟著牆往外移（grown），
 //   不會突然站在房間中間；本來沒靠牆的留在原地。舊家具不會疊在一起，也不會擋到門口（tests/home.test.mjs 有檢查）。
+// 2026-12-23 v5.41.0 床、沙發、廚房變大（小公主要在上面玩）：新紀錄的 r 寫 9～12。更早的紀錄自動變大：靠牆的還是靠牆，
+//   碰到別的家具、擋到門就挪到最近的空位（enlarge）。只看舊紀錄算，算出來的位置不會因為之後搬了別的家具又跳來跳去。
 // 房間的座標：房間中心是原點，x 往東、z 往南；門在南邊牆（+z）的中間。一格 room.cell 公尺、共 room.w×room.h 格，
 //   位置記左上角那一格 (ci, cj)，ci 從 -room.w/2 到 room.w/2 - 1。
 const OFF = 1000;
@@ -142,10 +144,10 @@ const posOf = (g) => {
   const x = Math.floor(Number(g?.x));
   const z = Math.floor(Number(g?.z));
   const r = Math.floor(Number(g?.r));
-  if (!(x > 0) || !(z > 0) || !(r >= 1 && r <= 8)) return null;
-  return { ci: x - OFF, cj: z - OFF, r: (r - 1) % 4, old: r <= 4 };
+  if (!(x > 0) || !(z > 0) || !(r >= 1 && r <= 12)) return null;
+  return { ci: x - OFF, cj: z - OFF, r: (r - 1) % 4, gen: Math.ceil(r / 4) }; // gen：1 是 8×8 房間、2 是 12×12 房間、3 是家具變大以後
 };
-const posGems = (ci, cj, r) => ({ x: Math.round(ci) + OFF, z: Math.round(cj) + OFF, r: ((((Math.round(r) || 0) % 4) + 4) % 4) + 5 });
+const posGems = (ci, cj, r) => ({ x: Math.round(ci) + OFF, z: Math.round(cj) + OFF, r: ((((Math.round(r) || 0) % 4) + 4) % 4) + 9 });
 const cleanSeq = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14);
 
 /** 已經蓋了小木屋沒（建設本裡有 craft-cabin-*） */
@@ -167,22 +169,92 @@ export function furniturePlaceRecord({ id, at, target, ci, cj, r = 0, seq } = {}
   return { id, at, kind: 'place', key, coins: 0, gems: posGems(ci, cj, r) };
 }
 
-/** 舊房間（8×8）的一個位置 → 現在的房間：靠哪一面牆就跟著那面牆往外移 */
 const OLD_ROOM = { w: 8, h: 8 };
+/** v5.41.0 以前的大小（沒寫的沒有變） */
+const OLD_SIZE = { bed: { w: 2, h: 3 }, sofa: { w: 3, h: 1 }, kitchen: { w: 3, h: 1 } };
+const turned = (f, r) => (r % 2 ? { w: f.h, h: f.w } : { w: f.w, h: f.h });
+const oldDims = (code, r, rules) => turned(OLD_SIZE[code] || rules.furniture[code], r);
+/** 舊房間（8×8）的一個位置 → 12×12 的房間：靠哪一面牆就跟著那面牆往外移（還是原本的大小） */
 function grown(code, p, rules) {
-  if (!p.old) return { ci: p.ci, cj: p.cj, r: p.r };
-  const d = furnDims(code, p.r, rules);
+  if (p.gen > 1) return { ci: p.ci, cj: p.cj, r: p.r };
+  const d = oldDims(code, p.r, rules);
   const move = (c, size, was, now) => {
     const out = Math.max(0, Math.floor((now - was) / 2));
     return c <= -was / 2 ? c - out : c + size >= was / 2 ? c + out : c;
   };
   return { ci: move(p.ci, d.w, OLD_ROOM.w, rules.room.w), cj: move(p.cj, d.h, OLD_ROOM.h, rules.room.h), r: p.r };
 }
+const cellRect = (ci, cj, d, c) => ({ x0: ci * c, z0: cj * c, x1: (ci + d.w) * c, z1: (cj + d.h) * c });
+/** 家具正面前面那一排（1 格深）：要空著才走得到 */
+function frontRect(code, ci, cj, r, rules) {
+  const d = furnDims(code, r, rules);
+  const c = rules.room.cell;
+  const [dx, dz] = [[0, 1], [1, 0], [0, -1], [-1, 0]][((r % 4) + 4) % 4];
+  if (dz) return cellRect(ci, dz > 0 ? cj + d.h : cj - 1, { w: d.w, h: 1 }, c);
+  return cellRect(dx > 0 ? ci + d.w : ci - 1, cj, { w: 1, h: d.h }, c);
+}
+/**
+ * 舊大小的家具（list：[{ code, target, ci, cj, r }]）→ 新大小的位置。書桌、浴室不動；床、沙發、廚房變大、靠牆的還是靠牆，
+ * 放不下才挪到最近的空位；沙發桌最小，碰到了就讓開。真的塞不下就全部重新排，家具不會不見。
+ */
+function enlarge(list, rules) {
+  const c = rules.room.cell;
+  const W = rules.room.w / 2;
+  const H = rules.room.h / 2;
+  const grow = ['bed', 'sofa', 'kitchen'].filter((k) => rules.furniture[k]);
+  const settled = list.filter((f) => !grow.includes(f.code) && f.code !== 'coffee').map((f) => ({ ...f }));
+  const todo = [...grow, 'coffee'].map((k) => list.find((f) => f.code === k)).filter(Boolean);
+  const entry = { x0: -1.5 * c, z0: (H - 3) * c, x1: 1.5 * c, z1: H * c }; // 一進門站的地方
+  const inRoomRect = (q) => q.x0 >= -W * c - 1e-9 && q.x1 <= W * c + 1e-9 && q.z0 >= -H * c - 1e-9 && q.z1 <= H * c + 1e-9;
+  const rectOf = (f) => furnRect(f.code, f.ci, f.cj, f.r, rules);
+  for (let i = 0; i < todo.length; i++) {
+    const f = todo[i];
+    const o = oldDims(f.code, f.r, rules);
+    const later = todo.slice(i + 1).map((q) => ({ hard: q.code !== 'coffee', rect: cellRect(q.ci, q.cj, oldDims(q.code, q.r, rules), c) }));
+    const wall = { w: f.ci <= -W, e: f.ci + o.w >= W, n: f.cj <= -H, s: f.cj + o.h >= H };
+    const mid = { x: f.ci + o.w / 2, z: f.cj + o.h / 2 };
+    const wasIn = hit(cellRect(f.ci, f.cj, o, c), entry);
+    let best = null;
+    for (let turn = 0; turn < 4; turn++) {
+      const r = (f.r + turn) % 4;
+      const d = furnDims(f.code, r, rules);
+      for (let cj = -H; cj <= H - d.h; cj++) for (let ci = -W; ci <= W - d.w; ci++) {
+        let cost = Math.hypot(ci + d.w / 2 - mid.x, cj + d.h / 2 - mid.z) + (turn ? 6 : 0);
+        if (wall.w && ci > -W) cost += 3;
+        if (wall.e && ci + d.w < W) cost += 3;
+        if (wall.n && cj > -H) cost += 3;
+        if (wall.s && cj + d.h < H) cost += 3;
+        if (best && cost >= best.cost) continue;
+        const spot = { code: f.code, ci, cj, r };
+        if (roomSpot({ ...spot, others: settled }, rules)) continue;
+        const rc = rectOf(spot);
+        const front = frontRect(f.code, ci, cj, r, rules);
+        if (!wasIn && hit(rc, entry)) cost += 5;
+        for (const q of later) if (hit(rc, q.rect)) cost += q.hard ? 4 : 1;
+        if (f.code !== 'coffee' && (!inRoomRect(front) || settled.some((q) => hit(front, rectOf(q))))) cost += 4;
+        for (const q of settled) if (f.code !== 'coffee' && q.code !== 'coffee' && hit(rc, frontRect(q.code, q.ci, q.cj, q.r, rules))) cost += 3;
+        if (!best || cost < best.cost) best = { cost, spot };
+      }
+    }
+    if (!best) return repack(list, rules);
+    settled.push({ ...f, ...best.spot });
+  }
+  return settled;
+}
+/** 從北邊的牆開始一樣一樣排好（最大的先放） */
+function repack(list, rules) {
+  const size = (f) => rules.furniture[f.code].w * rules.furniture[f.code].h;
+  const out = [];
+  for (const f of [...list].sort((a, b) => size(b) - size(a))) out.push({ ...f, ...(firstFreeSpot(f.code, out, rules) || {}) });
+  return out;
+}
 
 /** 房間裡的家具擺在哪裡：[{ code, target, ci, cj, r }]（每樣只算最早放的那一個，搬過的用最晚的位置） */
 export function roomLayout(builds = [], rules = homeRules()) {
   const first = new Map();
-  const latest = new Map();
+  const latest = new Map(); // 最晚搬到哪裡
+  const before = new Map(); // 家具變大以前，最晚搬到哪裡
+  const newer = (pos, b, old) => !old || b.at > old.at || (b.at === old.at && String(b.id) > String(old.id));
   for (const b of Array.isArray(builds) ? builds : []) {
     if (!b || typeof b.key !== 'string') continue;
     let m;
@@ -193,18 +265,22 @@ export function roomLayout(builds = [], rules = homeRules()) {
     } else if (b.kind === 'place' && (m = PLACE_KEY.exec(b.key))) {
       const pos = posOf(b.gems);
       const t = m[1] + '-room-' + m[2];
-      const old = latest.get(t);
-      if (pos && (!old || b.at > old.at || (b.at === old.at && String(b.id) > String(old.id)))) latest.set(t, { ...pos, at: b.at, id: b.id });
+      if (!pos) continue;
+      if (newer(pos, b, latest.get(t))) latest.set(t, { ...pos, at: b.at, id: b.id });
+      if (pos.gen < 3 && newer(pos, b, before.get(t))) before.set(t, { ...pos, at: b.at, id: b.id });
     }
   }
-  const out = [];
-  for (const code of Object.keys(rules.furniture)) {
+  const codes = Object.keys(rules.furniture).filter((code) => first.has(code));
+  // 以前的樣子（只看舊紀錄）→ 變大。算出來的結果固定，之後搬別的家具不會影響
+  const olds = codes.map((code) => first.get(code)).filter((f) => f.gen < 3)
+    .map((f) => ({ code: f.code, target: f.target, ...grown(f.code, before.get(f.target) || f, rules) }));
+  const now = new Map((olds.length ? enlarge(olds, rules) : []).map((f) => [f.code, f]));
+  return codes.map((code) => {
     const f = first.get(code);
-    if (!f) continue;
-    const p = latest.get(f.target);
-    out.push({ code, target: f.target, ...grown(code, p || f, rules) });
-  }
-  return out;
+    const p = latest.get(f.target) || f;
+    const q = p.gen === 3 ? p : now.get(code);
+    return { code, target: f.target, ci: q.ci, cj: q.cj, r: q.r };
+  });
 }
 
 /** 轉 r 次（90 度）之後佔幾格 */

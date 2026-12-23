@@ -72,9 +72,9 @@ const mats = materialsOf([{ id: 'h', at: 1, kind: 'harvest', key: 'harvest-1', g
 ok(mats.wood === 30 && mats.stone === 20, '蓋小木屋木材石材不會變少');
 
 // 房間裡的家具
-ok(furnDims('bed', 0, R).w === 2 && furnDims('bed', 1, R).w === 3, '床 2×3，轉 90 度變 3×2');
+ok(furnDims('bed', 0, R).w === 3 && furnDims('bed', 1, R).w === 4 && furnDims('sofa', 0, R).w === 4 && furnDims('sofa', 0, R).h === 2 && furnDims('kitchen', 0, R).w === 4, '床 3×4、沙發 4×2、廚房 4×1（2026-12-23 變大）');
 const bedRec = furnitureRecord({ id: 'f1', at: 200, code: 'bed', ci: -4, cj: -4, r: 0, seq: 'b1', rules: R });
-ok(bedRec && bedRec.kind === 'craft' && bedRec.key === 'craft-bed-room-b1' && !bedRec.gems.wood && bedRec.gems.x === 996 && bedRec.gems.r === 5, '家具紀錄：craft-<家具>-room-<編號>，不扣材料');
+ok(bedRec && bedRec.kind === 'craft' && bedRec.key === 'craft-bed-room-b1' && !bedRec.gems.wood && bedRec.gems.x === 996 && bedRec.gems.r === 9, '家具紀錄：craft-<家具>-room-<編號>，不扣材料');
 ok(furnitureRecord({ id: 'x', at: 1, code: 'tv', ci: 0, cj: 0, seq: 'a', rules: R }) === null, '沒有的家具不能放');
 ok(parseCraft(bedRec) === null && layoutOf([bedRec]).crafts.length === 0, '家具不會跑到島上');
 ok(materialsOf([bedRec]).wood === 0, '家具不扣材料');
@@ -99,31 +99,47 @@ const placed = [];
 for (const code of Object.keys(R.furniture)) { const s = firstFreeSpot(code, placed, R); ok(s, code + " 找得到位置"); placed.push({ code, ...s }); }
 ok(placed.every((f) => roomSpot({ ...f, others: placed }, R) === ''), '六樣家具一起放得下');
 
-// 房間變大（2026-12-23）：8×8 時放的家具（r 是 1～4）靠牆的跟著牆往外移，新放的（r 是 5～8）照原本的位置
+// 房間變大（2026-12-23）：8×8 時放的家具（r 是 1～4）靠牆的跟著牆往外移；家具變大（v5.41.0）：r 5～8 是變大以前，9～12 是現在
 ok(R.room.w === 12 && R.room.h === 12, '房間 12×12 格');
 const oldRec = (code, ci, cj, r = 0, at = 100) => ({ id: 'o' + code, at, kind: 'craft', key: 'craft-' + code + '-room-o1', coins: 0, gems: { x: ci + 1000, z: cj + 1000, r: r + 1 } });
 const at1 = (recs, code) => { const f = roomLayout(recs, R).find((x) => x.code === code); return [f.ci, f.cj, f.r].join(); };
 ok(at1([oldRec('bed', -4, -4)], 'bed') === '-6,-6,0', '舊的床靠西北角：還是靠西北角');
-ok(at1([oldRec('sofa', 1, 3)], 'sofa') === '3,5,0', '舊的沙發靠東南角：還是靠東南角');
+ok(at1([oldRec('sofa', 1, 3, 2)], 'sofa') === '2,4,2', '舊的沙發靠東南角：變大以後還是靠東南角');
 ok(at1([oldRec('desk', -1, -1, 2)], 'desk') === '-1,-1,2', '沒靠牆的留在原地');
 ok(at1([oldRec('bed', -4, -4), furniturePlaceRecord({ id: 'n', at: 900, target: 'bed-room-o1', ci: -4, cj: -4, r: 3, seq: 'n1' })], 'bed') === '-4,-4,3', '變大以後搬的，照搬的位置');
-ok(effectiveBuilds([furnitureRecord({ id: 'z1', at: 1, code: 'bed', ci: 0, cj: 0, r: 3, seq: 'z', rules: R })]).length === 1, '新的 r（5～8）建設本認得');
+ok(effectiveBuilds([furnitureRecord({ id: 'z1', at: 1, code: 'bed', ci: 0, cj: 0, r: 3, seq: 'z', rules: R })]).length === 1, '新的 r（9～12）建設本認得');
 {
-  // 隨便擺 300 間舊房間：變大以後每一樣都還放得下、不會疊在一起、不擋門口
-  const R8 = { ...R, room: { ...R.room, w: 8, h: 8 } };
+  // 隨便擺 600 間舊房間（一半 8×8、一半 12×12）：變大以後每一樣都還在、不會疊在一起、不擋門口
+  const small = { ...R.furniture, bed: { ...R.furniture.bed, w: 2, h: 3 }, sofa: { ...R.furniture.sofa, w: 3, h: 1 }, kitchen: { ...R.furniture.kitchen, w: 3, h: 1 } };
   let seed = 7;
   const rnd = (n) => { seed = (seed * 16807) % 2147483647; return seed % n; };
   let n = 0;
-  for (let k = 0; k < 300; k++) {
+  let quiet = 0;
+  for (let k = 0; k < 600; k++) {
     const put = [];
+    const gen = k % 2;
+    const half = gen ? 6 : 4;
+    const R8 = { ...R, furniture: small, room: { ...R.room, w: half * 2, h: half * 2 } };
     for (const code of Object.keys(R.furniture)) for (let t = 0; t < 40; t++) {
-      const s = { code, ci: rnd(8) - 4, cj: rnd(8) - 4, r: rnd(4) };
+      const s = { code, ci: rnd(half * 2) - half, cj: rnd(half * 2) - half, r: rnd(4) };
       if (!roomSpot({ ...s, others: put }, R8)) { put.push(s); break; }
     }
-    const big = roomLayout(put.map((s) => oldRec(s.code, s.ci, s.cj, s.r)), R);
+    const recs = put.map((s) => oldRec(s.code, s.ci, s.cj, s.r + gen * 4));
+    const big = roomLayout(recs, R);
+    // 之後搬走書桌：別的家具不會跟著跳
+    const later = roomLayout([...recs, furniturePlaceRecord({ id: 'q', at: 900, target: 'desk-room-o1', ci: 4, cj: 0, r: 0, seq: 'q' })], R);
+    if (big.every((f) => f.code === 'desk' || later.some((x) => x.code === f.code && x.ci === f.ci && x.cj === f.cj && x.r === f.r))) quiet++;
     if (big.length === put.length && big.every((f) => roomSpot({ ...f, others: big }, R) === '')) n++;
   }
-  ok(n === 300, '舊房間變大：家具都還放得好好的');
+  ok(n === 600, '舊房間變大、家具變大：家具都還放得好好的');
+  ok(quiet === 600, '變大以後的位置固定，搬別的家具不會跟著跳');
 }
+const v2 = (code, ci, cj, r = 0) => oldRec(code, ci, cj, r + 4);
+ok(at1([v2('bed', -6, -6)], 'bed') === '-6,-6,0' && at1([v2('bed', 4, -6)], 'bed') === '3,-6,0' && at1([v2('kitchen', -1, -6)], 'kitchen') === '-2,-6,0', '靠牆的變大以後還是靠牆');
+{
+  const l = roomLayout([v2('sofa', -1, -6), v2('coffee', 0, -5)], R);
+  ok(l.find((f) => f.code === 'sofa').cj === -6 && l.find((f) => f.code === 'coffee').cj === -4, '沙發前面的沙發桌：沙發靠牆不動，沙發桌往前讓一格');
+}
+ok(at1([v2('bed', -6, -6), furniturePlaceRecord({ id: 'n', at: 900, target: 'bed-room-o1', ci: 0, cj: 0, r: 1, seq: 'n1' })], 'bed') === '0,0,1', '變大以後搬的，照搬的位置');
 
 console.log(`home: ${pass} 項通過`);

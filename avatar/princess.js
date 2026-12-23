@@ -740,6 +740,8 @@ export function makePrincess(colors, look = {}) {
       slots.mount('face', { id: nextLook?.id || 'custom', look: { ...stateLook, ...nextLook } });
       lastBlink = false;
     },
+    /** 現在的臉（換表情以前先記下來，玩完再用 setLook 換回去，2026-12-23） */
+    lookNow: () => ({ eyeShape: 'classic', mouthShape: 'classic', ...stateLook }),
     /** 套用造型室完整造型 */
     applyStyle,
     /** 釋放小公主佔用的貼圖與幾何資源（造型室預覽關閉時使用） */

@@ -59,6 +59,7 @@ import { drinkPanel } from './vending-ui.js';
 import { playRules, playRecord, bestRecord, playsOf } from '../engine/playground.js';
 import { createPlayMode, toWorld } from './play-mode.js';
 import { readRules, readSpots } from '../engine/reading.js'; // 坐在書桌看書（2026-12-23）
+import { funRules, funSpots, FUN_ACTS } from '../engine/home-fun.js'; // 床、沙發可以玩（2026-12-23）
 import { createCraftMode } from './craft-mode.js';
 import { createRoomMode } from './room-mode.js'; // 小木屋房間放家具（2026-12-16）
 import { makeRoom, ROOM_TOP } from './room3d.js';
@@ -2641,16 +2642,15 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       return { type: 'rect', x: rc.cx, z: rc.cz, hw, hh, a: 0, r: Math.hypot(hw, hh), kind: 'furniture' };
     });
     const obstacles = roomView.area.obstacles.concat(extra);
-    return { ...roomView.area, obstacles, doors: roomView.area.doors.concat(readDoors(obstacles)) };
+    return { ...roomView.area, obstacles, doors: roomView.area.doors.concat(readDoors(obstacles), funDoors(obstacles)) };
   }
-  /** 房間裡的書桌：模型和位置（看書用，2026-12-23） */
-  function deskOf() {
-    const f = furnLayout().find((x) => x.code === 'desk');
+  /** 房間裡的一樣家具：模型和位置（看書、在床上玩用，2026-12-23） */
+  function furnOf(code) {
+    const f = furnLayout().find((x) => x.code === code);
     const obj = f && furnObjs.get(f.target);
-    if (!obj) return null;
-    const fr = homeR.furniture.desk;
-    return { obj, rect: { cx: obj.position.x, cz: obj.position.z, a: obj.rotation.y }, size: { w: fr.w * homeR.room.cell, d: fr.h * homeR.room.cell } };
+    return obj ? { obj, rect: { cx: obj.position.x, cz: obj.position.z, a: obj.rotation.y }, size: furnSize(code) } : null;
   }
+  function deskOf() { return furnOf('desk'); }
   /** 這個地方站得下小公主嗎（在房間裡、沒有家具） */
   function roomFits(p, obstacles, pad = (Number(av.body) || 0.35) - 0.05) {
     const c = homeR.room.cell / 2;
@@ -2662,6 +2662,13 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const d = deskOf();
     if (!d) return [];
     return readSpots(d.size).map(([x, z]) => ({ ...toWorld(d.rect, x, 0, z), kind: 'read', id: 'read', reach: 0.9 })).filter((p) => roomFits(p, obstacles));
+  }
+  /** 床、沙發旁邊按空白鍵的地方：四邊站得下的都可以 */
+  function funDoors(obstacles) {
+    return Object.keys(FUN_ACTS).flatMap((code) => {
+      const d = furnOf(code);
+      return d ? funSpots(d.size).map(([x, z]) => ({ ...toWorld(d.rect, x, 0, z), kind: 'fun', furn: code, id: 'fun-' + code, reach: 0.75 })).filter((p) => roomFits(p, obstacles)) : [];
+    });
   }
   /** 點到哪一樣家具（沒有回傳 ''） */
   function furnitureAt(e) {
@@ -4649,7 +4656,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     else if (door.kind === 'board') openBoard();
     else if (door.kind === 'cabin') enterRoom(door); // 小木屋：進房間（2026-12-16）
     else if (door.kind === 'room-exit') exitRoom();
-    else if (door.kind === 'read') { if (playMode.start(door)) { door = null; hud.setEnter(null); roomMode?.sync(); } } // 坐在書桌看書（2026-12-23）
+    else if (door.kind === 'read' || door.kind === 'fun') { if (playMode.start(door)) { door = null; hud.setEnter(null); roomMode?.sync(); } } // 坐在書桌看書（2026-12-23）
     else if (door.kind === 'vending') openVending(); // 販賣機：買飲料（2026-12-05）
     else if (door.kind === 'monster') { startMonster(door.island, door.code); } // 錯題小怪（2026-12-07）；學會了的在岸邊等收服（2026-12-09）
     else openBuilding(door.island, door.kind, !!door.visit);
@@ -5182,6 +5189,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     deskOf,
     readRules: readRules(homeConfig?.reading),
     readText: () => HM().read || {},
+    furnOf,
+    funRules: funRules(homeConfig?.fun),
+    funText: () => HM().fun || {},
+    floorY: () => ROOM_TOP,
     roomHalf: () => ({ w: (homeR.room.w * homeR.room.cell) / 2, h: (homeR.room.h * homeR.room.cell) / 2 }),
     aspect: () => view.camera.aspect || 1,
     hideWalls: (hid) => roomView?.showWalls(hid),
@@ -5444,6 +5455,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         label = HM().enter || null; // 小木屋（2026-12-16）
       } else if (want?.kind === 'read') {
         label = HM().read?.door || null; // 坐在書桌看書（2026-12-23）
+      } else if (want?.kind === 'fun') {
+        label = HM().fun?.door?.[want.furn] || null; // 床、沙發（2026-12-23）
       } else if (want?.kind === 'room-exit') {
         label = HM().leave || null;
       } else if (want?.kind === 'vending') {

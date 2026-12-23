@@ -13,6 +13,7 @@ import { SWING_GEO, SLIDE_GEO, ZIP_GEO, makeRing, makeDust } from './crafts.js';
 import { readStart, readStep, readPose, camWide, camYaw, wallsHid, DESK_GEO } from '../engine/reading.js';
 import { sitSkirt } from './sit-skirt.js';
 import { createRides } from './play-rides.js';
+import { createHomeFun } from './play-home.js';
 import { SEAT_UP, zipHang, zipArmOut, ZIP_INSET } from '../engine/headroom.js';
 import { watchBarHeight } from './bar-height.js';
 
@@ -204,6 +205,7 @@ export function createPlayMode(ctx) {
       if (names[st.camView]) say(names[st.camView], 1200);
       return true;
     }
+    if (st.fun) return fun.camKey(st);
     if (st.ride) return rides.camKey(st);
     if (st.kind === 'zipline' && st.closeOpen && !st.wantClose) {
       st.wantClose = true;
@@ -677,14 +679,24 @@ export function createPlayMode(ctx) {
     set: (st) => { state = st; },
   });
 
+  // ---------- 小木屋的床、沙發…（2026-12-23，world/play-home.js） ----------
+  const fun = createHomeFun({
+    ctx, P, toWorld, run, here, say, setButtons, enterUI, finish, camKey, touch,
+    stop: () => stop(),
+    setStatus: (s) => { status.textContent = s; },
+    get: () => state,
+    set: (st) => { state = st; },
+  });
+
   // ---------- 開始、結束 ----------
   function start(door) {
     if (state || !door) return false;
     if (door.kind === 'gw-carousel') return startParkRide('carousel', door);
     if (door.kind === 'gw-ferris') return startParkRide('ferris', door);
-    if (door.kind !== 'play' && door.kind !== 'read') return false;
+    if (door.kind !== 'play' && door.kind !== 'read' && door.kind !== 'fun') return false;
     if (!ctx.canPlay()) { hud.flash(T().playBusy || '', 3000); return false; }
     if (door.kind === 'read') return startRead(door);
+    if (door.kind === 'fun') return fun.start(door);
     if (door.ride && door.ride !== 'zipline') return rides.start(door);
     const fn = { swing: startSwing, slide: startSlide, zipline: startZip }[door.craft];
     return fn ? fn(door) : false;
@@ -707,6 +719,7 @@ export function createPlayMode(ctx) {
       ctx.hideWalls({});
     }
     if (st.ride) rides.end(st);
+    if (st.fun) fun.end(st);
     if (st.kind === 'slide') {
       ctx.dogsRelease(rules.slide.dogStay);
       const p = P().parts;
@@ -736,6 +749,7 @@ export function createPlayMode(ctx) {
   function stop() {
     const st = state;
     if (!st || st.kind === 'zipline' || st.ride) return false;
+    if (st.fun) return fun.stop(st);
     if (st.kind === 'read') {
       if (st.phase !== 'read' && st.phase !== 'pick') return false;
       if (st.s) st.s.flip = null;
@@ -792,10 +806,11 @@ export function createPlayMode(ctx) {
     let used = true;
     if (e.code === 'Space' || e.code === 'Enter') {
       if (tg && tg.tagName === 'BUTTON') return; // 焦點在按鈕上：讓按鈕自己處理
-      if (!e.repeat) { if (state.kind === 'swing') pump(); else if (state.kind === 'slide') again(); else if (state.kind === 'read') stop(); }
+      if (!e.repeat) { if (state.kind === 'swing') pump(); else if (state.kind === 'slide') again(); else if (state.kind === 'read' || state.fun) stop(); }
     } else if (e.code === 'Escape') stop();
     else if (e.code === 'KeyC') { if (!e.repeat) camKey(); }
-    else if (state.kind === 'read' && /^(Arrow|Key[WASD]$)/.test(e.code)) { if (!e.repeat) stop(); }
+    else if (e.code === 'KeyV' && state.fun) { if (!e.repeat) fun.swap(); }
+    else if ((state.kind === 'read' || state.fun) && /^(Arrow|Key[WASD]$)/.test(e.code)) { if (!e.repeat) stop(); }
     else if (/^(Arrow|Key[WASD]$)/.test(e.code)) { /* 玩的時候方向鍵不走路 */ }
     else used = false;
     if (used) { e.preventDefault(); e.stopImmediatePropagation(); }
@@ -825,6 +840,7 @@ export function createPlayMode(ctx) {
       const moved = stepPath(dt);
       if (!moved && state?.kind === 'swing') stepSwing(dt, t);
       if (!moved && state?.kind === 'read') stepRead(dt);
+      if (!moved && state?.fun) fun.step(state, dt);
       if (!moved && (state?.kind === 'carousel' || state?.kind === 'ferris')) stepParkRide(dt);
     },
     /** 小公主擺好動作（在 princess.animate 之後叫）：坐鞦韆腳往前伸、溜索手舉高、旋轉木馬騎坐扶杆、摩天輪坐著揮手 */
@@ -833,6 +849,7 @@ export function createPlayMode(ctx) {
       const p = P().parts;
       if (!p) return;
       if (state.ride) { rides.pose(state, p); return; }
+      if (state.fun) { fun.pose(state, p); return; }
       if (state.kind === 'swing' && state.phase === 'sit') {
         const th = swingAngle(state.s);
         p.legL.rotation.x = -1.35 - th * 0.4;
@@ -975,6 +992,7 @@ export function createPlayMode(ctx) {
       if (state.kind === 'slide') return { ...base, n: state.n, wait: state.wait || 0, camYaw: state.cam?.yaw ?? null, face: state.info.rect.a || 0 };
       if (state.kind === 'read') return { ...base, cam: state.camView, page: state.s?.page || 0, flip: !!state.s?.flip, hold: state.hold };
       if (state.kind === 'carousel' || state.kind === 'ferris') return { ...base, seatIdx: state.seatIdx, wide: !!state.wide, speed: state.ride?.speedMult?.() || 1 };
+      if (state.fun) return { ...base, furn: state.fun, act: state.act, cam: state.camView, t: state.t, k: state.k };
       if (state.ride) return { ...base, cam: state.camView, sit: state.sit, link: state.z.link.k?.() };
       return { ...base, hang: !!state.hang, len: state.z.len, to: state.z.toName, camYaw: state.cam?.yaw ?? null };
     },

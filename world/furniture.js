@@ -8,6 +8,7 @@ import { smoothMat } from './buildings.js';
 import { mergeStatic, freeMerged } from './merge.js';
 import { makeBook } from './room3d.js';
 import { DESK_GEO } from '../engine/reading.js';
+import { FUN_GEO } from '../engine/home-fun.js';
 
 const TAU = Math.PI * 2;
 const V2 = (x, y) => new THREE.Vector2(x, y);
@@ -213,22 +214,24 @@ const MAKE = {
     k.legs(D.seat - 0.1, 0.5, 0.44, 0.85, 0, cz);
     k.back(0.6, 0.62, 0.06, 0, D.seat - 0.02, cz + 0.29);
   },
+  /** 床：3×4 格，棉被的高度照 FUN_GEO，小公主在上面跳、躺、滾（2026-12-23 變大） */
   bed(k, w, d) {
-    const bw = w * 0.9, bd = d * 0.92, y = 0.16;
+    const bw = w * 0.9, bd = d * 0.92, y = FUN_GEO.bed.top - 0.48;
     k.legs(y, bw - 0.2, bd - 0.2, 1.2);
     k.box(bw, 0.26, bd, 'a', 0, y + 0.13, 0);
     k.box(bw - 0.1, 0.2, bd - 0.18, 'w', 0, y + 0.33, 0, 0.07); // 床墊
     k.back(bw, 1.05, 0.1, 0, y, -bd / 2 + 0.02);
     k.box(bw, 0.36, 0.09, 'a', 0, y + 0.2, bd / 2); // 床尾板
     k.trim(bw - 0.1, 0, y + 0.32, bd / 2 + 0.055);
-    for (const s of [1, -1]) k.box(0.66, 0.15, 0.4, s > 0 ? 'w' : 'b', s * 0.38, y + 0.5, -bd / 2 + 0.42, 0.07); // 枕頭
+    for (const s of [1, -1]) k.box(bw * 0.37, 0.15, 0.42, s > 0 ? 'w' : 'b', s * bw * 0.22, y + 0.5, -bd / 2 + 0.42, 0.07); // 枕頭
     k.box(bw - 0.02, 0.13, bd * 0.62, 'b', 0, y + 0.41, bd * 0.14, 0.06); // 棉被
     k.box(bw, 0.14, 0.24, 'w', 0, y + 0.42, bd * 0.14 - bd * 0.31 + 0.1, 0.06);
-    if (k.style === 'candy') for (const s of [1, -1]) k.swirl(0.13, s * 0.45, y + 0.2, bd / 2 + 0.05);
+    if (k.style === 'candy') for (const s of [1, -1]) k.swirl(0.13, s * bw * 0.3, y + 0.2, bd / 2 + 0.05);
     if (k.style === 'ocean') k.shell(0.24, 'g', 0, y + 0.08, bd / 2 + 0.07, 0.06, 'b');
   },
+  /** 沙發：4×2 格，坐墊的高度照 FUN_GEO（2026-12-23 變大，躺得下小公主） */
   sofa(k, w, d) {
-    const sw = w * 0.92, sd = d * 0.85, y = 0.13;
+    const sw = w * 0.92, sd = d * 0.85, y = FUN_GEO.sofa.seat - 0.385;
     k.legs(y, sw - 0.24, sd - 0.2, 1.1);
     k.box(sw, 0.24, sd, 'a', 0, y + 0.12, 0);
     k.back(sw, 0.82, 0.16, 0, y + 0.06, -sd / 2 + 0.1);
