@@ -1,5 +1,5 @@
 {
-  "_說明": "期末考倒數和範圍（2026-12-14 家長 ok；規則在 engine/exam.js、docs/期末考.md）。dates：考試日期；lockFrom：從哪一天開始，範圍外的測驗塔關卡變灰、不能寫（學習卡不鎖），到最後一天考完為止，隔天自動恢復。kids：每個小孩每一科的範圍，label 是倒數卡上寫的範圍，levels 是範圍內的關卡代號開頭（關卡檔名去掉 -01.md 的部分；還沒做好的課也可以先寫，做好就自動算進去）。沒寫的科目全部照常開放。數學（2026-12-15 家長給範圍）：姐姐第 5～8 單元已寫；舊的數學關卡是照觀念編號（jie-6a-math-unit-NN），所以範圍內的舊關卡寫完整代號，之後新做的扇形周長、比例尺、怎樣解題關卡檔名用 jie-6a-math-u6-01、u7-01、u8-01 開頭就自動算進去。妹妹第 6～10 單元（除法～統計圖表）2026-12-17 新關卡做好了，已寫進範圍（mei-4a-math-unit-05 加上 u6～u10 開頭的 13 關）。schedule：哪一天考哪幾科（例如 \"2027-01-12\": \"國語、數學\"），知道了再寫。warnDays、urgentDays：剩幾天倒數卡變橘色、紅色。afterDays：考完幾天內跳一次「期末考辛苦了！」。下次考試改 id（例如 2027-spring-mid）、dates、範圍就好。",
+  "_說明": "期末考倒數和範圍（2026-12-14 家長 ok；規則在 engine/exam.js、docs/期末考.md）。dates：考試日期；lockFrom：從哪一天開始，範圍外的測驗塔關卡變灰、不能寫（學習卡不鎖），到最後一天考完為止，隔天自動恢復。kids：每個小孩每一科的範圍，label 是倒數卡上寫的範圍，levels 是範圍內的關卡代號開頭（關卡檔名去掉 -01.md 的部分；還沒做好的課也可以先寫，做好就自動算進去）。沒寫的科目全部照常開放。數學（2026-12-15 家長給範圍）：姐姐第 5～8 單元已寫；舊的數學關卡是照觀念編號（jie-6a-math-unit-NN），所以範圍內的舊關卡寫完整代號，之後新做的扇形周長、比例尺、怎樣解題關卡檔名用 jie-6a-math-u6-01、u7-01、u8-01 開頭就自動算進去。妹妹第 6～10 單元（除法～統計圖表）2026-12-17 新關卡做好了，已寫進範圍（mei-4a-math-unit-05 加上 u6～u10 開頭的 13 關）。schedule：哪一天考哪幾科（例如 \"2027-01-12\": \"國語、數學\"），知道了再寫。warnDays、urgentDays：剩幾天倒數卡變橘色、紅色。afterDays：考完幾天內跳一次「期末考辛苦了！」。plan：倒數卡上「今天要寫幾關新關卡、現在輪到哪一科」（2026-12-23）：until 是寫新關卡的最後一天，之後到考完改成只複習；perDay 每天幾關；steps 照順序，label 是畫面寫的名字，levels 是關卡代號開頭（不寫 = 這一科的整個範圍），一段裡的關卡全部寫過一次就自動換下一段，全部寫完再換範圍內其他還沒寫過的；side 是每 every 天穿插 1 關的科目（算在每天的關數裡）。下次考試改 id（例如 2027-spring-mid）、dates、範圍就好。",
   "id": "2026-fall-final",
   "name": "期末考",
   "dates": ["2027-01-12", "2027-01-13"],
@@ -8,6 +8,32 @@
   "urgentDays": 3,
   "afterDays": 3,
   "schedule": {},
+  "plan": {
+    "until": "2027-01-06",
+    "kids": {
+      "姐姐": {
+        "perDay": 5,
+        "steps": [
+          { "subject": "數學", "label": "數學" },
+          { "subject": "自然", "label": "自然第四單元", "levels": ["jie-6a-sci-u4"] },
+          { "subject": "社會", "label": "社會第四單元", "levels": ["jie-6a-soc-u4"] },
+          { "subject": "國語", "label": "國語第 10～12 課", "levels": ["jie-6a-zh-l10", "jie-6a-zh-l11", "jie-6a-zh-l12"] },
+          { "subject": "英語", "label": "英語 Unit 3", "levels": ["jie-6a-en-u3"] }
+        ]
+      },
+      "妹妹": {
+        "perDay": 4,
+        "steps": [
+          { "subject": "數學", "label": "數學" },
+          { "subject": "社會", "label": "社會" },
+          { "subject": "英語", "label": "英語 Unit 4", "levels": ["mei-4a-en-u4"] },
+          { "subject": "英語", "label": "英語 Review 2", "levels": ["mei-4a-en-r2"] },
+          { "subject": "自然", "label": "自然第四單元", "levels": ["mei-4a-sci-u4"] }
+        ],
+        "side": { "subject": "國語", "every": 3 }
+      }
+    }
+  },
   "kids": {
     "姐姐": {
       "國語": { "label": "第 7～12 課", "levels": ["jie-6a-zh-l07", "jie-6a-zh-l08", "jie-6a-zh-l09", "jie-6a-zh-l10", "jie-6a-zh-l11", "jie-6a-zh-l12", "jie-6a-zh-r712"] },

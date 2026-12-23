@@ -1,6 +1,6 @@
 // tests/exam.test.mjs：期末考倒數和範圍（engine/exam.js、config/exam.json，2026-12-14）
 import { readFileSync } from 'node:fs';
-import { examRules, examPhase, dayOf, scopeOf, idInScope, levelExamState, examSubjects, examProgress, datesText, afterKey } from '../engine/exam.js';
+import { examRules, examPhase, dayOf, scopeOf, idInScope, levelExamState, examSubjects, examProgress, datesText, afterKey, examPlan } from '../engine/exam.js';
 
 let pass = 0;
 function ok(cond, msg) { if (!cond) { console.error('失敗：' + msg); process.exit(1); } pass++; }
@@ -86,5 +86,41 @@ ok(datesText(R.dates) === '1 月 12 日、13 日' && datesText(['2026-12-31', '2
 ok(afterKey(R) === 'exam-after.2026-fall-final', '辛苦了記在這台裝置的 key');
 const T = text.exam;
 ok(['kicker', 'daysLeft', 'today', 'lastDay', 'between', 'datesLine', 'scheduleToday', 'lockHint', 'rowText', 'preparing', 'go', 'later', 'afterTitle', 'afterBody', 'afterOk', 'chip', 'chipToday', 'pill', 'towerNote', 'towerNoteToday', 'towerNoneYet', 'offTitle', 'offLock', 'lockedFlash'].every((k) => T[k]), 'text.json 的 exam 文字都有');
+
+// 今天要寫幾關（2026-12-23）
+const pool = (kid) => index.filter((f) => f.startsWith(kid === '姐姐' ? 'jie-' : 'mei-')).map((f) => f.replace(/\.md$/, '')).filter((id) => meta(id)).map((id) => ({ id, subject: meta(id).subject, rank: 'none', first: 0 }));
+const D23 = tw(2026, 12, 23, 15);
+const write = (list, pre, at, rank = 'good') => { for (const x of list) if (idInScope(x.id, [pre]) && !x.first) { x.first = at; x.rank = rank; } };
+const plan = (kid, list, now = D23, rules = R) => examPlan({ kid, items: list, now, rules });
+let J = pool('姐姐');
+let p1 = plan('姐姐', J);
+ok(p1.mode === 'new' && p1.target === 5 && p1.done === 0 && p1.now.subject === '數學' && p1.now.left === 19 && p1.side === '', '姐姐：每天 5 關，先數學 19 關');
+J.filter((x) => x.subject === '數學' && st(x.id) === 'in').slice(0, 2).forEach((x) => { x.first = D23 - 3600000; x.rank = 'weak'; });
+J.find((x) => x.id === 'jie-6a-math-unit-01').first = D23 - 1000; // 範圍外不算
+p1 = plan('姐姐', J);
+ok(p1.done === 2 && p1.now.left === 17, '今天寫了 2 關新的；不熟也算寫過；範圍外不算');
+ok(plan('姐姐', J, tw(2026, 12, 24, 0) + 1000).done === 0, '台灣時間過了半夜，重新算');
+const old = tw(2026, 12, 20);
+for (const x of J) if (x.subject === '數學' && !x.first) { x.first = old; x.rank = 'good'; }
+const order = [];
+for (const pre of ['jie-6a-sci-u4', 'jie-6a-soc-u4', 'jie-6a-zh', 'jie-6a-en-u3']) { order.push(plan('姐姐', J).now.label); if (pre === 'jie-6a-zh') for (const l of ['l10', 'l11', 'l12']) write(J, 'jie-6a-zh-' + l, old); else write(J, pre, old); }
+ok(order.join() === '自然第四單元,社會第四單元,國語第 10～12 課,英語 Unit 3', '姐姐寫完一科自動換下一科：' + order.join());
+p1 = plan('姐姐', J);
+ok(p1.now && p1.left > 0 && scopeOf('姐姐', p1.now.subject, R), '順序都寫完：換範圍內其他還沒寫過的：' + p1.now.label);
+for (const x of J) if (st(x.id) === 'in' && !x.first) { x.first = old; x.rank = 'good'; }
+const lastOne = J.find((x) => x.id === 'jie-6a-en-r2-04'); lastOne.first = 0; lastOne.rank = 'none';
+ok(plan('姐姐', J).target === 3, '只剩 1 關、今天已經寫 2 關：目標變 3，不會寫不到');
+lastOne.first = old; lastOne.rank = 'learning';
+p1 = plan('姐姐', J);
+ok(p1.mode === 'all' && p1.todo === 3, '全部寫過：剩下沒熟練的 ' + p1.todo);
+const Me = pool('妹妹');
+let p2 = plan('妹妹', Me);
+ok(p2.target === 4 && p2.now.subject === '數學' && p2.side === '國語', '妹妹：每天 4 關，先數學，今天也寫國語');
+Me.find((x) => x.id === 'mei-4a-zh-l07-01').first = tw(2026, 12, 21);
+ok(plan('妹妹', Me).side === '' && plan('妹妹', Me, tw(2026, 12, 24)).side === '國語', '國語每 3 天提醒 1 次');
+ok(plan('妹妹', Me, tw(2027, 1, 6, 23)).mode === 'new' && plan('妹妹', Me, tw(2027, 1, 7, 0) + 1000).mode === 'review' && plan('妹妹', Me, tw(2027, 1, 12)).mode === 'review', '1/7 起只複習');
+ok(plan('妹妹', Me, tw(2027, 1, 14)) === null && plan('爸爸', Me) === null && plan('妹妹', Me, D23, examRules({ ...cfg, plan: undefined })) === null, '考完、沒寫計畫：不顯示');
+ok(Object.entries(R.plan.kids).every(([k, v]) => v.steps.every((s) => pool(k).some((x) => x.subject === s.subject && idInScope(x.id, s.levels) && st(x.id) === 'in'))), '計畫裡的每一段都有範圍內的關卡');
+ok(['title', 'count', 'now', 'side', 'go', 'doneTitle', 'doneNow', 'allTitle', 'reviewTitle', 'todo', 'todoNone'].every((k) => T.plan[k]), 'text.json 的 exam.plan 文字都有');
 
 console.log(`exam: ${pass} 項通過`);

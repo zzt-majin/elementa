@@ -65,7 +65,7 @@ import { createHotbar } from './hotbar-ui.js';
 import { createMonsterArrows } from './monster-arrows-ui.js';
 import { arrowRules, arrowMarks } from '../engine/monster-arrows.js';
 import { homeRules, homeShare, newUnlocks, unlockRecord as homeUnlockRecord, nextGoal, unlockList, hasCabin, furnitureRecord, furniturePlaceRecord, roomLayout, furnRect } from '../engine/home.js'; // 蓋房子（2026-12-16）
-import { examRules, examPhase, levelExamState, scopeOf, examSubjects, examProgress, datesText, afterKey } from '../engine/exam.js'; // 期末考倒數（2026-12-14）
+import { examRules, examPhase, levelExamState, scopeOf, examSubjects, examProgress, examPlan, datesText, afterKey } from '../engine/exam.js'; // 期末考倒數（2026-12-14）
 import { skateRules, trackRules, isBoard, rideBoost, currentBoard, boardState, boardRecord, hasRidden, firstRideRecord, createSkateState, skatePose } from '../engine/skateboard.js';
 import { createSkateboard } from './skateboard3d.js';
 import { hotbarRules, loadBar, assignSlot, slotOf, pressSlot, barView, wheelList, slotLabel } from '../engine/hotbar.js';
@@ -3506,6 +3506,32 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       state: examState,
     };
   }
+  /** 倒數卡的「今天要寫幾關、現在輪到哪一科」（2026-12-23；規則 engine/exam.js 的 examPlan） */
+  function examPlanView() {
+    const byLevel = entriesByLevel();
+    const now = Date.now();
+    const items = levels.filter((l) => l.meta.kid === kid && l.questions.length).map((l) => {
+      const at = (byLevel.get(l.meta.id) || []).map((e) => e.at).filter((t) => t > 0 && t <= now);
+      return { subject: l.meta.subject, id: l.meta.id, rank: mOf(l, byLevel, now).rank, first: at.length ? Math.min(...at) : 0 };
+    });
+    const p = examPlan({ kid, items, now, rules: examR });
+    const T = EX().plan;
+    if (!p || !T) return null;
+    if (p.mode !== 'new') return { title: p.mode === 'all' ? T.allTitle : T.reviewTitle, line: p.todo ? fill(T.todo, p) : T.todoNone };
+    const done = p.done >= p.target;
+    const vals = { ...p, ...p.now };
+    return {
+      title: fill(done ? T.doneTitle : T.title, { target: p.target }),
+      target: p.target,
+      done: p.done,
+      count: fill(T.count, p),
+      line: fill(done ? T.doneNow : T.now, { label: vals.label, left: p.now.left }),
+      side: !done && p.side ? fill(T.side, p) : '',
+      go: fill(T.go, { subject: p.now.subject }),
+      code: subjects.islands.find((i) => i.subject === p.now.subject)?.code || '',
+      finished: done,
+    };
+  }
   /** 期末考範圍每科熟練幾關（倒數卡、蓋房子解鎖都用） */
   function examRows() {
     if (!kid) return [];
@@ -3628,6 +3654,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       dates: fill(T.datesLine, vals),
       schedule: sched ? fill(T.scheduleToday, { subjects: sched }) : '',
       body: ph.phase === 'after' ? fill(T.afterBody, vals) : ph.lock ? fill(T.lockHint, vals) : '',
+      plan: ph.phase === 'after' ? null : (() => { try { return examPlanView(); } catch (err) { console.error(err); return null; } })(), // 今天要寫幾關（2026-12-23）
       rows: ph.phase === 'after' ? [] : rows,
       ranks: { names: MT().names || {}, icons: MT().icons || {} },
       rowText: T.rowText || '',

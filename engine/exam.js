@@ -3,6 +3,7 @@
 //
 //   進故事島前跳「期末考倒數」：還有幾天、考試日期、每一科的範圍和複習進度。
 //   lockFrom 那天起到最後一天考完：有寫範圍的科目，範圍外的測驗塔關卡變灰、不能寫；沒寫範圍的科目（例如數學還不知道）全部照常。
+//   倒數卡上的「今天要寫幾關」（2026-12-23）：examPlan，順序和關數在 config/exam.json 的 plan。
 //   學習卡不鎖。考完的隔天起自動恢復，跳一次「期末考辛苦了！」（afterDays 天內、每個小孩一次）。
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -39,7 +40,27 @@ export function examRules(raw = {}) {
     afterDays: num(r.afterDays, 3, 0, 30),
     kids,
     schedule,
+    plan: planRules(r.plan, kids),
   };
+}
+
+/** config/exam.json 的 plan → { until, kids: { 小孩: { perDay, steps: [{ subject, label, levels }], side } } }；沒寫或亂填 = 沒有計畫 */
+function planRules(raw, scopes) {
+  const r = isObj(raw) ? raw : {};
+  const kids = {};
+  if (!goodDay(r.until)) return { until: '', kids };
+  for (const [kid, v] of Object.entries(isObj(r.kids) ? r.kids : {})) {
+    const sc = scopes[kid];
+    const perDay = Math.round(num(v?.perDay, 0, 1, 30));
+    if (!sc || !perDay) continue;
+    const steps = (Array.isArray(v.steps) ? v.steps : []).filter((s) => isObj(s) && sc[s.subject]).map((s) => {
+      const own = (Array.isArray(s.levels) ? s.levels : []).map(String).filter((p) => PREFIX.test(p));
+      return { subject: s.subject, label: String(s.label || s.subject), levels: own.length ? own : sc[s.subject].levels };
+    });
+    const every = Math.round(num(v.side?.every, 0, 1, 30));
+    kids[kid] = { perDay, steps, side: every && sc[v.side.subject] ? { subject: v.side.subject, every } : null };
+  }
+  return { until: r.until, kids };
 }
 
 /** 某個時間在這個時區是哪一天：'2027-01-12' */
@@ -136,3 +157,41 @@ export function datesText(dates = []) {
 
 /** 「期末考辛苦了！」跳過了沒（記在這台裝置）：key 用考試代號 */
 export const afterKey = (rules) => 'exam-after.' + (rules?.id || 'exam');
+
+/**
+ * 倒數卡上的「今天要寫幾關」（2026-12-23 家長 ok）。
+ * items：[{ subject, id, rank, first }]，first 是第一次寫這一關的時間（毫秒），沒寫過是 0。
+ * 回傳 null（沒有計畫、還沒開始鎖、考完了）或：
+ *   { mode: 'new', target 今天要寫幾關, done 今天寫了幾關新的, left 範圍內還有幾關沒寫過,
+ *     now: { subject, label, left }（現在輪到哪一段）, side: 今天要穿插的科目或 '' }
+ *   { mode: 'all', todo }：新關卡全部寫過了，todo 是還沒熟練的關數
+ *   { mode: 'review', todo }：過了 until，只複習
+ * 「新關卡」＝以前沒寫過的關；同一關今天寫兩次只算 1 關。剩下的關數不夠時，target 跟著變少。
+ */
+export function examPlan({ kid, items = [], now = Date.now(), rules = examRules({}), timeZone = 'Asia/Taipei' } = {}) {
+  const p = rules.plan?.kids?.[kid];
+  const ph = examPhase(now, rules, timeZone);
+  if (!p || !ph.lock) return null;
+  const mine = (Array.isArray(items) ? items : []).filter((x) => x && idInScope(x.id, scopeOf(kid, x.subject, rules)?.levels || []));
+  if (!mine.length) return null;
+  const todo = mine.filter((x) => x.rank !== 'good' && x.rank !== 'master').length;
+  if (ph.phase !== 'before' || ph.today > rules.plan.until) return { mode: 'review', todo };
+  const fresh = mine.filter((x) => !(x.first > 0));
+  const done = mine.filter((x) => x.first > 0 && dayOf(x.first, timeZone) === ph.today).length;
+  if (!fresh.length) return { mode: 'all', todo, done };
+  let cur = null;
+  for (const s of p.steps) {
+    const left = fresh.filter((x) => x.subject === s.subject && idInScope(x.id, s.levels)).length;
+    if (left) { cur = { subject: s.subject, label: s.label, left }; break; }
+  }
+  if (!cur) { // 計畫寫的都寫完了：範圍內其他還沒寫過的科目
+    const subject = Object.keys(rules.kids[kid]).find((k) => fresh.some((x) => x.subject === k));
+    cur = { subject, label: subject, left: fresh.filter((x) => x.subject === subject).length };
+  }
+  let side = '';
+  if (p.side && p.side.subject !== cur.subject && fresh.some((x) => x.subject === p.side.subject)) {
+    const last = Math.max(0, ...mine.filter((x) => x.subject === p.side.subject).map((x) => x.first || 0));
+    if (!last || dayNum(ph.today) - dayNum(dayOf(last, timeZone)) >= p.side.every) side = p.side.subject;
+  }
+  return { mode: 'new', target: Math.min(p.perDay, done + fresh.length), done, left: fresh.length, now: cur, side };
+}

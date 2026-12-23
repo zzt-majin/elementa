@@ -9,7 +9,7 @@ import { smoothMat, shadeHex } from './buildings.js';
 export const ROOM_TOP = 0.9; // 地板高度（和島上小公主站的高度一樣）
 export const ROOM_COLORS = {
   floor: '#d9a86c', floorLine: '#b9864f', wall: '#fff3e0', wallLow: '#f3d9b8', trim: '#c98a4b', rug: '#f8bbd0', rugEdge: '#e2557a',
-  window: '#bfe6ff', frame: '#ffffff', picture: '#ffd166', lamp: '#fff59d', doorway: '#7b4a26', mat: '#8bc34a', light: '#ffe0b2',
+  window: '#bfe6ff', frame: '#ffffff', picture: '#ffd166', doorway: '#7b4a26', mat: '#8bc34a', light: '#ffe0b2',
 };
 export const FURN_COLORS = {
   wood: '#b07744', woodDark: '#7b4a26', white: '#ffffff', pink: '#f48fb1', pinkDark: '#e2557a', blue: '#81d4fa', blueDark: '#4aa3df',
@@ -79,8 +79,7 @@ export function makeRoom(room, colors = {}, { reach = 1.4 } = {}) {
   }
   g.add(box(0.8, 0.6, 0.06, frame, 0, T + 1.9, -H + 0.04, false));
   g.add(box(0.66, 0.46, 0.06, smoothMat(c.picture), 0, T + 1.9, -H + 0.07, false));
-  // 天花板的燈（暖色）
-  g.add(box(0.5, 0.12, 0.5, smoothMat(c.lamp, { emissive: c.lamp, emissiveIntensity: 0.8 }), 0, T + WH + 0.3, 0, false));
+  // 房間的暖色燈光：只有光、不畫燈（2026-12-23 家長：沒有天花板，燈像一個黃色方塊浮在半空中）
   const light = new THREE.PointLight(c.light, 1.2, 14, 1.4);
   light.position.set(0, T + WH, 0);
   g.add(light);
