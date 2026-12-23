@@ -1,7 +1,7 @@
 // world/room-mode.js
 // 小木屋房間裡的按鈕和「用魔杖放家具」（2026-12-16 家長 ok）：
 //   房間上方一條：「🏠 我的小木屋」「✦ 放家具」「🚪 出門」。
-//   放家具：選一樣（還沒解鎖的顯示 🔒 和還差幾關）→ 半透明家具跟著滑鼠、手指或方向鍵一格一格移，綠色可以、紅色不行；
+//   放家具：不用先拿魔杖（2026-12-23），開始放時自己拿出來。選一樣（還沒解鎖的顯示 🔒 和還差幾關）→ 半透明家具跟著滑鼠、手指或方向鍵一格一格移，綠色可以、紅色不行；
 //     「旋轉」（R）「放在這裡」（空白鍵）「取消」（Esc）。已經放好的按「搬動」，或拿著魔杖點一下家具。每樣家具 1 個。
 // 能不能放、紀錄的格式在 engine/home.js；家具和房間的樣子在 world/room3d.js；存檔、重畫由 world/main.js 做（ctx.onPut）。
 import * as THREE from 'three';
@@ -68,7 +68,8 @@ export function createRoomMode(ctx) {
   function openMenu() {
     if (state || !ctx.inRoom() || !ctx.canUse()) return false;
     const t = T();
-    if (!ctx.holdingWand()) { hud.flash(t.needWand || '', 4500); return false; }
+    if (!ctx.hasWand()) { hud.flash(t.noWand || '', 6000); return false; } // 不用先拿在手上（2026-12-23）
+    ctx.freshUnlock?.();
     const lay = ctx.layout();
     const nodes = [el('h2', '', t.furnTitle || ''), el('p', 'craft-lead', t.furnLead || '')];
     for (const code of Object.keys(rules.furniture)) {
@@ -121,8 +122,9 @@ export function createRoomMode(ctx) {
     if (state || !ctx.inRoom()) return false;
     const st = ctx.unlock(rules.furniture[code]?.unlock);
     if (!rules.furniture[code] || !st.open) return false;
-    if (!ctx.holdingWand()) { hud.flash(T().needWand || '', 4500); return false; }
+    if (!ctx.hasWand()) { hud.flash(T().noWand || '', 6000); return false; }
     hud.close();
+    ctx.lendWand(true); // 自己拿出魔杖，放好或取消就換回原本的道具
     const placed = ctx.layout().find((x) => x.code === code);
     let pos = placed ? { ci: placed.ci, cj: placed.cj, r: placed.r } : null;
     if (!pos) {
@@ -195,6 +197,7 @@ export function createRoomMode(ctx) {
     hideGrid();
     bar.hidden = true;
     ctx.restoreHint();
+    ctx.lendWand(false, 900);
     sync();
   }
 
@@ -243,7 +246,7 @@ export function createRoomMode(ctx) {
     // 拿著魔杖點一下家具：搬動它
     if (!ctx.canUse() || hud.isOpen()) return;
     const code = ctx.pickFurniture(e);
-    if (code) { if (ctx.holdingWand()) start(code); else hud.flash(T().needWand || '', 4000); }
+    if (code) { if (ctx.holdingWand()) start(code); else hud.flash(T().needWand || '', 5000); }
   });
 
   return {

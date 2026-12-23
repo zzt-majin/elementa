@@ -1375,13 +1375,15 @@ body.test-mode .salon-back { padding-bottom: 62px; }
 .hot-lock { font-size: 20px; color: #b9aab2; }
 .hot-all { width: 56px; background: #fff8e1; border-color: #f0d58a; }
 .hot-all-text { font-size: 14px; }
-.hot-on .hint { bottom: 74px; }
-.hot-on .enter { bottom: 122px; }
+.hot-on .hint, #hud.phone.hot-on .hint { bottom: calc(var(--hot-h, 62px) + 14px); } /* --hot-h：快捷列現在多高（手機會變兩排），world/hotbar-ui.js 量的 */
+.hot-on .enter { bottom: calc(var(--hot-h, 62px) + 62px); }
 .hot-on .putaway-btn.low { bottom: 80px; }
+#hud.phone.hot-on .enter { bottom: calc(var(--hot-h, 62px) + 74px); }
+#hud.phone.hot-on .putaway-btn.low { bottom: calc(var(--hot-h, 62px) + 64px); } /* 手機的提示是整條寬，「收起來」放它上面 */
 /* 測試模式：底部有「測試模式」列（約 54px 高），快捷列和它上面的東西往上移，不被蓋住（2026-12-17 家長試玩意見） */
 body.test-mode .hotbar { bottom: 72px; }
-body.test-mode .hot-on .hint, body.test-mode.hot-on .hint { bottom: 136px; }
-body.test-mode .hot-on .enter, body.test-mode.hot-on .enter { bottom: 184px; }
+body.test-mode .hot-on .hint, body.test-mode #hud.phone.hot-on .hint { bottom: calc(var(--hot-h, 62px) + 76px); }
+body.test-mode .hot-on .enter, body.test-mode #hud.phone.hot-on .enter { bottom: calc(var(--hot-h, 62px) + 124px); }
 body.test-mode .hot-on .putaway-btn.low, body.test-mode.hot-on .putaway-btn.low { bottom: 142px; }
 @media (pointer: coarse) {
   .hotbar { left: 10px; transform: none; max-width: calc(100% - 140px); flex-wrap: wrap; }
@@ -1473,6 +1475,8 @@ body.test-mode .hot-on .putaway-btn.low, body.test-mode.hot-on .putaway-btn.low 
 .room-bar[hidden] { display: none; }
 .room-bar-tag { font-weight: 700; font-size: 15px; color: var(--deep); padding: 0 6px; white-space: nowrap; }
 .room-bar .btn.small { min-height: 38px; padding: 0 12px; }
+#hud:has(.drink-timer:not([hidden])) .cabin-bar { top: calc(var(--hud-top, 68px) + 52px); } /* 飲料倒數在上面時往下讓 */
+#hud:has(.login-card:not([hidden])) .cabin-bar { display: none; } /* 登入卡打開時不要疊上去 */
 .craft-pic.furn svg .f { fill: #b07744; }
 .craft-pic.furn svg .s { fill: #f48fb1; stroke: none; }
 .craft-pic.cabin svg .f { fill: #c98a4b; }

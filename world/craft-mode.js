@@ -97,6 +97,7 @@ export function createCraftMode(ctx) {
   /** fromPanel：從溜索選橋那一頁按「返回」回來（面板本來就開著） */
   function openMenu(fromPanel = false) {
     if (state || !ctx.canBuild({ panel: fromPanel === true })) return false;
+    ctx.freshUnlock?.(); // 剛達標還沒記的先記（2026-12-23）
     const t = T();
     const mats = ctx.mats();
     const nodes = [el('h2', '', t.buildTitle || ''), el('p', 'craft-lead', t.buildLead || ''), el('p', 'craft-have', fill(t.buildHave, mats))];
@@ -449,6 +450,7 @@ export function createCraftMode(ctx) {
     ctx.lockDrag(false);
     ctx.followPrincess();
     ctx.restoreHint();
+    ctx.placeEnd?.(); // 自己拿出來的魔杖換回原本的道具（2026-12-23）
     sync();
   }
 

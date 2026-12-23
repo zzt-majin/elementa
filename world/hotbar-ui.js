@@ -56,6 +56,8 @@ export function createHotbar({ root, text = {}, touch = false, onSlot = () => {}
     bar.append(all);
   }
   function show(on) { bar.hidden = !on; root.classList.toggle('hot-on', !!on); if (!on) closeWheel(); }
+  // 快捷列多高（手機會排成兩排）：下方提示、進入按鈕照這個往上讓，才不會被蓋住（2026-12-23）
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (bar.offsetHeight) root.style.setProperty('--hot-h', bar.offsetHeight + 'px'); }).observe(bar);
 
   /**
    * 打開道具輪盤：list 是道具代號（engine/hotbar.js 的 wheelList），held 是手上拿的。

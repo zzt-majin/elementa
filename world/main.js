@@ -1378,9 +1378,14 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 這個小孩有沒有把裝備拿在手上（記在這台裝置，不上傳） */
   const heldKey = () => 'equip.' + kid;
+  // 放家具、蓋小木屋時自己拿出魔杖，做完換回原本拿的道具（2026-12-23）；不改「拿在手上」的紀錄。開站就會問到，所以用 var
+  var wandLoan = false;
+  var wandTimer = 0;
+  function hasWand() { return !!kid && ownedItems(builds.effective(kid)).includes('wand'); }
   function heldItem() {
     if (!kid) return '';
     if (typeof diving === 'function' && diving()) return ''; // 潛水時手上不拿東西（2026-12-17）
+    if (wandLoan && hasWand()) return 'wand';
     const code = store.get(heldKey()) || '';
     return code && ownedItems(builds.effective(kid)).includes(code) ? code : '';
   }
@@ -1530,6 +1535,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     syncPutAway();
     if (area && !growing) area = computeArea(); // 拿斧頭、鏟子：樹和石頭旁邊多了「砍樹」「撿石頭」
   };
+  /** on：先拿出魔杖；false：換回原本的道具（ms 後，讓揮魔杖的動作做完） */
+  function lendWand(on, ms = 0) {
+    clearTimeout(wandTimer);
+    if (on) { if (heldItem() !== 'wand' && hasWand()) { wandLoan = true; applyHeld(); } return; }
+    if (wandLoan) wandTimer = setTimeout(() => { if (wandLoan) { wandLoan = false; applyHeld(); syncHotbar(); } }, ms);
+  }
   /** 自己的寵物能不能走到小公主站的地方（拜訪對方的群島時走不到） */
   function canReach(pa) {
     const r = resolveWalk({ x: walker.x, z: walker.z }, { grounds: pa.grounds, obstacles: [] }, 0);
@@ -1804,6 +1815,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (inGameWorld || !kid || !ownedItems(builds.effective(kid)).includes(code)) return false;
     if (code === DIVE_CODE) { backToAll(); toggleDive(); return true; } // 潛水衣不是拿在手上的
     if (diving()) { hud.flash(DV().noItem || '', 3000); return false; }
+    wandLoan = false;
     store.set(heldKey(), code);
     applyHeld();
     backToAll();
@@ -1818,6 +1830,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 「收起來」：放回裝備 */
   function putAway() {
     if (!heldItem()) return false;
+    if (wandLoan) { lendWand(false); return true; }
     const it = itemOf(heldItem());
     store.set(heldKey(), '');
     applyHeld();
@@ -2657,6 +2670,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     syncPutAway();
     const rh = (touch && HM().roomHintTouch) || HM().roomHint;
     if (rh) hud.flash(rh, 6000); // 蓋掉島上的提示（例如剛拿魔杖時的「按建造」）
+    if (freshHomeUnlock()) setTimeout(checkCelebrate, 900); // 剛好解鎖了新家具：馬上祝賀
   }
   function exitRoom() {
     if (!inRoom) return;
@@ -3050,6 +3064,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     vendFx.reset();
     vendCache = null;
     play.reset();
+    wandLoan = false;
     applyHeld(); // 這個小孩上次有沒有把飛盤拿在手上
     showLabels();
     hud.setKids(kids, kid, (k) => {
@@ -3503,7 +3518,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function HM() { return text.home || {}; }
   /** 期末考的關卡熟練夠多就解鎖：寫一筆建設本（祝賀和日記跟著 engine/diary.js 的 milestones） */
   function checkHomeUnlock() {
-    if (!homeOn || !kid || onVisit) return;
+    if (!homeOn || !kid || onVisit) return 0;
     const list = newUnlocks(examRows(), builds.effective(kid), homeR);
     const now = Date.now();
     list.forEach((code, i) => {
@@ -3511,7 +3526,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       if (!rec || !builds.add(kid, rec)) return;
       try { hooks.onBuild?.(kid, { ...rec, name: (HM().unlocks || {})[code] || code }); } catch (err) { console.error(err); }
     });
+    return list.length;
   }
+  /** 進房間、打開家具或建造面板前先看一次（2026-12-23）：不然會看到「再熟練 0 關」還不能按 */
+  function freshHomeUnlock() { try { return checkHomeUnlock(); } catch (err) { console.error(err); return 0; } }
   /** 倒數卡那一行：「🏠 再熟練 N 關期末考的關卡，就能蓋床！」 */
   function homeGoalLine(rows) {
     if (!homeOn || !kid || !homeShare(rows).total) return '';
@@ -4725,6 +4743,44 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   rig.follow(playerPoint, { snap: true });
 
   // ---------- 用魔杖蓋建築、調整位置（2026-11-29 第 2 段）----------
+  /** 現在能不能開始蓋東西（不管手上拿什麼） */
+  function buildFree(o = {}) {
+    return !offIsland() && !!kid && !riding() && !diving() && !onVisit && mode === 'walk' && !paused && (o.panel || !hud.isOpen()) && !growing && !harvesting && !calendar.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !!area && !playMode?.active();
+  }
+  // 小木屋解鎖了、還沒蓋：上方出現「🏠 蓋小木屋」（2026-12-23 家長 ok，手機上找不到要先拿魔杖）
+  const cabinBar = document.createElement('div');
+  cabinBar.className = 'room-bar cabin-bar';
+  cabinBar.hidden = true;
+  const cabinBtn = document.createElement('button');
+  cabinBtn.type = 'button';
+  cabinBtn.className = 'btn small';
+  cabinBtn.textContent = HM().cabinBtn || '';
+  cabinBtn.addEventListener('click', (e) => { e.preventDefault(); cabinBtn.blur(); startCabin(); });
+  cabinBar.append(cabinBtn);
+  hudRoot.append(cabinBar);
+  let cabinLook = 0;
+  let cabinTodo = false;
+  /** 每一格都會叫；解鎖和蓋好了沒一秒看一次就好 */
+  function syncCabinBar() {
+    const free = buildFree() && !craft?.active() && !rpsUI.isOpen() && !play.locked && !vendFx.drinking();
+    const now = performance.now();
+    if (free && now - cabinLook > 1000) {
+      cabinLook = now;
+      const cab = homeCabin();
+      cabinTodo = !!cab && cab.open && !cab.built;
+    }
+    const show = free && cabinTodo;
+    if (cabinBar.hidden === show) cabinBar.hidden = !show;
+  }
+  function startCabin() {
+    const cab = homeCabin();
+    if (!buildFree() || craft?.active() || !cab?.open || cab.built) return false;
+    if (!toolsReady(ownedItems(builds.effective(kid)))) { hud.flash(HM().noWand || '', 6000); return false; }
+    lendWand(true);
+    if (craft.startPlace('cabin')) { syncCabinBar(); return true; }
+    lendWand(false);
+    return false;
+  }
   /** 小公主站在自己哪一座島上（站在橋上就算最近的那一座）；拜訪時回傳 '' */
   function princessIsland() {
     if (!area || onVisit) return '';
@@ -4814,7 +4870,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     ghost: toysConfig?.craft?.ghost || {},
     touch,
     text: TY,
-    canBuild: (o = {}) => !offIsland() && !!kid && heldItem() === 'wand' && !riding() && !diving() && toolsReady(ownedItems(builds.effective(kid))) && !onVisit && mode === 'walk' && !paused && (o.panel || !hud.isOpen()) && !growing && !harvesting && !calendar.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !!area && !playMode?.active(),
+    canBuild: (o = {}) => heldItem() === 'wand' && !wandLoan && buildFree(o) && toolsReady(ownedItems(builds.effective(kid))),
+    freshUnlock: freshHomeUnlock,
+    placeEnd: () => lendWand(false, 900),
     hasKid: () => !!kid,
     buildBlocked: () => { if (kid && riding() && heldItem() === 'wand') hud.flash(TY().rideNoBuild || '', 3500); }, // 溜滑板時按 B：提示先下來
     showAdjust: () => !offIsland() && !!kid && mode === 'walk' && !paused && !growing && !boardUI?.isOpen() && !salonUI?.isOpen && !!area && !playMode?.active(),
@@ -4870,6 +4928,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     leave: exitRoom,
     canUse: () => inRoom && !!kid && !onVisit && mode === 'walk' && !paused && !growing && !calendar.isOpen(),
     holdingWand: () => heldItem() === 'wand',
+    hasWand,
+    lendWand,
+    freshUnlock: freshHomeUnlock,
     layout: furnLayout,
     unlock: (code) => (kid ? unlockList(examRows(), builds.effective(kid), homeR).find((u) => u.code === code) : null) || { open: false, need: 0 },
     nameOf: (code) => (HM().furniture || {})[code] || code,
@@ -5153,6 +5214,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       syncThrow();
       syncPutAway();
       craft?.sync();
+      syncCabinBar();
       if (door) { door = null; hud.setEnter(null); }
       return;
     }
@@ -5210,6 +5272,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     syncPutAway();
     try { stepMonArrows(); } catch (err) { monArrowView?.hide(); if (!monArrowErr) { monArrowErr = true; console.error(err); } }
     craft?.sync();
+    syncCabinBar();
     // 站在姐妹的群島上：上方中間「拜訪中・不記成績」
     const nowVisit = !!(area && roadInfo && groundUnder(walker, area)?.visit);
     if (nowVisit !== onVisit) { onVisit = nowVisit; hud.setVisit(onVisit ? R().visitTag : ''); }
@@ -5262,7 +5325,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   return {
     ...api, openIsland, openBuilding, backToAll, setMode, resetView, mode: () => mode, quiz, cards: cardsUI, race: raceUI, bigTwo: bigTwoUI, boardUI, openBoard, openGameWorldPortal, enterGameWorld, exitGameWorld, openGameWorldRecords, enterTestMode, exitTestMode, testMode: () => testMode, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
     /** 檢查用（自動測試讀小公主在哪、走得到哪些島）；網站本身不用 */
-    debug: { weather, eye: () => ({ want: eyeWant, now: eyeNow }), toggleEye, monsters: () => monView.debug(), arrows: () => monArrowView?.debug() || [], ride: () => ({ on: riding(), active: rideActive, boost: walker.boost, y: princessModel.group.position.y, board: skateView.group.visible }), rideOn, rideOff, battle: () => (lastMonLv ? lastMonLv.questions.map((q) => (q.type === '選擇' ? { pick: q.options.findIndex((o) => o.correct) } : { ans: (q.answers || [])[0] ?? '' , tiles: Array.isArray(q.tiles) })) : null), monsterList, startMonster, refreshMonsters: () => { monRefreshAt = 0; }, focusNow, news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory, openLoginInfo, progressNow,
+    debug: { weather, startCabin, enterRoom, roomMode, eye: () => ({ want: eyeWant, now: eyeNow }), toggleEye, monsters: () => monView.debug(), arrows: () => monArrowView?.debug() || [], ride: () => ({ on: riding(), active: rideActive, boost: walker.boost, y: princessModel.group.position.y, board: skateView.group.visible }), rideOn, rideOff, battle: () => (lastMonLv ? lastMonLv.questions.map((q) => (q.type === '選擇' ? { pick: q.options.findIndex((o) => o.correct) } : { ans: (q.answers || [])[0] ?? '' , tiles: Array.isArray(q.tiles) })) : null), monsterList, startMonster, refreshMonsters: () => { monRefreshAt = 0; }, focusNow, news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory, openLoginInfo, progressNow,
       footprints: () => footprints.count(), wheelTracks: () => wheelTracks?.count() || 0, walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,
       pets: () => [...petViews.values()].map((p) => ({ key: p.pet.key, name: p.pet.name, gift: !!p.pet.gift, look: p.look.look, voice: p.look.voice, x: p.walker.x, z: p.walker.z, moving: p.walker.moving, tag: p.tagText, target: !!p.walker.target, size: p.look.size, speed: p.look.speed, body: petBody(p.look), palette: p.pet.palette || 0, color: p.look.colors.body, gather: p.gather?.phase || '', wait: !!p.gather?.fixed, parade: !!p.gather?.parade, slot: p.gather?.parade ? p.gather.slot ?? -1 : -1, cat: p.look.look === 'cat', trick: p.brain.trick ? { name: p.brain.trick.name, t: p.brain.trick.t, dur: p.brain.trick.dur } : null, rotY: p.model.group.rotation.y, heading: p.walker.heading, boost: p.walker.boost })),
       seaPets: () => [...petViews.values()].filter((p) => p.sea).map((p) => ({ key: p.pet.key, name: p.pet.name, species: p.look.species, mode: p.sea.mode, x: p.sea.x, z: p.sea.z, gather: p.gather?.phase || '', wx: p.walker.x, wz: p.walker.z, color: p.look.colors.body, palette: p.pet.palette || 0, y: p.model.group.position.y })),

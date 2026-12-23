@@ -21,6 +21,9 @@ ok(['goal', 'allOpen', 'progress', 'locked', 'needCabin', 'enter', 'leave'].ever
 ok(homeRules({ unlocks: [{ code: 'BAD', share: 0.1 }, { code: 'a', share: 2 }] }).unlocks.map((u) => u.code + u.share).join() === 'a1', '亂填的代號丟掉、比例超過 1 當 1');
 ok(homeRules({}).unlocks.length === 6, '沒寫就用預設');
 
+// 不用先拿魔杖（2026-12-23）：按鈕、沒有魔杖的提示；歡迎的話不能再叫小孩先拿魔杖
+ok(['cabinBtn', 'noWand', 'needWand'].every((k) => text.home[k]) && !/拿著魔杖/.test(text.home.roomHint + text.home.roomHintTouch), '放家具不用先拿魔杖的文字');
+
 // 比例
 const rows = (good, total) => [{ subject: '國語', good, total }];
 const two = [{ subject: '國語', good: 10, total: 30 }, { subject: '英語', good: 2, total: 18 }];
