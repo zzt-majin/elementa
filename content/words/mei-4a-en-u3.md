@@ -64,6 +64,13 @@ subject: 英語
 - Yes, it is. | 是的，今天是。
 - No, it isn't. | 不是。
 
+## fill 單字填空（句子，___ 是空格 | 單字從哪一段抽）：看中文填單字、聽單字拼字用
+- Today is ___. | days
+- It's ___ today. | days
+- I have a party on ___. | days
+- We play ball on ___. | days
+- Let's go to the zoo on ___. | days
+
 ## sentences 句型和文法（英文 | 中文 | 說明）：只放學習卡
 - What day is today? | 今天是星期幾？ | 回答：It's Sunday. 或 Today is Sunday.（不能用 Yes/No）
 - Is it Monday today? | 今天是星期一嗎？ | 肯定：Yes, it is.／否定：No, it isn't. It's Tuesday.（isn't ＝ is not）

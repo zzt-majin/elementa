@@ -121,6 +121,9 @@ export function leaksIn(questions) {
   }));
   return out;
 }
+/** 題目寫了 freshAnswer：同一份考卷不要再考別題填過的同一個答案（單字少的關卡，2026-12-23） */
+const sameAnswer = (a, b) => (a.freshAnswer || b.freshAnswer) && a.type === '填答' && b.type === '填答'
+  && String(a.answers?.[0] ?? '').toLowerCase() === String(b.answers?.[0] ?? '').toLowerCase();
 /** 出一份考卷時用：fit(q) 回傳可以放進考卷的題目（可能拿掉了錯選項），會露答案就回傳 null */
 function leakGuard(minOptions = 3) {
   const placed = [];
@@ -128,7 +131,7 @@ function leakGuard(minOptions = 3) {
   return {
     placed,
     fit(q) {
-      for (const p of placed) if (revealsChoice(p, q) || revealsChoice(q, p)) return null;
+      for (const p of placed) if (sameAnswer(p, q) || revealsChoice(p, q) || revealsChoice(q, p)) return null;
       const mine = new Set();
       for (const p of placed) for (const sec of secretsOf(p)) {
         const e = exposure(q, sec);
@@ -211,9 +214,9 @@ export const makeCount = (make) => parseMake(make).reduce((s, x) => s + x.count,
 
 /**
  * 出一題放得進這份考卷的題目：不重複、不露出別題的答案（leakGuard）。
- * 試 40 次都不行（題庫太小，例如一星期只有 7 天），就只求不重複，避免出不了題。
+ * 試 120 次都不行（題庫太小，例如一星期只有 7 天；2026-12-23 從 40 次改多，單字少的關卡才排得出來），就只求不重複，避免出不了題。
  */
-function pickFit(make, seen, guard, tries = 40) {
+function pickFit(make, seen, guard, tries = 120) {
   let first = null;
   for (let t = 0; t < tries; t++) {
     const q = make();

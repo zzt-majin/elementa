@@ -43,8 +43,9 @@ function choice(rng, right, wrongs, max = 4) {
   return rng.shuffle([{ text: right, correct: true }, ...rng.shuffle(ws).slice(0, max - 1).map((t) => ({ text: t, correct: false }))]);
 }
 
-/** 字數提示：flew a kite → f _ _ _　a　k _ _ _（兩個字母以下的字直接給） */
+/** 字數提示：flew a kite → f _ _ _　a　k _ _ _（兩個字母以下的字直接給；整個答案就是兩個字母的 PE 要藏起來 → P _） */
 export function letterHint(en) {
+  if (en.length === 2) return en[0] + ' _';
   return en.split(' ').map((w) => (w.length <= 2 ? w : w[0] + ' _'.repeat(w.length - 1))).join('　　');
 }
 
@@ -458,6 +459,34 @@ export const ENGLISH_TYPES = {
       text: '聽寫：按「🔊 聽」，寫出聽到的英文。',
       answers: [it.cols[0]],
       tip: it.cols[0] + '（' + it.cols[1] + '）',
+    };
+  },
+
+  /** 單字填進句子（2026-12-23）：教材檔 fill 段寫「句子（___ 是空格）| 單字從哪一段抽」，給中文和字數提示 */
+  'en-word-fill'(rng, cfg) {
+    const bank = need(cfg);
+    const tpl = rng.pick(items(bank, 'fill'));
+    const it = rng.pick(items(bank, tpl.cols[1]));
+    const line = tidy(fillT(tpl.cols[0], scene(rng, bank).v));
+    return {
+      type: '填答', lang: 'en', speech: '', freshAnswer: true,
+      text: '看中文，把英文填進句子裡：\n' + line + '（' + it.cols[1] + '）\n' + letterHint(it.cols[0])
+        + '\n✏️ 只要寫空格裡的英文，提示裡已經給的字母也要寫（一條底線是一個字母）。',
+      answers: [it.cols[0]],
+      tip: line.replace('___', it.cols[0]) + '　' + it.cols[1] + ' ＝ ' + it.cols[0] + '。' + (it.opts.tip || ''),
+    };
+  },
+
+  /** 聽單字拼字（2026-12-23）：只唸一個單字，給字數提示；單字從教材檔 fill 段用到的那幾段抽 */
+  'en-word-listen'(rng, cfg) {
+    const bank = need(cfg);
+    const keys = [...new Set(items(bank, 'fill').map((x) => x.cols[1]))];
+    const it = rng.pick(keys.flatMap((k) => items(bank, k)));
+    return {
+      type: '填答', lang: 'en', speech: it.cols[0], speechOnly: true, freshAnswer: true,
+      text: '聽一聽，拼拼看：按「🔊 聽」，寫出聽到的英文。\n' + letterHint(it.cols[0]),
+      answers: [it.cols[0]],
+      tip: it.cols[0] + '（' + it.cols[1] + '）。' + (it.opts.tip || ''),
     };
   },
 

@@ -11,6 +11,6 @@ why: 看圖認出 8 個科目，Chinese、English 字首要大寫，PE 兩個字
 minutes: 8
 order: 1
 bank: mei-4a-en-u4
-make: en-pic-spell*5, en-pic-choose*3
+make: en-pic-spell*2, en-word-fill*2, en-word-listen*1, en-pic-choose*3
 cards: subjects, extras
 ---

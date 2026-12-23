@@ -11,6 +11,6 @@ why: 看圖說出 a bag of、a box of、a piece of、a bowl of、a plate of、a 
 minutes: 7
 order: 1
 bank: jie-6a-en-u3
-make: en-pic-spell*5, en-pic-choose*3
+make: en-pic-spell*2, en-word-fill*2, en-word-listen*1, en-pic-choose*3
 cards: quantities, extras
 ---

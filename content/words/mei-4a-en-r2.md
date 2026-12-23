@@ -59,6 +59,14 @@ subject: 英語
 - Do you have {subject} class on {day2}? | No, I don't. | ctx=（功課表：{subjectZh}課在{dayZh}。） | wrong=Yes, I do. ;; No, it isn't. ;; Yes, it is. | tip={subjectZh}課在{dayZh}，不在{day2Zh}，回答 No, I don't.
 - Today is {day}. Do you have {subject} class today? | Yes, I do. | ctx=（功課表：{dayZh}有{subjectZh}課。） | wrong=No, I don't. ;; Yes, it is. ;; It's {day}. | tip=今天是{dayZh}，功課表上{dayZh}有{subjectZh}課，回答 Yes, I do.
 
+## fill 單字填空（句子，___ 是空格 | 單字從哪一段抽）：看中文填單字、聽單字拼字用
+- Today is ___. | days
+- I have {subject} class on ___. | days
+- It's ___ today. | days
+- My favorite subject is ___. | subjects
+- I have ___ class on {day}. | subjects
+- Do you have ___ class today? | subjects
+
 ## sentences 句型和文法（英文 | 中文 | 說明）：只放學習卡
 - What day is today? It's Monday. | 今天星期幾？今天星期一。 | 問星期幾不能用 Yes／No 回答。
 - Is it Saturday today? No, it isn't. It's Friday. | 今天星期六嗎？不是，今天星期五。 | is 問、is 答（isn't ＝ is not）。

@@ -44,17 +44,18 @@ for (const it of [...bank.sections.places.items, ...bank.sections.activities.ite
 test('字數提示', () => {
   eq(letterHint('flew a kite'), 'f _ _ _　　a　　k _ _ _');
   eq(letterHint('night market'), 'n _ _ _ _　　m _ _ _ _ _');
+  eq(letterHint('PE'), 'P _', '兩個字母的答案不能直接給');
 });
 
 const EN_ALL = typeNames().filter((t) => t.startsWith('en-'));
-test('英語題型有 24 種', () => eq(EN_ALL.length, 24));
+test('英語題型有 26 種', () => eq(EN_ALL.length, 26));
 // 姐姐六上 Unit 1 用的 8 種；妹妹四上 Unit 1 / Unit 2 / Review 1 / Unit 3 的另外測
 const MEI_TYPES = ['en-pic-spell', 'en-pic-choose', 'en-do-does', 'en-pattern-choose', 'en-long-e', 'en-dictation', 'en-tiles'];
 const EN = EN_ALL.filter((t) => ![
   'en-do-does', 'en-long-e', 'en-tiles',
   'en-how-many', 'en-long-i', 'en-vowel-mix', 'en-reading',
   'en-day-spell', 'en-day-choose', 'en-proper-noun', 'en-long-o',
-  'en-long-u', 'en-possessive', 'en-quantity', 'en-silent', 'en-date',
+  'en-long-u', 'en-possessive', 'en-quantity', 'en-silent', 'en-date', 'en-word-fill', 'en-word-listen',
 ].includes(t));
 
 const N = 1500;
@@ -867,6 +868,47 @@ test('姐姐 Review 2 學習卡', () => {
 const { levels: raw } = await loadLevels(root + 'content/levels', read);
 const en = raw.filter((l) => l.meta.subject === '英語');
 const { banks, errors } = await loadBanks(en, root + 'content/words', read);
+// ---------- 單字關的新題型：單字填進句子、聽單字拼字（2026-12-23） ----------
+{
+  const { loadBanks } = await import('../engine/words.js');
+  const WORD_LEVELS = ['mei-4a-en-u3-01', 'mei-4a-en-u4-01', 'mei-4a-en-r2-01', 'jie-6a-en-u3-01'];
+  const wl = en.filter((l) => WORD_LEVELS.includes(l.meta.id));
+  const { banks: wb } = await loadBanks(wl, root + 'content/words/', read);
+  test('單字關 4 關都在', () => eq(wl.length, 4));
+  for (const l of wl) {
+    for (const type of ['en-word-fill', 'en-word-listen']) test(l.meta.id + ' ' + type + '：1500 題都合格', () => {
+      const rng = createRng(99);
+      const keys = new Set();
+      for (let i = 0; i < 1500; i++) {
+        const q = generateQuestion(type, rng, { ...enCfg, bank: wb[l.meta.bank] });
+        const bad = checkQuestion(q);
+        if (bad) throw new Error(bad + '：' + q.text);
+        const a = q.answers[0];
+        if (/\{\w+\}|undefined/.test(q.text + q.tip)) throw new Error('有沒換掉的字：' + q.text);
+        if (englishCredit(q, a).credit !== 1) throw new Error('標準答案不是滿分：' + a);
+        if (new RegExp('(^|[^A-Za-z])' + a + '($|[^A-Za-z])', 'i').test(q.text)) throw new Error('題目露出答案：' + q.text);
+        if (type === 'en-word-fill' && (q.text.split('___').length !== 2 || !q.tip.includes(a))) throw new Error('空格不對：' + q.text);
+        if (type === 'en-word-listen' && !(q.speechOnly && q.speech === a)) throw new Error('唸的字不對');
+        keys.add(q.text + a);
+      }
+      ok(keys.size >= 7, '題目太少種：' + keys.size);
+    });
+    test(l.meta.id + '：同一份考卷填的字都不一樣，重寫 5 份以上才重複', () => {
+      const all = new Set();
+      let n = 0;
+      for (let k = 0; k < 40; k++) {
+        const { questions } = materialize(l, { seed: 31 + k * 7, cfg: { ...enCfg, banks: wb } });
+        n = questions.length;
+        const typed = questions.filter((q) => q.type === '填答').map((q) => q.answers[0]);
+        const news = questions.filter((q) => q.freshAnswer).map((q) => q.answers[0]);
+        for (const a of news) eq(typed.filter((x) => x === a).length, 1, '同一個字考兩次：' + a);
+        for (const q of questions) all.add(q.text + (q.image || '') + q.speech);
+      }
+      ok(all.size >= n * 5, '只有 ' + all.size + ' 種');
+    });
+  }
+}
+
 test('英語關卡都讀得到教材檔（姐姐 24 關、妹妹 34 關）', () => {
   eq(en.filter((l) => l.meta.kid === '姐姐').length, 24);
   eq(en.filter((l) => l.meta.kid === '妹妹').length, 34);

@@ -78,6 +78,13 @@ subject: 英語
 - I have {subject} class on {day}. | 我{dayZh}有{subjectZh}課。
 - I like {subject} the best. | 我最喜歡{subjectZh}。
 
+## fill 單字填空（句子，___ 是空格 | 單字從哪一段抽）：看中文填單字、聽單字拼字用
+- My favorite subject is ___. | subjects
+- I like ___ the best. | subjects
+- I have ___ class on {day}. | subjects
+- Do you have ___ class today? | subjects
+- We have ___ class on {day}. | subjects
+
 ## sentences 句型和文法（英文 | 中文 | 說明）：只放學習卡
 - What's your favorite subject? | 你最喜歡的科目是什麼？ | 回答：My favorite subject is English.（your 問、my 答）
 - What's his favorite subject? | 他最喜歡的科目是什麼？ | 回答：His favorite subject is science.（男生用 his）

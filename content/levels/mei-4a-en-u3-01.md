@@ -11,6 +11,6 @@ why: 記熟 Sunday 到 Saturday 的縮寫和拼法（特別注意 Wed-nes-day �
 minutes: 7
 order: 1
 bank: mei-4a-en-u3
-make: en-day-spell*4, en-day-choose*3
+make: en-day-spell*2, en-word-fill*1, en-word-listen*1, en-day-choose*3
 cards: days, extras
 ---

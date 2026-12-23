@@ -11,6 +11,6 @@ why: 看圖選科目、看中文和縮寫拼出星期，星期和語言字首都
 minutes: 7
 order: 1
 bank: mei-4a-en-r2
-make: en-pic-choose*4, en-day-spell*4
+make: en-day-spell*2, en-word-fill*1, en-word-listen*1, en-pic-choose*4
 cards: subjects, days
 ---

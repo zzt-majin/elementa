@@ -106,6 +106,13 @@ subject: 英語
 - They'd like {sn} {sc} of {sfood}. | 他們想要{snZh}{scZh}{sfoodZh}。
 - What would {who} like to drink? | {whoZh}想喝什麼？
 
+## fill 單字填空（句子，___ 是空格 | 單字從哪一段抽）：看中文填單字、聽單字拼字用
+- I'd like ___. | quantities
+- Can I have ___, please? | quantities
+- We'd like ___. | quantities
+- There is ___ on the table. | quantities
+- My mom would like ___. | quantities
+
 ## sentences 句型和文法（英文 | 中文 | 說明）：只放學習卡
 - What would you like to eat? | 你想吃什麼？ | would like ＝ 想要（比 want 有禮貌）
 - What would you like to drink? | 你想喝什麼？ | eat 吃、drink 喝，回答時吃的和喝的不要搞錯
