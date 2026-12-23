@@ -837,6 +837,7 @@ export function createPlayMode(ctx) {
       if (state.wait > 0) state.wait -= dt;
       if (state.kind === 'slide' || state.kind === 'zipline' || state.ride) state.waveT = (state.waveT || 0) + dt;
       if (state.ride) rides.update(state, dt);
+      if (state.fun) fun.update(state, dt);
       const moved = stepPath(dt);
       if (!moved && state?.kind === 'swing') stepSwing(dt, t);
       if (!moved && state?.kind === 'read') stepRead(dt);
@@ -992,7 +993,7 @@ export function createPlayMode(ctx) {
       if (state.kind === 'slide') return { ...base, n: state.n, wait: state.wait || 0, camYaw: state.cam?.yaw ?? null, face: state.info.rect.a || 0 };
       if (state.kind === 'read') return { ...base, cam: state.camView, page: state.s?.page || 0, flip: !!state.s?.flip, hold: state.hold };
       if (state.kind === 'carousel' || state.kind === 'ferris') return { ...base, seatIdx: state.seatIdx, wide: !!state.wide, speed: state.ride?.speedMult?.() || 1 };
-      if (state.fun) return { ...base, furn: state.fun, act: state.act, cam: state.camView, t: state.t, k: state.k };
+      if (state.fun) return { ...base, furn: state.fun, act: state.act || '', cam: state.camView, t: state.t, k: state.k ?? state.u };
       if (state.ride) return { ...base, cam: state.camView, sit: state.sit, link: state.z.link.k?.() };
       return { ...base, hang: !!state.hang, len: state.z.len, to: state.z.toName, camYaw: state.cam?.yaw ?? null };
     },

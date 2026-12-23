@@ -9,6 +9,7 @@ import { mergeStatic, freeMerged } from './merge.js';
 import { makeBook } from './room3d.js';
 import { DESK_GEO } from '../engine/reading.js';
 import { FUN_GEO } from '../engine/home-fun.js';
+import { kitchenGeo } from '../engine/cook.js';
 
 const TAU = Math.PI * 2;
 const V2 = (x, y) => new THREE.Vector2(x, y);
@@ -25,7 +26,7 @@ function kit(style, colors) {
   const rough = (k) => (k === 'b' ? 0.95 : style === 'candy' ? 0.35 : gold(k) ? 0.32 : style === 'ocean' && k === 'g' ? 0.2 : 0.65);
   const mat = (k, extra) => smoothMat(pal[k] || k, { roughness: rough(k), metalness: gold(k) ? 0.45 : k === 'metal' ? 0.4 : 0, ...extra });
   const R = { country: 0.015, palace: 0.045, simple: 0.02, ocean: 0.06, candy: 0.1 }[style] ?? 0.02;
-  const G = new THREE.Group();
+  let G = new THREE.Group();
   const add = (geo, m, x, y, z, extra) => {
     const o = new THREE.Mesh(geo, mat(m, extra));
     o.position.set(x, y, z);
@@ -179,7 +180,17 @@ function kit(style, colors) {
       box(w - 0.1, 0.09, t, 'a', x, y + h * 0.9, z);
     }
   };
-  return { G, style, pal, add, box, cyl, ball, lathe, leg, legs, knob, trim, back, shell, swirl };
+  /** 會動的一塊（取名字才不會被合併）：fn 裡面做的零件都放進去 */
+  const into = (name, x, y, z, fn) => {
+    const main = G;
+    G = new THREE.Group();
+    G.name = name;
+    G.position.set(x, y, z);
+    main.add(G);
+    fn();
+    G = main;
+  };
+  return { G, into, style, pal, add, box, cyl, ball, lathe, leg, legs, knob, trim, back, shell, swirl };
 }
 
 const MAKE = {
@@ -258,26 +269,28 @@ const MAKE = {
     k.lathe([[0, 0], [0.05, 0], [0.07, 0.07], [0.035, 0.15], [0.045, 0.19]], 'd', tw * 0.2, 0.455, 0);
     for (const [x, y, c] of [[0, 0.27, 'b'], [-0.06, 0.23, 'g'], [0.06, 0.23, 'b']]) k.ball(0.05, c, tw * 0.2 + x, 0.455 + y, 0);
   },
+  /** 廚房：尺寸照 engine/cook.js 的 kitchenGeo，冰箱門會開（fridge-door）、裡面有一排蛋（fridge-egg 是拿走的那一顆） */
   kitchen(k, w, d) {
     const simple = k.style === 'simple';
-    const kw = w * 0.96, kd = d * 0.7, kz = -d / 2 + kd / 2;
-    const fw = 0.75, cw = kw - fw - 0.05, cx = -kw / 2 + cw / 2, y = 0.1; // fw：冰箱寬
+    const geo = kitchenGeo({ w, d });
+    const { kd, kz, cw, cx, front } = geo;
+    const y = 0.1;
     k.legs(y, cw - 0.2, kd - 0.2, 0.9, cx, kz);
     k.box(cw, 0.76, kd, 'a', cx, y + 0.38, kz);
-    k.box(cw + 0.05, 0.06, kd + 0.05, simple ? 'd' : 'w', cx, 0.88, kz, 0.02); // 檯面
-    k.trim(cw, cx, 0.84, kz + kd / 2 + 0.02);
+    k.box(cw + 0.05, 0.06, kd + 0.05, simple ? 'd' : 'w', cx, geo.top - 0.03, kz, 0.02); // 檯面
+    k.trim(cw, cx, 0.84, front + 0.02);
     for (let i = 0; i < 3; i++) {
       const x = cx - cw / 2 + (cw / 3) * (i + 0.5);
-      k.box(cw / 3 - 0.07, 0.58, 0.035, simple ? 'a' : 'b', x, y + 0.36, kz + kd / 2 + 0.005, 0.015);
-      k.knob(x + (simple ? 0 : cw / 6 - 0.12), y + 0.56, kz + kd / 2 + 0.03);
+      k.box(cw / 3 - 0.07, 0.58, 0.035, simple ? 'a' : 'b', x, y + 0.36, front + 0.005, 0.015);
+      k.knob(x + (simple ? 0 : cw / 6 - 0.12), y + 0.56, front + 0.03);
     }
     // 水槽、爐子、鍋子
     k.box(0.5, 0.03, 0.36, 'metal', cx - cw * 0.25, 0.905, kz, 0.01);
     k.box(0.4, 0.02, 0.27, 'water', cx - cw * 0.25, 0.918, kz, 0.008);
     k.cyl(0.014, 0.014, 0.22, 'metal', cx - cw * 0.25, 1.0, kz - 0.2);
-    for (const s of [0.12, 0.38]) k.cyl(0.1, 0.1, 0.025, 'black', cx + cw * s, 0.92, kz);
-    k.cyl(0.12, 0.1, 0.11, 'd', cx + cw * 0.12, 0.99, kz);
-    k.cyl(0.125, 0.125, 0.02, 'g', cx + cw * 0.12, 1.055, kz);
+    for (const q of [geo.pot, geo.stove]) k.cyl(0.1, 0.1, 0.025, 'black', q.x, 0.92, q.z);
+    k.cyl(0.12, 0.1, 0.11, 'd', geo.pot.x, 0.99, geo.pot.z);
+    k.cyl(0.125, 0.125, 0.02, 'g', geo.pot.x, 1.055, geo.pot.z);
     // 上面的吊櫃
     k.box(cw, 0.55, 0.34, 'a', cx, 1.75, -d / 2 + 0.17);
     for (let i = 0; i < 3; i++) {
@@ -286,14 +299,35 @@ const MAKE = {
       k.knob(x, 1.62, -d / 2 + 0.375);
     }
     k.trim(cw, cx, 2.03, -d / 2 + 0.33);
-    // 冰箱
-    const fx = kw / 2 - fw / 2, front = kz + kd / 2;
-    k.box(fw, 1.78, kd, simple ? 'b' : 'a', fx, 0.95, kz, k.style === 'candy' ? 0.12 : 0.05);
-    k.box(fw - 0.04, 0.02, 0.02, 'd', fx, 1.22, front + 0.005, 0.004);
-    for (const yy of [1.5, 0.95]) k.box(0.04, 0.3, 0.05, 'g', fx + fw / 2 - 0.13, yy, front + 0.03, 0.018);
+    // 冰箱：五片板子圍起來，裡面有架子和吃的
+    const F = geo.fridge;
+    const fx = F.x, fw = F.w, body = simple ? 'b' : 'a', y0 = F.y - F.h / 2, y1 = F.y + F.h / 2, zc = kz - 0.03, dd = kd - 0.06;
+    for (const s of [1, -1]) k.box(0.05, F.h, dd, body, fx + s * (fw / 2 - 0.025), F.y, zc, 0.012);
+    for (const yy of [y0 + 0.03, y1 - 0.03]) k.box(fw, 0.06, dd, body, fx, yy, zc, 0.012);
+    k.box(fw - 0.02, F.h - 0.02, 0.05, '#eef8ff', fx, F.y, -d / 2 + 0.025);
+    for (const yy of [0.5, 0.85, 1.22, 1.55]) k.box(fw - 0.1, 0.025, dd - 0.06, '#d4ecf7', fx, yy, zc);
+    const fz = geo.egg.z;
+    for (let i = 1; i < 5; i++) k.ball(0.05, '#fff1dc', geo.egg.x + i * 0.1, geo.egg.y, fz).scale.y = 1.25;
+    k.cyl(0.05, 0.05, 0.24, 'w', fx - 0.2, 0.985, fz - 0.06);
+    k.cyl(0.05, 0.05, 0.24, '#8ecbf0', fx - 0.07, 0.985, fz - 0.06);
+    k.ball(0.09, '#ef5350', fx + 0.14, 0.95, fz - 0.06);
+    k.ball(0.09, '#8bc34a', fx + 0.2, 0.6, fz - 0.08);
+    k.ball(0.09, '#ffa726', fx - 0.02, 0.6, fz - 0.06);
+    k.ball(0.09, '#8bc34a', fx - 0.2, 0.6, fz - 0.1);
+    k.cyl(0.12, 0.12, 0.09, '#ffd166', fx - 0.1, 1.607, fz - 0.12);
+    k.box(0.2, 0.1, 0.14, '#ffb3cb', fx + 0.17, 1.612, fz - 0.1);
+    const egg = k.ball(0.05, '#fff1dc', geo.egg.x, geo.egg.y, fz);
+    egg.scale.y = 1.25;
+    egg.name = 'fridge-egg';
+    // 冰箱門：右邊是鉸鏈，把手在左邊
+    k.into('fridge-door', F.hinge, 0, front, () => {
+      k.box(fw, F.h, 0.06, body, -fw / 2, F.y, -0.028, k.style === 'candy' ? 0.028 : 0.02);
+      k.box(fw - 0.04, 0.02, 0.02, 'd', -fw / 2, 1.22, 0.005, 0.004);
+      for (const yy of [1.5, 0.95]) k.box(0.04, 0.3, 0.05, 'g', F.handle - F.hinge, yy, 0.03, 0.018);
+      if (k.style === 'ocean') k.shell(0.17, 'g', -fw / 2 + 0.05, 1.4, 0.03, 0.05);
+      if (k.style === 'candy') k.swirl(0.14, -fw / 2 + 0.08, 1.52, 0.02);
+    });
     if (k.style === 'palace') k.back(fw * 0.7, 0.22, 0.05, fx, 1.82, kz + 0.1);
-    if (k.style === 'ocean') k.shell(0.17, 'g', fx - 0.05, 1.4, front + 0.03, 0.05);
-    if (k.style === 'candy') k.swirl(0.14, fx - 0.08, 1.52, front + 0.02);
   },
   bath(k, w, d) {
     k.box(w * 0.97, 0.04, d * 0.97, 'b', 0, 0.02, 0, 0.004); // 地墊：比地板高一點，才不會閃
@@ -342,6 +376,7 @@ export function makeFurniture(code, look, size = { w: 1, d: 1 }) {
   }
   g.userData.furniture = code;
   g.userData.look = look?.code || '';
+  g.userData.colors = c;
   return g;
 }
 

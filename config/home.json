@@ -40,6 +40,17 @@
         "wave": { "main": { "turn": 24, "distance": 3.9, "height": 0.9, "y": 1.15, "z": 0.3 }, "face": { "turn": 0, "distance": 1.9, "height": 0.2 } }
       },
       "top": { "turn": 0, "distance": 0.8, "height": 6, "y": 0.6 }
+    },
+    "_cook說明": "廚房煎蛋（2026-12-23，engine/cook.js）：每一步幾秒：open 開冰箱、take 拿蛋、carry 走到爐子、crack 打蛋、fry 煎蛋、plate 放到盤子、turn 轉過來、bites 吃幾口（最多 4）× bite 一口幾秒、yum 開心的特寫。cams：fridge 冰箱、stove 爐子、eat 吃、yum 特寫、all 看整個廚房（turn 從廚房正面往右轉幾度，負的是左邊；x／y／z 看廚房的哪裡）。",
+    "cook": {
+      "open": 1.0, "take": 1.2, "carry": 0.9, "crack": 2.6, "fry": 5, "plate": 1.8, "turn": 0.8, "bites": 4, "bite": 1.5, "yum": 4,
+      "cams": {
+        "fridge": { "turn": 9, "distance": 3, "height": 0.55, "x": 1.25, "y": 1.0, "z": 0.3 },
+        "stove": { "turn": -66, "distance": 2.3, "height": 0.6, "x": 0.62, "y": 1.08, "z": 0.2 },
+        "eat": { "turn": 8, "distance": 2.7, "height": 0.35, "x": 0.76, "y": 1.08, "z": 0.8 },
+        "yum": { "turn": 0, "distance": 2, "height": 0.1, "x": 0.76, "y": 1.35, "z": 0.8 },
+        "all": { "turn": 0, "distance": 4.6, "height": 1.4, "x": 0.4, "y": 1.1, "z": 0.2 }
+      }
     }
   },
   "furniture": {

@@ -1,11 +1,12 @@
 // world/sit-skirt.js
 // 坐著的時候裙子怎麼擺（2026-12-23 家長：裙子穿透桌子）。
 // 裙襬往前翻，再把每一個點壓到大腿上、從桌面底下過去；規則（多高）在 engine/reading.js 的 lapX、lapY。
-// 躺下、滾、側躺也用同一套（2026-12-23，engine/home-fun.js 的 lieSkirt）：bendSkirt(小公主, 0～1, 'back'／'round'／'side')。
+// 躺下、滾、側躺也用同一套（2026-12-23，engine/home-fun.js 的 lieSkirt）：bendSkirt(小公主, 0～1, 'back'／'round'／'side')；站在櫃子前面是 'front'（engine/cook.js）。
 // 壓的是複製出來的形狀，站起來就換回原本的，所以每一套裙子都能用，也不會弄壞造型室的衣服。
 import * as THREE from 'three';
 import { lapX, lapY } from '../engine/reading.js';
 import { lieSkirt } from '../engine/home-fun.js';
+import { frontSkirt } from '../engine/cook.js';
 
 const TILT = -0.62;
 const saved = new WeakMap(); // 裙子 → { k, list: [{ mesh, geo（原本的）, bent, p0, p1, n0, n1 }] }
@@ -32,7 +33,7 @@ function bend(skirt, group, mode) {
     let moved = false;
     for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i).applyMatrix4(m);
-      const [x, y, z2] = mode === 'sit' ? [lapX(v.z, v.x), lapY(v.z, v.y), v.z] : lieSkirt(mode, v.x, v.y, v.z);
+      const [x, y, z2] = mode === 'sit' ? [lapX(v.z, v.x), lapY(v.z, v.y), v.z] : mode === 'front' ? [v.x, v.y, frontSkirt(v.z)] : lieSkirt(mode, v.x, v.y, v.z);
       if (y !== v.y || x !== v.x || z2 !== v.z) moved = true;
       v.set(x, y, z2);
       v.applyMatrix4(back).toArray(p1, i * 3);

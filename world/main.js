@@ -59,7 +59,8 @@ import { drinkPanel } from './vending-ui.js';
 import { playRules, playRecord, bestRecord, playsOf } from '../engine/playground.js';
 import { createPlayMode, toWorld } from './play-mode.js';
 import { readRules, readSpots } from '../engine/reading.js'; // 坐在書桌看書（2026-12-23）
-import { funRules, funSpots, FUN_ACTS } from '../engine/home-fun.js'; // 床、沙發可以玩（2026-12-23）
+import { funRules, funSpots, FUN_FURN } from '../engine/home-fun.js'; // 床、沙發、廚房可以玩（2026-12-23）
+import { cookRules } from '../engine/cook.js';
 import { createCraftMode } from './craft-mode.js';
 import { createRoomMode } from './room-mode.js'; // 小木屋房間放家具（2026-12-16）
 import { makeRoom, ROOM_TOP } from './room3d.js';
@@ -2665,9 +2666,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 床、沙發旁邊按空白鍵的地方：四邊站得下的都可以 */
   function funDoors(obstacles) {
-    return Object.keys(FUN_ACTS).flatMap((code) => {
+    return Object.entries(FUN_FURN).flatMap(([code, o]) => {
       const d = furnOf(code);
-      return d ? funSpots(d.size).map(([x, z]) => ({ ...toWorld(d.rect, x, 0, z), kind: 'fun', furn: code, id: 'fun-' + code, reach: 0.75 })).filter((p) => roomFits(p, obstacles)) : [];
+      return d ? funSpots(d.size, o).map(([x, z]) => ({ ...toWorld(d.rect, x, 0, z), kind: 'fun', furn: code, id: 'fun-' + code, reach: 0.75 })).filter((p) => roomFits(p, obstacles)) : [];
     });
   }
   /** 點到哪一樣家具（沒有回傳 ''） */
@@ -5191,6 +5192,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     readText: () => HM().read || {},
     furnOf,
     funRules: funRules(homeConfig?.fun),
+    cookRules: cookRules(homeConfig?.fun?.cook),
     funText: () => HM().fun || {},
     floorY: () => ROOM_TOP,
     roomHalf: () => ({ w: (homeR.room.w * homeR.room.cell) / 2, h: (homeR.room.h * homeR.room.cell) / 2 }),

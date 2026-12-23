@@ -14,6 +14,9 @@ const smooth = (k) => { const q = clamp01(k); return q * q * (3 - 2 * q); };
 /** 家具上可以踩、可以坐的高度（world/furniture.js 照這個做） */
 export const FUN_GEO = { bed: { top: 0.64 }, sofa: { seat: 0.52 } };
 
+/** 可以玩的家具。front：只能從正面按（廚房靠著牆煮東西） */
+export const FUN_FURN = { bed: {}, sofa: {}, kitchen: { front: true } };
+/** 隨機做動作的家具 */
 export const FUN_ACTS = { bed: ['jump', 'angel', 'roll'], sofa: ['lounge', 'jump', 'wave'] };
 const CAM = { turn: 20, distance: 4, height: 1.5, x: 0, y: 1, z: 0 };
 export const FUN_DEFAULTS = {
@@ -55,13 +58,13 @@ export function nextAct(furn, last = '', rand = Math.random) {
 }
 
 /** 可以按空白鍵的地方：家具四邊、每隔 1 公尺一個（家具自己的座標） */
-export function funSpots(size, gap = 0.5) {
+export function funSpots(size, { front = false, gap = 0.5 } = {}) {
   const out = [];
   const nx = Math.max(1, Math.round(size.w));
   const nz = Math.max(1, Math.round(size.d));
   for (let i = 0; i < nx; i++) for (const s of [1, -1]) out.push([-size.w / 2 + (size.w / nx) * (i + 0.5), s * (size.d / 2 + gap)]);
   for (let i = 0; i < nz; i++) for (const s of [1, -1]) out.push([s * (size.w / 2 + gap), -size.d / 2 + (size.d / nz) * (i + 0.5)]);
-  return out;
+  return front ? out.filter(([, z]) => z > size.d / 2) : out;
 }
 
 const REST = () => ({ legL: [0, 0, 0], legR: [0, 0, 0], kneeL: [0.05, 0, 0], kneeR: [0.05, 0, 0], armL: [0, 0, -0.2], armR: [0, 0, 0.2], elbowL: [0, 0, 0], elbowR: [0, 0, 0], head: [0, 0, 0] });

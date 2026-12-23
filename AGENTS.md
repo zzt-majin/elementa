@@ -25,7 +25,7 @@
 - **會動的 3D 零件要取名字**（`obj.name`），沒有名字的會被 `world/merge.js` 合併，見 `docs/畫面變順和小公主的眼睛.md`。
 - **相對路徑**：網站掛在 `/elementa/` 子路徑下，所有資源路徑必須為相對路徑。
 - **免改 Apps Script 原則**：優先借用 `backend/Code.gs` 既有的 10 種建設本 `kind` 與 `key`（`^[a-z0-9-]{1,60}$`），既有前綴表見 `docs/交接_給接手開發者.md` 第 3.1 節。
-- **必跑全套測試（目前 67 支，Node 22 免安裝，全部必過）**：
+- **必跑全套測試（目前 68 支，Node 22 免安裝，全部必過）**：
   - PowerShell 5.1（Windows）：
     ```powershell
     Get-ChildItem tests\*.test.mjs | Sort-Object Name | ForEach-Object { $out = node $_.FullName 2>&1; Write-Output "$($_.Name) [exit=$LASTEXITCODE]: $($out | Select-Object -Last 1)" }
