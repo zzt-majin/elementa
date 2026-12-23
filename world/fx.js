@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 import { noiseTile } from '../engine/look.js';
 
-/** 每一格更新一次，草、水、雲都看這裡（天氣之後也會改 wind） */
-export const fx = { time: { value: 0 }, wind: { value: 1 }, noise: { value: null } };
+/** 每一格更新一次，草、水、雲都看這裡；天氣會改 wind（風）和 dim（海水、島邊的霧多亮） */
+export const fx = { time: { value: 0 }, wind: { value: 1 }, dim: { value: 1 }, noise: { value: null } };
 
 export const canShade = typeof THREE.DataTexture === 'function' && typeof THREE.ShaderMaterial === 'function' && !!THREE.ShaderChunk;
 

@@ -25,6 +25,7 @@ export function createHud(root, text) {
   let enterAction = null;
   let walletAction = null;
   let flashTimer = null;
+  let flashBefore = '';
   if (enterBtn) enterBtn.addEventListener('click', () => enterAction?.());
   if (walletBox) {
     walletBox.addEventListener('click', () => walletAction?.());
@@ -753,7 +754,8 @@ export function createHud(root, text) {
 
     /** 下方提示文字暫時換成一句話（例如「橋蓋好了！」），幾秒後換回來 */
     flash(t, ms = 4000) {
-      const before = hint.textContent;
+      if (!hint.classList.contains('flash')) flashBefore = hint.textContent; // 連續跳兩句時，最後要回到原本的提示，不是前一句
+      const before = flashBefore;
       hint.textContent = t;
       hint.classList.add('flash');
       clearTimeout(flashTimer);

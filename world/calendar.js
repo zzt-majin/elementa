@@ -399,7 +399,7 @@ export function createCalendar(root, host, { text = {}, config = {}, fetchText, 
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeDialog(); }
       if (e.key === 'Tab') {
         // 焦點留在小視窗裡
-        const f = [...box.querySelectorAll('button')];
+        const f = [...box.querySelectorAll('button, select, a[href]')];
         if (!f.length) return;
         const i = f.indexOf(document.activeElement);
         if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }

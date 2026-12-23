@@ -27,7 +27,43 @@ export function moodOf(raw) {
     ambientPower: n01(m.ambientPower, 1.1, 0, 4),
     reflect: n01(m.reflect, 0.4, 0, 2),
     exposure: n01(m.exposure, 1, 0.2, 3),
+    // 天氣和日夜（2026-12-22）：太陽或月亮在哪邊、多明顯，星星、燈、霧
+    sunAt: Array.isArray(m.sunAt) && m.sunAt.length === 3 && m.sunAt.every(Number.isFinite) && m.sunAt[1] > 0 ? [...m.sunAt] : [25, 40, 18],
+    disc: n01(m.disc, 1, 0, 1),
+    moon: n01(m.moon, 0, 0, 1),
+    stars: n01(m.stars, 0, 0, 1),
+    lamps: n01(m.lamps, 0, 0, 1),
+    water: n01(m.water, 1, 0, 1.5),
+    fogNear: n01(m.fogNear, 1, 0.01, 2),
+    fogFar: n01(m.fogFar, 1, 0.05, 2),
   };
+}
+
+const rgb = (hex) => { const v = parseInt(String(hex).slice(1), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
+const hex = (a) => '#' + a.map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('');
+
+/** 顏色變灰一點：t 0 不變、1 全灰（帶一點點藍） */
+export function grey(color, t) {
+  const c = rgb(color);
+  const l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+  return hex([l * 0.97, l, l * 1.04].map((g, i) => c[i] + (g - c[i]) * t));
+}
+
+/** 顏色變暗：k 1 不變、0 全黑 */
+export const shade = (color, k) => hex(rgb(color).map((v) => v * k));
+
+/** 兩種天空中間的樣子（t 0～1），慢慢變天氣用。顏色、數字、方向都一起變；不是數字的照後面那個 */
+export function mixMood(a, b, t) {
+  const out = {};
+  for (const k of Object.keys(b)) {
+    const x = a[k];
+    const y = b[k];
+    if (typeof y === 'number') out[k] = (typeof x === 'number' ? x : y) * (1 - t) + y * t;
+    else if (typeof y === 'string' && y[0] === '#') { const p = rgb(x || y); out[k] = hex(rgb(y).map((v, i) => p[i] + (v - p[i]) * t)); }
+    else if (Array.isArray(y)) out[k] = y.map((v, i) => (x?.[i] ?? v) * (1 - t) + v * t);
+    else out[k] = y;
+  }
+  return out;
 }
 
 export function lookConf(raw) {

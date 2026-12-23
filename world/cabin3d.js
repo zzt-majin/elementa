@@ -7,7 +7,7 @@ import { smoothMat, shadeHex } from './buildings.js';
 
 export const CABIN_COLORS = {
   wall: '#c98a4b', plank: '#a9703a', roof: '#4caf50', roofEdge: '#2e7d32', trim: '#fff3e0',
-  door: '#7b4a26', knob: '#ffd166', glass: '#bfe6ff', porch: '#b98250', post: '#f5e6d3', chimney: '#9e9e9e', step: '#8d6e63', base: '#d7ccc8',
+  door: '#7b4a26', lamp: '#ffc14d', knob: '#ffd166', glass: '#bfe6ff', porch: '#b98250', post: '#f5e6d3', chimney: '#9e9e9e', step: '#8d6e63', base: '#d7ccc8',
 };
 
 function box(w, h, d, mat, x, y, z, shadow = true) {
@@ -53,7 +53,7 @@ export function makeCabin(colors = {}, { w = 8, d = 8 } = {}) {
   door.name = 'cabin-door';
   inner.add(door);
   inner.add(box(0.14, 0.14, 0.08, smoothMat(c.knob, { metalness: 0.4, roughness: 0.3 }), 0.36, 0.3 + 0.95, front + 0.19, false));
-  const glass = smoothMat(c.glass, { roughness: 0.15, metalness: 0.1 });
+  const glass = smoothMat(c.glass, { roughness: 0.15, metalness: 0.1, emissive: c.lamp, emissiveIntensity: 0.02 }); // 晚上會亮（world/scene.js 的 syncLamps）
   for (const x of [-2.1, 2.1]) {
     inner.add(box(1.2, 1.2, 0.1, trim, x, 0.3 + 1.6, front + 0.05));
     inner.add(box(0.95, 0.95, 0.1, glass, x, 0.3 + 1.6, front + 0.09, false));

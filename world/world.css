@@ -188,6 +188,28 @@ body.test-mode .putaway-btn.low { bottom: 122px; }
 .mute-btn svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .mute-btn:hover { background: var(--paper); }
 .clockbox.off .clock-time { color: #9a8a93; }
+.clock-btns { display: flex; gap: 6px; }
+.clock-btns .mute-btn { flex: 1 1 auto; padding: 0 8px; white-space: nowrap; }
+/* 天氣和日夜（2026-12-22，world/weather.js）：按鈕和小卡片 */
+.wx-btn[hidden] { display: none; }
+.wx-icon { font-size: 18px; line-height: 1; }
+.wx-btn.off { background: #f3eef1; color: #7d4d66; }
+.cal-dialog.wx { width: min(440px, 100%); box-shadow: 0 8px 0 #9fd0ee, 0 24px 60px rgba(40, 25, 30, .35); }
+.cal-dialog.wx h2 { color: #1f6fa8; text-align: center; }
+.wx-box { display: flex; flex-direction: column; gap: 12px; }
+.wx-now { margin: 0; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 16px; background: #e8f5fd; font-size: 18px; font-weight: 700; line-height: 1.5; color: #174a6e; }
+.wx-big { font-size: 38px; line-height: 1; }
+.wx-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 8px 12px 8px 16px; border: 2px solid #d9d2d6; border-radius: 16px; background: #fff; color: #3b2a30; font: 500 16px "Noto Sans TC", sans-serif; text-align: left; cursor: pointer; }
+.wx-switch.on { border-color: #4aa3d8; background: #f4fbff; }
+.wx-words { display: flex; flex-direction: column; gap: 2px; }
+.wx-words b { font-size: 18px; }
+.wx-words small { font-size: 14px; color: #6b5d62; }
+.wx-state { flex: none; min-width: 56px; padding: 8px 0; border-radius: 999px; background: #e6e0e3; color: #5c4f55; font-weight: 700; font-size: 17px; text-align: center; }
+.wx-switch.on .wx-state { background: #1f7fbd; color: #fff; }
+.wx-city { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 17px; font-weight: 700; }
+.wx-city select { min-height: 48px; padding: 0 12px; border: 2px solid #4aa3d8; border-radius: 14px; background: #fff; color: #174a6e; font: 700 17px "Noto Sans TC", sans-serif; }
+.wx-from { margin: 0; font-size: 13px; color: #6b5d62; text-align: center; }
+.wx-from a { color: #1f6fa8; }
 @media (max-width: 640px) {
   .clockbox { padding: 4px 4px 6px; border-radius: 16px; }
   .clock-time { min-width: 80px; font-size: 28px; }

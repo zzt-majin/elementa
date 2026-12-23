@@ -10,6 +10,8 @@ import { buildIsland, whatWasHit, walkAreaOf } from './islands.js';
 import { freeMerged } from './merge.js'; // 合併小零件（2026-12-22）
 import { decorSeen } from '../engine/bake.js';
 import { grassShare } from '../engine/look.js';
+import { weatherRules } from '../engine/weather.js'; // 天氣和日夜（2026-12-22）
+import { createWeather } from './weather.js';
 import { createControls } from './controls.js';
 import { makePrincess } from '../avatar/princess.js';
 import { createWalker, screenToGround, nearestDoor, surfaceAt, groundAt as groundUnder, resolve as resolveWalk, seaAhead } from '../avatar/walk.js';
@@ -176,7 +178,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     removeItem: (k) => { if (testMode && testMemStore) testMemStore.removeItem(k); else globalThis.localStorage?.removeItem?.(k); },
   };
 
-  const [subjects, theme, world, text, quizConfig, cardsConfig, mixConfig, gameConfig, economyConfig, familyConfig, musicLoaded, calendarConfig, petsConfig, speechConfig, toysConfig, updatesConfig, gameWorldConfig, salonConfig, skillsConfig, monstersConfig, examConfig, homeConfig] = await Promise.all([
+  const [subjects, theme, world, text, quizConfig, cardsConfig, mixConfig, gameConfig, economyConfig, familyConfig, musicLoaded, calendarConfig, petsConfig, speechConfig, toysConfig, updatesConfig, gameWorldConfig, salonConfig, skillsConfig, monstersConfig, examConfig, homeConfig, weatherConfig] = await Promise.all([
     ...['subjects', 'theme', 'world', 'text'].map((n) => getJSON(configPath + n + '.json')),
     getJSON(configPath + 'quiz.json').catch(() => ({})), // 沒有 quiz.json 就用引擎預設
     getJSON(configPath + 'cards.json').catch(() => ({})), // 沒有 cards.json 就用引擎預設
@@ -196,6 +198,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     getJSON(configPath + 'monsters.json').catch(() => ({})), // 錯題小怪（2026-12-07 模組 B）：幾隻、幾題、章魚的樣子
     getJSON(configPath + 'exam.json').catch(() => ({})), // 期末考倒數和範圍（2026-12-14）
     getJSON(configPath + 'home.json').catch(() => ({})), // 小木屋和房間家具（2026-12-16）
+    getJSON(configPath + 'weather.json').catch(() => ({})), // 天氣和日夜（2026-12-22）
   ]);
   const skillR = skillRules(skillsConfig);
   var examR = examRules(examConfig); // 期末考（2026-12-14，engine/exam.js）
@@ -4708,6 +4711,13 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     .then((src) => { newsList = parseUpdates(src); newsReady = true; setTimeout(checkCelebrate, 0); });
   startGate.addEventListener('click', () => { startGate.hidden = true; music.start(); started = true; checkCelebrate(); }, { once: true });
 
+  // 天氣和日夜（2026-12-22 家長 ok）：右上角「天氣」按鈕，小孩可以自己打開、關掉
+  const weather = createWeather({
+    rules: weatherRules(weatherConfig, world.look?.day), view, store, button: hudRoot.querySelector('#weather'), dialog: calendar.dialog,
+    text: text.weather || {}, flash: (t) => hud.flash(t, 7000), source: weatherConfig?.source || {}, lamps: [islandsGroup, bridgesGroup],
+    ready: () => started && !paused && !calendar.isOpen() && !hud.isOpen() && !playMode?.active(),
+  });
+
   loading.hidden = true;
   hud.setResetView(resetView);
   setMode('walk');
@@ -5076,6 +5086,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     wheelTracks?.update(t);
     rig.update(dt);
     stepDecor();
+    view.setIndoors(offIsland()); // 房間、遊戲世界裡一直是白天
+    weather.step();
     view.update(t, rig.target);
     view.render();
   });
@@ -5239,7 +5251,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   return {
     ...api, openIsland, openBuilding, backToAll, setMode, resetView, mode: () => mode, quiz, cards: cardsUI, race: raceUI, bigTwo: bigTwoUI, boardUI, openBoard, openGameWorldPortal, enterGameWorld, exitGameWorld, openGameWorldRecords, enterTestMode, exitTestMode, testMode: () => testMode, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
     /** 檢查用（自動測試讀小公主在哪、走得到哪些島）；網站本身不用 */
-    debug: { eye: () => ({ want: eyeWant, now: eyeNow }), toggleEye, monsters: () => monView.debug(), arrows: () => monArrowView?.debug() || [], ride: () => ({ on: riding(), active: rideActive, boost: walker.boost, y: princessModel.group.position.y, board: skateView.group.visible }), rideOn, rideOff, battle: () => (lastMonLv ? lastMonLv.questions.map((q) => (q.type === '選擇' ? { pick: q.options.findIndex((o) => o.correct) } : { ans: (q.answers || [])[0] ?? '' , tiles: Array.isArray(q.tiles) })) : null), monsterList, startMonster, refreshMonsters: () => { monRefreshAt = 0; }, focusNow, news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory, openLoginInfo, progressNow,
+    debug: { weather, eye: () => ({ want: eyeWant, now: eyeNow }), toggleEye, monsters: () => monView.debug(), arrows: () => monArrowView?.debug() || [], ride: () => ({ on: riding(), active: rideActive, boost: walker.boost, y: princessModel.group.position.y, board: skateView.group.visible }), rideOn, rideOff, battle: () => (lastMonLv ? lastMonLv.questions.map((q) => (q.type === '選擇' ? { pick: q.options.findIndex((o) => o.correct) } : { ans: (q.answers || [])[0] ?? '' , tiles: Array.isArray(q.tiles) })) : null), monsterList, startMonster, refreshMonsters: () => { monRefreshAt = 0; }, focusNow, news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory, openLoginInfo, progressNow,
       footprints: () => footprints.count(), wheelTracks: () => wheelTracks?.count() || 0, walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,
       pets: () => [...petViews.values()].map((p) => ({ key: p.pet.key, name: p.pet.name, gift: !!p.pet.gift, look: p.look.look, voice: p.look.voice, x: p.walker.x, z: p.walker.z, moving: p.walker.moving, tag: p.tagText, target: !!p.walker.target, size: p.look.size, speed: p.look.speed, body: petBody(p.look), palette: p.pet.palette || 0, color: p.look.colors.body, gather: p.gather?.phase || '', wait: !!p.gather?.fixed, parade: !!p.gather?.parade, slot: p.gather?.parade ? p.gather.slot ?? -1 : -1, cat: p.look.look === 'cat', trick: p.brain.trick ? { name: p.brain.trick.name, t: p.brain.trick.t, dur: p.brain.trick.dur } : null, rotY: p.model.group.rotation.y, heading: p.walker.heading, boost: p.walker.boost })),
       seaPets: () => [...petViews.values()].filter((p) => p.sea).map((p) => ({ key: p.pet.key, name: p.pet.name, species: p.look.species, mode: p.sea.mode, x: p.sea.x, z: p.sea.z, gather: p.gather?.phase || '', wx: p.walker.x, wz: p.walker.z, color: p.look.colors.body, palette: p.pet.palette || 0, y: p.model.group.position.y })),

@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { smoothMat, shadeHex, mixHex, torusGeo, strutMesh, textTexture } from './buildings.js';
 import { mergeStatic } from './merge.js'; // 合併小零件（2026-12-22）
-import { patchMat } from './fx.js';
+import { fx, patchMat } from './fx.js';
 import { shapeFor, edgeK, warpPositions } from '../engine/island-shape.js'; // 島的形狀（2026-12-12）
 
 const TOP = 0.9; // 草地表面的高度（和 islands.js 一樣）
@@ -419,11 +419,13 @@ export function makeMist(def, island, cfg) {
   patchMat(material, 'mist', {
     vertexHead: 'varying vec3 vMist;\nvarying vec3 vMistN;\nvarying float vMistH;',
     vertex: { begin_vertex: 'vMist = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vMistN = normalize( mat3( modelMatrix ) * normal ); vMistH = uv.y;' },
-    fragmentHead: 'varying vec3 vMist;\nvarying vec3 vMistN;\nvarying float vMistH;',
+    uniforms: { fxDim: fx.dim },
+    fragmentHead: 'uniform float fxDim;\nvarying vec3 vMist;\nvarying vec3 vMistN;\nvarying float vMistH;',
     fragment: {
       map_fragment: `
         float face = abs( dot( normalize( ( cameraPosition - vMist ).xz ), normalize( vMistN.xz ) ) );
         float puffs = texture2D( fxNoise, vec2( vMist.x + vMist.z, vMist.y * 1.6 ) * 0.011 + vec2( fxTime * 0.004, 0.0 ) ).r;
+        diffuseColor.rgb *= vec3( fxDim, fxDim, mix( 1.0, fxDim, 0.75 ) );
         diffuseColor.a *= 1.7 * smoothstep( 0.02, 0.5, face ) * smoothstep( 0.0, 0.5, puffs * 1.1 - vMistH * 0.8 + 0.2 );`,
     },
   });

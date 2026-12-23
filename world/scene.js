@@ -1,9 +1,10 @@
 // world/scene.js
 // 天空、海、光線、相機。所有數字從 config/world.json 和 config/theme.json 來。
 import * as THREE from 'three';
-import { lookConf, calmAt, snapTo } from '../engine/look.js'; // 光影、天空（2026-12-22）
+import { lookConf, calmAt, snapTo, mixMood } from '../engine/look.js'; // 光影、天空（2026-12-22）
 import { fx, patchMat, softShadowEdges, canShade } from './fx.js';
 import { makeSky, makeSurroundings } from './sky.js';
+import { makeRain } from './rain.js'; // 雨和風裡的葉子（2026-12-22）
 
 export function createScene(canvas, sceneColors, cfg) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -30,7 +31,8 @@ export function createScene(canvas, sceneColors, cfg) {
   scene.add(ambient);
   const sun = new THREE.DirectionalLight(mood.sun, mood.sunPower);
   // 太陽跟著鏡頭看的地方移動，陰影只畫附近（島很大，整片都畫陰影會太糊、太慢）
-  const SUN = new THREE.Vector3(25, 40, 18);
+  const SUN = new THREE.Vector3(...mood.sunAt);
+  const sunFar = SUN.length(); // 時段不同，方向會變、遠近一樣
   sun.position.copy(SUN);
   sun.castShadow = !!cfg.quality.shadows;
   sun.shadow.mapSize.set(2048, 2048);
@@ -46,12 +48,25 @@ export function createScene(canvas, sceneColors, cfg) {
   const sea = makeSea(sceneColors, cfg.sea, look.sea);
   scene.add(sea.mesh);
 
-  // 天空、周圍的反光、光的顏色：都照 mood（之後天氣和日夜就是換一種 mood）
-  const sky = makeSky(SUN, look.cloudSpeed);
+  // 天空、周圍的反光、光的顏色：都照 mood（天氣和日夜就是換一種 mood，engine/weather.js 的 skyMood）
+  const sky = makeSky(SUN);
   if (sky) scene.add(sky.mesh);
   let around = null;
-  function setMood(next) {
+  let rain = null;
+  /** 陰影的格子對齊用：光從哪邊來，影子圖的左右和上下是哪個方向 */
+  const side = new THREE.Vector3();
+  const upward = new THREE.Vector3();
+  const texel = (half * 2) / 2048;
+  /** 換一種天空。mirror = false：先不重算反光（比較花力氣，慢慢變的時候中間不算） */
+  function setMood(next, mirror = true) {
     mood = next;
+    SUN.set(...mood.sunAt).normalize().multiplyScalar(sunFar);
+    side.set(0, 1, 0).cross(SUN).normalize();
+    upward.copy(SUN).cross(side).normalize();
+    fx.wind.value = mood.wind ?? 1;
+    fx.dim.value = mood.water;
+    sea.setDim(mood.water);
+    rain?.set({ rain: mood.rain, windy: mood.windy, gale: (fx.wind.value - 1.9) / 0.5, light: rainLight(mood) });
     sky?.setMood(mood);
     ambient.color?.set?.(mood.ambientSky);
     ambient.groundColor?.set?.(mood.ambientGround);
@@ -59,19 +74,67 @@ export function createScene(canvas, sceneColors, cfg) {
     sun.color?.set?.(mood.sun);
     sun.intensity = mood.sunPower;
     renderer.toneMappingExposure = mood.exposure;
-    const fresh = makeSurroundings(renderer, mood);
+    const fresh = mirror ? makeSurroundings(renderer, mood) : null;
     if (fresh) {
       scene.environment = fresh.texture;
       scene.environmentIntensity = mood.reflect;
       around?.dispose();
       around = fresh;
     }
-    if (backdrop === 'sea') scene.fog.color?.set?.(mood.horizon);
+    if (backdrop === 'sea') seaFog();
   }
-  // 陰影的格子對齊用：光從哪邊來，影子圖的左右和上下是哪個方向
-  const side = new THREE.Vector3(0, 1, 0).cross(SUN).normalize();
-  const upward = SUN.clone().cross(side).normalize();
-  const texel = (half * 2) / 2048;
+  function seaFog() {
+    scene.fog.color?.set?.(mood.horizon);
+    scene.fog.near = seaFogNear * mood.fogNear;
+    scene.fog.far = seaFogFar * mood.fogFar;
+  }
+  const rainLight = (m) => { const c = parseInt(m.horizon.slice(1), 16); return [c >> 16 & 255, c >> 8 & 255, c & 255].map((v) => Math.min(1, (v / 255) * 0.75 + 0.3)); };
+
+  // ---------- 天氣和日夜（2026-12-22 家長 ok）----------
+  const plainMood = look.mood; // 房間、空中的遊戲世界：永遠是平常的白天
+  let outside = look.mood; // 島上現在該有的天空
+  let fade = null; // { from, to, t, sec, mirrored }
+  let indoors = false;
+  let thunder = null; // t => 打雷時多亮幾成
+  let lampRoots = [];
+  let lampDone = 0;
+  let lampAt = 0;
+  /** 窗戶和燈籠：晚上比較亮。橋和房子會重蓋，所以晚上每 2 秒再看一次有沒有新的 */
+  function syncLamps(t) {
+    const want = mood.lamps || 0;
+    if (Math.abs(want - lampDone) < 0.02 && (want === 0 || t < lampAt)) return;
+    lampDone = want;
+    lampAt = t + 2;
+    for (const root of lampRoots) {
+      root.traverse((o) => {
+        const m = o.material;
+        if (!m?.emissive || !(m.emissiveIntensity > 0) || !(m.emissive.r + m.emissive.g + m.emissive.b > 0)) return;
+        m.userData.glow0 ??= m.emissiveIntensity; // 白天本來多亮（合併、複製材質時會一起帶過去）
+        m.emissiveIntensity = m.userData.glow0 + want * 0.9;
+      });
+    }
+  }
+  function useMood(next, sec = 0) {
+    outside = next;
+    if (indoors) return;
+    if (!(sec > 0)) { fade = null; setMood(next); return; }
+    fade = { from: mood, to: next, t: 0, sec, mirrored: false };
+  }
+  function stepMood(t, dt) {
+    if (fade) {
+      fade.t += dt / fade.sec;
+      const done = fade.t >= 1;
+      const k = Math.min(1, fade.t);
+      const mirror = done || (!fade.mirrored && k > 0.5);
+      if (mirror) fade.mirrored = true;
+      setMood(done ? fade.to : mixMood(fade.from, fade.to, k * k * (3 - 2 * k)), mirror);
+      if (done) fade = null;
+    }
+    const f = mood.thunder && thunder && !indoors ? thunder(t) : 0;
+    renderer.toneMappingExposure = mood.exposure * (1 + f);
+    sky?.step(dt * look.cloudSpeed * (1 + (fx.wind.value - 1) * 1.2), f);
+    syncLamps(t);
+  }
 
   let backdrop = 'sea';
   function setBackdrop(mode = 'sea') {
@@ -81,9 +144,7 @@ export function createScene(canvas, sceneColors, cfg) {
     if (sky) sky.mesh.visible = !isSky;
     scene.background = isSky ? cloudSky : seaSky;
     if (scene.fog) {
-      scene.fog.color?.set?.(isSky ? '#e4f4ff' : mood.horizon);
-      scene.fog.near = isSky ? 62 : seaFogNear;
-      scene.fog.far = isSky ? 155 : seaFogFar;
+      if (isSky) { scene.fog.color?.set?.('#e4f4ff'); scene.fog.near = 62; scene.fog.far = 155; } else seaFog();
     }
   }
 
@@ -97,14 +158,34 @@ export function createScene(canvas, sceneColors, cfg) {
   window.addEventListener('resize', resize);
   resize();
   setMood(mood);
+  let last = 0;
 
   return {
-    renderer, scene, camera, resize, setBackdrop, setMood, look,
+    renderer, scene, camera, resize, setBackdrop, look,
+    /** 島上換一種天空，sec 秒慢慢變（0 = 馬上）；mood 是 skyMood 或 moodOf 算好的 */
+    setMood: useMood,
+    /** 天氣要用的東西：rain { drops, leaves }、flash(t) 打雷多亮幾成、lamps 有窗戶和燈籠的群組 */
+    setWeather({ rain: bits, flash = null, lamps = [] }) {
+      thunder = flash;
+      lampRoots = lamps;
+      rain = rain || makeRain(bits);
+      if (rain) scene.add(rain.group);
+    },
+    /** 進房間或遊戲世界：用平常的白天；出來再換回島上的天空 */
+    setIndoors(on) {
+      if (on === indoors) return;
+      indoors = on;
+      fade = null;
+      setMood(on ? plainMood : outside);
+    },
+    mood: () => mood,
     /** 島在哪裡：[{ x, z, r }]，島旁邊的浪比較小 */
     setIslands: (list) => sea.setIslands(list),
     /** focus：鏡頭看的地方（太陽和陰影跟過去） */
     update(t, focus) {
       fx.time.value = t;
+      stepMood(t, Math.min(0.5, Math.max(0, t - last)));
+      last = t;
       if (backdrop === 'sea') sea.update(t);
       if (focus) {
         // 照影子圖的格子一格一格移動，走路時影子的邊邊才不會抖
@@ -240,15 +321,15 @@ function makeSea(colors, cfg, look) {
   });
   // 水波和深深淺淺的藍（2026-12-22）：兩層花紋往不同方向流，太陽照到的地方會亮
   patchMat(material, 'sea', {
-    uniforms: { ripple: { value: look.ripple }, seaDeep: { value: new THREE.Color(colors.seaDeep) } },
+    uniforms: { fxDim: fx.dim, ripple: { value: look.ripple }, seaDeep: { value: new THREE.Color(colors.seaDeep) } },
     vertexHead: 'varying vec3 vSea;',
     vertex: { begin_vertex: 'vSea = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;' },
-    fragmentHead: 'varying vec3 vSea;\nuniform float ripple;\nuniform vec3 seaDeep;',
+    fragmentHead: 'varying vec3 vSea;\nuniform float ripple, fxDim;\nuniform vec3 seaDeep;',
     fragment: {
       color_fragment: `
         float big = texture2D( fxNoise, vSea.xz * 0.0052 + fxTime * 0.0012 ).r;
         float mid = texture2D( fxNoise, vSea.xz * 0.021 - fxTime * vec2( 0.004, 0.0025 ) ).r;
-        diffuseColor.rgb = mix( diffuseColor.rgb, seaDeep, clamp( smoothstep( 0.25, 0.8, big * 0.65 + mid * 0.35 ) * 0.6, 0.0, 1.0 ) );`,
+        diffuseColor.rgb = mix( diffuseColor.rgb, seaDeep, clamp( smoothstep( 0.25, 0.8, big * 0.65 + mid * 0.35 ) * 0.6, 0.0, 1.0 ) ) * fxDim;`,
       normal_fragment_maps: `
         vec2 w1 = texture2D( fxNoise, vSea.xz * 0.045 + fxTime * vec2( 0.012, 0.007 ) ).ba - 0.502;
         vec2 w2 = texture2D( fxNoise, vSea.xz * 0.11 + fxTime * vec2( -0.016, 0.013 ) ).ba - 0.502;
@@ -305,8 +386,10 @@ function makeSea(colors, cfg, look) {
   const size = new Float32Array(pos.count).fill(1); // 每個地方的浪多大（島旁邊比較小）
   let homes = [];
 
+  const deepColor = new THREE.Color(colors.seaDeep);
   return {
     mesh,
+    setDim(k) { deep.material.color?.copy?.(deepColor)?.multiplyScalar?.(k); },
     setIslands(list) {
       homes = list || [];
       for (let i = 0; i < pos.count; i++) size[i] = calmAt(base[i * 3], base[i * 3 + 2], homes, look);

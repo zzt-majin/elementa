@@ -40,7 +40,7 @@ function whiteMat(list, vertexColors) {
     m.roughness = r / sum;
     m.metalness = k / sum;
   }
-  m.userData = { own: true };
+  m.userData = { ...m.userData, own: true };
   return m;
 }
 function dress(mesh, sample) {

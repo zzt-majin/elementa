@@ -1,0 +1,51 @@
+{
+  "_說明": "天氣和日夜（2026-12-22 家長 ok，說明在 docs/天氣和日夜.md）。api 是問天氣的網址（Open-Meteo，不用金鑰；免費的只能用在非商業網站，資料 CC BY 4.0 要標示來源），改成空白就關掉整個功能。city 沒選縣市時用哪裡；refreshMinutes 多久問一次、retryMinutes 問不到時多久再問、keepMinutes 問不到時舊的天氣還能用多久；windyFrom 風速每小時幾公里以上算強風、windyWind 強風時草搖幾倍；twilight 日出（日落）前後幾分鐘算清晨（傍晚）；fadeSeconds 天空用幾秒慢慢變。parts 每個時段的天空（欄位和 world.json 的 look.day 一樣，沒寫的照 day）。kinds 每種天氣怎麼改天空：clouds 雲多少、grey 變灰多少、sky 天空和海亮度乘幾倍、sun／ambient／exposure 亮度乘幾倍、fogNear／fogFar 看得多遠乘幾倍、rain 雨多大（0～1）、wind 草搖幾倍。flash 打雷：every 秒最多亮一次、up 秒慢慢亮、down 秒慢慢暗、power 多亮幾成（最多 0.5）。rain：drops 雨滴最多幾顆、leaves 強風時飛的葉子幾片。",
+  "api": "https://api.open-meteo.com/v1/forecast",
+  "source": { "name": "Open-Meteo.com", "url": "https://open-meteo.com/", "license": "CC BY 4.0" },
+  "timeZone": "Asia/Taipei",
+  "city": "taipei",
+  "refreshMinutes": 30, "retryMinutes": 10, "keepMinutes": 180,
+  "windyFrom": 39, "windyWind": 2.6,
+  "twilight": { "before": 30, "after": 45 },
+  "fadeSeconds": 4,
+  "parts": {
+    "dawn": { "zenith": "#7fa9e6", "horizon": "#ffe0d0", "cloud": "#fff0ea", "cloudShade": "#d9b8d2", "sun": "#ffd9b0", "sunPower": 2.6, "ambientSky": "#ece8ff", "ambientGround": "#f0d9c4", "ambientPower": 1.1, "exposure": 1, "sunAt": [38, 21, 12], "lamps": 0.35 },
+    "dusk": { "zenith": "#6277c4", "horizon": "#ffc08a", "cloud": "#ffd9b8", "cloudShade": "#b57fa8", "sun": "#ffc796", "sunPower": 2.7, "ambientSky": "#e6dcff", "ambientGround": "#eccab0", "ambientPower": 1.2, "exposure": 1, "sunAt": [-36, 19, -20], "lamps": 0.7, "water": 0.85 },
+    "night": { "zenith": "#142350", "horizon": "#45609c", "cloud": "#7f92c4", "cloudShade": "#3a4c82", "clouds": 0.3, "sun": "#cddcff", "sunPower": 1.7, "ambientSky": "#b7c8fa", "ambientGround": "#8f9cc8", "ambientPower": 1.5, "reflect": 0.3, "exposure": 0.95, "sunAt": [-22, 36, -26], "moon": 1, "stars": 1, "lamps": 1, "water": 0.42 }
+  },
+  "kinds": {
+    "sunny": {},
+    "cloudy": { "clouds": 0.68, "grey": 0.12, "sun": 0.85 },
+    "overcast": { "clouds": 0.95, "grey": 0.7, "sun": 0.4, "ambient": 1.15, "exposure": 0.95 },
+    "fog": { "clouds": 0.6, "grey": 0.6, "sun": 0.45, "ambient": 1.2, "fogNear": 0.01, "fogFar": 0.085, "wind": 0.6 },
+    "rain": { "sky": 0.92, "clouds": 0.95, "grey": 0.75, "sun": 0.3, "ambient": 1.1, "exposure": 0.92, "fogNear": 0.35, "fogFar": 0.6, "rain": 0.35, "wind": 1.2 },
+    "storm": { "sky": 0.76, "clouds": 1, "grey": 0.85, "sun": 0.2, "ambient": 1.05, "exposure": 0.86, "fogNear": 0.15, "fogFar": 0.4, "rain": 1, "wind": 1.8 },
+    "thunder": { "sky": 0.64, "clouds": 1, "grey": 0.88, "sun": 0.15, "ambient": 1, "exposure": 0.9, "fogNear": 0.15, "fogFar": 0.4, "rain": 1, "wind": 2 }
+  },
+  "flash": { "every": 14, "up": 0.5, "down": 1.4, "power": 0.3 },
+  "rain": { "drops": 2800, "leaves": 150 },
+  "cities": [
+    { "code": "taipei", "name": "臺北市", "lat": 25.04, "lon": 121.56 },
+    { "code": "newtaipei", "name": "新北市", "lat": 25.01, "lon": 121.46 },
+    { "code": "keelung", "name": "基隆市", "lat": 25.13, "lon": 121.74 },
+    { "code": "taoyuan", "name": "桃園市", "lat": 24.99, "lon": 121.30 },
+    { "code": "hsinchu-city", "name": "新竹市", "lat": 24.81, "lon": 120.97 },
+    { "code": "hsinchu", "name": "新竹縣", "lat": 24.83, "lon": 121.01 },
+    { "code": "miaoli", "name": "苗栗縣", "lat": 24.56, "lon": 120.82 },
+    { "code": "taichung", "name": "臺中市", "lat": 24.16, "lon": 120.65 },
+    { "code": "changhua", "name": "彰化縣", "lat": 24.08, "lon": 120.54 },
+    { "code": "nantou", "name": "南投縣", "lat": 23.90, "lon": 120.69 },
+    { "code": "yunlin", "name": "雲林縣", "lat": 23.70, "lon": 120.53 },
+    { "code": "chiayi-city", "name": "嘉義市", "lat": 23.48, "lon": 120.45 },
+    { "code": "chiayi", "name": "嘉義縣", "lat": 23.46, "lon": 120.29 },
+    { "code": "tainan", "name": "臺南市", "lat": 22.99, "lon": 120.19 },
+    { "code": "kaohsiung", "name": "高雄市", "lat": 22.62, "lon": 120.31 },
+    { "code": "pingtung", "name": "屏東縣", "lat": 22.68, "lon": 120.49 },
+    { "code": "yilan", "name": "宜蘭縣", "lat": 24.73, "lon": 121.76 },
+    { "code": "hualien", "name": "花蓮縣", "lat": 23.99, "lon": 121.62 },
+    { "code": "taitung", "name": "臺東縣", "lat": 22.76, "lon": 121.15 },
+    { "code": "penghu", "name": "澎湖縣", "lat": 23.57, "lon": 119.57 },
+    { "code": "kinmen", "name": "金門縣", "lat": 24.44, "lon": 118.32 },
+    { "code": "lienchiang", "name": "連江縣", "lat": 26.16, "lon": 119.95 }
+  ]
+}
