@@ -847,13 +847,16 @@
     "playZipJump": "耶！到了！",
     "playZipDown": "走下樓梯……",
     "playZipDone": "到{to}了！溜索比走路快 3 倍！",
-    "playRideHint": { "gondola": "坐觀光纜車看風景！按 C 換鏡頭。" },
-    "playRideHintTouch": { "gondola": "坐觀光纜車看風景！點「🎥 換鏡頭」換角度。" },
+    "playRideHint": { "gondola": "坐觀光纜車看風景！按 C 換鏡頭。", "cannon": "準備當砲彈小公主！按 C 換鏡頭。" },
+    "playRideHintTouch": { "gondola": "坐觀光纜車看風景！點「🎥 換鏡頭」換角度。", "cannon": "準備當砲彈小公主！點「🎥 換鏡頭」換角度。" },
     "playRide": {
       "down": "走下樓梯……",
       "gondolaUp": "爬上纜車站……", "gondolaOpen": "叮咚！門打開了，請上車。", "gondolaSit": "找個位子坐好。",
       "gondolaGo": "出發！看看下面的大海～", "gondolaHere": "叮咚！到站了。", "gondolaDone": "到{to}了！纜車比溜索還快喔！",
-      "gondolaCams": ["從外面看", "車廂裡面", "小公主的眼睛"]
+      "gondolaCams": ["從外面看", "車廂裡面", "小公主的眼睛"],
+      "cannonUp": "走上站台……", "cannonHelmet": "戴好安全帽！", "cannonPeek": "嗨～我準備好了！", "cannonAim": "瞄準對面的島……", "cannonReady": "準備發射！",
+      "cannonBoom": "砰！", "cannonFly": "咻——！我在飛！", "cannonBounce": "彈——起來！", "cannonLand": "完美著地！", "cannonTen": "10 分！", "cannonDone": "到{to}了！大砲比纜車還快喔！",
+      "cannonCams": ["從旁邊看", "看小公主的臉", "小公主的眼睛"]
     },
     "playBusy": "現在不能玩",
     "playSheet": "第一次玩{name}",

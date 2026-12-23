@@ -1,6 +1,7 @@
 // tests/rides.test.mjs：橋旁邊的設施是哪一種、多快、尺寸、日記（engine/rides.js，2026-12-23 家長 ok）
 import { readFileSync } from 'node:fs';
-import { rideOrder, rideAt, rideSeconds, rideRules, gondolaGeo, GONDOLA } from '../engine/rides.js';
+import { SFX_TYPES } from '../world/sfx.js';
+import { rideOrder, rideAt, rideSeconds, rideRules, gondolaGeo, GONDOLA, CANNON, inBarrel, arcHigh, arcAt, flyLean } from '../engine/rides.js';
 import { craftRules, layoutOf, ziplineRecord } from '../engine/craft.js';
 import { playRules, playRecord, playsOf, firstPlayType } from '../engine/playground.js';
 import { effectiveBuilds } from '../engine/build.js';
@@ -42,6 +43,21 @@ ok(GONDOLA.T - 0.03 > TALLEST + GONDOLA.bench.y, '戴最高的帽子坐著、站
 ok(Math.abs(GONDOLA.bench.y + SEAT_UP - 0.52) < 0.01, '坐在椅墊上面');
 ok(Math.abs(GONDOLA.bench.x) + 0.2 < GONDOLA.W / 2 && R.rides.gondola.camClose.distance + GONDOLA.bench.x < GONDOLA.W / 2, '椅子和車廂裡的鏡頭都在車廂裡面');
 
+// ---- 人體大砲 ----
+ok(C.rides[2].code === 'cannon' && rideAt(order.get('math-chinese'), C).name === '人體大砲', '第 3 座是人體大砲');
+ok(Math.abs(R.rides.cannon.times / R.zipline.times - 1.3) < 1e-9, '大砲比溜索快 30%');
+ok(R.rides.cannon.party.curls > 0 && R.rides.cannon.party.flakes === 90 && C.rides[2].colors.paper?.length >= 4 && SFX_TYPES.includes('cannon'), '發射有彩帶（數量、顏色）和聲音');
+ok(rideRules({ cannon: { party: { flakes: 9999 } } }).cannon.party.flakes <= 200, '彩帶寫太多會擋住，平板才不會慢');
+ok(CANNON.px === -CANNON.x, '這邊的大砲對到對面（轉 180 度）的彈簧墊');
+const mz = inBarrel(CANNON.up, CANNON.muzzle);
+ok(mz.y > CANNON.deck && CANNON.peek + 1.66 - 0.35 > CANNON.muzzle && CANNON.hide + 2.05 < CANNON.muzzle + 0.15, '探頭時頭在砲口外面，躲好時在砲管裡');
+const p0 = { x: 0, y: 3, z: 0 }, p1 = { x: 0, y: 1, z: 48 };
+const hi = arcHigh(48, 2);
+const v0 = arcAt(p0, p1, hi, 0.001);
+ok(Math.abs(Math.atan2(v0.y - 3, v0.z) - CANNON.aim) < 0.02, '飛出去的方向和砲管一樣');
+ok(arcAt(p0, p1, hi, 1).z === 48 && Math.abs(arcAt(p0, p1, hi, 1).y - 1) < 1e-9 && arcAt(p0, p1, hi, 0.5).y > 10, '落在彈簧墊上，中間最高');
+ok(Math.abs(flyLean(0) - (Math.PI / 2 - CANNON.aim)) < 1e-9 && Math.abs(flyLean(0.6) - Math.PI / 2) < 1e-9 && flyLean(1) === 0, '跟著砲管出去、趴著飛、腳先著地');
+
 // ---- 第一次玩、日記 ----
 const first = playRecord({ id: 'p', at: 9500, type: 'gondola' });
 ok(first.key === 'play-gondola' && firstPlayType(first) === 'gondola' && playsOf([first]).first.gondola === 9500, '第一次坐纜車的紀錄');
@@ -54,5 +70,6 @@ ok(line('play-gondola').line.includes('第一次玩觀光纜車'), '日記：第
 const T = text.toys;
 for (const r of C.rides.slice(1)) for (const k of ['playRideHint', 'playRideHintTouch']) ok(T[k][r.code], r.code + ' 的提示');
 ok(['Up', 'Open', 'Sit', 'Go', 'Here', 'Done'].every((k) => T.playRide['gondola' + k]) && T.playRide.gondolaCams.length === 3 && T.playRide.gondolaDone.includes('{to}') && T.buildRideTip.includes('{name}'), '文字都有');
+ok(['Up', 'Helmet', 'Peek', 'Aim', 'Ready', 'Boom', 'Fly', 'Bounce', 'Land', 'Ten', 'Done'].every((k) => T.playRide['cannon' + k]) && T.playRide.cannonCams.length === 3, '大砲的文字都有');
 
 console.log(`rides: ${pass} 項通過`);

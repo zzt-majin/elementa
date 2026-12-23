@@ -32,6 +32,29 @@ export function gondolaGeo(d = 8) {
   return { ...GONDOLA, deck, stairTop: deck - 1.35, stairBottom: -d / 2 + 0.4, edge: deck + 1.05, dock: deck + 1.5 + GONDOLA.L / 2 + 0.07, wheel: deck - 0.6 };
 }
 
+// ---------- 人體大砲 ----------
+/** 尺寸：左邊大砲（x）、右邊彈簧墊和體操墊（px）；對面那一頭轉 180 度，這邊的大砲剛好對到那邊的彈簧墊 */
+export const CANNON = {
+  x: -1.45, px: 1.45, pivotY: 1.5, pivotZ: 0.7, muzzle: 2.45, // 大砲和彈簧墊離中間多遠、砲管轉的地方、砲口離轉的地方多遠
+  up: 1.32, aim: 0.8, // 砲管和地面的角度（弧度）：直起來讓小公主跳進去、瞄準
+  peek: 1.25, hide: 0.5, // 小公主的腳在砲管裡多深：探頭、躲好
+  deck: 3.09, stairTop: -1.35, stairBottom: -3.7, stand: -0.62, // 站台高度、樓梯上下兩頭、跳之前站的地方
+  bounceY: 0.98, bounceZ: 2.2, matY: 0.31, matZ: -1.6, // 彈簧墊、體操墊
+  waist: 0.95, // 翻跟斗的中心離腳底多高
+};
+/** 砲管裡離轉的地方 s 公尺的點（大砲那一頭自己的座標） */
+export const inBarrel = (tilt, s) => ({ x: CANNON.x, y: CANNON.pivotY + Math.sin(tilt) * s, z: CANNON.pivotZ + Math.cos(tilt) * s });
+/** 照砲管的方向飛出去，拋物線要多高（公尺）：len 水平距離、drop 砲口比落地點高多少 */
+export const arcHigh = (len, drop, tilt = CANNON.aim) => Math.max(3, (Math.tan(tilt) * len + drop) / 4);
+/** 拋物線上的一點 */
+export const arcAt = (p, q, high, k) => ({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k + 4 * high * k * (1 - k), z: p.z + (q.z - p.z) * k });
+/** 飛的時候身體往前傾幾弧度（0 站著、π/2 趴著飛）：跟著砲管出去、趴著飛、快到了站直 */
+export function flyLean(k, tilt = CANNON.aim) {
+  const s = (a, b) => { const t = Math.min(1, Math.max(0, (k - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const from = Math.PI / 2 - tilt;
+  return (from + (Math.PI / 2 - from) * s(0.05, 0.4)) * (1 - s(0.72, 0.97));
+}
+
 // ---------- 規則（config/toys.json 的 play） ----------
 const cam = (v, d) => { const c = isObj(v) ? v : {}; return { distance: num(c.distance, d.distance, 0.5, 40), height: num(c.height, d.height, -3, 20), lookHeight: num(c.lookHeight, d.lookHeight, -2, 5), turn: num(c.turn, d.turn, -Math.PI, Math.PI) }; };
 const DEF = {
@@ -43,6 +66,17 @@ const DEF = {
     camClose: { distance: 1.6, height: 0.1, lookHeight: 1.5, turn: 0.12 },
     eye: { up: 1.6, ahead: 0.34, look: 5 },
   },
+  cannon: {
+    times: 3.9, climb: 1.8, helmet: 0.8, jump: 0.7, wave: 1.5, aim: 1, count: 0.7, bounce: 1, bounceUp: 2.3, pose: 2,
+    party: { curls: 26, flakes: 90, trail: 65, life: 2.8, speed: 30 },
+    camBack: { distance: 4, height: 1, lookHeight: 1.1, turn: 0 },
+    camPeek: { distance: 4.6, height: 1.1, lookHeight: 1.6, turn: 2.5 },
+    camAim: { distance: 8.5, height: 1.2, lookHeight: 0.4, turn: 1.75 },
+    camFly: { distance: 7.5, height: 1.6, lookHeight: 0.6, turn: 2.35 },
+    camFace: { distance: 3.4, height: 0, lookHeight: 0.4, turn: 0.3 },
+    camLand: { distance: 6, height: 1, lookHeight: 1.3, turn: 0.4 },
+    eye: { up: 0.75, ahead: 0.3, look: 6 },
+  },
 };
 export function rideRules(raw = {}) {
   const c = isObj(raw) ? raw : {};
@@ -52,7 +86,7 @@ export function rideRules(raw = {}) {
     out[k] = {};
     for (const [f, d] of Object.entries(D)) {
       if (f.startsWith('cam')) out[k][f] = cam(r[f], d);
-      else if (isObj(d)) out[k][f] = Object.fromEntries(Object.entries(d).map(([q, v]) => [q, num(r[f]?.[q], v, 0, 20)]));
+      else if (isObj(d)) out[k][f] = Object.fromEntries(Object.entries(d).map(([q, v]) => [q, num(r[f]?.[q], v, 0, f === 'party' ? 200 : 20)]));
       else out[k][f] = num(r[f], d, 0.1, 20);
     }
   }

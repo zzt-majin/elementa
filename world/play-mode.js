@@ -819,6 +819,7 @@ export function createPlayMode(ctx) {
       if (noteUntil && performance.now() > noteUntil) { noteUntil = 0; note.className = 'play-note'; }
       if (state.wait > 0) state.wait -= dt;
       if (state.kind === 'slide' || state.kind === 'zipline' || state.ride) state.waveT = (state.waveT || 0) + dt;
+      if (state.ride) rides.update(state, dt);
       const moved = stepPath(dt);
       if (!moved && state?.kind === 'swing') stepSwing(dt, t);
       if (!moved && state?.kind === 'read') stepRead(dt);

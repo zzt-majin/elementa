@@ -1,11 +1,12 @@
 // world/rides3d.js
-// 橋旁邊的新設施（2026-12-23 家長 ok 設計圖）：觀光纜車。每一頭 3×4 格，和溜索的高台一樣大。
+// 橋旁邊的新設施（2026-12-23 家長 ok 設計圖）：觀光纜車、人體大砲。每一頭 3×4 格，和溜索的高台一樣大。
 // 模型自己的座標：原點在地上中間，+z 朝對面的島。尺寸照 engine/rides.js，顏色在 config/toys.json 的 craft.rides。
-// 會動的零件（車門）都有名字，才不會被 world/merge.js 合併。全部自己拼的，沒有用外面的素材。
+// 會動的零件（車門、砲管、彈簧墊）都有名字，才不會被 world/merge.js 合併。全部自己拼的，沒有用外面的素材。
 import * as THREE from 'three';
 import { smoothMat as M, torusGeo, strutMesh, shadeHex } from './buildings.js';
 import { mergeStatic } from './merge.js';
-import { gondolaGeo } from '../engine/rides.js';
+import { makeStreamers } from './streamers.js';
+import { gondolaGeo, CANNON } from '../engine/rides.js';
 
 const mesh = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; return o; };
 const box = (w, h, d, m, x = 0, y = 0, z = 0) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z);
@@ -156,7 +157,121 @@ function gondolaLink(a, b, c, top, d) {
   return { group: g, len: Math.hypot(q.x - p.x, q.z - p.z), yaw, set, k: () => now, at, door: (e, k) => cabin.door(e === 'a' ? 'back' : 'front', k) };
 }
 
-const LINKS = { gondola: gondolaLink };
+/** 大砲場：左邊大砲（砲管叫 barrel，會轉）、右邊彈簧墊（bounce，會往下凹）和體操墊 */
+export function makeCannonSite(c = {}, { w = 6, d = 8 } = {}) {
+  const g = new THREE.Group();
+  const m = mats(c);
+  const C = CANNON;
+  const woodM = M(c.frame || '#b98252', { roughness: 0.7 });
+  pad(g, m, w, d);
+  // 砲座和兩個大輪子
+  g.add(box(1.0, 0.35, 2.3, woodM, C.x, 0.5, C.pivotZ));
+  for (const s of [-1, 1]) {
+    g.add(box(0.16, 1.3, 1.1, woodM, C.x + s * 0.76, 1.05, C.pivotZ));
+    const wheel = new THREE.Group();
+    wheel.add(mesh(torusGeo(0.72, 0.11, 10, 30), woodM), mesh(new THREE.SphereGeometry(0.17, 14, 10), m.gold));
+    for (let i = 0; i < 4; i++) { const sp = cyl(0.045, 0.045, 1.4, m.gold, 0, 0, 0, 8); sp.rotation.z = (i * Math.PI) / 4; wheel.add(sp); }
+    wheel.rotation.y = Math.PI / 2;
+    wheel.position.set(C.x + s * 0.98, 0.86, C.pivotZ);
+    g.add(wheel);
+  }
+  // 砲管：空心的，看得到小公主探頭
+  const barrel = new THREE.Group();
+  barrel.name = 'barrel';
+  barrel.position.set(C.x, C.pivotY, C.pivotZ);
+  const prof = [[0.002, -0.95], [0.4, -0.88], [0.66, -0.6], [0.76, -0.2], [0.74, 0.2], [0.71, 1.4], [0.72, 2.0], [0.86, 2.25], [0.86, 2.45], [0.68, 2.45], [0.66, 2.2], [0.64, 0.0]];
+  barrel.add(mesh(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 32), M(c.main || '#ff7f6b', { roughness: 0.38, side: THREE.DoubleSide })));
+  for (const y of [0.15, 1.25]) { const b = mesh(torusGeo(0.75, 0.07, 10, 30), m.gold, 0, y, 0); b.rotation.x = Math.PI / 2; barrel.add(b); }
+  for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3; barrel.add(mesh(new THREE.SphereGeometry(0.11, 10, 8), m.white, Math.sin(a) * 0.72, 0.7, Math.cos(a) * 0.72)); }
+  barrel.add(strutMesh({ x: 0, y: -0.9, z: 0 }, { x: 0, y: -1.15, z: -0.3 }, 0.03, M('#4a4358', { roughness: 0.6 }), 6));
+  barrel.rotation.x = Math.PI / 2 - C.aim;
+  g.add(barrel);
+  // 後面的樓梯和站台
+  const H = C.deck - 0.09;
+  stairs(g, m, H, C.stairTop, C.stairBottom, 8, 1.1, C.x);
+  g.add(box(1.4, 0.18, 1.1, m.wood, C.x, H, -0.85));
+  for (const x of [-0.6, 0.6]) for (const z of [-1.3, -0.42]) g.add(cyl(0.08, 0.1, H, m.white, C.x + x, H / 2, z, 12));
+  for (const x of [-0.66, 0.66]) { g.add(strutMesh({ x: C.x + x, y: H + 0.85, z: -1.35 }, { x: C.x + x, y: H + 0.85, z: -0.4 }, 0.045, m.main), cyl(0.035, 0.035, 0.8, m.main, C.x + x, H + 0.45, -0.4, 8)); }
+  // 彈簧墊
+  const blue = M(c.ring || '#5bb8f0', { roughness: 0.45 });
+  const ring = mesh(torusGeo(1.3, 0.13, 12, 40), blue, C.px, 0.95, C.bounceZ);
+  ring.rotation.x = Math.PI / 2;
+  g.add(ring);
+  for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3; g.add(cyl(0.06, 0.06, 0.9, m.steel, C.px + Math.sin(a) * 1.28, 0.45, C.bounceZ + Math.cos(a) * 1.28, 10)); }
+  const net = new THREE.Group();
+  net.name = 'bounce';
+  net.position.set(C.px, 0.93, C.bounceZ);
+  const star = mesh(torusGeo(0.5, 0.06, 8, 30), m.gold, 0, 0.04, 0);
+  star.rotation.x = Math.PI / 2;
+  net.add(cyl(1.22, 1.22, 0.05, M('#38425e', { roughness: 0.8 }), 0, 0, 0, 40), star);
+  g.add(net);
+  // 體操墊
+  g.add(box(2.3, 0.22, 2.9, M(c.mat || '#5b8def', { roughness: 0.85 }), C.px, 0.2, C.matZ));
+  for (const z of [-1, 1]) g.add(box(2.0, 0.02, 0.08, m.white, C.px, 0.32, C.matZ + z));
+  return g;
+}
+
+/** 安全帽：戴在頭上（白色、中間一條色帶） */
+export function makeHelmet(c = {}) {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.SphereGeometry(0.385, 26, 16, 0, Math.PI * 2, 0, 1.72), M('#ffffff', { roughness: 0.3, side: THREE.DoubleSide })));
+  const band = mesh(torusGeo(0.382, 0.045, 8, 30, Math.PI), M(c.main || '#ff5c7f', { roughness: 0.4 }));
+  band.rotation.y = Math.PI / 2;
+  g.add(band);
+  g.position.set(0, 0.05, -0.04);
+  g.rotation.x = -0.28;
+  return g;
+}
+
+/** 白煙和彩帶：puff（白煙）、confetti（彩色小片）。burst(位置, { smoke, paper, r }) 放一次，update(dt) 每一格 */
+export function makeBurst() {
+  const g = new THREE.Group();
+  g.name = 'burst';
+  g.visible = false;
+  const bits = [];
+  const paper = ['#ffd166', '#ff7fa8', '#7ad3f0', '#8ed081', '#ffffff'];
+  for (let i = 0; i < 54; i++) {
+    const smoke = i < 14;
+    const o = new THREE.Mesh(smoke ? new THREE.SphereGeometry(0.42, 12, 8) : new THREE.OctahedronGeometry(0.1),
+      new THREE.MeshBasicMaterial({ color: smoke ? (i % 3 ? '#ffffff' : '#ffe9f0') : paper[i % 5], transparent: true, depthWrite: !smoke }));
+    const a = i * 2.4;
+    const b = ((i * 7) % 11) / 11;
+    bits.push({ o, smoke, v: { x: Math.sin(a) * (0.5 + b), y: 0.4 + b * 1.6, z: Math.cos(a) * (0.5 + b) }, spin: 3 + b * 6 });
+    g.add(o);
+  }
+  let t = -1;
+  let opt = {};
+  return {
+    group: g,
+    burst(p, o = {}) { opt = { smoke: true, paper: true, r: 1.6, ...o }; g.position.set(p.x, p.y, p.z); g.visible = true; t = 0; for (const q of bits) q.o.visible = q.smoke ? opt.smoke : opt.paper; },
+    update(dt) {
+      if (t < 0) return;
+      t += dt;
+      const k = Math.min(1, t / (opt.smoke && !opt.paper ? 1 : 2));
+      for (const q of bits) {
+        const out = opt.r * (q.smoke ? 0.4 + 0.6 * Math.sqrt(k) : 1.2 * Math.sqrt(k));
+        q.o.position.set(q.v.x * out, q.v.y * out * (q.smoke ? 0.5 : 1) - (q.smoke ? 0 : 2.6 * k * k), q.v.z * out);
+        if (q.smoke) q.o.scale.setScalar(0.6 + k * 1.5); else q.o.rotation.set(t * q.spin, t * q.spin * 0.7, 0);
+        q.o.material.opacity = q.smoke ? 0.9 * (1 - Math.min(1, k * 1.7)) : 1 - Math.max(0, k * 2.5 - 1.5);
+      }
+      if (k >= 1) { t = -1; g.visible = false; }
+    },
+  };
+}
+
+/** 大砲：中間沒有東西，只有白煙和彩帶（第一次發射才做） */
+function cannonLink(a, b, c) {
+  const g = new THREE.Group();
+  const fx = makeBurst();
+  g.add(fx.group);
+  let party = null;
+  return {
+    group: g, fx, len: Math.hypot(b.cx - a.cx, b.cz - a.cz),
+    party(conf) { if (!party) { party = makeStreamers(conf, c.paper); party.group.traverse((o) => { o.raycast = () => {}; }); g.add(party.group); } return party; },
+  };
+}
+
+const LINKS = { gondola: gondolaLink, cannon: cannonLink };
 export function makeRideLink(code, a, b, colors = {}, top = 0.9, d = 8) {
   const r = LINKS[code]?.(a, b, colors, top, d) || null;
   r?.group.traverse((o) => { o.raycast = () => {}; });

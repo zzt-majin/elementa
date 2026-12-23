@@ -20,6 +20,7 @@ const PICS = {
   slide: '<path d="M14 44 V16 M30 44 V16 M10 16 H34 M14 22 H30 M14 30 H30 M14 38 H30" stroke-width="3"/><path d="M30 16 C44 18 50 40 66 42" stroke-width="6" class="s"/>',
   zipline: '<path d="M6 44 V14 H20 V44 M52 44 V14 H66 V44" stroke-width="3"/><path d="M4 14 L13 6 L22 14 M50 14 L59 6 L68 14" stroke-width="3"/><path d="M13 10 L59 10" stroke-width="2"/><rect x="31" y="11" width="8" height="9" rx="2" class="f"/>',
   gondola: '<path d="M4 12 L68 8" stroke-width="3"/><path d="M36 10 V18" stroke-width="3"/><rect x="20" y="18" width="32" height="26" rx="7" class="s"/><rect x="25" y="23" width="10" height="11" rx="2" class="f"/><rect x="37" y="23" width="10" height="11" rx="2" class="f"/>',
+  cannon: '<path d="M10 40 L18 26 L44 8 L52 19 L27 38 Z" class="s"/><circle cx="22" cy="37" r="8" stroke-width="3" fill="none"/><circle cx="60" cy="8" r="4" class="f"/><path d="M50 44 H70 M53 44 V38 M67 44 V38 M51 37 H69" stroke-width="3"/>',
   cabin: '<path d="M8 24 L36 6 L64 24 Z" class="s"/><rect x="14" y="24" width="44" height="20" class="f"/><rect x="31" y="30" width="10" height="14"/><rect x="18" y="28" width="9" height="8"/><rect x="45" y="28" width="9" height="8"/>',
 };
 

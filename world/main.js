@@ -3073,7 +3073,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       for (const [end, code, rc] of [['a', b.from, rr.a], ['b', b.to, rr.b]]) {
         const d = isl(code);
         const loc = toLocal(rc, d.position[0], d.position[1]);
-        (zipParts[code] ||= []).push({ target: z.target, type: 'zipline', ride: ride.code, bridge: b.key, end, x: loc.cx, z: loc.cz, ry: rc.a, rect: loc, size: { w: zt.w * craftConf.cell, d: zt.h * craftConf.cell }, colors: ride.colors, name: ride.name });
+        (zipParts[code] ||= []).push({ target: z.target, type: 'zipline', ride: ride.code, bridge: b.key, end, x: loc.cx, z: loc.cz, ry: rc.a, rect: loc, size: { w: zt.w * craftConf.cell, d: zt.h * craftConf.cell }, colors: end === 'b' && ride.colors.main2 ? { ...ride.colors, main: ride.colors.main2 } : ride.colors, name: ride.name });
       }
       cables.push([rr.a, rr.b, b.key, ride]);
     }
@@ -3104,7 +3104,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     zipInfo.clear();
     for (const [a, b, key, ride] of cables) {
       const link = ride.code === 'zipline' ? null : makeRideLink(ride.code, a, b, ride.colors, 0.9, zt.h * craftConf.cell);
-      if (link) { zipGroup.add(link.group); zipInfo.set(key, { ride: ride.code, link }); continue; }
+      if (link) { zipGroup.add(link.group); zipInfo.set(key, { ride: ride.code, link, colors: ride.colors }); continue; }
       const cable = makeCable(anchor(a), anchor(b), zt.colors);
       zipGroup.add(cable);
       zipInfo.set(key, { a: anchor(a), b: anchor(b), cable });
@@ -5090,7 +5090,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const far = area?.doors.find((x) => x.kind === 'play' && x.target === d.target && x.end === other);
     if (!from || !to || !far) return null;
     const toName = islandNames[other === 'a' ? b.from : b.to] || '';
-    if (info.link) return { ride: info.ride, link: info.link, end: d.end, from: from.rect, to: to.rect, size: from.size, door: { x: far.x, z: far.z }, toName };
+    if (info.link) return { ride: info.ride, link: info.link, colors: info.colors, end: d.end, from: from.rect, to: to.rect, objs: [from.obj, to.obj], size: from.size, door: { x: far.x, z: far.z }, toName };
     const start = info[d.end];
     const end = info[other];
     const len = Math.hypot(end.x - start.x, end.z - start.z);
@@ -5107,6 +5107,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   playMode = createPlayMode({
     scene: view.scene,
+    sfx: toolSfx, // 大砲發射的聲音
     canvas,
     hud,
     root: hudRoot,

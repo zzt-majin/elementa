@@ -1,9 +1,12 @@
 // world/play-rides.js
-// 橋旁邊的新設施怎麼玩（2026-12-23 家長 ok）：觀光纜車。world/play-mode.js 開始、每一格叫這裡擺姿勢。
+// 橋旁邊的新設施怎麼玩（2026-12-23 家長 ok）：觀光纜車、人體大砲。world/play-mode.js 開始、每一格叫這裡擺姿勢。
 //   纜車：爬上高台 → 車廂過來、門自動打開 → 走進去坐好、門關上 → 看風景過海 → 對面開門、走下樓梯。
 //     按 C 換鏡頭：外面、車廂裡、小公主的眼睛。兩頭都能坐。
+//   大砲：爬上站台、戴好安全帽 → 跳進砲管探頭揮手 → 砲管瞄準、倒數 3、2、1 → 飛過海 → 彈簧墊彈起來翻一圈 →
+//     像體操選手一樣站好、「10 分！」。按 C 換鏡頭：旁邊、小公主的臉、小公主的眼睛。
 // 規則和尺寸在 engine/rides.js，數字在 config/toys.json 的 play，模型在 world/rides3d.js。
-import { gondolaGeo, rideSeconds } from '../engine/rides.js';
+import { gondolaGeo, rideSeconds, CANNON, inBarrel, arcHigh, arcAt, flyLean } from '../engine/rides.js';
+import { makeHelmet } from './rides3d.js';
 import { sitSkirt } from './sit-skirt.js';
 
 const fill = (s, vals) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String(vals[k] ?? ''));
@@ -83,7 +86,122 @@ export function createRides(h) {
     } else ctx.slideCam?.({ ...D.camRide, yaw: st.look + D.camRide.turn, lock: true });
   }
 
-  const START = { gondola };
+  // ---------- 人體大砲 ----------
+  /** 身體往前傾 lean 弧度，中心（離腳底 waist）放在 q */
+  function float(q, lean, face, waist = CANNON.waist) {
+    const g = P().group;
+    const c = waist * (g.scale.x || 1);
+    g.rotation.order = 'YXZ';
+    g.rotation.set(lean, face, 0);
+    g.position.set(q.x - Math.sin(lean) * Math.sin(face) * c, q.y - Math.cos(lean) * c, q.z - Math.sin(lean) * Math.cos(face) * c);
+  }
+  const upright = () => { const g = P().group; g.rotation.set(0, g.rotation.y, 0); g.rotation.order = 'XYZ'; };
+  let helmet = null;
+  const hats = () => P().parts.slots?.objectsOf?.('headwear') || [];
+  function wearHelmet(on, colors) {
+    const p = P().parts;
+    if (on && !helmet) { helmet = makeHelmet(colors); p.head.add(helmet); }
+    if (!on && helmet) { helmet.parent?.remove(helmet); helmet.traverse((o) => o.geometry?.dispose?.()); helmet = null; }
+    for (const o of hats()) o.visible = !on;
+  }
+
+  function cannon(door, z) {
+    const D = R.cannon;
+    const C = CANNON;
+    const { from: A, to: B, link } = z;
+    const face = A.a || 0;
+    const far = spot(z.door);
+    const sc = P().group.scale.x || 1;
+    const waist = C.waist * sc;
+    const barrel = z.objs[0]?.getObjectByName('barrel');
+    const net = z.objs[1]?.getObjectByName('bounce');
+    const st = begin(door, z, { D, face, barrel, net, c: null });
+    setStatus(txt('cannonUp'));
+    const once = (phase, fn) => { if (st.phase !== phase) { st.phase = phase; st.waveT = 0; fn?.(); } };
+    const at = (q) => toWorld(A, q.x, q.y, q.z);
+    const tilt = (t) => { st.tilt = t; if (barrel) barrel.rotation.x = Math.PI / 2 - t; };
+    tilt(C.aim);
+    const deckAt = toWorld(A, C.x, C.deck, C.stand);
+    const inside = (t, s) => at(inBarrel(t, s + waist)); // 腳在砲管裡 s 公尺，身體中心的位置
+    const stay = (t, s) => { tilt(t); float(inside(t, s), Math.PI / 2 - t, face); };
+    const feet = (t, s) => at(inBarrel(t, s));
+    const from = inside(C.aim, C.hide);
+    const net0 = toWorld(B, C.px, C.bounceY + waist, C.bounceZ);
+    const mat0 = toWorld(B, C.px, C.matY + waist, C.matZ);
+    const matFeet = toWorld(B, C.px, C.matY, C.matZ);
+    const len = Math.hypot(net0.x - from.x, net0.z - from.z);
+    const high = arcHigh(len, from.y - net0.y);
+    const move = (q, lean) => { st.c = q; float(q, lean, face); };
+    /** 砰！發射聲、白煙，彩帶順著砲管噴出去（飛的時候後面還拖著，見 update） */
+    const fire = () => {
+      const m = at(inBarrel(C.aim, C.muzzle + 0.3));
+      const o = at(inBarrel(C.aim, C.muzzle - 0.7));
+      ctx.sfx?.play?.('cannon');
+      link.fx.burst(m, { paper: false });
+      st.party = link.party(D.party);
+      st.party.fire(m, { x: m.x - o.x, y: m.y - o.y, z: m.z - o.z }, D.party.speed);
+    };
+    const counts = [3, 2, 1].map((n) => ({
+      to: feet(C.aim, C.hide), dur: D.count, face,
+      each: (e) => { if (st.count !== n) { st.count = n; say(String(n), D.count * 900, 'best'); setStatus(txt('cannonReady') + ' ' + n); } st.phase = 'count'; stay(C.aim, C.hide - Math.sin(e * Math.PI) * 0.05); },
+    }));
+    run([
+      ...walkSteps([toWorld(A, C.x, 0, C.stairBottom - 0.35)], ctx.speed(), here()),
+      { to: toWorld(A, C.x, C.deck, C.stairTop + 0.1), dur: D.climb, walk: true, face, each: (e) => { once('climb', () => { ctx.slideCam?.({ ...D.camBack, yaw: face + Math.PI }); camBtn(); }); tilt(lerp(C.aim, C.up, smooth(e))); } },
+      { to: deckAt, dur: 0.35, walk: true, face },
+      { to: deckAt, dur: D.helmet, face, each: (e) => { once('helmet', () => { setStatus(txt('cannonHelmet')); wearHelmet(true, z.colors); }); helmet?.scale.setScalar(0.5 + 0.5 * Math.min(1, e * 3)); } },
+      { to: feet(C.up, C.peek), dur: D.jump, face, hop: 1.1, each: (e) => { once('jump', () => ctx.slideCam?.({ ...D.camPeek, yaw: face + D.camPeek.turn })); const g = P().group; g.rotation.order = 'YXZ'; g.rotation.set((Math.PI / 2 - C.up) * e, face, 0); } },
+      { to: feet(C.up, C.peek), dur: D.wave, face, each: () => { once('peek', () => setStatus(txt('cannonPeek'))); stay(C.up, C.peek); } },
+      { to: feet(C.aim, C.hide), dur: D.aim, face, each: (e) => { once('aim', () => { setStatus(txt('cannonAim')); ctx.slideCam?.({ ...D.camAim, yaw: face + D.camAim.turn }); }); const k = smooth(e); stay(lerp(C.up, C.aim, k), lerp(C.peek, C.hide, Math.min(1, k * 1.6))); } },
+      ...counts,
+      {
+        to: toWorld(B, C.px, C.bounceY, C.bounceZ), dur: rideSeconds(len, ctx.speed(), D.times), face,
+        each: (e) => { once('fly', () => { setStatus(txt('cannonFly')); say(txt('cannonBoom'), 900, 'best'); fire(); ctx.onFirst('cannon'); st.c = from; flyView(st); }); move(arcAt(from, net0, high, e), flyLean(e)); },
+      },
+      { to: toWorld(B, C.px, C.bounceY, C.bounceZ), dur: 0.22, face, each: (e) => { once('press', () => { setButtons([]); setStatus(txt('cannonBounce')); st.camView = 0; ctx.zipCam?.(() => ({ x: st.c.x, y: st.c.y - waist, z: st.c.z }), { ...D.camLand, yaw: face + D.camLand.turn }); st.exit = { x: far.x, z: far.z, heading: (B.a || 0) + Math.PI }; }); const y = -0.35 * Math.sin(e * Math.PI); if (net) net.position.y = 0.93 + y; move({ x: net0.x, y: net0.y + y, z: net0.z }, 0); } },
+      { to: matFeet, dur: D.bounce, face, each: (e) => { once('flip'); if (net) net.position.y = 0.93 + 0.1 * Math.sin(e * 22) * (1 - e); move(arcAt(net0, mat0, D.bounceUp, e), Math.PI * 2 * smooth(Math.min(1, e / 0.9))); }, then: upright },
+      { to: matFeet, dur: D.pose, face, each: () => once('land', () => { setStatus(txt('cannonLand')); say(txt('cannonTen'), 1800, 'best'); link.fx.burst({ x: matFeet.x, y: matFeet.y + 1.2, z: matFeet.z }, { smoke: false, r: 1.9 }); }) },
+      { to: matFeet, dur: 0.3, face, each: () => once('off', () => { wearHelmet(false); ctx.followPrincess(); setStatus(''); }) },
+      ...walkSteps([toWorld(B, C.px, 0, C.stairBottom - 0.6), far], ctx.speed(), matFeet),
+    ], () => done(z));
+    return true;
+  }
+  /** 飛的時候的鏡頭：旁邊、小公主的臉、小公主的眼睛 */
+  function flyView(st) {
+    const { D, face } = st;
+    const c = () => st.c;
+    if (st.camView === 1) ctx.zipCam?.(c, { ...D.camFace, yaw: face + D.camFace.turn, snap: true, lock: true, fixed: true });
+    else if (st.camView === 2) {
+      const k = D.eye.look;
+      ctx.zipCam?.(() => { const g = P().group; const s = g.scale.x || 1; const l = g.rotation.x; const o = D.eye.up * s; const f = D.eye.ahead * s; // 頭的位置再往前看，稍微往下看大海
+        const hx = Math.sin(l) * o + f; return { x: st.c.x + Math.sin(face) * (hx + k), y: st.c.y + Math.cos(l) * o + 0.15 - k * 0.22, z: st.c.z + Math.cos(face) * (hx + k) }; },
+      { distance: k, height: k * 0.22, lookHeight: 0, yaw: face + Math.PI, snap: true, lock: true, fixed: true });
+    } else ctx.zipCam?.(c, { ...D.camFly, yaw: face + D.camFly.turn, lock: true });
+  }
+  /** 大砲每一段的手腳：[左手, 右手, 左手肘, 右手肘, 左腿, 右腿, 左膝, 右膝, 頭]，手是 [x, z] */
+  const CANNON_POSE = {
+    jump: () => [[-2.7, -0.35], [-2.7, 0.35], [-0.2, 0], [-0.2, 0], -0.9, -0.5, 1.2, 0.9, 0],
+    peek: (w) => [[-0.6, -0.7], [-2.5, 0.65 + Math.sin(w * 9) * 0.2], [-0.8, 0], [-0.25, 0.15 + Math.sin(w * 9 - 0.55) * 0.3], 0, 0, 0, 0, -0.05],
+    aim: () => [[0, -0.05], [0, 0.05], [0, 0], [0, 0], 0, 0, 0, 0, 0],
+    fly: (w) => [[-3.0, -0.14], [-3.0, 0.14], [0, 0], [0, 0], 0.05 + Math.sin(w * 11) * 0.12, 0.05 - Math.sin(w * 11) * 0.12, 0.1, 0.1, -0.6],
+    press: () => [[-0.5, -0.8], [-0.5, 0.8], [-0.3, 0], [-0.3, 0], -0.7, -0.7, 1.1, 1.1, 0],
+    flip: () => [[-1.1, -0.1], [-1.1, 0.1], [-1.0, 0], [-1.0, 0], -1.7, -1.7, 1.9, 1.9, 0.25],
+    land: (w) => { const k = Math.min(1, w / 0.35); return [[-2.9 * k, -0.72 * k], [-2.9 * k, 0.72 * k], [0, 0], [0, 0], -0.5 * (1 - k), -0.5 * (1 - k), 0.8 * (1 - k), 0.8 * (1 - k), -0.12]; },
+  };
+  CANNON_POSE.count = CANNON_POSE.aim;
+  function limbs(p, [aL, aR, eL, eR, lL, lR, kL, kR, h]) {
+    p.armL.rotation.set(aL[0], 0, aL[1]);
+    p.armR.rotation.set(aR[0], 0, aR[1]);
+    p.elbowL?.rotation.set(eL[0], 0, eL[1]);
+    p.elbowR?.rotation.set(eR[0], 0, eR[1]);
+    p.legL.rotation.x = lL;
+    p.legR.rotation.x = lR;
+    if (p.kneeL) p.kneeL.rotation.x = kL;
+    if (p.kneeR) p.kneeR.rotation.x = kR;
+    p.head.rotation.x = h;
+  }
+
+  const START = { gondola, cannon };
   return {
     start(door) {
       const z = ctx.zipOf(door);
@@ -91,15 +209,31 @@ export function createRides(h) {
     },
     /** C 鍵：先選好，坐好的時候就用那個鏡頭 */
     camKey(st) {
-      if (st.kind !== 'gondola' || ['arrive', 'out', 'down'].includes(st.phase)) return false;
+      if (['up', 'arrive', 'out', 'down', 'press', 'flip', 'land', 'off'].includes(st.phase)) return false;
       st.camView = (st.camView + 1) % 3;
       if (st.phase === 'ride') view(st);
-      const name = (txt('gondolaCams') || [])[st.camView];
+      if (st.phase === 'fly') flyView(st);
+      const name = (txt(st.kind + 'Cams') || [])[st.camView];
       if (name) say(name, 1200);
       return true;
     },
+    /** 每一格：白煙、彩帶 */
+    update(st, dt) {
+      st.z.link.fx?.update(dt);
+      if (!st.party) return;
+      const c = st.c;
+      if (st.phase === 'fly' && c && st.last && dt > 0) st.party.trail(c, { x: (c.x - st.last.x) / dt, y: (c.y - st.last.y) / dt, z: (c.z - st.last.z) / dt }, dt);
+      st.last = c && { x: c.x, y: c.y, z: c.z };
+      st.party.update(dt);
+    },
     /** 擺好姿勢（princess.animate 之後） */
     pose(st, p) {
+      const f = st.kind === 'cannon' && CANNON_POSE[st.phase];
+      if (f) limbs(p, f(st.waveT));
+      // 探頭時轉過來面對鏡頭，瞄準時轉回去
+      if (f && p.body) p.body.rotation.y = st.phase === 'peek' ? st.D.camPeek.turn * Math.min(1, st.waveT / 0.35) : st.phase === 'aim' ? st.D.camPeek.turn * Math.max(0, 1 - st.waveT / 0.35) : 0;
+      const squeeze = f && ['jump', 'peek', 'aim', 'count'].includes(st.phase) ? 0.8 : 1; // 在砲管裡裙子收小一點，才不會穿出來
+      if (st.kind === 'cannon' && p.skirt) p.skirt.scale.set(squeeze, 1, squeeze);
       if (st.kind === 'gondola') {
         const k = st.sit;
         for (const l of [p.legL, p.legR]) l.rotation.x = lerp(l.rotation.x, -1.45, k);
@@ -120,7 +254,16 @@ export function createRides(h) {
     end(st) {
       sitSkirt(P(), 0);
       if (st.kind === 'gondola') { st.z.link.door('a', 0); st.z.link.door('b', 0); }
+      if (st.kind === 'cannon') {
+        wearHelmet(false);
+        upright();
+        if (st.barrel) st.barrel.rotation.x = Math.PI / 2 - CANNON.aim;
+        if (st.net) st.net.position.y = 0.93;
+        st.z.link.fx.group.visible = false;
+        st.party?.clear();
+      }
       const p = P().parts;
+      if (p?.body) p.body.rotation.y = 0;
       for (const q of [p?.armL, p?.armR, p?.elbowL, p?.elbowR]) if (q) q.rotation.z = 0;
     },
   };
