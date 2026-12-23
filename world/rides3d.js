@@ -1,12 +1,12 @@
 // world/rides3d.js
-// 橋旁邊的新設施（2026-12-23 家長 ok 設計圖）：觀光纜車、人體大砲。每一頭 3×4 格，和溜索的高台一樣大。
+// 橋旁邊的新設施（2026-12-23 家長 ok 設計圖）：觀光纜車、人體大砲、傳送門。每一頭 3×4 格，和溜索的高台一樣大。
 // 模型自己的座標：原點在地上中間，+z 朝對面的島。尺寸照 engine/rides.js，顏色在 config/toys.json 的 craft.rides。
-// 會動的零件（車門、砲管、彈簧墊）都有名字，才不會被 world/merge.js 合併。全部自己拼的，沒有用外面的素材。
+// 會動的零件（車門、砲管、彈簧墊、光圈）都有名字，才不會被 world/merge.js 合併。全部自己拼的，沒有用外面的素材。
 import * as THREE from 'three';
 import { smoothMat as M, torusGeo, strutMesh, shadeHex } from './buildings.js';
 import { mergeStatic } from './merge.js';
 import { makeStreamers } from './streamers.js';
-import { gondolaGeo, CANNON } from '../engine/rides.js';
+import { gondolaGeo, CANNON, PORTAL } from '../engine/rides.js';
 
 const mesh = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; return o; };
 const box = (w, h, d, m, x = 0, y = 0, z = 0) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z);
@@ -271,7 +271,115 @@ function cannonLink(a, b, c) {
   };
 }
 
-const LINKS = { gondola: gondolaLink, cannon: cannonLink };
+/**
+ * 傳送門（造型自己設計的）：花瓣水晶台、四根彎彎的水晶柱、會上下掃的光圈（ring）、光束（beam，平常看不到）。
+ * 會發光的零件都在 glow、ring 裡面，材質是自己的一份，power 才能調亮度（powerPortal）。
+ */
+export function makePortal(c = {}, { w = 6, d = 8 } = {}) {
+  const g = new THREE.Group();
+  const m = mats(c);
+  const P = PORTAL;
+  pad(g, m, w, d);
+  const lights = new Map();
+  const light = (col) => { if (!lights.has(col)) lights.set(col, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.2, roughness: 0.25, userData: { own: true } })); return lights.get(col); };
+  const glow = new THREE.Group();
+  glow.name = 'glow';
+  const cyan = c.glow || '#8fe9ff';
+  const pink = c.glow2 || '#ffb3d1';
+  g.add(cyl(2.55, 2.7, 0.22, m.main, 0, 0.2, 0, 8), cyl(2.1, 2.2, 0.22, m.white, 0, 0.42, 0, 8));
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    const p = cyl(0.5, 0.5, 0.05, light(i % 2 ? pink : c.petal || '#b9a6ff'), Math.sin(a) * 1.25, 0.555, Math.cos(a) * 1.25, 24);
+    p.scale.set(0.8, 1, 1.25);
+    p.rotation.y = a;
+    glow.add(p);
+  }
+  glow.add(cyl(0.72, 0.72, 0.06, light(cyan), 0, 0.57, 0, 32));
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI / 4 + (i * Math.PI) / 2;
+    const line = (off) => new THREE.CatmullRomCurve3([[2.0, 0.5], [2.25, 1.5], [2.1, 2.7], [1.45, 3.7], [0.75, P.crown]].map(([r, y]) => new THREE.Vector3(Math.sin(a) * (r - off), y, Math.cos(a) * (r - off))));
+    g.add(mesh(new THREE.TubeGeometry(line(0), 24, 0.13, 10), m.main));
+    glow.add(mesh(new THREE.TubeGeometry(line(0.1), 24, 0.06, 8), light(cyan)));
+    const gem = mesh(new THREE.OctahedronGeometry(0.3), light(pink), Math.sin(a) * 2.22, 0.75, Math.cos(a) * 2.22);
+    gem.scale.y = 1.5;
+    glow.add(gem);
+  }
+  const top = mesh(torusGeo(0.78, 0.13, 12, 36), m.gold, 0, P.crown, 0);
+  top.rotation.x = Math.PI / 2;
+  g.add(top);
+  const gem = mesh(new THREE.OctahedronGeometry(0.42), light(cyan), 0, P.gem, 0);
+  gem.scale.y = 1.4;
+  glow.add(gem);
+  g.add(glow);
+  const ring = new THREE.Group();
+  ring.name = 'ring';
+  const hoop = mesh(torusGeo(1.05, 0.07, 10, 48), light(cyan));
+  hoop.rotation.x = Math.PI / 2;
+  ring.add(hoop);
+  ring.position.y = P.ringHigh;
+  g.add(ring);
+  const beam = new THREE.Group();
+  beam.name = 'beam';
+  for (const [r, o] of [[0.95, 0.2], [0.72, 0.16]]) {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 3.5, 32, 1, true), new THREE.MeshBasicMaterial({ color: '#b8f3ff', transparent: true, opacity: o, side: THREE.DoubleSide, depthWrite: false, userData: { own: true } }));
+    b.position.y = 2.33;
+    b.userData.o = o;
+    beam.add(b);
+  }
+  beam.visible = false;
+  g.add(beam);
+  // 上台階
+  for (let i = 0; i < 2; i++) g.add(box(1.5, 0.15 * (2 - i), 0.45, m.white, 0, 0.075 * (2 - i) + 0.05, -2.75 - i * 0.42));
+  return g;
+}
+/** 傳送門多亮：0 平常～1 全亮；y 是光圈的高度 */
+export function powerPortal(obj, k, y = PORTAL.ringHigh) {
+  for (const name of ['glow', 'ring']) obj?.getObjectByName(name)?.traverse((o) => { if (o.material?.emissive) o.material.emissiveIntensity = 0.2 + k * 0.85; });
+  const ring = obj?.getObjectByName('ring');
+  if (ring) ring.position.y = y;
+  const beam = obj?.getObjectByName('beam');
+  if (beam) { beam.visible = k > 0.02; for (const b of beam.children) b.material.opacity = b.userData.o * k; }
+}
+
+/** 傳送門：一長串會飛的光點（stream）。fly(at, k)：at(0～1) 是路線，k 是最前面飛到哪裡 */
+function portalLink(a, b, c) {
+  const g = new THREE.Group();
+  const fx = makeBurst();
+  g.add(fx.group);
+  const stream = new THREE.Group();
+  stream.name = 'stream';
+  stream.visible = false;
+  const cols = [c.glow || '#8fe9ff', '#ffffff', c.glow2 || '#ffb3d1', '#ffe08a'];
+  const bits = [];
+  for (let i = 0; i < 80; i++) {
+    const core = i % 4 === 0;
+    const o = new THREE.Mesh(core ? new THREE.SphereGeometry(i ? 0.36 : 0.62, 14, 10) : new THREE.OctahedronGeometry(0.1 + 0.08 * ((i * 5) % 4) / 4),
+      new THREE.MeshBasicMaterial({ color: core ? (i ? cols[(i / 4) % 2 ? 0 : 2] : '#fff2a8') : cols[i % 4], transparent: true, opacity: core && i ? 0.75 : 1, depthWrite: !core }));
+    bits.push({ o, core, back: (i / 80) ** 1.4 * 0.32, a: i * 2.4, r: core ? 0 : 0.25 + 0.55 * (((i * 7) % 10) / 10) });
+    stream.add(o);
+  }
+  g.add(stream);
+  return {
+    group: g, fx, len: Math.hypot(b.cx - a.cx, b.cz - a.cz),
+    fly(at, k) {
+      stream.visible = k >= 0 && k < 1;
+      if (!stream.visible) return;
+      for (const q of bits) {
+        const e = k - q.back;
+        q.o.visible = e >= 0;
+        if (e < 0) continue;
+        const p = at(e);
+        const s = 1 - q.back / 0.36;
+        const t = q.a + k * 16;
+        q.o.position.set(p.x + Math.sin(t) * q.r, p.y + Math.cos(t) * q.r, p.z + Math.cos(t * 0.7) * q.r);
+        q.o.scale.setScalar(s);
+        q.o.rotation.set(t, t * 0.6, 0);
+      }
+    },
+  };
+}
+
+const LINKS = { portal: portalLink, gondola: gondolaLink, cannon: cannonLink };
 export function makeRideLink(code, a, b, colors = {}, top = 0.9, d = 8) {
   const r = LINKS[code]?.(a, b, colors, top, d) || null;
   r?.group.traverse((o) => { o.raycast = () => {}; });

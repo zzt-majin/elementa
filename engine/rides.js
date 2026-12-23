@@ -55,6 +55,14 @@ export function flyLean(k, tilt = CANNON.aim) {
   return (from + (Math.PI / 2 - from) * s(0.05, 0.4)) * (1 - s(0.72, 0.97));
 }
 
+// ---------- 傳送門 ----------
+/** 尺寸：水晶台站的高度、台階、光圈上下掃的範圍、最上面的金圈、光點從哪裡飛出去 */
+export const PORTAL = { floor: 0.6, step: { y: 0.3, z: -2.95 }, brim: -2.2, back: -3.8, ringLow: 0.8, ringHigh: 3.4, crown: 0.6 + ROOMS.portal + 0.13, gem: 4.65, high: 7 };
+/** 光圈現在多高：e 0～1 掃 times 趟，從上面開始、停在上面 */
+export const ringY = (e, times = 2) => PORTAL.ringLow + (PORTAL.ringHigh - PORTAL.ringLow) * (0.5 + 0.5 * Math.cos(e * times * Math.PI * 2));
+/** 小公主看得到多少：先慢慢變透明，e 1 就全部變成光點 */
+export const fade = (e) => { const t = Math.min(1, Math.max(0, (e - 0.15) / 0.8)); return 1 - t * t * (3 - 2 * t); };
+
 // ---------- 規則（config/toys.json 的 play） ----------
 const cam = (v, d) => { const c = isObj(v) ? v : {}; return { distance: num(c.distance, d.distance, 0.5, 40), height: num(c.height, d.height, -3, 20), lookHeight: num(c.lookHeight, d.lookHeight, -2, 5), turn: num(c.turn, d.turn, -Math.PI, Math.PI) }; };
 const DEF = {
@@ -76,6 +84,14 @@ const DEF = {
     camFace: { distance: 3.4, height: 0, lookHeight: 0.4, turn: 0.3 },
     camLand: { distance: 6, height: 1, lookHeight: 1.3, turn: 0.4 },
     eye: { up: 0.75, ahead: 0.3, look: 6 },
+  },
+  portal: {
+    times: 4.35, power: 0.9, beam: 1.7, appear: 1.5, spin: 1.2,
+    camBack: { distance: 4.6, height: 1.5, lookHeight: 1.2, turn: 0 },
+    camGate: { distance: 6.6, height: 1, lookHeight: 1.4, turn: 2.7 },
+    camFly: { distance: 10.5, height: 2, lookHeight: 0, turn: 1.9 },
+    camTail: { distance: 4.5, height: 0.9, lookHeight: 0, turn: 3.0 },
+    eye: { up: 0, ahead: 0, look: 6 },
   },
 };
 export function rideRules(raw = {}) {

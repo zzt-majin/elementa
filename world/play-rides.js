@@ -1,12 +1,14 @@
 // world/play-rides.js
-// 橋旁邊的新設施怎麼玩（2026-12-23 家長 ok）：觀光纜車、人體大砲。world/play-mode.js 開始、每一格叫這裡擺姿勢。
+// 橋旁邊的新設施怎麼玩（2026-12-23 家長 ok）：觀光纜車、人體大砲、傳送門。world/play-mode.js 開始、每一格叫這裡擺姿勢。
 //   纜車：爬上高台 → 車廂過來、門自動打開 → 走進去坐好、門關上 → 看風景過海 → 對面開門、走下樓梯。
 //     按 C 換鏡頭：外面、車廂裡、小公主的眼睛。兩頭都能坐。
 //   大砲：爬上站台、戴好安全帽 → 跳進砲管探頭揮手 → 砲管瞄準、倒數 3、2、1 → 飛過海 → 彈簧墊彈起來翻一圈 →
 //     像體操選手一樣站好、「10 分！」。按 C 換鏡頭：旁邊、小公主的臉、小公主的眼睛。
+//   傳送門：走上水晶台、轉過來 → 水晶亮起來、光圈上下掃 → 變透明、變成光點飛過海 → 對面的門亮起來變回來、轉一圈。
+//     按 C 換鏡頭：旁邊、跟在光點後面、光點的眼睛。
 // 規則和尺寸在 engine/rides.js，數字在 config/toys.json 的 play，模型在 world/rides3d.js。
-import { gondolaGeo, rideSeconds, CANNON, inBarrel, arcHigh, arcAt, flyLean } from '../engine/rides.js';
-import { makeHelmet } from './rides3d.js';
+import { gondolaGeo, rideSeconds, CANNON, inBarrel, arcHigh, arcAt, flyLean, PORTAL, ringY, fade } from '../engine/rides.js';
+import { makeHelmet, powerPortal } from './rides3d.js';
 import { sitSkirt } from './sit-skirt.js';
 
 const fill = (s, vals) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String(vals[k] ?? ''));
@@ -201,7 +203,90 @@ export function createRides(h) {
     p.head.rotation.x = h;
   }
 
-  const START = { gondola, cannon };
+  // ---------- 傳送門 ----------
+  let ghosts = null; // 變透明時換上的材質：[{ mesh, old }]
+  /** 小公主看得到多少：1 平常、0 全部變成光點 */
+  function solid(k) {
+    const g = P().group;
+    g.visible = k > 0.01;
+    if (k >= 1) {
+      if (ghosts) { for (const q of ghosts.list) q.mesh.material = q.old; for (const m of ghosts.mats) m.dispose(); ghosts = null; }
+      return;
+    }
+    if (!ghosts) {
+      const map = new Map();
+      ghosts = { list: [], mats: [] };
+      g.traverse((o) => {
+        if (!o.isMesh || Array.isArray(o.material)) return;
+        if (!map.has(o.material)) {
+          const m = o.material.clone();
+          m.userData = { ...m.userData, o: o.material.transparent ? o.material.opacity : 1 };
+          m.transparent = true;
+          m.emissive?.set('#7fdcff');
+          map.set(o.material, m);
+          ghosts.mats.push(m);
+        }
+        ghosts.list.push({ mesh: o, old: o.material });
+        o.material = map.get(o.material);
+      });
+    }
+    for (const m of ghosts.mats) { m.opacity = m.userData.o * k; if (m.emissive) m.emissiveIntensity = 0.55 * (1 - k); }
+  }
+
+  function portal(door, z) {
+    const D = R.portal;
+    const G = PORTAL;
+    const { from: A, to: B, link } = z;
+    const [gateA, gateB] = z.objs;
+    const face = A.a || 0;
+    const faceB = (B.a || 0) + Math.PI; // 對面走出去的方向
+    const back = face + D.camGate.turn; // 轉過來面對鏡頭
+    const far = spot(z.door);
+    const st = begin(door, z, { D, face, gates: z.objs, c: null });
+    setStatus(txt('portalUp'));
+    const once = (phase, fn) => { if (st.phase !== phase) { st.phase = phase; st.waveT = 0; fn?.(); } };
+    const midA = toWorld(A, 0, G.floor, 0);
+    const midB = toWorld(B, 0, G.floor, 0);
+    const p = toWorld(A, 0, G.gem, 0);
+    const q = toWorld(B, 0, G.gem, 0);
+    st.at = (k) => arcAt(p, q, G.high, k);
+    const secs = rideSeconds(Math.hypot(q.x - p.x, q.z - p.z), ctx.speed(), D.times);
+    const y0 = P().group.rotation;
+    run([
+      ...walkSteps([toWorld(A, 0, 0, G.back)], ctx.speed(), here()),
+      { to: toWorld(A, 0, G.step.y, G.step.z), dur: 0.35, walk: true, face, each: () => once('step', () => { ctx.slideCam?.({ ...D.camBack, yaw: face + Math.PI }); camBtn(); }) },
+      { to: toWorld(A, 0, G.floor, G.brim), dur: 0.35, walk: true, face },
+      { to: midA, dur: 0.8, walk: true, face },
+      { to: midA, dur: D.power, each: (e) => { once('power', () => { setStatus(txt('portalOn')); ctx.slideCam?.({ ...D.camGate, yaw: back }); }); y0.y = face + D.camGate.turn * smooth(Math.min(1, e * 1.4)); powerPortal(gateA, smooth(e), ringY(0)); } },
+      { to: midA, dur: D.beam, face: back, each: (e) => { once('beam', () => { setStatus(txt('portalBeam')); link.fx.burst({ x: midA.x, y: midA.y + 0.6, z: midA.z }, { smoke: false, r: 1.1 }); }); powerPortal(gateA, 1, ringY(e)); solid(fade(e)); }, then: () => solid(0) },
+      { to: midB, dur: secs, face: back, ease: 'both', each: (e) => { once('fly', () => { setStatus(txt('portalFly')); ctx.onFirst('portal'); st.c = p; dotView(st); }); st.c = st.at(e); link.fly(st.at, e); powerPortal(gateA, 1 - Math.min(1, e * 3)); powerPortal(gateB, Math.max(0, e * 3 - 2)); } },
+      { to: midB, dur: D.appear, face: faceB, each: (e) => { once('appear', () => { setButtons([]); link.fly(st.at, -1); setStatus(txt('portalHere')); st.camView = 0; ctx.slideCam?.({ ...D.camGate, yaw: faceB + 0.35, snap: true }); st.exit = { x: far.x, z: far.z, heading: faceB }; }); powerPortal(gateB, 1, ringY(e)); solid(1 - fade(e)); }, then: () => { solid(1); link.fx.burst({ x: midB.x, y: midB.y + 1, z: midB.z }, { smoke: false, r: 1.5 }); } },
+      { to: midB, dur: D.spin, each: (e) => { once('spin', () => setStatus(txt('portalSpin'))); y0.y = faceB + Math.PI * 2 * smooth(e); powerPortal(gateB, 1 - e); } },
+      { to: toWorld(B, 0, G.floor, G.brim), dur: 0.8, walk: true, face: faceB, each: () => once('off', () => { powerPortal(gateB, 0); setStatus(''); ctx.followPrincess(); }) },
+      { to: toWorld(B, 0, G.step.y, G.step.z), dur: 0.35, walk: true, face: faceB },
+      { to: toWorld(B, 0, 0, G.back), dur: 0.35, walk: true, face: faceB },
+      ...walkSteps([far], ctx.speed(), toWorld(B, 0, 0, G.back)),
+    ], () => done(z));
+    return true;
+  }
+  /** 光點在飛的鏡頭：旁邊、跟在後面、光點的眼睛 */
+  function dotView(st) {
+    const { D, face } = st;
+    const c = () => st.c;
+    if (st.camView === 1) ctx.zipCam?.(c, { ...D.camTail, yaw: face + D.camTail.turn, snap: true, lock: true });
+    else if (st.camView === 2) {
+      const k = D.eye.look;
+      ctx.zipCam?.(() => ({ x: st.c.x + Math.sin(face) * (k + 0.8), y: st.c.y - k * 0.25, z: st.c.z + Math.cos(face) * (k + 0.8) }), { distance: k, height: k * 0.25, lookHeight: 0, yaw: face + Math.PI, snap: true, lock: true, fixed: true });
+    } else ctx.zipCam?.(c, { ...D.camFly, yaw: face + D.camFly.turn, snap: true, lock: true });
+  }
+  const PORTAL_POSE = {
+    power: (w) => [[-0.15, -0.3], [-0.15, 0.3], [0, 0], [0, 0], 0, 0, 0, 0, -0.1 + Math.sin(w * 2) * 0.04],
+    beam: () => [[-0.2, -0.55], [-0.2, 0.55], [0, 0], [0, 0], 0, 0, 0, 0, -0.16],
+    spin: (w) => { const k = Math.min(1, w / 0.25) * Math.min(1, Math.max(0, (1.25 - w) / 0.2)); return [[-0.3 * k, -1.25 * k], [-2.6 * k, 0.55 * k], [0, 0], [0, 0], 0, -0.9 * k, 0, 1.3 * k, 0]; },
+  };
+  PORTAL_POSE.fly = PORTAL_POSE.appear = PORTAL_POSE.beam;
+
+  const START = { gondola, cannon, portal };
   return {
     start(door) {
       const z = ctx.zipOf(door);
@@ -209,10 +294,10 @@ export function createRides(h) {
     },
     /** C 鍵：先選好，坐好的時候就用那個鏡頭 */
     camKey(st) {
-      if (['up', 'arrive', 'out', 'down', 'press', 'flip', 'land', 'off'].includes(st.phase)) return false;
+      if (['up', 'arrive', 'out', 'down', 'press', 'flip', 'land', 'off', 'appear', 'spin'].includes(st.phase)) return false;
       st.camView = (st.camView + 1) % 3;
       if (st.phase === 'ride') view(st);
-      if (st.phase === 'fly') flyView(st);
+      if (st.phase === 'fly') { if (st.kind === 'portal') dotView(st); else flyView(st); }
       const name = (txt(st.kind + 'Cams') || [])[st.camView];
       if (name) say(name, 1200);
       return true;
@@ -228,11 +313,11 @@ export function createRides(h) {
     },
     /** 擺好姿勢（princess.animate 之後） */
     pose(st, p) {
-      const f = st.kind === 'cannon' && CANNON_POSE[st.phase];
+      const f = st.kind === 'cannon' ? CANNON_POSE[st.phase] : st.kind === 'portal' ? PORTAL_POSE[st.phase] : null;
       if (f) limbs(p, f(st.waveT));
       // 探頭時轉過來面對鏡頭，瞄準時轉回去
-      if (f && p.body) p.body.rotation.y = st.phase === 'peek' ? st.D.camPeek.turn * Math.min(1, st.waveT / 0.35) : st.phase === 'aim' ? st.D.camPeek.turn * Math.max(0, 1 - st.waveT / 0.35) : 0;
-      const squeeze = f && ['jump', 'peek', 'aim', 'count'].includes(st.phase) ? 0.8 : 1; // 在砲管裡裙子收小一點，才不會穿出來
+      if (f && st.kind === 'cannon' && p.body) p.body.rotation.y = st.phase === 'peek' ? st.D.camPeek.turn * Math.min(1, st.waveT / 0.35) : st.phase === 'aim' ? st.D.camPeek.turn * Math.max(0, 1 - st.waveT / 0.35) : 0;
+      const squeeze = st.kind === 'cannon' && f && ['jump', 'peek', 'aim', 'count'].includes(st.phase) ? 0.8 : 1; // 在砲管裡裙子收小一點，才不會穿出來
       if (st.kind === 'cannon' && p.skirt) p.skirt.scale.set(squeeze, 1, squeeze);
       if (st.kind === 'gondola') {
         const k = st.sit;
@@ -261,6 +346,12 @@ export function createRides(h) {
         if (st.net) st.net.position.y = 0.93;
         st.z.link.fx.group.visible = false;
         st.party?.clear();
+      }
+      if (st.kind === 'portal') {
+        solid(1);
+        for (const o of st.gates) powerPortal(o, 0);
+        st.z.link.fly(st.at, -1);
+        st.z.link.fx.group.visible = false;
       }
       const p = P().parts;
       if (p?.body) p.body.rotation.y = 0;

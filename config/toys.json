@@ -166,11 +166,12 @@
       "zipline": { "name": "溜索", "w": 3, "h": 4, "wood": 1000, "stone": 1000, "colors": { "frame": "#8d6e63", "deck": "#d9a86c", "roof": "#66bb6a", "cable": "#4a4a4a", "handle": "#ffd166", "base": "#f48fb1" } },
       "vending": { "name": "販賣機", "w": 1, "h": 1, "wood": 0, "stone": 0, "colors": { "body": "#f8a5c2", "top": "#e2557a", "trim": "#ffffff", "window": "#dff4ff", "slot": "#5b3a46", "base": "#fbc2d6" } }
     },
-    "_rides說明": "橋旁邊的設施照『蓋的先後』是哪一種（2026-12-23 家長決定）：第 1 座溜索、第 2 座觀光纜車、第 3 座人體大砲。大小和價錢都用上面 types 的 zipline；以前蓋好的第 2 座以後自動換成新的。name 名字、tip 選建築時的說明、colors 顏色。怎麼玩的數字在 play 的 gondola、cannon。main2 是對面那一頭的顏色。規則在 engine/rides.js。",
+    "_rides說明": "橋旁邊的設施照『蓋的先後』是哪一種（2026-12-23 家長決定）：第 1 座溜索、第 2 座觀光纜車、第 3 座人體大砲、第 4 座傳送門。大小和價錢都用上面 types 的 zipline；以前蓋好的第 2 座以後自動換成新的。name 名字、tip 選建築時的說明、colors 顏色。怎麼玩的數字在 play 的 gondola、cannon、portal。main2 是對面那一頭的顏色。規則在 engine/rides.js。",
     "rides": [
       { "code": "zipline", "tip": "抓著吊環溜到對面！" },
       { "code": "gondola", "name": "觀光纜車", "tip": "坐進車廂看海，比溜索快一點！", "colors": { "main": "#ff8fb3", "wood": "#e9c89a", "seat": "#ff9fbb", "gold": "#f6c94c", "cable": "#59606a" } },
-      { "code": "cannon", "name": "人體大砲", "tip": "戴好安全帽，咻——飛過大海！", "colors": { "main": "#ff7f6b", "main2": "#4fa8e0", "wood": "#f1cf9c", "frame": "#b98252", "gold": "#f6c94c", "ring": "#5bb8f0", "mat": "#5b8def", "paper": ["#ff5c8a", "#ffd23f", "#3fc1f0", "#6fd66b", "#b57bff", "#ff9a3c"] } }
+      { "code": "cannon", "name": "人體大砲", "tip": "戴好安全帽，咻——飛過大海！", "colors": { "main": "#ff7f6b", "main2": "#4fa8e0", "wood": "#f1cf9c", "frame": "#b98252", "gold": "#f6c94c", "ring": "#5bb8f0", "mat": "#5b8def", "paper": ["#ff5c8a", "#ffd23f", "#3fc1f0", "#6fd66b", "#b57bff", "#ff9a3c"] } },
+      { "code": "portal", "name": "傳送門", "tip": "變成亮晶晶的光點，一下子就到對面！", "colors": { "main": "#a78bfa", "petal": "#b9a6ff", "glow": "#8fe9ff", "glow2": "#ffb3d1", "gold": "#f6c94c" } }
     ],
     "ghost": { "ok": "#43c46b", "bad": "#e53935", "opacity": 0.5, "grid": "#ffffff", "gridOpacity": 0.45, "glow": "#ffd166" }
   },
@@ -220,6 +221,15 @@
       "eye": { "up": 0.75, "ahead": 0.3, "look": 6 }
     },
     "_cannon說明": "人體大砲（2026-12-23 家長 ok）：過海比走路快 times 倍（溜索 3 倍的 1.3 倍）。爬樓梯 climb 秒、戴安全帽 helmet 秒、跳進砲管 jump 秒、探頭揮手 wave 秒、瞄準 aim 秒、3、2、1 每個 count 秒、從彈簧墊彈起來翻一圈 bounce 秒（彈 bounceUp 公尺高）、體操姿勢 pose 秒。party 是發射的彩帶：curls 捲彩帶幾條、flakes 小紙片幾片、trail 飛的時候後面每秒多幾片、life 飄幾秒、speed 噴多快（平板慢的話先把 flakes、trail 改小）；顏色在 craft.rides 的 paper；聲音是 world/sfx.js 的 cannon，大小照 harvest.sound.volume。鏡頭和纜車一樣，camFly 飛的時候從旁邊看、camFace 看小公主的臉、eye 小公主的眼睛。",
+    "portal": {
+      "times": 4.35, "power": 0.9, "beam": 1.7, "appear": 1.5, "spin": 1.2,
+      "camBack": { "distance": 4.6, "height": 1.5, "lookHeight": 1.2 },
+      "camGate": { "distance": 6.6, "height": 1, "lookHeight": 1.4, "turn": 2.7 },
+      "camFly": { "distance": 10.5, "height": 2, "lookHeight": 0, "turn": 1.9 },
+      "camTail": { "distance": 4.5, "height": 0.9, "lookHeight": 0, "turn": 3.0 },
+      "eye": { "up": 0, "ahead": 0, "look": 6 }
+    },
+    "_portal說明": "傳送門（2026-12-23 家長 ok，造型自己設計）：過海比走路快 times 倍（溜索 3 倍的 1.45 倍）。水晶亮起來 power 秒、變成光點 beam 秒、在對面變回來 appear 秒、轉一圈 spin 秒。camGate 看傳送門、camFly 光點飛的時候從旁邊看、camTail 跟在光點後面、eye 光點的眼睛。",
     "_zipline說明": "溜索（2026-12-12 家長試玩意見）：camBack／camFront 爬樓梯、上高台的特寫（和溜滑梯一樣），pan 繞到前面幾秒。溜到 closeAt（0～1，一半前一點）的地方鏡頭拉近（close），小公主面對鏡頭一手抓溜索一手揮手，鏡頭鎖住小公主的臉（正中央、不落後）跟著走 closeSec 秒，這段只溜 closeMeters 公尺（溜得很慢）；close 的 lookHeight 1.7 是看她腳底往上 1.7 公尺（臉的高度）。兩個吊環在頭的左右兩邊，左手抓吊環、右手揮手，不會穿過臉（吊環尺寸在 engine/headroom.js，2026-12-22）。接著鏡頭轉向對面高台（arrive，arriveTurn 是從溜的方向轉幾度（弧度）、arriveMin 這段最少幾秒），抵達後馬力歐跳（jump 跳多高、jumpSec 幾秒）。"
   },
   "bell": {

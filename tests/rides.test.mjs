@@ -1,7 +1,7 @@
 // tests/rides.test.mjs：橋旁邊的設施是哪一種、多快、尺寸、日記（engine/rides.js，2026-12-23 家長 ok）
 import { readFileSync } from 'node:fs';
 import { SFX_TYPES } from '../world/sfx.js';
-import { rideOrder, rideAt, rideSeconds, rideRules, gondolaGeo, GONDOLA, CANNON, inBarrel, arcHigh, arcAt, flyLean } from '../engine/rides.js';
+import { rideOrder, rideAt, rideSeconds, rideRules, gondolaGeo, GONDOLA, CANNON, inBarrel, arcHigh, arcAt, flyLean, PORTAL, ringY, fade } from '../engine/rides.js';
 import { craftRules, layoutOf, ziplineRecord } from '../engine/craft.js';
 import { playRules, playRecord, playsOf, firstPlayType } from '../engine/playground.js';
 import { effectiveBuilds } from '../engine/build.js';
@@ -58,6 +58,15 @@ ok(Math.abs(Math.atan2(v0.y - 3, v0.z) - CANNON.aim) < 0.02, '飛出去的方向
 ok(arcAt(p0, p1, hi, 1).z === 48 && Math.abs(arcAt(p0, p1, hi, 1).y - 1) < 1e-9 && arcAt(p0, p1, hi, 0.5).y > 10, '落在彈簧墊上，中間最高');
 ok(Math.abs(flyLean(0) - (Math.PI / 2 - CANNON.aim)) < 1e-9 && Math.abs(flyLean(0.6) - Math.PI / 2) < 1e-9 && flyLean(1) === 0, '跟著砲管出去、趴著飛、腳先著地');
 
+// ---- 傳送門 ----
+ok(C.rides.map((r) => r.code).join() === 'zipline,gondola,cannon,portal' && C.rides[3].name === '傳送門', '第 4 座是傳送門');
+ok(Math.abs(R.rides.portal.times / R.zipline.times - 1.45) < 1e-9 && t(R.rides.portal.times) < t(R.rides.cannon.times) && t(R.rides.cannon.times) < t(R.rides.gondola.times), '傳送門比溜索快 45%，一座比一座快');
+ok(PORTAL.crown - 0.13 - PORTAL.floor > TALLEST, '戴最高的帽子也不會碰到金圈');
+let low = 9, high2 = 0;
+for (let e = 0; e <= 1; e += 0.01) { low = Math.min(low, ringY(e)); high2 = Math.max(high2, ringY(e)); }
+ok(low < 0.85 && high2 > 3.35 && Math.abs(ringY(0) - ringY(1)) < 1e-9 && high2 < PORTAL.crown, '光圈從頭掃到腳，停在上面');
+ok(fade(0) === 1 && fade(1) === 0 && fade(0.5) < 1 && fade(0.5) > 0, '慢慢變成光點');
+
 // ---- 第一次玩、日記 ----
 const first = playRecord({ id: 'p', at: 9500, type: 'gondola' });
 ok(first.key === 'play-gondola' && firstPlayType(first) === 'gondola' && playsOf([first]).first.gondola === 9500, '第一次坐纜車的紀錄');
@@ -71,5 +80,6 @@ const T = text.toys;
 for (const r of C.rides.slice(1)) for (const k of ['playRideHint', 'playRideHintTouch']) ok(T[k][r.code], r.code + ' 的提示');
 ok(['Up', 'Open', 'Sit', 'Go', 'Here', 'Done'].every((k) => T.playRide['gondola' + k]) && T.playRide.gondolaCams.length === 3 && T.playRide.gondolaDone.includes('{to}') && T.buildRideTip.includes('{name}'), '文字都有');
 ok(['Up', 'Helmet', 'Peek', 'Aim', 'Ready', 'Boom', 'Fly', 'Bounce', 'Land', 'Ten', 'Done'].every((k) => T.playRide['cannon' + k]) && T.playRide.cannonCams.length === 3, '大砲的文字都有');
+ok(['Up', 'On', 'Beam', 'Fly', 'Here', 'Spin', 'Done'].every((k) => T.playRide['portal' + k]) && T.playRide.portalCams.length === 3, '傳送門的文字都有');
 
 console.log(`rides: ${pass} 項通過`);
