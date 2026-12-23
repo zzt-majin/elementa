@@ -59,8 +59,9 @@ import { drinkPanel } from './vending-ui.js';
 import { playRules, playRecord, bestRecord, playsOf } from '../engine/playground.js';
 import { createPlayMode, toWorld } from './play-mode.js';
 import { readRules, readSpots } from '../engine/reading.js'; // 坐在書桌看書（2026-12-23）
-import { funRules, funSpots, FUN_FURN } from '../engine/home-fun.js'; // 床、沙發、廚房可以玩（2026-12-23）
+import { funRules, funSpots, FUN_FURN } from '../engine/home-fun.js'; // 床、沙發、廚房、浴室可以玩（2026-12-23）
 import { cookRules } from '../engine/cook.js';
+import { bathRules } from '../engine/bath.js';
 import { createCraftMode } from './craft-mode.js';
 import { createRoomMode } from './room-mode.js'; // 小木屋房間放家具（2026-12-16）
 import { makeRoom, ROOM_TOP } from './room3d.js';
@@ -5193,6 +5194,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     furnOf,
     funRules: funRules(homeConfig?.fun),
     cookRules: cookRules(homeConfig?.fun?.cook),
+    bathRules: bathRules(homeConfig?.fun?.bath),
     funText: () => HM().fun || {},
     floorY: () => ROOM_TOP,
     roomHalf: () => ({ w: (homeR.room.w * homeR.room.cell) / 2, h: (homeR.room.h * homeR.room.cell) / 2 }),

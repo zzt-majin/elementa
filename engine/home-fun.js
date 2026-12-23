@@ -15,7 +15,7 @@ const smooth = (k) => { const q = clamp01(k); return q * q * (3 - 2 * q); };
 export const FUN_GEO = { bed: { top: 0.64 }, sofa: { seat: 0.52 } };
 
 /** 可以玩的家具。front：只能從正面按（廚房靠著牆煮東西） */
-export const FUN_FURN = { bed: {}, sofa: {}, kitchen: { front: true } };
+export const FUN_FURN = { bed: {}, sofa: {}, kitchen: { front: true }, bath: { front: true } };
 /** 隨機做動作的家具 */
 export const FUN_ACTS = { bed: ['jump', 'angel', 'roll'], sofa: ['lounge', 'jump', 'wave'] };
 const CAM = { turn: 20, distance: 4, height: 1.5, x: 0, y: 1, z: 0 };
@@ -163,13 +163,14 @@ export function funStand(furn, act, rules) {
 
 /**
  * 躺下時裙子怎麼壓（小公主自己的座標：y 往上、腰在 WAIST）：腰的地方不動，越靠近裙襬壓越扁，不會露出縫。
- *   back 仰躺：前後壓扁；round 滾：四周都收起來；side 側躺：左右壓扁、前後收一點
+ *   back 仰躺：前後壓扁；round 滾：四周都收起來；side 側躺：左右壓扁、前後收一點；tub 坐在浴缸裡：四周收起來、變短，才不會從浴缸底下露出來
  */
 export const WAIST = 0.96;
-const FLAT = { back: [1.1, 0.42], round: [0.52, 0.52], side: [0.45, 0.7] };
+const FLAT = { back: [1.1, 0.42], round: [0.52, 0.52], side: [0.45, 0.7], tub: [0.52, 0.52, 0.5] };
 export function lieSkirt(mode, x, y, z) {
   const f = FLAT[mode];
   if (!f) return [x, y, z];
   const k = smooth((WAIST - 0.06 - y) / 0.34);
-  return [x * (1 + (f[0] - 1) * k), y, z * (1 + (f[1] - 1) * k)];
+  const top = WAIST - 0.06;
+  return [x * (1 + (f[0] - 1) * k), f[2] && y < top ? top - (top - y) * f[2] : y, z * (1 + (f[1] - 1) * k)];
 }

@@ -1,6 +1,6 @@
 // world/play-home.js
 // 小木屋的家具怎麼玩（2026-12-23 家長 ok）：走近床、沙發按空白鍵，小公主跳上去，隨機做一個動作。
-// 廚房（煎蛋）照順序做，在 world/play-cook.js。
+// 廚房（煎蛋）照順序做，在 world/play-cook.js；浴室（洗澡）在 world/play-bath.js。
 //   空白鍵、方向鍵、Esc 下來；V（🔀 換動作）換另一種；C 換鏡頭：旁邊、小公主的臉、從上面看。不花也不給歐巴幣。
 // 規則、動作在 engine/home-fun.js，數字在 config/home.json 的 fun，文字在 text.json 的 home.fun。world/play-mode.js 開始、每一格叫這裡擺姿勢。
 import * as THREE from 'three';
@@ -8,6 +8,7 @@ import { funPose, funStand, nextAct } from '../engine/home-fun.js';
 import { camWide, camYaw, wallsHid } from '../engine/reading.js';
 import { bendSkirt } from './sit-skirt.js';
 import { createCook } from './play-cook.js';
+import { createBath } from './play-bath.js';
 
 const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (k) => k * k * (3 - 2 * k);
@@ -40,8 +41,8 @@ export function createHomeFun(h) {
       st.look = '';
     }
   }
-  const more = { kitchen: createCook({ ...h, face }) }; // 自己有一套玩法的家具
   const showHats = (on) => { for (const o of hats()) o.visible = on; };
+  const more = { kitchen: createCook({ ...h, face }), bath: createBath({ ...h, face, showHats }) }; // 自己有一套玩法的家具
 
   function start(door) {
     const info = ctx.furnOf?.(door.furn);

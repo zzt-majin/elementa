@@ -10,6 +10,8 @@ import { makeBook } from './room3d.js';
 import { DESK_GEO } from '../engine/reading.js';
 import { FUN_GEO } from '../engine/home-fun.js';
 import { kitchenGeo } from '../engine/cook.js';
+import { bathGeo } from '../engine/bath.js';
+import { makeCurtain } from './bath3d.js';
 
 const TAU = Math.PI * 2;
 const V2 = (x, y) => new THREE.Vector2(x, y);
@@ -329,10 +331,11 @@ const MAKE = {
     });
     if (k.style === 'palace') k.back(fw * 0.7, 0.22, 0.05, fx, 1.82, kz + 0.1);
   },
+  /** 浴室：浴缸和門簾桿的尺寸照 engine/bath.js 的 bathGeo，門簾另外做（makeFurniture） */
   bath(k, w, d) {
     k.box(w * 0.97, 0.04, d * 0.97, 'b', 0, 0.02, 0, 0.004); // 地墊：比地板高一點，才不會閃
     const country = k.style === 'country';
-    const bw = w * 0.55, bd = d * 0.46, bx = -w / 2 + bw / 2 + 0.1, bz = -d / 2 + bd / 2 + 0.1, y = country ? 0.02 : 0.12;
+    const { bw, bd, bx, bz, y, rail } = bathGeo({ w, d }, country);
     if (!country) k.legs(y, bw - 0.4, bd - 0.3, 1.2, bx, bz);
     k.box(bw, 0.5, bd, k.style === 'simple' ? 'w' : 'a', bx, y + 0.25, bz, country ? 0.02 : 0.2);
     k.box(bw + 0.04, 0.06, bd + 0.04, 'w', bx, y + 0.5, bz, 0.028);
@@ -341,9 +344,17 @@ const MAKE = {
     if (k.style === 'ocean') k.shell(0.25, 'g', bx, y + 0.1, bz + bd / 2 + 0.03, 0.06, 'b');
     if (k.style === 'candy') k.swirl(0.14, bx, y + 0.24, bz + bd / 2 + 0.01);
     for (const [x, z, r] of [[0.3, 0.05, 0.09], [0.2, -0.12, 0.07], [0.42, -0.06, 0.06]]) k.ball(r, 'w', bx + x, y + 0.54, bz + z); // 泡泡
-    k.ball(0.075, DUCK, bx - 0.25, y + 0.6, bz); // 小黃鴨
-    k.ball(0.05, DUCK, bx - 0.2, y + 0.69, bz);
+    k.ball(0.075, DUCK, bx - 0.5, y + 0.6, bz); // 小黃鴨
+    k.ball(0.05, DUCK, bx - 0.45, y + 0.69, bz);
     k.cyl(0.02, 0.02, 0.25, k.style === 'palace' ? 'd' : 'metal', bx - bw / 2 + 0.13, y + 0.62, bz - bd / 2 + 0.08);
+    // 門簾桿：四根柱子、四根橫桿
+    const pole = k.style === 'palace' || k.style === 'country' ? 'g' : k.style === 'simple' ? 'metal' : 'd';
+    const rw = rail.x1 - rail.x0, rd = rail.z1 - rail.z0;
+    for (const x of [rail.x0, rail.x1]) {
+      for (const z of [rail.z0, rail.z1]) { k.cyl(0.022, 0.022, rail.top, pole, x, rail.top / 2, z, 14); k.ball(0.04, pole, x, rail.top + 0.02, z); }
+      k.cyl(0.018, 0.018, rd, pole, x, rail.top, (rail.z0 + rail.z1) / 2, 12).rotation.x = Math.PI / 2;
+    }
+    for (const z of [rail.z0, rail.z1]) k.cyl(0.018, 0.018, rw, pole, (rail.x0 + rail.x1) / 2, rail.top, z, 12).rotation.z = Math.PI / 2;
     // 馬桶
     const tx = w / 2 - 0.38, tz = -d / 2 + 0.42;
     k.box(0.42, 0.4, 0.2, 'w', tx, 0.62, tz - 0.2, 0.05);
@@ -373,6 +384,11 @@ export function makeFurniture(code, look, size = { w: 1, d: 1 }) {
     book.group.rotation.x = -Math.PI / 2;
     g.add(book.group);
     g.userData.book = book;
+  }
+  if (code === 'bath') { // 門簾會拉開，不能合併
+    const geo = bathGeo(size, (look?.m || 'country') === 'country');
+    g.add(makeCurtain(geo, c[1]));
+    g.userData.bathGeo = geo;
   }
   g.userData.furniture = code;
   g.userData.look = look?.code || '';
