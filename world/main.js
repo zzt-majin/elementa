@@ -74,7 +74,7 @@ import { createHotbar } from './hotbar-ui.js';
 import { createMonsterArrows } from './monster-arrows-ui.js';
 import { arrowRules, arrowMarks } from '../engine/monster-arrows.js';
 import { homeRules, homeShare, newUnlocks, unlockRecord as homeUnlockRecord, nextGoal, unlockList, hasCabin, furnitureRecord, furniturePlaceRecord, roomLayout, furnRect } from '../engine/home.js'; // 蓋房子（2026-12-16）
-import { examRules, examPhase, levelExamState, scopeOf, examSubjects, examProgress, examPlan, datesText, afterKey } from '../engine/exam.js'; // 期末考倒數（2026-12-14）
+import { examRules, examPhase, levelExamState, scopeOf, examSubjects, examProgress, examPlan, examSchedule, datesText, afterKey } from '../engine/exam.js'; // 期末考倒數（2026-12-14）
 import { skateRules, trackRules, isBoard, rideBoost, currentBoard, boardState, boardRecord, hasRidden, firstRideRecord, createSkateState, skatePose } from '../engine/skateboard.js';
 import { createSkateboard } from './skateboard3d.js';
 import { hotbarRules, loadBar, assignSlot, slotOf, pressSlot, barView, wheelList, slotLabel } from '../engine/hotbar.js';
@@ -3779,16 +3779,22 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const T = EX();
     const vals = { name: examR.name, n: ph.days, dates: datesText(examR.dates) };
     const rows = examRows();
-    const big = ph.phase === 'before' ? fill(T.daysLeft, vals) : ph.phase === 'during' ? (ph.last ? T.lastDay : ph.nth ? T.today : T.between) : T.afterTitle;
-    const sched = examR.schedule[ph.today] || '';
+    const big = ph.phase === 'before' ? fill(T.daysLeft, vals) : ph.phase === 'during' ? (ph.last ? T.lastDay : ph.nth ? T.today : T.between) : fill(T.afterTitle, vals);
+    const sched = ph.phase === 'after' ? [] : examSchedule(kid, ph.today, examR); // 哪一天考什麼（2026-12-24）
     return {
       level: ph.level,
       phase: ph.phase,
       kicker: fill(T.kicker, vals),
       big,
       bigNote: ph.phase === 'before' ? (T.bigNote || '') : '',
-      dates: fill(T.datesLine, vals),
-      schedule: sched ? fill(T.scheduleToday, { subjects: sched }) : '',
+      dates: sched.length && sched.length === examR.dates.length ? '' : fill(T.datesLine, vals), // 日程表每天都有寫，就不用再寫一次日期
+      scheduleTitle: T.scheduleTitle || '',
+      schedule: sched.map((d) => ({
+        when: d.when,
+        day: fill(T.scheduleDay, { date: datesText([d.date]), week: (T.scheduleWeek || [])[d.weekday] || '' }),
+        subjects: d.subjects,
+        tag: (T.scheduleWhen || {})[d.when] || '',
+      })),
       body: ph.phase === 'after' ? fill(T.afterBody, vals) : ph.lock ? fill(T.lockHint, vals) : '',
       plan: ph.phase === 'after' ? null : (() => { try { return examPlanView(); } catch (err) { console.error(err); return null; } })(), // 今天要寫幾關（2026-12-23）
       rows: ph.phase === 'after' ? [] : rows,

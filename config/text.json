@@ -298,7 +298,7 @@
     "drink": "買飲料・{name}"
   },
   "exam": {
-    "_說明": "期末考倒數（2026-12-14，config/exam.json、engine/exam.js）。{name} 是考試名稱（期末考），{n} 是還有幾天，{dates} 是考試日期，{scope} 是這一科的範圍。bigNote：倒數期間寫在「還有 N 天」下面、一樣大的字（2026-12-17 家長要的）。",
+    "_說明": "期末考倒數（2026-12-14，config/exam.json、engine/exam.js）。{name} 是考試名稱（期末考），{n} 是還有幾天，{dates} 是考試日期，{scope} 是這一科的範圍。schedule 開頭的是日程表（2026-12-24）：{date} 是「1 月 12 日」、{week} 是星期幾。bigNote：倒數期間寫在「還有 N 天」下面、一樣大的字（2026-12-17 家長要的）。",
     "kicker": "📅 {name}倒數",
     "daysLeft": "還有 {n} 天",
     "bigNote": "期末考前所有關卡都要熟練喔",
@@ -306,7 +306,10 @@
     "lastDay": "最後一天，加油！",
     "between": "考試中，加油！",
     "datesLine": "考試日期：{dates}",
-    "scheduleToday": "今天考：{subjects}",
+    "scheduleTitle": "📝 哪一天考什麼？",
+    "scheduleDay": "{date}（{week}）",
+    "scheduleWeek": ["日", "一", "二", "三", "四", "五", "六"],
+    "scheduleWhen": { "past": "考完了", "today": "今天", "tomorrow": "明天" },
     "lockHint": "灰色的關卡要等{name}考完才能玩喔！先把範圍裡的關卡練熟吧！",
     "rowText": "熟練 {good}／{total} 關",
     "preparing": "準備中",

@@ -212,6 +212,22 @@ export function createNews({ dialog, text = {} }) {
     addX(box, T.infoClose || '', () => box?.querySelector('.login-close')?.click());
   }
 
+  /** 倒數卡的日程表（2026-12-24）：一天一行，寫日期、考哪幾科；今天、明天、考完了有小標籤 */
+  function scheduleBox(v) {
+    const box = el('section', 'exam-sched');
+    box.append(el('b', 'exam-sched-title', v.scheduleTitle));
+    const ul = el('ul', 'exam-sched-list');
+    for (const d of v.schedule) {
+      const li = el('li', 'exam-sched-day ' + d.when);
+      const day = el('span', 'exam-sched-date', d.day);
+      if (d.tag) day.append(el('i', 'exam-sched-tag', d.tag));
+      li.append(day, el('span', 'exam-sched-subs', d.subjects));
+      ul.append(li);
+    }
+    box.append(ul);
+    return box;
+  }
+
   /** 倒數卡的今天計畫（2026-12-23）：要寫幾關、寫了幾關（圓點）、現在輪到哪一科、「去寫」按鈕 */
   function planBox(p, onGo) {
     const box = el('section', 'exam-plan' + (p.finished ? ' done' : ''));
@@ -237,14 +253,14 @@ export function createNews({ dialog, text = {} }) {
 
   /**
    * 期末考倒數（2026-12-14）：進故事島前跳出來。v 是 world/main.js 的 examView()：
-   * 還有幾天（越近顏色越醒目）、考試日期、今天考哪幾科、每一科的範圍和複習進度（按科目到那座島的測驗塔）。
+   * 還有幾天（越近顏色越醒目）、哪一天考哪幾科、每一科的範圍和複習進度（按科目到那座島的測驗塔）。
    */
   function exam(v, onPick, onDone) {
     let picked = '';
     const nodes = [el('p', 'exam-kicker', v.kicker), el('h2', 'exam-big', v.big)];
     if (v.bigNote) nodes.push(el('p', 'exam-big exam-big-note', v.bigNote)); // 2026-12-17：和「還有 N 天」一樣大
-    nodes.push(el('p', 'exam-dates', v.dates));
-    if (v.schedule) nodes.push(el('p', 'exam-sched', v.schedule));
+    if (v.dates) nodes.push(el('p', 'exam-dates', v.dates));
+    if (v.schedule?.length) nodes.push(scheduleBox(v));
     if (v.plan) nodes.push(planBox(v.plan, (code) => { picked = code; document.querySelector('.cal-dialog.exam-card .exam-close')?.click(); }));
     if (v.rows.length) {
       const box = el('div', 'login-prog exam-prog');

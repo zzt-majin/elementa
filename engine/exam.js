@@ -28,8 +28,13 @@ export function examRules(raw = {}) {
     }
     if (Object.keys(out).length) kids[kid] = out;
   }
-  const schedule = {};
-  for (const [d, v] of Object.entries(isObj(r.schedule) ? r.schedule : {})) if (goodDay(d) && String(v || '').trim()) schedule[d] = String(v).trim();
+  const schedule = {}; // { 日期: 科目文字（兩人一樣）或 { 小孩: 科目文字 } }
+  const line = (v) => (typeof v === 'string' ? v.trim() : '');
+  for (const [d, v] of Object.entries(isObj(r.schedule) ? r.schedule : {})) {
+    if (!goodDay(d)) continue;
+    const day = isObj(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, line(x)]).filter(([, x]) => x)) : line(v);
+    if (isObj(day) ? Object.keys(day).length : day) schedule[d] = day;
+  }
   return {
     id: /^[a-z0-9-]{1,40}$/.test(String(r.id || '')) ? r.id : 'exam',
     name: String(r.name || ''),
@@ -153,6 +158,21 @@ export function datesText(dates = []) {
     lastM = m;
     return s;
   }).join('、');
+}
+
+/**
+ * 期末考日程（2026-12-24）：這個小孩每一天考哪幾科，照考試日期排。
+ * 回傳 [{ date, weekday（0 = 星期日）, subjects, when }]；when：past 考完了、today、tomorrow、later。
+ * today 是 '2027-01-12' 這種寫法（examPhase 的 today）。沒寫科目的日子不列。
+ */
+export function examSchedule(kid, today, rules = examRules({})) {
+  return rules.dates.map((date) => {
+    const v = rules.schedule[date];
+    const subjects = (isObj(v) ? v[kid] : v) || '';
+    const diff = goodDay(today) ? dayNum(date) - dayNum(today) : 2;
+    const when = diff < 0 ? 'past' : diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : 'later';
+    return { date, weekday: new Date(dayNum(date) * 86400000).getUTCDay(), subjects, when };
+  }).filter((x) => x.subjects);
 }
 
 /** 「期末考辛苦了！」跳過了沒（記在這台裝置）：key 用考試代號 */

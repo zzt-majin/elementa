@@ -1,6 +1,6 @@
 // tests/exam.test.mjs：期末考倒數和範圍（engine/exam.js、config/exam.json，2026-12-14）
 import { readFileSync } from 'node:fs';
-import { examRules, examPhase, dayOf, scopeOf, idInScope, levelExamState, examSubjects, examProgress, datesText, afterKey, examPlan } from '../engine/exam.js';
+import { examRules, examPhase, dayOf, scopeOf, idInScope, levelExamState, examSubjects, examProgress, datesText, afterKey, examPlan, examSchedule } from '../engine/exam.js';
 
 let pass = 0;
 function ok(cond, msg) { if (!cond) { console.error('失敗：' + msg); process.exit(1); } pass++; }
@@ -85,7 +85,7 @@ ok(examProgress('爸爸', isl, items, R).length === 0, '沒寫範圍的人：沒
 ok(datesText(R.dates) === '1 月 12 日、13 日' && datesText(['2026-12-31', '2027-01-02']) === '12 月 31 日、1 月 2 日', '考試日期的寫法');
 ok(afterKey(R) === 'exam-after.2026-fall-final', '辛苦了記在這台裝置的 key');
 const T = text.exam;
-ok(['kicker', 'daysLeft', 'today', 'lastDay', 'between', 'datesLine', 'scheduleToday', 'lockHint', 'rowText', 'preparing', 'go', 'later', 'afterTitle', 'afterBody', 'afterOk', 'chip', 'chipToday', 'pill', 'towerNote', 'towerNoteToday', 'towerNoneYet', 'offTitle', 'offLock', 'lockedFlash'].every((k) => T[k]), 'text.json 的 exam 文字都有');
+ok(['kicker', 'daysLeft', 'today', 'lastDay', 'between', 'datesLine', 'scheduleTitle', 'scheduleDay', 'scheduleWeek', 'scheduleWhen', 'lockHint', 'rowText', 'preparing', 'go', 'later', 'afterTitle', 'afterBody', 'afterOk', 'chip', 'chipToday', 'pill', 'towerNote', 'towerNoteToday', 'towerNoneYet', 'offTitle', 'offLock', 'lockedFlash'].every((k) => T[k]), 'text.json 的 exam 文字都有');
 
 // 今天要寫幾關（2026-12-23）
 const pool = (kid) => index.filter((f) => f.startsWith(kid === '姐姐' ? 'jie-' : 'mei-')).map((f) => f.replace(/\.md$/, '')).filter((id) => meta(id)).map((id) => ({ id, subject: meta(id).subject, rank: 'none', first: 0 }));
@@ -122,5 +122,19 @@ ok(plan('妹妹', Me, tw(2027, 1, 6, 23)).mode === 'new' && plan('妹妹', Me, t
 ok(plan('妹妹', Me, tw(2027, 1, 14)) === null && plan('爸爸', Me) === null && plan('妹妹', Me, D23, examRules({ ...cfg, plan: undefined })) === null, '考完、沒寫計畫：不顯示');
 ok(Object.entries(R.plan.kids).every(([k, v]) => v.steps.every((s) => pool(k).some((x) => x.subject === s.subject && idInScope(x.id, s.levels) && st(x.id) === 'in'))), '計畫裡的每一段都有範圍內的關卡');
 ok(['title', 'count', 'now', 'side', 'go', 'doneTitle', 'doneNow', 'allTitle', 'reviewTitle', 'todo', 'todoNone'].every((k) => T.plan[k]), 'text.json 的 exam.plan 文字都有');
+
+// 日程表（2026-12-24）
+const S = (kid, day, rules = R) => examSchedule(kid, day, rules);
+for (const k of ['姐姐', '妹妹']) {
+  const s = S(k, '2026-12-24');
+  ok(s.map((d) => d.date + d.subjects).join() === '2027-01-12國語、英語、自然,2027-01-13數學、社會', k + '：1/12 國語、英語、自然，1/13 數學、社會');
+  ok(s.map((d) => T.scheduleWeek[d.weekday]).join('') === '二三' && s.every((d) => d.when === 'later'), k + '：星期二、星期三');
+  ok(s.flatMap((d) => d.subjects.split('、')).sort().join() === Object.keys(R.kids[k]).sort().join(), k + '：有範圍的科目每一科剛好考一次');
+}
+const when = (day) => S('妹妹', day).map((d) => d.when).join();
+ok(when('2027-01-11') === 'tomorrow,later' && when('2027-01-12') === 'today,tomorrow' && when('2027-01-13') === 'past,today', '前一天、第一天、第二天的小標籤');
+const two = examRules({ ...cfg, schedule: { '2027-01-12': { 姐姐: '國語', 妹妹: '數學' }, '2027-01-13': { 姐姐: '英語', 妹妹: ' ' }, '2027-02-30': '社會' } });
+ok(S('姐姐', '2026-12-24', two).map((d) => d.subjects).join() === '國語,英語' && S('妹妹', '2026-12-24', two).map((d) => d.subjects).join() === '數學', '兩個小孩可以分開寫；沒寫的日子不列');
+ok(!two.schedule['2027-02-30'] && S('姐姐', '2026-12-24', examRules({ ...cfg, schedule: { '2027-01-12': 5, '2027-01-13': [] } })).length === 0 && S('姐姐', '', examRules({})).length === 0, '亂填、沒寫日程不會壞');
 
 console.log(`exam: ${pass} 項通過`);

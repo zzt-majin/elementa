@@ -1439,8 +1439,18 @@ body.test-mode .hot-on .putaway-btn.low, body.test-mode.hot-on .putaway-btn.low 
 .exam-card.lv-after { --ex: #2e9d6a; --ex-bg: #e9f7f0; }
 .exam-kicker { margin: 4px 40px 0; font-weight: 700; color: var(--ex); }
 .cal-dialog .exam-big { margin: 6px 0 2px; font-size: 40px; line-height: 1.15; color: var(--ex); }
-.exam-dates, .exam-sched { margin: 2px 0; font-weight: 700; }
-.exam-sched { color: var(--ex); }
+.exam-dates { margin: 2px 0; font-weight: 700; }
+/* 日程表（2026-12-24）：哪一天考什麼 */
+.exam-sched { margin: 8px 0 4px; padding: 8px 12px 10px; border: 2px solid var(--ex); border-radius: 14px; background: var(--ex-bg); color: #333; }
+.exam-sched-title { display: block; color: var(--ex); }
+.exam-sched-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.exam-sched-day { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 2px 10px; padding: 5px 8px; border-radius: 10px; text-align: left; font-weight: 700; }
+.exam-sched-day.today { background: #fff; box-shadow: inset 0 0 0 2px var(--ex); }
+.exam-sched-day.past { color: #707070; }
+.exam-sched-subs { font-size: 18px; }
+.exam-sched-tag { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px; background: var(--ex); color: #fff; font-size: 13px; font-style: normal; white-space: nowrap; }
+.exam-sched-day.past .exam-sched-tag { background: #707070; }
+@media (max-width: 640px) { .exam-sched-day { grid-template-columns: minmax(0, 1fr); text-align: center; } } /* 手機：日期一行、科目一行，科目名字不會被切開 */
 .exam-plan { margin: 10px 0 4px; padding: 10px 12px 12px; border: 2px solid #f2b84b; border-radius: 14px; background: #fff8e6; color: #5b3d12; }
 .exam-plan.done { border-color: #57b98a; background: #ebf8f1; color: #1f5a3e; }
 .exam-plan-title { display: block; font-size: 20px; }
