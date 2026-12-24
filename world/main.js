@@ -109,6 +109,8 @@ import {
 } from '../engine/gameworld.js';
 import { makeMagicPortal, buildGameWorldPark } from './gameworld-3d.js';
 import { createSkyBirds } from './sky-birds.js';
+import { createSanta } from './santa.js';
+import { santaRules, santaTime, santaLevels, giftsLeft, openGift, giftRecord as santaRecord, santaBonuses, giftSpot } from '../engine/santa.js';
 import { createBigTwoUI, buildRecordsNodes } from '../games/big-two/bigtwo-ui.js';
 import { createBoardBook } from '../engine/board.js';
 import { createBoardUI } from './board-ui.js';
@@ -189,7 +191,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     removeItem: (k) => { if (testMode && testMemStore) testMemStore.removeItem(k); else globalThis.localStorage?.removeItem?.(k); },
   };
 
-  const [subjects, theme, world, text, quizConfig, cardsConfig, mixConfig, gameConfig, economyConfig, familyConfig, musicLoaded, calendarConfig, petsConfig, speechConfig, toysConfig, updatesConfig, gameWorldConfig, salonConfig, skillsConfig, monstersConfig, examConfig, homeConfig, weatherConfig] = await Promise.all([
+  const [subjects, theme, world, text, quizConfig, cardsConfig, mixConfig, gameConfig, economyConfig, familyConfig, musicLoaded, calendarConfig, petsConfig, speechConfig, toysConfig, updatesConfig, gameWorldConfig, salonConfig, skillsConfig, monstersConfig, examConfig, homeConfig, weatherConfig, santaConfig] = await Promise.all([
     ...['subjects', 'theme', 'world', 'text'].map((n) => getJSON(configPath + n + '.json')),
     getJSON(configPath + 'quiz.json').catch(() => ({})), // 沒有 quiz.json 就用引擎預設
     getJSON(configPath + 'cards.json').catch(() => ({})), // 沒有 cards.json 就用引擎預設
@@ -210,6 +212,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     getJSON(configPath + 'exam.json').catch(() => ({})), // 期末考倒數和範圍（2026-12-14）
     getJSON(configPath + 'home.json').catch(() => ({})), // 小木屋和房間家具（2026-12-16）
     getJSON(configPath + 'weather.json').catch(() => ({})), // 天氣和日夜（2026-12-22）
+    getJSON(configPath + 'santa.json').catch(() => ({})), // 會發禮物的聖誕老人（2026-12-24）
   ]);
   const skillR = skillRules(skillsConfig);
   var examR = examRules(examConfig); // 期末考（2026-12-14，engine/exam.js）
@@ -413,7 +416,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const w = computeWallet({
       history: ledger.history(k),
       spends: [...list.filter((b) => !NOT_MONEY.has(b.kind)), ...gwAdj.spends, ...feeSpends({ builds: list, rules: petConf, now: Date.now(), timeZone: calTz })],
-      bonuses: [...loginBonuses, ...gwAdj.bonuses, ...diveBonuses(list)], // 潛水寶箱（2026-12-17）
+      bonuses: [...loginBonuses, ...gwAdj.bonuses, ...diveBonuses(list), ...santaBonuses(list)], // 潛水寶箱（2026-12-17）、聖誕禮物（2026-12-24）
       rules: econ,
       islandOf,
     });
@@ -573,7 +576,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       spends: [...list.filter((b) => !NOT_MONEY.has(b.kind)), ...gwAdj.spends],
       fees,
       login,
-      extraBonuses: [...gwAdj.bonuses, ...diveBonuses(list)],
+      extraBonuses: [...gwAdj.bonuses, ...diveBonuses(list), ...santaBonuses(list)],
       materialBuilds: list.filter((b) => b.kind === 'harvest' || b.kind === 'craft'),
       materialFees: seaFeeOf(k).pets, // 海洋寵物的飼料（2026-12-09）
       bag: k === kid ? bagOf() : null,
@@ -1729,7 +1732,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const monShort = Object.fromEntries((monstersConfig?.species || []).map((s) => [s.code, String(s.short || '')]));
   const monTipKey = () => 'monTip.' + kid;
   const monTipOn = () => store.get(monTipKey()) !== 'off';
-  const AVOID_SEL = '#calendar, header.top > *, #enter, #throw, #ring, #putaway, .hotbar, .exam-chip';
+  const AVOID_SEL = '#calendar, header.top > *, .santa-bar > *, #enter, #throw, #ring, #putaway, .hotbar, .exam-chip';
   let monAvoid = [];
   let monAvoidAt = 0;
   function monAvoidBoxes(now) {
@@ -2282,7 +2285,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     try { const a = JSON.parse(store.get(celebratedKey()) || '[]'); return new Set(Array.isArray(a) ? a : []); } catch { return new Set(); }
   }
   const breedNames = Object.fromEntries(petConf.breeds.map((b) => [b.code, b.name]));
-  const allMilestones = () => (kid ? [...baseMilestones(), ...masteryMilestones(), ...monsterMilestones(), ...seaMilestones()].sort((a, b) => a.at - b.at) : []);
+  const allMilestones = () => (kid ? [...baseMilestones(), ...masteryMilestones(), ...santaMilestones(), ...monsterMilestones(), ...seaMilestones()].sort((a, b) => a.at - b.at) : []);
   const baseMilestones = () => (kid ? milestones({ builds: builds.list(kid), plan, names: islandNames, text: CT(), timeZone: calTz, other: otherKid() || '', breeds: breedNames, login: loginConf, items: Object.fromEntries(toyConf.items.map((x) => [x.code, x.name])), prizes: rpsConf.prizes.map((p) => p.item), crafts: Object.fromEntries(Object.values(craftConf.types).map((t) => [t.code, t.name])), homes: text.home?.unlocks || {}, rides: craftConf.rides }) : []);
   function todayKey() {
     const t = calendar.today?.();
@@ -2301,6 +2304,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function checkCelebrate() {
     if (testMode) return;
     if (!started || !kid || paused || growing || calendar.isOpen() || playMode?.active() || rpsUI.isOpen()) return; // 玩到一半不跳，玩完再跳（猜拳也是）
+    if (checkSanta()) return; // 聖誕老人打招呼（2026-12-24，只有活動那兩天）
     if (checkExam()) return; // 期末考倒數最先（2026-12-14）
     if (checkNews()) return; // 再來版本更新公告
     if (checkLogin()) return; // 再來每日登入領獎
@@ -2432,6 +2436,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     zipGroup.visible = !off;
     portalGroup.visible = !off;
     skyBirds.group.visible = !off;
+    santa?.setHidden(off);
     parkGroup.visible = showPark;
     if (roomGroup) roomGroup.visible = inRoom;
     for (const p of petViews.values()) if (p.model?.group) p.model.group.visible = !off;
@@ -4393,6 +4398,132 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     });
   }
 
+  // ---------- 會發禮物的聖誕老人（2026-12-24；開站時就會問到，所以用 var／function）----------
+  var santa = null;
+  var santaR = santaRules(santaConfig);
+  var santaErr = false;
+  var santaCache = null; // 作答或建設本有變才重算
+  var santaLook = 0;
+  var santaTall = null;
+  const santaSeen = new Set(); // 這次進故事島已經打過招呼的小孩
+  /** 這個小孩新熟練的關卡（won）和還沒打開的禮物（left） */
+  function santaNow() {
+    if (!santaR?.on || !kid || testMode) return { won: [], left: [] };
+    const list = builds.effective(kid);
+    const hist = ledger.history(kid);
+    const sig = kid + '|' + hist.length + '|' + (hist[hist.length - 1]?.id || '') + '|' + list.length;
+    if (santaCache?.sig === sig) return santaCache;
+    const byLevel = entriesByLevel();
+    const won = santaLevels(kidLevels().filter((l) => byLevel.has(l.meta.id)).map((l) => ({ id: l.meta.id, name: l.meta.name, list: byLevel.get(l.meta.id), limitOf: limitOfFor(l) })), { R: santaR, rules: econ.mastery, timeZone: calTz });
+    santaCache = { sig, won, left: giftsLeft(won, list, santaR) };
+    return santaCache;
+  }
+  /** 第一次寫就熟練的關卡，日記原本不會寫（不算「升級」）：活動時補上，也跳祝賀 */
+  function santaMilestones() {
+    const T = text.santa || {};
+    return santaNow().won.filter((w) => w.first).map((w) => {
+      const d = localDate(w.at, calTz);
+      const vals = { m: d.month, d: d.day, name: w.name };
+      return { id: 'santa-' + w.level, at: w.at, day: d.year + '-' + String(d.month).padStart(2, '0') + '-' + String(d.day).padStart(2, '0'), art: 'login', title: fill(T.upTitle, vals), body: fill(T.upBody, vals), line: fill(T.upDiary, vals) };
+    });
+  }
+  /** 哪幾關的禮物已經從天空掉下來過、掉在哪裡附近（記在這台裝置；別台裝置會再掉一次還沒撿的） */
+  const santaKey = () => 'santa.' + kid;
+  function santaDrops() { try { const o = JSON.parse(store.get(santaKey()) || '{}'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } }
+  /** 測驗塔多高（公尺）、地面多高：直接量畫面上的測驗塔 */
+  function santaTower() {
+    if (santaTall) return santaTall;
+    let tower = null;
+    islandsGroup.traverse((o) => { if (!tower && o.userData?.building === 'tower') tower = o; });
+    const b = tower ? new THREE.Box3().setFromObject(tower) : null;
+    santaTall = b && Number.isFinite(b.max.y) && b.max.y > b.min.y ? { base: b.min.y, tower: b.max.y - b.min.y } : { base: 0.9, tower: 10.8 };
+    return santaTall;
+  }
+  /** 這裡是不是空的草地：不是海、沙灘、橋、建築、樹、石頭，也不擋在門口 */
+  function santaFree(x, z, code) {
+    const p = { x, z };
+    for (const g of area.grounds || []) if (g.type === 'strip') {
+      const dx = g.bx - g.ax; const dz = g.bz - g.az; const len = Math.hypot(dx, dz) || 1e-9;
+      const t = ((x - g.ax) * dx + (z - g.az) * dz) / len;
+      if (t > -2 && t < len + 2 && Math.abs(-(x - g.ax) * dz + (z - g.az) * dx) / len < g.half + 1.5) return false;
+    }
+    const land = (area.grounds || []).find((g) => g.type === 'circle' && g.island === code && !g.visit);
+    if (!land || Math.hypot(x - land.cx, z - land.cz) > edgeR(land, x, z, 'grassR') - 1.5 || surfaceAt(p, area, area.top).beach) return false;
+    const q = resolveWalk(p, area, 1.7);
+    return Math.hypot(q.x - x, q.z - z) < 1e-6;
+  }
+  /** 還沒撿的禮物要放在哪裡（以前掉下來的那座島；那座島走不到了就放數學島） */
+  function santaPlace(left, drops) {
+    const out = [];
+    const taken = [];
+    for (const g of left) {
+      const d = drops[g.level];
+      if (!d) continue;
+      const code = reach.has(d.s) ? d.s : homeCode;
+      const at = code === d.s ? { x: d.x, z: d.z } : { x: isl(code).position[0], z: isl(code).position[1] };
+      const spot = giftSpot({ seed: g.key, at, ok: (x, z) => santaFree(x, z, code), taken, R: santaR });
+      if (!spot) continue;
+      taken.push(spot);
+      out.push({ ...g, at: spot });
+    }
+    return out;
+  }
+  let santaSig = '';
+  /** 每 0.5 秒看一次：放還沒撿的禮物；有新的熟練關卡而且祝賀、日記都寫好了，就請聖誕老人發禮物 */
+  function santaTick() {
+    santa.setHere(!testMode && !!kid && santaTime(Date.now(), santaR, calTz));
+    if (!area || santa.busy()) return;
+    const { won, left } = santaNow();
+    const drops = won.length ? santaDrops() : {};
+    const sig = [santaCache?.sig, testMode, Object.keys(drops).join(','), [...reach].join(','), kid].join('|');
+    if (sig !== santaSig) { santaSig = sig; santa.sync(testMode ? [] : santaPlace(left, drops)); }
+    const next = won.find((w) => !drops[w.level] && left.some((g) => g.level === w.level));
+    if (!next || santa.greeting() || !started || paused || growing || onVisit || offIsland() || diving() || mode !== 'walk' || hud.isOpen() || calendar.isOpen() || loginOpen || playMode?.active() || craft?.active() || hudRoot.querySelector('.intro-back') || rpsUI.isOpen() || salonUI?.isOpen || boardUI?.isOpen()) return;
+    const done = celebrated();
+    if (allMilestones().some((m) => !done.has(m.id))) { checkCelebrate(); return; } // 先祝賀、寫進日記
+    drops[next.level] = { s: princessIsland() || homeCode, x: Math.round(walker.x * 10) / 10, z: Math.round(walker.z * 10) / 10 };
+    store.set(santaKey(), JSON.stringify(drops));
+    const mine = new Set(left.filter((g) => g.level === next.level).map((g) => g.key));
+    const all = santaPlace(left, drops);
+    santa.sync(all.filter((g) => !mine.has(g.key)));
+    santa.start(all.filter((g) => mine.has(g.key)));
+  }
+  /** 走到禮物旁邊：打開、記到建設本（存到試算表），回傳要跳的字 */
+  function takeSantaGift(g) {
+    if (!kid || testMode) return null;
+    const w = santaNow().won.find((x) => x.level === g.level);
+    if (!w) return null;
+    const T = text.santa || {};
+    const got = openGift({ kid, level: g.level, i: g.i, at: w.at, R: santaR, gemKeys: gemCodes() });
+    const now = Date.now();
+    const rec = santaRecord({ id: newEntryId(now), at: now, level: g.level, i: g.i, ...got });
+    if (!diveSave(rec, T.sheet || '')) return null;
+    showWallet();
+    markActive();
+    if (!santaNow().left.length) hud.flash(T.allDone || '', 6000);
+    const k = Object.keys(got.gems)[0];
+    return { say: got.coins ? fill(T.gotCoins, { n: got.coins, what: econ.currencyName || '歐巴幣' }) : fill(T.gotGems, { n: got.gems[k], what: econ.gems[k]?.name || k }) };
+  }
+  /** 小孩登入（進故事島）時正對鏡頭打招呼，每次進來一次。回傳 true 表示跳出來了 */
+  function checkSanta() {
+    if (testMode || !santa) return false;
+    if (santa.greeting()) return true;
+    if (!started || !kid || santaSeen.has(kid) || !santaTime(Date.now(), santaR, calTz)) return false;
+    if (paused || growing || onVisit || offIsland() || diving() || hud.isOpen() || mode !== 'walk' || hudRoot.querySelector('.intro-back')) return false;
+    santaSeen.add(kid);
+    walker.stop();
+    santa.greet(() => setTimeout(checkCelebrate, 400));
+    return true;
+  }
+  function stepSanta(dt, t) {
+    if (!santa) return;
+    if (t - santaLook > 0.5 || t < santaLook) { santaLook = t; santaTick(); }
+    const y = area ? surfaceAt(walker, area, area.top).y : 0.9;
+    const me = { x: walker.x, y, z: walker.z };
+    santa.update(dt, t, me, started && mode === 'walk' && !paused && !hud.isOpen() && !diving() && !playMode?.active() && !craft?.active() && !onVisit && !calendar.isOpen());
+    if (mode === 'walk' && !playMode?.active() && !craft?.active() && !offIsland()) santa.camera(dt, walker.moving > 0.2);
+  }
+
   /** 綜合練習的代號：同一張考卷的關卡代號去掉最後的「-來源-序號」，例如 jie-6a-math-mix-10 */
   const mixId = (sample, count) => sample.meta.id.replace(/-[a-z]+-\d+$/, '') + '-mix-' + count;
 
@@ -4851,6 +4982,18 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     ready: () => started && !paused && !calendar.isOpen() && !hud.isOpen() && !playMode?.active(),
   });
 
+  // ---------- 會發禮物的聖誕老人（2026-12-24 家長 ok；engine/santa.js、world/santa.js、docs/聖誕老人.md）----------
+  santa = createSanta({
+    scene: view.scene, camera: view.camera, root: hudRoot, rules: santaR, text: () => text.santa || {},
+    ruleVals: { n: econ.mastery.recent, good: Math.round(econ.mastery.goodFrom * 10), tu: econ.mastery.timeUpWeak },
+    center: () => { const d = isl(princessIsland() || homeCode); return { x: d.position[0], z: d.position[1] }; },
+    tower: santaTower,
+    ground: (p) => (area ? surfaceAt(p, area, area.top).y : 0.9),
+    onOpen: takeSantaGift,
+    sfx: (n) => toolSfx.play(n),
+  });
+  santa.setHidden(offIsland());
+
   loading.hidden = true;
   hud.setResetView(resetView);
   setMode('walk');
@@ -5303,6 +5446,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     footprints.update(t);
     wheelTracks?.update(t);
     rig.update(dt);
+    try { stepSanta(dt, t); } catch (err) { if (!santaErr) { santaErr = true; console.error(err); } }
     stepDecor();
     view.setIndoors(offIsland()); // 房間、遊戲世界裡一直是白天
     weather.step();
@@ -5345,6 +5489,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const f = document.activeElement;
     if (testMode || growing || harvesting || loginOpen || (f && /^(INPUT|TEXTAREA)$/.test(f.tagName) && f.value)) return false;
     if (paused || hud.isOpen() || calendar.isOpen() || boardUI?.isOpen() || salonUI?.isOpen || bigTwoUI?.isOpen) return false;
+    if (santa?.greeting() || santa?.busy()) return false; // 聖誕老人正在打招呼、發禮物
     return !started || eyeAllowed();
   }
   setUpdateHost({ ready: updateReady, say: (sec) => hud.flash(text.updater?.notice || '', sec * 1000 + 3000) });
@@ -5387,7 +5532,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       if (door) { door = null; hud.setEnter(null); }
       return;
     }
-    const free = mode === 'walk' && !hud.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !growing && !harvesting && !craft?.active() && !roomMode?.active() && !rpsUI.isOpen() && !play.locked && !vendFx.drinking(); // 放家具時門口按鈕也藏起來（2026-12-16）；喝飲料時（2026-12-05）、女神猜拳、金飛盤特寫時也不能走； 蓋橋動畫、砍樹、蓋建築、調整位置、看留言板、造型室時先不能走
+    const free = mode === 'walk' && !hud.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !growing && !harvesting && !craft?.active() && !roomMode?.active() && !rpsUI.isOpen() && !play.locked && !vendFx.drinking() && !santa?.greeting(); // 放家具時門口按鈕也藏起來（2026-12-16）；喝飲料時（2026-12-05）、女神猜拳、金飛盤特寫時也不能走； 蓋橋動畫、砍樹、蓋建築、調整位置、看留言板、造型室時先不能走
     if (area) {
       const ax = controls.axis();
       // 第一人稱：上下鍵前進後退、左右鍵轉身；看哪裡就面向哪裡（往後退不轉身）
@@ -5509,6 +5654,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       tickNature: (secs) => { lastInput = Date.now(); for (let i = 0; i < secs; i++) stepNature(1, true); },
       flushBag: () => flushBag(true),
       throwShown: () => throwShown, press: () => (canThrow() ? play.press() : false), letGo: (c) => play.letGo(c),
+      santa: () => santa?.debug(), santaApi: () => santa, santaState: () => santaNow(),
       dive: () => diveMode.debug(), diveIn, diveUp, diveDrain: () => diveMode.drain(), diveChest: () => diveMode.chestHere(), o2: () => o2Now(), diveClaim: () => checkDiveClaim(), onBeach: () => onBeach(),
       visitPets: () => [...petViews.values()].filter((p) => p.visit).map((p) => ({ name: p.pet.name, x: p.walker.x, z: p.walker.z, busy: p.busy })) },
   };

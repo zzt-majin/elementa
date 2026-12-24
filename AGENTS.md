@@ -25,7 +25,7 @@
 - **會動的 3D 零件要取名字**（`obj.name`），沒有名字的會被 `world/merge.js` 合併，見 `docs/畫面變順和小公主的眼睛.md`。
 - **相對路徑**：網站掛在 `/elementa/` 子路徑下，所有資源路徑必須為相對路徑。
 - **免改 Apps Script 原則**：優先借用 `backend/Code.gs` 既有的 10 種建設本 `kind` 與 `key`（`^[a-z0-9-]{1,60}$`），既有前綴表見 `docs/交接_給接手開發者.md` 第 3.1 節。
-- **必跑全套測試（目前 69 支，Node 22 免安裝，全部必過）**：
+- **必跑全套測試（目前 70 支，Node 22 免安裝，全部必過）**：
   - PowerShell 5.1（Windows）：
     ```powershell
     Get-ChildItem tests\*.test.mjs | Sort-Object Name | ForEach-Object { $out = node $_.FullName 2>&1; Write-Output "$($_.Name) [exit=$LASTEXITCODE]: $($out | Select-Object -Last 1)" }
@@ -38,4 +38,4 @@
 ## 5. 必讀文件入口
 1. 全局交接與架構：[docs/交接_給接手開發者.md](docs/交接_給接手開發者.md)
 1. 版號規則和歷史：[docs/版號.md](docs/版號.md)
-2. 動到特定子系統時，先讀 `docs/` 對應文件（如 `出題模組.md`、`英語島.md`、`國語島.md`、`自然島.md`、`社會島.md`、`造型室.md`、`家庭留言板.md`、`遊戲世界與大老二.md`、`畫面變順和小公主的眼睛.md`、`光影天空草.md`、`天氣和日夜.md`、`網站自動更新.md`、`測試模式.md`、`資源帳本.md`、`雲端進度.md`）。
+2. 動到特定子系統時，先讀 `docs/` 對應文件（如 `出題模組.md`、`英語島.md`、`國語島.md`、`自然島.md`、`社會島.md`、`造型室.md`、`家庭留言板.md`、`遊戲世界與大老二.md`、`畫面變順和小公主的眼睛.md`、`光影天空草.md`、`天氣和日夜.md`、`聖誕老人.md`、`網站自動更新.md`、`測試模式.md`、`資源帳本.md`、`雲端進度.md`）。

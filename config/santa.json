@@ -1,0 +1,18 @@
+{
+  "_說明": "會發禮物的聖誕老人（2026-12-24 家長決定，docs/聖誕老人.md）。on 開關；days 哪幾天來（要再辦就把新的日期加在後面，舊的不要刪，不然還沒撿的禮物會不見）；fromHour～toHour 幾點到幾點（臺灣時間）；since 這個時間以後才熟練的關卡才發（功能上線的時間）。",
+  "on": true,
+  "days": ["2026-12-24", "2026-12-25"],
+  "fromHour": 8,
+  "toHour": 22,
+  "since": "2026-12-24T17:15:00+08:00",
+  "fly": {
+    "_說明": "天空繞 8 字：wide、deep 是 8 字的左右、前後半徑（公尺）；lapSec 繞一圈幾秒；low、high 是最低、最高（測驗塔高度的幾倍）；scale 雪橇放大幾倍。",
+    "wide": 34, "deep": 24, "lapSec": 30, "low": 1, "high": 4, "scale": 2.1
+  },
+  "gift": {
+    "_說明": "每一關新熟練發 count 個；spread 是 10 個禮物在幾秒到幾秒之間陸續放出來；near 離小公主幾公尺到幾公尺；min～most 是歐巴幣或寶石的數量；gemShare 開到寶石的機會；touch 走到多近就打開；fallFrom 從多高掉下來、fallSpeed 每秒掉幾公尺；gap 禮物之間至少離多遠。",
+    "count": 10, "spread": [5, 10], "near": [4, 16], "min": 5, "most": 15, "gemShare": 0.5, "touch": 1.5, "fallFrom": 26, "fallSpeed": 5, "gap": 2.4
+  },
+  "look": { "_說明": "抬頭看天空幾秒：drop 發禮物時、button 按「看聖誕老人」時。", "drop": 5, "button": 9 },
+  "colors": [["#e8515f", "#fff3c4"], ["#4aa3df", "#ffffff"], ["#3fae74", "#ffe268"], ["#8e66cc", "#ffd9e2"], ["#ff9f43", "#ffffff"]]
+}
