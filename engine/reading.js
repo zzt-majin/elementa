@@ -10,7 +10,7 @@ export const READ_DEFAULTS = {
   cams: [{ turn: 52, distance: 3.1, height: 1, lookHeight: 1.15 }],
 };
 /** 書桌的尺寸（公尺，書桌自己的座標：+z 是椅子那一邊）。world/room3d.js 照這個做，小公主照這個坐 */
-export const DESK_GEO = { chairZ: 0.4, seat: 0.47, top: 0.84, edgeZ: -0.1, book: { y: 1.13, z: 0.44 } };
+export const DESK_GEO = { chairZ: 0.4, seat: 0.47, top: 0.84, edgeZ: -0.1, book: { y: 1.03, z: 0.44 } };
 
 export function readRules(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};

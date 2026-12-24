@@ -117,6 +117,8 @@ import { createBoardUI } from './board-ui.js';
 import { createSecretTrigger, createMemoryStorage, createMemoryBookStorage, buildTestModeBuilds, applyTestWallet, applyTestMaterials } from '../engine/test-mode.js';
 import { salonRules, currentStyle, salonState, salonRecord, sameStyle } from '../engine/salon.js';
 import { createSalonUI } from './salon-ui.js';
+import { createCostumePreviewer } from './costume-preview.js';
+import { costumeList, ownedCostumes, wornCostume, costumeRecord } from '../engine/costume.js';
 
 const store = {
   get(k) { try { return localStorage.getItem('elementa.' + k); } catch { return null; } },
@@ -1914,11 +1916,54 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
 
   // ---------- 商店（時鐘左邊）：寵物商店、道具、改變寵物造型、✨ 造型室 ----------
   const petPicture3D = createPetPreviewer(view.renderer);
-  const salonUI = createSalonUI({ root: hudRoot, renderer: view.renderer, themeColors: princess, avatarCfg: av, rules: salonConf, text, econ });
+  // 特殊服裝（2026-12-24，engine/costume.js）：聖誕老人的禮物開到的，穿上、脫下都不用錢
+  const costumeAll = costumeList(salonConfig);
+  const costumePicture = createCostumePreviewer({ renderer: view.renderer, themeColors: princess, avatarCfg: av, rules: salonConf });
+  const costumesOf = (list) => (testMode ? costumeAll.map((c) => c.id) : ownedCostumes(list, kid, costumeAll)); // 測試模式每一套都有
+  const costumeNow = (list) => (kid ? wornCostume(list, costumesOf(list), salonConf) : 0);
+  const salonUI = createSalonUI({ root: hudRoot, renderer: view.renderer, themeColors: princess, avatarCfg: av, rules: salonConf, text, econ, costumePicture });
   function syncPrincessStyle() {
     const list = kid ? builds.effective(kid) : [];
     const cur = currentStyle(list, salonConf, av);
-    princessModel.applyStyle?.(cur, salonConf);
+    princessModel.applyStyle?.(cur, salonConf, costumeAll.find((c) => c.id === costumeNow(list)) || null);
+  }
+  /** 穿上特殊服裝（0 是脫下）：不用歐巴幣和寶石 */
+  function applyCostume(id) {
+    if (!kid) return false;
+    const list = builds.effective(kid);
+    const it = costumeAll.find((c) => c.id === id);
+    if (id === costumeNow(list) || (id && (!it || !costumesOf(list).includes(id)))) return false;
+    if (!diveSave(costumeRecord({ id: newEntryId(), at: Date.now(), costume: id, existing: list }), SL().costumeSheet || '')) return false;
+    syncPrincessStyle();
+    hud.flash(id ? fill(SL().costumeDone, { name: it.name }) : SL().costumeOffDone || '', 5000);
+    return true;
+  }
+  let costumeCard = null;
+  /** 禮物開到特殊服裝：跳出大卡片，可以馬上穿上 */
+  function showCostumeCard(it) {
+    const T = text.santa || {};
+    const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
+    const who = kid;
+    walker.stop();
+    const back = el('div', 'intro-back');
+    const box = el('section', 'intro costume-got');
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', T.costumeTitle || '');
+    const close = () => { back.remove(); costumeCard = null; setTimeout(checkCelebrate, 400); };
+    const btn = (cls, txt, fn) => { const b = el('button', cls, txt); b.type = 'button'; b.addEventListener('click', fn); return b; };
+    const row = el('div', 'notice-actions');
+    const wear = btn('btn intro-ok', T.costumeWear || '', () => { close(); if (kid === who) applyCostume(it.id); });
+    row.append(btn('btn ghost', T.costumeKeep || '', close), wear);
+    const pic = el('div', 'costume-got-pic');
+    pic.append(costumePicture(it, currentStyle(builds.effective(kid), salonConf, av), 190));
+    box.append(el('h2', '', T.costumeTitle || ''), pic, el('p', 'costume-got-name', it.name), el('p', 'intro-lead', T.costumeBody || ''), row);
+    back.append(box);
+    back.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } });
+    hudRoot.append(back);
+    costumeCard = back;
+    setTimeout(() => wear.focus({ preventScroll: true }), 50);
+    toolSfx.play('fanfare');
   }
   function salonNow() {
     const list = kid ? builds.effective(kid) : [];
@@ -1933,6 +1978,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       onSwitchShopTab: (t) => openShop(t),
       board: boardNow(),
       suit: suitNow(),
+      costume: { list: costumeAll, owned: kid ? costumesOf(list) : [], current: costumeNow(list), onApply: (id) => applyCostume(id) },
     };
   }
   /** 造型室「🤿 潛水衣」頁（2026-12-17）：換潛水衣、氧氣筒、蛙鏡的顏色，價錢和換公主造型一樣；要先領潛水衣 */
@@ -2303,7 +2349,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 有還沒祝賀的里程碑就跳出來（一次一個，按了再跳下一個） */
   function checkCelebrate() {
     if (testMode) return;
-    if (!started || !kid || paused || growing || calendar.isOpen() || playMode?.active() || rpsUI.isOpen()) return; // 玩到一半不跳，玩完再跳（猜拳也是）
+    if (!started || !kid || paused || growing || costumeCard || calendar.isOpen() || playMode?.active() || rpsUI.isOpen()) return; // 玩到一半不跳，玩完再跳（猜拳也是）
     if (checkSanta()) return; // 聖誕老人打招呼（2026-12-24，只有活動那兩天）
     if (checkExam()) return; // 期末考倒數最先（2026-12-14）
     if (checkNews()) return; // 再來版本更新公告
@@ -4494,13 +4540,20 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const w = santaNow().won.find((x) => x.level === g.level);
     if (!w) return null;
     const T = text.santa || {};
-    const got = openGift({ kid, level: g.level, i: g.i, at: w.at, R: santaR, gemKeys: gemCodes() });
+    const have = costumesOf(builds.effective(kid));
+    const got = openGift({ kid, level: g.level, i: g.i, at: w.at, R: santaR, gemKeys: gemCodes(), costumesLeft: costumeAll.length - have.length });
     const now = Date.now();
     const rec = santaRecord({ id: newEntryId(now), at: now, level: g.level, i: g.i, ...got });
-    if (!diveSave(rec, T.sheet || '')) return null;
+    if (!diveSave(rec, (got.costume ? T.costumeSheet : T.sheet) || '')) return null;
     showWallet();
     markActive();
     if (!santaNow().left.length) hud.flash(T.allDone || '', 6000);
+    if (got.costume) { // 特殊服裝（5% 的機會，不重複）
+      const id = costumesOf(builds.effective(kid)).find((x) => !have.includes(x));
+      const it = costumeAll.find((c) => c.id === id);
+      if (it) showCostumeCard(it);
+      return { say: '' };
+    }
     const k = Object.keys(got.gems)[0];
     return { say: got.coins ? fill(T.gotCoins, { n: got.coins, what: econ.currencyName || '歐巴幣' }) : fill(T.gotGems, { n: got.gems[k], what: econ.gems[k]?.name || k }) };
   }
@@ -4520,7 +4573,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (t - santaLook > 0.5 || t < santaLook) { santaLook = t; santaTick(); }
     const y = area ? surfaceAt(walker, area, area.top).y : 0.9;
     const me = { x: walker.x, y, z: walker.z };
-    santa.update(dt, t, me, started && mode === 'walk' && !paused && !hud.isOpen() && !diving() && !playMode?.active() && !craft?.active() && !onVisit && !calendar.isOpen());
+    santa.update(dt, t, me, started && mode === 'walk' && !paused && !costumeCard && !hud.isOpen() && !diving() && !playMode?.active() && !craft?.active() && !onVisit && !calendar.isOpen());
     if (mode === 'walk' && !playMode?.active() && !craft?.active() && !offIsland()) santa.camera(dt, walker.moving > 0.2);
   }
 
@@ -5508,10 +5561,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
 
   /** 每一格：小公主走路、動畫、門口按鈕 */
   function stepPrincess(dt) {
+    princessModel.showProp?.(!playMode?.active() && !craft?.active() && !rpsUI.isOpen() && !vendFx.drinking()); // 特殊服裝手上的小道具：玩設施時收起來
     if (playMode?.active()) {
       // 玩遊樂設施：小公主的位置由 world/play-mode.js 擺；門口按鈕先藏起來
       princessModel.animate(dt, playMode.moving());
       playMode.pose();
+      princessModel.settleLegs?.();
       syncThrow();
       syncPutAway();
       craft?.sync();
@@ -5525,6 +5580,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const ax = controls.axis();
       const dir = freeSea ? screenToGround(ax.x, ax.y, rig.yaw()) : { x: 0, z: 0 };
       diveMode.step(dt, dir, freeSea);
+      princessModel.settleLegs?.(false);
       if (diving() && walker.moving > 0.2) markActive();
       syncThrow();
       syncPutAway();
@@ -5532,7 +5588,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       if (door) { door = null; hud.setEnter(null); }
       return;
     }
-    const free = mode === 'walk' && !hud.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !growing && !harvesting && !craft?.active() && !roomMode?.active() && !rpsUI.isOpen() && !play.locked && !vendFx.drinking() && !santa?.greeting(); // 放家具時門口按鈕也藏起來（2026-12-16）；喝飲料時（2026-12-05）、女神猜拳、金飛盤特寫時也不能走； 蓋橋動畫、砍樹、蓋建築、調整位置、看留言板、造型室時先不能走
+    const free = mode === 'walk' && !hud.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !growing && !harvesting && !craft?.active() && !roomMode?.active() && !rpsUI.isOpen() && !play.locked && !vendFx.drinking() && !santa?.greeting() && !costumeCard; // 放家具時門口按鈕也藏起來（2026-12-16）；喝飲料時（2026-12-05）、女神猜拳、金飛盤特寫時也不能走； 蓋橋動畫、砍樹、蓋建築、調整位置、看留言板、造型室時先不能走
     if (area) {
       const ax = controls.axis();
       // 第一人稱：上下鍵前進後退、左右鍵轉身；看哪裡就面向哪裡（往後退不轉身）
@@ -5569,6 +5625,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (rideActive) skateView.update(dt, walker.moving);
     play?.pose(walker.moving > 0.2);
     vendFx.pose(); // 喝飲料的手勢
+    princessModel.settleLegs?.(); // 腿擺得像真人（2026-12-24）
     syncThrow();
     syncPutAway();
     try { stepMonArrows(); } catch (err) { monArrowView?.hide(); if (!monArrowErr) { monArrowErr = true; console.error(err); } }

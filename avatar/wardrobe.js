@@ -1046,37 +1046,45 @@ export function buildBottom3D(item, theme = {}) {
   const isShort = ['shorts', 'sportShorts', 'overallsShort'].includes(style);
 
   // 上段褲管（掛在 waist，從骨盆 y=-0.20 往下銜接到髖關節 y=-0.46，消除腰腿之間透明空隙！）
+  // 放在 'thigh-L'、'thigh-R' 裡：走路時跟著大腿一起擺（2026-12-24，avatar/princess.js 的 settleLegs）
   for (const s of [-1, 1]) {
+    const thigh = new THREE.Group();
+    thigh.name = s < 0 ? 'thigh-L' : 'thigh-R';
+    thigh.position.set(s * 0.105, -0.20, 0);
+    const inner = new THREE.Group();
+    inner.position.set(-s * 0.105, 0.20, 0);
+    thigh.add(inner);
+    waist.add(thigh);
     if (isBloomer) {
       const puff = mesh(new THREE.SphereGeometry(0.13, 14, 10), m1, s * 0.105, -0.27, 0);
       puff.scale.set(1.06, 1.0, 1.06);
-      waist.add(puff);
+      inner.add(puff);
       const trim = mesh(new THREE.TorusGeometry(0.078, 0.018, 6, 14), m2, s * 0.105, -0.37, 0);
       trim.rotation.x = Math.PI / 2;
-      waist.add(trim);
+      inner.add(trim);
     } else if (style === 'culottes') {
-      waist.add(mesh(new THREE.CylinderGeometry(0.095, 0.152, 0.30, 16), m1, s * 0.105, -0.33, 0));
+      inner.add(mesh(new THREE.CylinderGeometry(0.095, 0.152, 0.30, 16), m1, s * 0.105, -0.33, 0));
       const trim = mesh(new THREE.TorusGeometry(0.148, 0.015, 6, 16), m2, s * 0.105, -0.47, 0);
       trim.rotation.x = Math.PI / 2;
-      waist.add(trim);
+      inner.add(trim);
     } else if (isShort) {
-      waist.add(mesh(new THREE.CylinderGeometry(0.092, 0.086, 0.20, 14), m1, s * 0.105, -0.28, 0));
+      inner.add(mesh(new THREE.CylinderGeometry(0.092, 0.086, 0.20, 14), m1, s * 0.105, -0.28, 0));
       if (style === 'sportShorts') {
-        waist.add(mesh(new THREE.BoxGeometry(0.022, 0.18, 0.03), m2, s * 0.19, -0.27, 0));
+        inner.add(mesh(new THREE.BoxGeometry(0.022, 0.18, 0.03), m2, s * 0.19, -0.27, 0));
       } else if (style === 'shorts') {
         const cuff = mesh(new THREE.TorusGeometry(0.086, 0.014, 6, 14), m2, s * 0.105, -0.375, 0);
         cuff.rotation.x = Math.PI / 2;
-        waist.add(cuff);
+        inner.add(cuff);
       }
     } else {
       // 長褲與七分褲：從骨盆無縫延伸到髖關節（-0.20 → -0.47）
       const rTop = isWide ? 0.102 : 0.088;
       const rBot = isWide ? 0.106 : 0.080;
-      waist.add(mesh(new THREE.CylinderGeometry(rTop, rBot, 0.28, 14), m1, s * 0.105, -0.33, 0));
+      inner.add(mesh(new THREE.CylinderGeometry(rTop, rBot, 0.28, 14), m1, s * 0.105, -0.33, 0));
       if (style === 'jogger') {
-        waist.add(mesh(new THREE.BoxGeometry(0.02, 0.27, 0.028), m2, s * (0.105 + rBot - 0.004), -0.33, 0));
+        inner.add(mesh(new THREE.BoxGeometry(0.02, 0.27, 0.028), m2, s * (0.105 + rBot - 0.004), -0.33, 0));
       } else if (style === 'cargoPants') {
-        waist.add(mesh(new THREE.BoxGeometry(0.042, 0.10, 0.08), m2, s * (0.105 + rBot), -0.34, 0));
+        inner.add(mesh(new THREE.BoxGeometry(0.042, 0.10, 0.08), m2, s * (0.105 + rBot), -0.34, 0));
       }
     }
   }

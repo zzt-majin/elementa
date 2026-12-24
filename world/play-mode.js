@@ -705,6 +705,7 @@ export function createPlayMode(ctx) {
   function finish(ok = true) {
     const st = state;
     if (!st) return;
+    if (st.kind === 'swing' || st.kind === 'slide') sitSkirt(P(), 0);
     if (st.kind === 'swing') {
       st.seat.rotation.z = 0;
       if (ok && st.s.top > st.best) ctx.onBest(st.s.top);
@@ -851,6 +852,7 @@ export function createPlayMode(ctx) {
       if (!p) return;
       if (state.ride) { rides.pose(state, p); return; }
       if (state.fun) { fun.pose(state, p); return; }
+      if (state.kind === 'swing' || state.kind === 'slide') sitSkirt(P(), state.phase === (state.kind === 'swing' ? 'sit' : 'slide') ? 1 : 0); // 裙子鋪在大腿上，腿才不會穿出來（2026-12-24）
       if (state.kind === 'swing' && state.phase === 'sit') {
         const th = swingAngle(state.s);
         p.legL.rotation.x = -1.35 - th * 0.4;

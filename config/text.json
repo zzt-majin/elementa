@@ -1257,7 +1257,23 @@
     "done": "✨ 換好新造型囉！小公主變得超好看！",
     "doneTest": "✨ 換好新造型囉！（測試模式不會儲存紀錄）",
     "sheetName": "造型室換新造型",
-    "no3d": "（3D 展示台準備中）"
+    "no3d": "（3D 展示台準備中）",
+    "groupCostume": "🎁 特殊服裝",
+    "costumeIntro": "聖誕老人的禮物裡，有時候會開到特殊服裝，每一套都不一樣！你已經有 {n} 套，一共 {all} 套。",
+    "costumeNone": "不穿特殊服裝",
+    "costumeNow": "現在",
+    "costumeLockTag": "🔒 還沒開到",
+    "costumeFree": "換特殊服裝不用歐巴幣，也不用寶石！",
+    "costumeFreeSub": "想換幾次都可以。脫下來會變回原本的衣服，也不用錢。",
+    "costumeLocked": "這一套還沒開到，可以先試穿看看。去打開聖誕老人的禮物吧！",
+    "costumePick": "點一套特殊服裝來試穿吧！",
+    "costumeSame": "你現在就穿著這一套喔！",
+    "costumeApply": "🎁 穿上{name}（免費）",
+    "costumeOff": "脫下特殊服裝（免費）",
+    "costumeDone": "🎁 換上{name}囉！",
+    "costumeOffDone": "換回原本的衣服囉！",
+    "costumeOver": "你現在穿著特殊服裝。想變回原本的衣服，按上面的「🎁 特殊服裝」脫下來，不用錢；在這裡換新衣服，也會自動脫下特殊服裝。",
+    "costumeSheet": "換特殊服裝"
   },
   "explore": {
     "_說明": "探險新關卡（2026-12-04）：測驗塔上方的探險進度和今日探險任務、今天推薦、收起來的熟練精通關卡、交卷和搶答賽的提醒。{brave}／{clear} 勇敢獎和首通開荒獎、{task} 每天幾關任務、{per} 每關任務獎勵、{rate} 熟練的關第 1 次打幾折、{floor} 第 2 次起幾枚、{free} 搶答賽每天前幾場、{cap} 搶答賽一天上限、{coin} 歐巴幣。數字在 config/economy.json 的 explore。",
@@ -1653,6 +1669,11 @@
     "upTitle": "「{name}」熟練了！",
     "upBody": "第一次寫就這麼厲害！聖誕老人看到了，要從天空發禮物給你喔！",
     "upDiary": "{m}/{d} 「{name}」第一次寫就熟練了！",
-    "sheet": "聖誕禮物"
+    "sheet": "聖誕禮物",
+    "costumeTitle": "哇！開到特殊服裝！",
+    "costumeBody": "換上特殊服裝不用歐巴幣，也不用寶石！想換的時候，到商店的「✨ 造型室」按「🎁 特殊服裝」。",
+    "costumeWear": "現在就穿上！",
+    "costumeKeep": "先收起來",
+    "costumeSheet": "聖誕禮物・特殊服裝"
   }
 }

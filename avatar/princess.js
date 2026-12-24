@@ -20,7 +20,9 @@ import {
   buildShoes3D,
   disposeTree,
 } from './wardrobe.js';
+import { buildCostume3D } from './costumes.js';
 import { normalizeStyle, itemOf } from '../engine/salon.js';
+import { LEG, LEG_REST, naturalLeg } from '../engine/legs.js';
 
 /** 平滑膠囊體（相容缺少 CapsuleGeometry 的測試用假 three.js） */
 function capsuleGeo(radius, length, capSegs = 8, radialSegs = 14) {
@@ -170,18 +172,23 @@ export function makePrincess(colors, look = {}) {
     body.add(hip);
 
     const legAnchor = makeAnchor('leg' + tag, hip, 0, 0, 0);
-    hip.add(mesh(new THREE.SphereGeometry(0.06, 12, 10), skinMat, 0, 0, 0));
-    hip.add(mesh(capsuleGeo(0.06, 0.11, 8, 14), skinMat, 0, -0.10, 0));
+    const hipSkin = new THREE.Group();
+    hipSkin.add(mesh(new THREE.SphereGeometry(0.06, 12, 10), skinMat, 0, 0, 0));
+    hipSkin.add(mesh(new THREE.CylinderGeometry(0.06, 0.055, 0.21, 14), skinMat, 0, -0.105, 0));
+    hip.add(hipSkin);
 
     const knee = new THREE.Group();
     knee.name = 'knee' + tag;
     knee.position.set(0, -0.21, 0);
     hip.add(knee);
-    makeAnchor('knee' + tag, knee, 0, 0, 0);
+    const kneeAnchor = makeAnchor('knee' + tag, knee, 0, 0, 0);
 
-    knee.add(mesh(capsuleGeo(0.052, 0.11, 8, 14), skinMat, 0, -0.10, 0));
+    const kneeSkin = new THREE.Group();
+    kneeSkin.add(mesh(new THREE.SphereGeometry(0.055, 12, 10), skinMat, 0, 0, 0));
+    kneeSkin.add(mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.21, 14), skinMat, 0, -0.105, 0));
+    knee.add(kneeSkin);
     const foot = makeAnchor('foot' + tag, knee, 0, -0.21, 0);
-    return { hip, knee, foot, legAnchor };
+    return { hip, knee, foot, legAnchor, side, stretch: [hipSkin, legAnchor, kneeSkin, kneeAnchor], thigh: null };
   }
   const leftLeg = buildLeg(-1);
   const rightLeg = buildLeg(1);
@@ -192,7 +199,12 @@ export function makePrincess(colors, look = {}) {
   pelvisRound.scale.set(1.0, 0.62, 0.92);
   body.add(pelvisRound);
   for (const s of [-1, 1]) {
-    body.add(mesh(new THREE.CylinderGeometry(0.064, 0.060, 0.26, 14), skinMat, s * 0.105, 0.61, 0));
+    // 大腿上段：走路時從真正的胯下（高 0.74）開始擺（2026-12-24）
+    const thigh = new THREE.Group();
+    thigh.position.set(s * 0.105, LEG.top, 0);
+    thigh.add(mesh(new THREE.CylinderGeometry(0.064, 0.060, 0.26, 14), skinMat, 0, 0.61 - LEG.top, 0));
+    body.add(thigh);
+    (s < 0 ? leftLeg : rightLeg).thigh = thigh;
   }
 
   // ---------- 上身、腰、背後、脖子掛點 ----------
@@ -542,6 +554,11 @@ export function makePrincess(colors, look = {}) {
   slots.registerSlot('glasses', { anchors: ['head'], kind: 'mesh' });
   slots.registerSlot('outfit', { anchors: ['torso', 'armL', 'armR', 'forearmL', 'forearmR', 'waist', 'legL', 'legR', 'kneeL', 'kneeR'], kind: 'mesh' });
 
+  slots.registerSlot('prop', { anchors: ['handR'], kind: 'mesh' }); // 特殊服裝手上的小道具（2026-12-24）
+  let propObj = null;
+  let propOn = true;
+  const handOwn = new Set(anchors.handR.children); // 手掌和大拇指
+
   const baseSkinHex = stateLook.skin;
   const defaultHair = buildDefaultHair(stateLook.hair);
   const defaultCrown = buildDefaultCrown(stateLook.crown);
@@ -552,9 +569,13 @@ export function makePrincess(colors, look = {}) {
   slots.mount('skirt', { id: 'default', object: buildDefaultSkirt() });
   slots.mount('shoes', { id: 'default', ...buildDefaultShoes() });
 
-  /** 套用造型室完整造型（臉部 6 項＋自訂眼色／髮色＋服裝 6 項含套裝互斥） */
-  function applyStyle(rawStyle, rules) {
+  /**
+   * 套用造型室完整造型（臉部 6 項＋自訂眼色／髮色＋服裝 6 項含套裝互斥）。
+   * costume：聖誕禮物的特殊服裝（config/salon.json 的 costumes 其中一個，avatar/costumes.js），穿在外面，換掉衣服、帽子、鞋子
+   */
+  function applyStyle(rawStyle, rules, costume = null) {
     if (!rules) return;
+    const special = costume ? buildCostume3D(costume, colors) : null;
     const s = normalizeStyle(rawStyle, rules);
     const eyeItem = itemOf(rules, 'eye', s.eye);
     const browItem = itemOf(rules, 'brow', s.brow);
@@ -603,7 +624,7 @@ export function makePrincess(colors, look = {}) {
     });
 
     // 4. 3D 眼鏡（0 = 不戴）
-    if (glassesItem) {
+    if (glassesItem && !(special && costume.style === 'aurora')) { // 護目鏡會撞到眼鏡
       const glObj = buildGlasses3D(glassesItem);
       slots.mount('glasses', {
         id: 'glasses-' + s.glasses,
@@ -615,7 +636,9 @@ export function makePrincess(colors, look = {}) {
     }
 
     // 5. 3D 帽子／頭飾（0 = 不戴）
-    if (hatItem) {
+    if (special) {
+      slots.mount('headwear', { id: 'costume-' + costume.id, object: special.hat, dispose: () => disposeTree(special.hat) });
+    } else if (hatItem) {
       const hatObj = buildHat3D(hatItem, colors);
       slots.mount('headwear', {
         id: 'hat-' + s.hat,
@@ -628,7 +651,12 @@ export function makePrincess(colors, look = {}) {
 
     // 6. 套裝 vs 上衣＋褲子（嚴格互斥）
     skirtPivot = null;
-    if (outfitItem) {
+    if (special) {
+      slots.clear('top');
+      slots.clear('skirt');
+      skirtPivot = special.skirtPivot;
+      slots.mount('outfit', { id: 'costume-' + costume.id, parts: special.parts, dispose: () => disposeTree(Object.values(special.parts)) });
+    } else if (outfitItem) {
       slots.clear('top');
       slots.clear('skirt');
       const builtOutfit = buildOutfit3D(outfitItem, colors);
@@ -656,12 +684,47 @@ export function makePrincess(colors, look = {}) {
     }
 
     // 7. 3D 鞋子
-    const builtShoes = buildShoes3D(shoesItem, colors);
+    const builtShoes = special ? { parts: special.shoes } : buildShoes3D(shoesItem, colors);
     slots.mount('shoes', {
-      id: 'shoes-' + s.shoes,
+      id: special ? 'costume-' + costume.id : 'shoes-' + s.shoes,
       parts: builtShoes.parts,
       dispose: () => disposeTree(Object.values(builtShoes.parts)),
     });
+
+    // 8. 特殊服裝手上的小道具、披風
+    propObj = special?.prop || null;
+    if (propObj) { const o = propObj; slots.mount('prop', { id: 'costume-' + costume.id, object: o, dispose: () => disposeTree(o) }); } else slots.clear('prop');
+    thighs = [];
+    for (const o of anchors.waist.children) o.traverse((x) => { if (x.name === 'thigh-L' || x.name === 'thigh-R') thighs.push(x); });
+    capes = [];
+    if (special) for (const o of Object.values(special.parts)) o.traverse((x) => { if (x.name === 'cape') capes.push(x); });
+    syncProp();
+  }
+  let capes = []; // 披風、氧氣瓶：坐下、躺下時先收起來
+  let thighs = []; // 褲子的大腿上段（avatar/wardrobe.js 的 'thigh-L'、'thigh-R'）
+  /**
+   * 腿擺得像真人（2026-12-24 家長：走路、坐著的腳怪怪的）。所有動作都照舊寫「髖、膝」兩個角度，擺好以後叫這個換算（engine/legs.js）：
+   * 走路時整條大腿從胯下一起擺；坐著時大腿、小腿變成正常的長度。on = false：照原本的（潛水衣是另外一套衣服）。
+   */
+  function settleLegs(on = true) {
+    let drop = LEG.drop;
+    for (const g of [leftLeg, rightLeg]) {
+      const q = on ? naturalLeg(g.hip.rotation.x, g.knee.rotation.x) : LEG_REST;
+      if (on) { g.hip.rotation.x = q.hip; g.knee.rotation.x = q.knee; }
+      g.hip.position.y = q.y;
+      g.hip.position.z = q.z;
+      g.knee.position.y = g.foot.position.y = -LEG.part * q.long;
+      for (const o of g.stretch) o.scale.y = q.long;
+      g.thigh.rotation.x = q.thigh;
+      g.thigh.scale.y = q.thighLong;
+      for (const o of thighs) if ((o.name === 'thigh-L') === (g.side < 0)) { o.rotation.x = q.thigh; o.scale.y = q.thighLong; }
+      drop = Math.min(drop, q.drop);
+    }
+    if (drop) body.position.y -= drop; // animate() 每一格都會先放回原本的高度
+  }
+  /** 手上拿了別的東西（飛盤、斧頭、飲料…）或正在玩設施，小道具先收起來 */
+  function syncProp() {
+    if (propObj) propObj.visible = propOn && !anchors.handR.children.some((o) => o !== propObj && !handOwn.has(o) && o.visible);
   }
 
   const scale = look.scale || 1;
@@ -672,6 +735,7 @@ export function makePrincess(colors, look = {}) {
   let lastBlink = false;
 
   function applyPose(pose) {
+    syncProp();
     body.position.y = pose.bodyY;
     body.rotation.y = 0;
     head.rotation.x = pose.headX;
@@ -734,6 +798,8 @@ export function makePrincess(colors, look = {}) {
       slots,
       /** 現在穿的裙子（褲子沒有）：坐著時裙襬往前翻（2026-12-23） */
       get skirt() { return skirtPivot; },
+      /** 特殊服裝的披風、氧氣瓶（沒有就是空的） */
+      get capes() { return capes; },
     },
     /** 更新臉部顏色或表情 */
     setLook(nextLook) {
@@ -744,6 +810,10 @@ export function makePrincess(colors, look = {}) {
     lookNow: () => ({ eyeShape: 'classic', mouthShape: 'classic', ...stateLook }),
     /** 套用造型室完整造型 */
     applyStyle,
+    /** 每一格全部動作都擺好以後叫一次 */
+    settleLegs,
+    /** 特殊服裝手上的小道具要不要拿著（玩設施時收起來） */
+    showProp(v) { propOn = !!v; syncProp(); },
     /** 釋放小公主佔用的貼圖與幾何資源（造型室預覽關閉時使用） */
     dispose() {
       for (const s of slots.listSlots()) slots.clear(s.id);

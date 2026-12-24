@@ -168,7 +168,7 @@ function drawItemSvg(category, item, { hairColor = '#7a4a32', theme = {} } = {})
  *   root：#hud；renderer：主場景的 WebGLRenderer；themeColors：小公主代表色；avatarCfg：world.json 的 avatar；
  *   rules：salonRules()；text：config/text.json；econ：economyRules()
  */
-export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, text = {}, econ }) {
+export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, text = {}, econ, costumePicture = null }) {
   const T = () => text.salon || {};
   const ST = () => text.shop || {};
   const coinName = () => econ?.currencyName || '歐巴幣';
@@ -186,7 +186,7 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
   }
 
   /** 建立造型室專屬 3D 展示台（共用主畫面 renderer，零額外 WebGL context） */
-  function createStudio(displayCanvas, initialStyle) {
+  function createStudio(displayCanvas, initialStyle, initialCostume = null) {
     if (!canRender3D()) return null;
     try {
       const isWebGL2 = !!renderer.capabilities?.isWebGL2;
@@ -218,7 +218,7 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
       scene.add(ring);
 
       const previewPrincess = makePrincess(themeColors, { ...avatarCfg, scale: 1 });
-      previewPrincess.applyStyle(initialStyle, rules);
+      previewPrincess.applyStyle(initialStyle, rules, initialCostume);
       scene.add(previewPrincess.group);
 
       const cam = new THREE.PerspectiveCamera(32, STAGE_W / STAGE_H, 0.1, 30);
@@ -326,8 +326,8 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
       rafId = requestAnimationFrame(tick);
 
       return {
-        setStyle(s) {
-          previewPrincess.applyStyle(s, rules);
+        setStyle(s, costume = null) {
+          previewPrincess.applyStyle(s, rules, costume);
           dirty = true;
           renderOnce(0);
         },
@@ -391,6 +391,7 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
     let boardArmed = false;
     let suitDraft = st.suit ? st.suit.current : 0; // 🤿 潛水衣顏色（2026-12-17）
     let suitArmed = false;
+    let costumeDraft = st.costume?.current || 0; // 🎁 特殊服裝（2026-12-24）
     let activeCat = 'eye';
     let zoomMode = 'face';
     let armed = false;
@@ -487,6 +488,11 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
     const btnReset = el('button', 'salon-tool-btn', t.reset || '↩ 還原');
     for (const b of [btnZoomFace, btnZoomFull, btnRandom, btnReset]) b.type = 'button';
 
+    /** 展示台上穿什麼：特殊服裝頁穿點選的那一套，服裝頁看平常的衣服，其他頁照現在穿的 */
+    function showStage() {
+      const id = groupTab === 'costume' ? costumeDraft : groupTab === 'cloth' ? 0 : st.costume?.current || 0;
+      studioState?.setStyle(draft, st.costume?.list.find((c) => c.id === id) || null);
+    }
     function setZoom(mode) {
       zoomMode = mode;
       btnZoomFace.classList.toggle('on', mode === 'face');
@@ -496,18 +502,20 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
     btnZoomFace.addEventListener('click', () => setZoom('face'));
     btnZoomFull.addEventListener('click', () => setZoom('full'));
     btnRandom.addEventListener('click', () => {
+      if (groupTab === 'costume') { groupTab = 'cloth'; activeCat = 'outfit'; } // 隨機搭的是平常的衣服
       draft = randomStyle(rules);
       if (draft.top > 0) memory.top = draft.top;
       if (draft.bottom > 0) memory.bottom = draft.bottom;
       armed = false;
-      studioState?.setStyle(draft);
+      showStage();
       renderControls();
       renderFooter();
     });
     btnReset.addEventListener('click', () => {
       draft = { ...saved };
+      costumeDraft = st.costume?.current || 0;
       armed = false;
-      studioState?.setStyle(draft);
+      showStage();
       studioState?.resetYaw();
       renderControls();
       renderFooter();
@@ -532,6 +540,10 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
     const btnSuit = el('button', 'salon-group-btn', t.groupSuit || '🤿 潛水衣');
     btnSuit.type = 'button';
     if (st.suit) groupBar.append(btnSuit);
+    // 🎁 特殊服裝（2026-12-24）：聖誕禮物開到的，換上不用錢；還沒開到的可以先試穿看看
+    const btnCostume = el('button', 'salon-group-btn', t.groupCostume || '');
+    btnCostume.type = 'button';
+    if (st.costume?.list.length) groupBar.append(btnCostume);
 
     const subBar = el('div', 'salon-sub-bar');
     const noteLine = el('p', 'salon-note');
@@ -550,7 +562,7 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
     openOverlay = back;
 
     // 啟動 3D 展示台
-    studioState = createStudio(stageCanvas, draft);
+    studioState = createStudio(stageCanvas, draft, st.costume?.list.find((c) => c.id === st.costume.current) || null);
     if (!studioState) {
       stageWrap.append(el('div', 'salon-no3d', t.no3d || '（3D 預覽載入中）'));
     }
@@ -576,16 +588,27 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
       renderControls();
       renderFooter();
     });
+    btnCostume.addEventListener('click', () => {
+      st = getState();
+      groupTab = 'costume';
+      costumeDraft = st.costume.current;
+      setZoom('full');
+      showStage();
+      renderControls();
+      renderFooter();
+    });
     btnFace.addEventListener('click', () => {
       groupTab = 'face';
       if (!FACE_CATEGORIES.includes(activeCat)) selectCategory('eye');
       else renderControls();
+      showStage();
       renderFooter();
     });
     btnCloth.addEventListener('click', () => {
       groupTab = 'cloth';
       if (!CLOTH_CATEGORIES.includes(activeCat)) selectCategory('outfit');
       else renderControls();
+      showStage();
       renderFooter();
     });
 
@@ -596,7 +619,7 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
       if (draft.top > 0) memory.top = draft.top;
       if (draft.bottom > 0) memory.bottom = draft.bottom;
       armed = false;
-      studioState?.setStyle(draft);
+      showStage();
       renderControls();
       renderFooter();
     }
@@ -647,7 +670,44 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
       });
     }
 
+    /** 🎁 特殊服裝：第一張是「不穿」，後面是每一套（還沒開到的有鎖頭，可以點來試穿） */
+    function renderCostume() {
+      const c = st.costume;
+      subBar.replaceChildren();
+      colorBar.hidden = true;
+      noteLine.hidden = false;
+      noteLine.textContent = fill(t.costumeIntro || '', { n: c.owned.length, all: c.list.length });
+      grid.replaceChildren();
+      const add = (id, name, pic, extra = '') => {
+        const on = id === costumeDraft;
+        const card = el('button', 'salon-card costume-card' + extra + (on ? ' on' : ''));
+        card.type = 'button';
+        card.dataset.id = String(id);
+        card.setAttribute('aria-pressed', String(on));
+        card.append(pic, el('span', 'salon-card-name', name));
+        card.addEventListener('click', () => { costumeDraft = id; showStage(); renderCostume(); renderFooter(); });
+        grid.append(card);
+        return card;
+      };
+      const none = add(0, t.costumeNone || '', el('span', 'salon-none-icon', '✕'));
+      if (!c.current) none.append(el('span', 'salon-card-now', t.costumeNow || ''));
+      for (const it of c.list) {
+        const has = c.owned.includes(it.id);
+        const pic = el('div', 'costume-pic');
+        if (costumePicture) pic.append(costumePicture(it, saved, 92));
+        const card = add(it.id, it.name, pic, has ? '' : ' locked');
+        if (!has) card.append(el('span', 'salon-card-now not-yet', t.costumeLockTag || ''));
+        else if (it.id === c.current) card.append(el('span', 'salon-card-now', t.costumeNow || ''));
+      }
+    }
+
     function renderControls() {
+      btnCostume.classList.toggle('on', groupTab === 'costume');
+      if (groupTab === 'costume') {
+        for (const b of [btnFace, btnCloth, btnBoard, btnSuit]) b.classList.remove('on');
+        renderCostume();
+        return;
+      }
       btnSuit.classList.toggle('on', groupTab === 'suit');
       if (groupTab === 'suit') {
         btnFace.classList.remove('on');
@@ -674,7 +734,10 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
       }
 
       // 套裝與上衣／褲子互斥小提示
-      if (activeCat === 'outfit') {
+      if (groupTab === 'cloth' && st.costume?.current) { // 穿著特殊服裝：平常的衣服在裡面
+        noteLine.hidden = false;
+        noteLine.textContent = t.costumeOver || '';
+      } else if (activeCat === 'outfit') {
         noteLine.hidden = false;
         noteLine.textContent = t.outfitNote || '套裝包含上衣和褲子，穿上套裝會自動卸下原本的上衣與褲子喔！';
       } else if ((activeCat === 'top' || activeCat === 'bottom') && draft.outfit > 0) {
@@ -712,7 +775,7 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
         customInput.addEventListener('input', (e) => {
           draft = applyChoice(draft, colorKey, e.target.value, rules, memory);
           armed = false;
-          studioState?.setStyle(draft);
+          showStage();
           renderFooter();
         });
         customInput.addEventListener('change', () => renderControls());
@@ -852,8 +915,35 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
       footer.append(info, act);
     }
 
+    /** 特殊服裝的結帳列：不用錢，所以按一次就換 */
+    function renderCostumeFooter() {
+      const c = st.costume;
+      const it = c.list.find((x) => x.id === costumeDraft);
+      const info = el('div', 'salon-foot-info');
+      const line = el('div', 'salon-cost-line');
+      line.append(el('strong', 'costume-free', t.costumeFree || ''));
+      info.append(line, el('div', 'salon-have-line', t.costumeFreeSub || ''));
+      const act = el('div', 'salon-foot-act');
+      if (st.state === 'locked') act.append(el('span', 'salon-warn', t.locked || ''));
+      else if (it && !c.owned.includes(it.id)) act.append(el('span', 'salon-warn', t.costumeLocked || ''));
+      else if (costumeDraft === c.current) act.append(el('span', 'salon-same', it ? t.costumeSame || '' : t.costumePick || ''));
+      else {
+        const btn = el('button', 'btn salon-apply', it ? fill(t.costumeApply || '', { name: it.name }) : t.costumeOff || '');
+        btn.type = 'button';
+        btn.addEventListener('click', () => {
+          btn.disabled = true;
+          c.onApply?.(costumeDraft);
+          renderFooter();
+          renderControls();
+        });
+        act.append(btn);
+      }
+      footer.replaceChildren(info, act);
+    }
+
     function renderFooter() {
       st = getState();
+      if (groupTab === 'costume' && st.costume) { renderCostumeFooter(); return; }
       if (groupTab === 'board' && st.board) { renderBoardFooter(); return; }
       if (groupTab === 'suit' && st.suit) { renderSuitFooter(); return; }
       const cn = coinName();
@@ -922,6 +1012,7 @@ export function createSalonUI({ root, renderer, themeColors, avatarCfg, rules, t
             saved = { ...draft };
             armed = false;
             renderFooter();
+            renderControls();
           } else {
             armed = false;
             renderFooter();

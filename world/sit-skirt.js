@@ -54,6 +54,7 @@ function bend(skirt, group, mode) {
 /** 坐下去多少：k 0 站著～1 坐好。每一格叫都可以（一樣的 k 不會重算）；穿褲子沒有裙子就不用做 */
 export function sitSkirt(princess, k) { bendSkirt(princess, k, 'sit'); }
 export function bendSkirt(princess, k, mode) {
+  for (const c of princess?.parts?.capes || []) c.visible = mode === 'front' || !(k > 0.02); // 披風先收起來，不要穿過椅子、床（2026-12-24）
   const s = princess?.parts?.skirt;
   if (!s) return;
   let r = saved.get(s);

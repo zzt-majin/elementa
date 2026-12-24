@@ -4,6 +4,7 @@
 //   發什麼：活動時間裡「第一次」變成熟練（或精通）的關卡，每一關 gift.count 個禮物。第一次寫就熟練也算（和日記的「升級」不一樣）。
 //   禮物不另外存：該有幾個從作答紀錄算出來，扣掉打開過的（建設本 kind 'place'、key 'xmas-<關卡>-<第幾個>'）就是還沒撿的，
 //   所以撿完以前不會不見，換一台裝置也還在。開到什麼照關卡和第幾個固定算出來，兩台裝置一起開也一樣。
+//   特殊服裝（2026-12-24，v5.45.0）：每個禮物 gift.costumeShare 的機會開到，紀錄的歐巴幣和寶石都是 0；是哪一套在 engine/costume.js。
 import { dayOf } from './exam.js';
 import { masteryOf, rankIndex } from './mastery.js';
 import { effectiveBuilds } from './build.js';
@@ -31,7 +32,7 @@ export function santaRules(raw = {}) {
     fly: { wide: num(f.wide, 5, 100, 34), deep: num(f.deep, 5, 100, 24), lapSec: num(f.lapSec, 8, 300, 30), low, high: Math.max(low, num(f.high, 1, 10, 4)), scale: num(f.scale, 0.5, 5, 2) },
     gift: {
       count: Math.round(num(g.count, 1, 20, 10)), spread: pair(g.spread, 0, 60, [5, 10]), near: pair(g.near, 0, 60, [5, 24]),
-      min, most: Math.max(min, Math.round(num(g.most, 1, 1000, 15))), gemShare: num(g.gemShare, 0, 1, 0.5),
+      min, most: Math.max(min, Math.round(num(g.most, 1, 1000, 15))), gemShare: num(g.gemShare, 0, 1, 0.5), costumeShare: num(g.costumeShare, 0, 1, 0),
       touch: num(g.touch, 0.5, 5, 1.5), fallFrom: num(g.fallFrom, 2, 80, 26), fallSpeed: num(g.fallSpeed, 0.5, 30, 5), gap: num(g.gap, 0, 10, 2.4),
     },
     look: { drop: num(l.drop, 0, 30, 5), button: num(l.button, 1, 60, 9) },
@@ -68,6 +69,8 @@ export function santaLevels(levels, { R, rules, timeZone = 'Asia/Taipei' } = {})
   return out.sort((a, b) => a.at - b.at);
 }
 
+/** 是不是聖誕禮物的紀錄代號 */
+export const isGiftKey = (key) => KEY.test(String(key || ''));
 export const giftKey = (level, i) => 'xmas-' + level + '-' + i;
 
 /** 還沒打開的禮物 [{ level, i, key }]；won 是 santaLevels 的結果 */
@@ -85,8 +88,12 @@ export function seeded(text) {
   return () => { h = (h + 0x6d2b79f5) >>> 0; let t = h; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-/** 打開禮物拿到什麼：{ coins, gems }。gemKeys 是這個小孩用得到的寶石（沒有木材、石材） */
-export function openGift({ kid = '', level, i, at = 0, R, gemKeys = [] }) {
+/**
+ * 打開禮物拿到什麼：{ coins, gems }；開到特殊服裝是 { coins: 0, gems: {}, costume: true }。
+ * gemKeys 是這個小孩用得到的寶石（沒有木材、石材）；costumesLeft 還有幾套特殊服裝沒開到，全部都有了就不會再開到
+ */
+export function openGift({ kid = '', level, i, at = 0, R, gemKeys = [], costumesLeft = 0 }) {
+  if (costumesLeft > 0 && seeded(['costume', kid, level, i, at].join('|'))() < R.gift.costumeShare) return { coins: 0, gems: {}, costume: true };
   const rand = seeded([kid, level, i, at].join('|'));
   const G = R.gift;
   const n = G.min + Math.min(G.most - G.min, Math.floor(rand() * (G.most - G.min + 1)));
@@ -102,7 +109,7 @@ export function giftRecord({ id, at = Date.now(), level, i, coins = 0, gems = {}
 
 /** 打開過的禮物 → 錢包的收入 */
 export function santaBonuses(builds = []) {
-  return effectiveBuilds(builds).filter((b) => b.kind === 'place' && KEY.test(b.key))
+  return effectiveBuilds(builds).filter((b) => b.kind === 'place' && KEY.test(b.key) && (b.coins > 0 || Object.keys(b.gems).length)) // 開到服裝的沒有錢，不列在收支明細
     .map((b) => ({ id: b.id, at: b.at, type: 'santaGift', coins: Math.max(0, Math.floor(Number(b.coins) || 0)), gems: { ...(b.gems || {}) } }));
 }
 

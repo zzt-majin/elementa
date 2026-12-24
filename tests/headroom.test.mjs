@@ -29,16 +29,24 @@ export const CapsuleGeometry = geo('CapsuleGeometry', ['radius', 'length']);
 export const LatheGeometry = geo('LatheGeometry', ['points']);
 export const CircleGeometry = geo('CircleGeometry', ['radius']);
 export const PlaneGeometry = geo('PlaneGeometry', ['width', 'height']);
+export const ExtrudeGeometry = geo('ExtrudeGeometry', ['shape']);
+export const TubeGeometry = geo('TubeGeometry', ['path', 'seg', 'radius']);
+export class CatmullRomCurve3 { constructor(p) { this.points = p; } }
+export class Shape { absarc() { return this; } }
+export class Float32BufferAttribute { constructor(a) { this.array = a; } }
+export class BufferGeometry { constructor() { this.type = 'BufferGeometry'; this.parameters = {}; this.attributes = {}; } setAttribute(k, v) { this.attributes[k] = v; } setIndex() {} computeVertexNormals() {} dispose() {} }
 `;
 const stubUrl = 'data:text/javascript,' + encodeURIComponent(STUB);
 register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (s, c, n) => (s === 'three' ? { url: ${JSON.stringify(stubUrl)}, shortCircuit: true } : n(s, c));`));
 
 const W = await import('../avatar/wardrobe.js');
+const CO = await import('../avatar/costumes.js');
 const { isOpenGeo, sealMat } = await import('../avatar/seal.js');
 const { createMotionState, stepPrincessPose } = await import('../avatar/slots.js');
 const H = await import('../engine/headroom.js');
-const catalog = JSON.parse(readFileSync(new URL('../config/salon.json', import.meta.url), 'utf8')).catalog;
+const salon = JSON.parse(readFileSync(new URL('../config/salon.json', import.meta.url), 'utf8'));
+const catalog = salon.catalog;
 
 let n = 0;
 const ok = (c, name) => { assert.ok(c, name); n++; };
@@ -81,6 +89,16 @@ for (const [cat, build] of Object.entries(BUILD)) {
   }
 }
 
+// 聖誕禮物的特殊服裝（2026-12-24）：每一套都做得出來、沒有破洞、有帽子和鞋子
+const costumes = salon.costumes.map((item) => ({ item, made: CO.buildCostume3D(item, theme) }));
+for (const { item, made } of costumes) {
+  ok(made && made.hat.children.length && made.shoes.footL && made.shoes.footR && made.skirtPivot, `${item.name}做得出來`);
+  const holes = [];
+  for (const root of [...Object.values(made.parts), made.hat, made.prop, ...Object.values(made.shoes)]) root?.traverse((o) => { if (o.isMesh && isOpenGeo(o.geometry) && o.material.side !== 2) holes.push(o.geometry.type); });
+  ok(!holes.length, `${item.name}沒有破洞 ${holes.join('、')}`);
+}
+ok(CO.buildCostume3D({ style: '沒有這一套' }, theme) === null && new Set(salon.costumes.map((c) => c.style)).size === CO.COSTUME_STYLES.length, '設定和 3D 對得起來');
+
 // ---- 帽子多高 ----
 /** 形狀表面的點（高度抓得到最高的地方就好） */
 function points(g) {
@@ -93,6 +111,9 @@ function points(g) {
     case 'ConeGeometry': return [[0, p.height / 2, 0], ...ring(p.radius, -p.height / 2)];
     case 'CapsuleGeometry': return [-1, 1].flatMap((s) => Array.from({ length: 7 }, (_, i) => ring(p.radius * Math.cos(i * Math.PI / 12), s * (p.length / 2 + p.radius * Math.sin(i * Math.PI / 12)))).flat());
     case 'TorusGeometry': return Array.from({ length: 16 }, (_, i) => [Math.cos(i * Math.PI / 8) * (p.radius + p.tube), Math.sin(i * Math.PI / 8) * (p.radius + p.tube), 0]);
+    case 'LatheGeometry': return p.points.flatMap((q) => ring(q.x, q.y));
+    case 'TubeGeometry': return p.path.points.flatMap((q) => [[q.x, q.y + p.radius, q.z], [q.x * 1.04, q.y, q.z * 1.04]]);
+    case 'BufferGeometry': { const a = g.attributes.position.array; return Array.from({ length: a.length / 3 }, (_, i) => [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]]); }
     case 'BoxGeometry': return [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) => [x * p.width / 2, y * p.height / 2, z * p.depth / 2])));
     default: throw new Error('量高度還不認得這個形狀：' + g.type);
   }
@@ -117,8 +138,8 @@ let bob = 0;
 }
 let tallest = { y: 0 };
 let widest = 0;
-for (const item of catalog.hat.filter((x) => x.id > 0)) {
-  const pts = all(W.buildHat3D(item, theme));
+for (const [item, hat] of [...catalog.hat.filter((x) => x.id > 0).map((x) => [x, W.buildHat3D(x, theme)]), ...costumes.map((c) => [c.item, c.made.hat])]) {
+  const pts = all(hat);
   const y = HEAD_Y + bob + Math.max(...pts.map((p) => p[1]));
   if (y > tallest.y) tallest = { y, name: item.name };
   // 帽簷：吊環的帶子那一段高度（握把斜上來的地方以上）

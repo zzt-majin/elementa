@@ -10,8 +10,8 @@
     "wide": 34, "deep": 24, "lapSec": 30, "low": 1, "high": 4, "scale": 2.1
   },
   "gift": {
-    "_說明": "每一關新熟練發 count 個；spread 是 10 個禮物在幾秒到幾秒之間陸續放出來；near 離小公主幾公尺到幾公尺；min～most 是歐巴幣或寶石的數量；gemShare 開到寶石的機會；touch 走到多近就打開；fallFrom 從多高掉下來、fallSpeed 每秒掉幾公尺；gap 禮物之間至少離多遠。",
-    "count": 10, "spread": [5, 10], "near": [4, 16], "min": 5, "most": 15, "gemShare": 0.5, "touch": 1.5, "fallFrom": 26, "fallSpeed": 5, "gap": 2.4
+    "_說明": "每一關新熟練發 count 個；spread 是 10 個禮物在幾秒到幾秒之間陸續放出來；near 離小公主幾公尺到幾公尺；min～most 是歐巴幣或寶石的數量；gemShare 開到寶石的機會；costumeShare 每個禮物開到特殊服裝的機會（config/salon.json 的 costumes，不重複，全部都有了就不會再開到）；touch 走到多近就打開；fallFrom 從多高掉下來、fallSpeed 每秒掉幾公尺；gap 禮物之間至少離多遠。",
+    "count": 10, "spread": [5, 10], "near": [4, 16], "min": 5, "most": 15, "gemShare": 0.5, "costumeShare": 0.05, "touch": 1.5, "fallFrom": 26, "fallSpeed": 5, "gap": 2.4
   },
   "look": { "_說明": "抬頭看天空幾秒：drop 發禮物時、button 按「看聖誕老人」時。", "drop": 5, "button": 9 },
   "colors": [["#e8515f", "#fff3c4"], ["#4aa3df", "#ffffff"], ["#3fae74", "#ffe268"], ["#8e66cc", "#ffd9e2"], ["#ff9f43", "#ffffff"]]

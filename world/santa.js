@@ -227,10 +227,11 @@ export function createSanta(h) {
       const r = h.onOpen(o.g);
       if (!r) continue;
       take(o.g.key);
+      h.sfx('card');
+      if (!r.say) continue; // 開到特殊服裝：跳大卡片（world/main.js）
       got.textContent = '🎁 ' + r.say;
       got.hidden = false;
       gotT = 2.6;
-      h.sfx('card');
     }
     if (gotT > 0) { gotT -= dt; if (gotT <= 0) got.hidden = true; }
     // 小標籤：最近的禮物在哪個方向、幾公尺

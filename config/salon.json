@@ -55,6 +55,14 @@
       { "name": "深海藍", "hex": "#364676" }
     ]
   },
+  "costumes_說明": "聖誕老人的禮物會開到的特殊服裝（2026-12-24 家長決定）：換上、脫下都不用歐巴幣和寶石。id 不能改、不能重複（紀錄靠它）；style 是 avatar/costumes.js 的樣子；bg 是卡片底色。",
+  "costumes": [
+    { "id": 1, "name": "霧都偵探裝", "style": "detective", "bg": "#fbe9d3" },
+    { "id": 2, "name": "糖果魔術師裝", "style": "candy", "bg": "#f1e6ff" },
+    { "id": 3, "name": "海盜船長裝", "style": "pirate", "bg": "#d9f1f5" },
+    { "id": 4, "name": "消防隊員裝", "style": "firefighter", "bg": "#ffeccf" },
+    { "id": 5, "name": "極光小英雄裝", "style": "aurora", "bg": "#dff6ee" }
+  ],
   "catalog": {
     "eye": [
       { "id": 1, "name": "經典水靈眼", "shape": "classic" },

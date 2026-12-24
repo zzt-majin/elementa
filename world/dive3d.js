@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { capsuleGeo } from './buildings.js';
 import { makeChest, makeGlow } from './toys3d.js';
 
-const HIDE_SLOTS = ['top', 'skirt', 'outfit', 'shoes'];
+const HIDE_SLOTS = ['top', 'skirt', 'outfit', 'shoes', 'prop'];
 
 /** 穿在小公主身上的潛水裝備：wear(on) 穿上／脫下 */
 export function createDiveGear(model, colors = {}) {
@@ -86,6 +86,7 @@ export function createDiveGear(model, colors = {}) {
       if (slots.hasSlot && !slots.hasSlot(id)) continue;
       for (const o of slots.objectsOf?.(id) || []) o.visible = !hidden;
     }
+    for (const o of slots.objectsOf?.('headwear') || []) if (o.name === 'costume-hat') o.visible = !hidden; // 特殊服裝的帽子會撞到蛙鏡
   }
   return {
     get on() { return on; },

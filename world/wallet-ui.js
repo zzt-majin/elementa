@@ -170,6 +170,7 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
       if (row.kind === 'slot') return t.slot || '增加寵物額度';
       if (row.kind === 'look') {
         if (String(row.key || '').startsWith('sty-')) return t.salon || '造型室換新造型';
+        if (String(row.key || '').startsWith('cos-')) return t.costumeLook || '造型室換特殊服裝'; // 2026-12-24（不用錢）
         if (String(row.key || '').startsWith('sk8-')) return t.boardLook || '造型室換滑板顏色';
         if (String(row.key || '').startsWith('suit-')) return t.suitLook || '造型室換潛水衣顏色'; // 2026-12-17
         if (String(row.key || '').startsWith('room-')) return t.roomLook || '小木屋改變設計'; // 2026-12-23（不花歐巴幣，平常不會出現）

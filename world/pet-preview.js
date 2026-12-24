@@ -10,7 +10,7 @@ const SNAP_W = 280;
 const SNAP_H = 224; // 與原 SVG 120×96（5:4）比例完全一致
 
 // 預先建好 linear → sRGB 查表（0..255），確保離屏 RenderTarget 讀出來的顏色與主畫面一樣明亮自然
-const LIN_TO_SRGB = new Uint8Array(256);
+export const LIN_TO_SRGB = new Uint8Array(256);
 for (let i = 0; i < 256; i++) {
   const c = i / 255;
   const s = c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
