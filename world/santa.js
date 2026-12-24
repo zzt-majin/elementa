@@ -25,6 +25,7 @@ export function createSanta(h) {
   let drop = null; // 正在發：{ list, t, done }
   let lookLeft = 0;
   let lookK = 0;
+  let asking = false; // 看聖誕老人的時候，打開「如何得到禮物」
   let stay = 0; // 禮物都放出來以後，聖誕老人再飛一下
   const c = { x: 0, z: 0, set: false };
   const gifts = new Map(); // key → { key, gift, x, y, z, m, ring, falling, t }
@@ -57,7 +58,10 @@ export function createSanta(h) {
   const arrow = el('span', 'santa-arrow', '➤');
   const far = el('span', '');
   left.append(leftN, arrow, far);
-  bar.append(lookBtn, left);
+  const askBtn = el('button', 'santa-look santa-ask'); // 看聖誕老人的時候才有（2026-12-24 家長要的）
+  askBtn.type = 'button';
+  askBtn.addEventListener('click', () => { askBtn.blur(); ask(); });
+  bar.append(lookBtn, askBtn, left);
   const banner = el('div', 'santa-banner');
   banner.setAttribute('role', 'status');
   banner.hidden = true;
@@ -121,20 +125,29 @@ export function createSanta(h) {
     return true;
   }
 
-  /** 登入時正對鏡頭打招呼 */
-  function greet(onDone) {
-    if (hello) return;
-    ensure();
-    hello = { t: 0 };
-    lookLeft = 0;
-    document.body.classList.add('santa-hello');
-    const T = h.text();
-    const back = el('div', 'intro-back santa-back');
+  /** 說明卡「如何得到禮物」：熟練、精通各一塊（怎樣算、發幾個），下面是發幾次的規則 */
+  function howNodes(T) {
+    const say = (s) => fill(s, h.ruleVals);
+    const cards = (T.howCards || []).map((k) => {
+      const box = el('section', 'santa-gain');
+      const head = el('div', 'santa-gain-head');
+      head.append(el('b', '', say(k.title)), el('span', 'santa-gain-gift', say(k.gift)));
+      const ul = el('ul', '');
+      ul.append(...(k.lines || []).map((s) => el('li', '', say(s))));
+      box.append(head, ul);
+      return box;
+    });
+    return [...cards, ...(T.howNotes || []).map((s) => el('p', 'santa-gain-note', say(s)))];
+  }
+
+  /** 卡片：page(標題, 內容, 按鈕) 換一頁 */
+  function card(cls) {
+    const back = el('div', 'intro-back santa-back' + cls);
     const box = el('section', 'intro santa-card');
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-modal', 'true');
     back.append(box);
-    const btn = (cls, txt, fn) => { const b = el('button', cls, txt); b.type = 'button'; b.addEventListener('click', fn); return b; };
+    const btn = (c, txt, fn) => { const b = el('button', c, txt); b.type = 'button'; b.addEventListener('click', fn); return b; };
     const page = (title, nodes, btns) => {
       box.setAttribute('aria-label', title);
       const row = el('div', 'notice-actions');
@@ -143,14 +156,34 @@ export function createSanta(h) {
       box.scrollTop = 0;
       setTimeout(() => btns[btns.length - 1].focus({ preventScroll: true }), 50);
     };
+    return { back, btn, page };
+  }
+
+  /** 看聖誕老人的時候按「如何得到禮物」：看完回到剛才的鏡頭 */
+  function ask() {
+    if (asking || hello) return;
+    asking = true;
+    const T = h.text();
+    const { back, btn, page } = card(' reading');
+    page(T.howTitle || '', howNodes(T), [btn('btn intro-ok', T.howOk || '', () => { back.remove(); asking = false; })]);
+    h.root.append(back);
+  }
+
+  /** 登入時正對鏡頭打招呼 */
+  function greet(onDone) {
+    if (hello) return;
+    ensure();
+    hello = { t: 0 };
+    lookLeft = 0;
+    document.body.classList.add('santa-hello');
+    const T = h.text();
+    const { back, btn, page } = card('');
     const close = () => { back.remove(); document.body.classList.remove('santa-hello'); hello = null; team.setPose('fly'); onDone?.(); };
     const rules = () => {
-      const ol = el('ol', 'santa-rules');
-      for (const [a, b] of T.rules || []) { const li = el('li', ''); li.append(el('b', '', fill(a, h.ruleVals)), el('span', '', fill(b, h.ruleVals))); ol.append(li); }
       back.classList.add('reading');
-      page(T.howTitle || '', [ol], [btn('btn intro-ok', T.howOk || '', close)]);
+      page(T.howTitle || '', howNodes(T), [btn('btn intro-ok', T.howOk || '', close)]);
     };
-    page(T.helloTitle || '', [el('p', 'intro-lead', T.helloBody || '')], [btn('btn ghost santa-how', T.how || '', rules), btn('btn intro-ok', T.ok || '', close)]);
+    page(T.helloTitle || '', [el('p', 'intro-lead', fill(T.helloBody, h.ruleVals))], [btn('btn ghost santa-how', T.how || '', rules), btn('btn intro-ok', T.ok || '', close)]);
     h.root.append(back);
   }
 
@@ -238,10 +271,12 @@ export function createSanta(h) {
     const T = h.text();
     const canLook = here && !hidden && !hello;
     const n = gifts.size;
-    bar.hidden = hidden || !!hello || !!drop || !free || (!canLook && !n);
+    bar.hidden = hidden || !!hello || asking || !!drop || !free || (!canLook && !n);
     if (!bar.hidden) {
       lookBtn.hidden = !canLook;
       if (lookBtn.textContent !== T.look) lookBtn.textContent = T.look || '';
+      askBtn.hidden = !canLook || lookLeft <= 0;
+      if (askBtn.textContent !== T.how) askBtn.textContent = T.how || '';
       left.hidden = !n;
       if (n) {
         let best = null; let bd = Infinity;
@@ -267,7 +302,7 @@ export function createSanta(h) {
       lookK = 0;
       return;
     }
-    if (lookLeft > 0) lookLeft = moving || hidden || !team?.group.visible ? 0 : lookLeft - dt;
+    if (lookLeft > 0) lookLeft = moving || hidden || !team?.group.visible ? 0 : lookLeft - (asking ? 0 : dt); // 看說明卡的時候先停住
     lookK += ((lookLeft > 0 ? 1 : 0) - lookK) * (1 - Math.exp(-3.5 * dt));
     if (lookK < 0.01) { lookK = 0; return; }
     if (!team) return;
@@ -293,7 +328,7 @@ export function createSanta(h) {
     setHere(v) { here = !!v; },
     setHidden(v) { hidden = !!v; group.visible = !hidden; },
     busy: () => !!drop,
-    greeting: () => !!hello,
+    greeting: () => !!hello || asking,
     looking: () => lookLeft > 0,
     debug: () => ({ here, hidden, hello: !!hello, drop: !!drop, look: lookLeft, team: team ? team.group.position.toArray() : null, gifts: [...gifts.values()].map((o) => ({ key: o.g.key, x: o.x, z: o.z, y: o.m.group.position.y, falling: o.falling, chute: o.m.chute.visible })) }),
   };

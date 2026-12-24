@@ -2,7 +2,7 @@
 // 會發禮物的聖誕老人（2026-12-24）：時間、哪些關卡發禮物、開到什麼、不重複、掉在哪裡、飛多高。
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { santaRules, santaTime, santaLevels, giftsLeft, giftKey, openGift, giftRecord, santaBonuses, dropTimes, giftSpot, flyAt, seeded } from '../engine/santa.js';
+import { santaRules, santaTime, santaLevels, santaExtra, giftsLeft, giftKey, isGiftKey, openGift, giftRecord, santaBonuses, dropTimes, giftSpot, flyAt, seeded } from '../engine/santa.js';
 import { masteryRules } from '../engine/mastery.js';
 import { cleanBuild, effectiveBuilds } from '../engine/build.js';
 import { computeWallet, economyRules } from '../engine/economy.js';
@@ -37,7 +37,7 @@ test('上線以後第一次熟練才發；第一次寫就 9 成也發', () => {
   assert.equal(up[0].first, false);
   assert.equal(won([e('2026-12-24T23:30', 10)]).length, 0, '晚上十一點半以後不發');
   assert.equal(won([e('2026-12-25T10:00', 10)]).length, 1);
-  assert.equal(won([e('2026-12-24T19:00', 10), e('2026-12-25T10:00', 4), e('2026-12-25T11:00', 10), e('2026-12-25T12:00', 10), e('2026-12-25T13:00', 10)]).length, 1, '掉下去再熟練一次，不重複發');
+  assert.equal(won([e('2026-12-24T19:00', 10), e('2026-12-25T10:00', 4), e('2026-12-25T11:00', 10), e('2026-12-25T12:00', 10), e('2026-12-25T13:00', 10)]).filter((w) => !w.level.endsWith('-master')).length, 1, '掉下去再熟練一次，不重複發');
 });
 test('關門時間從 22:00 改到 23:30：22:00 以後熟練的自動補 10 個，已經開過的不重複', () => {
   const old = { ...R, toHour: 22 };
@@ -49,6 +49,26 @@ test('關門時間從 22:00 改到 23:30：22:00 以後熟練的自動補 10 個
   const book = Array.from({ length: 10 }, (_, i) => giftRecord({ id: 'g' + i, at: at('2026-12-24T20:05') + i, level: 'x-1', i, coins: 5 }));
   assert.equal(giftsLeft(before, book, old).length, 0);
   assert.deepEqual(giftsLeft(after, book, R).map((g) => g.level), Array(10).fill('x-2'));
+});
+test('第一次升到精通發 5 個；和熟練的 10 個分開、都只發一次', () => {
+  const lim = (list) => santaLevels([{ id: 'x-1', list, limitOf: () => 600 }], { R, rules: M }).map((w) => [w.level, w.count]);
+  const q = (s, score = 10, sec = 100) => e(s, score, { seconds: sec, usedSec: sec, used: sec, sec });
+  const old = [q('2026-12-20T09:00'), q('2026-12-21T09:00')];
+  assert.deepEqual(lim([...old, q('2026-12-24T22:10')]), [['x-1-master', 5]], '以前就熟練，今天升到精通');
+  assert.deepEqual(lim([q('2026-12-24T19:00'), q('2026-12-24T19:20'), q('2026-12-24T19:40'), q('2026-12-24T20:00')]), [['x-1', 10], ['x-1-master', 5]], '今天熟練又精通');
+  assert.deepEqual(lim([q('2026-12-19T09:00'), ...old, q('2026-12-24T19:00', 2), q('2026-12-25T10:00'), q('2026-12-25T10:20'), q('2026-12-25T10:40')]), [], '以前精通過，不再發');
+  assert.deepEqual(lim([...old, q('2026-12-24T19:00', 9)]), [], '沒有全對不算精通');
+});
+test('家長補發的禮物：只給那個小孩，打開就沒有', () => {
+  assert.deepEqual(santaExtra('姐姐', R), []);
+  const w = santaExtra('妹妹', R);
+  const left = giftsLeft(w, [], R);
+  assert.equal(left.length, 1);
+  const rec = giftRecord({ id: 'g', at: w[0].at, level: left[0].level, i: left[0].i, coins: 5 });
+  assert.ok(cleanBuild(rec));
+  assert.equal(giftsLeft(w, [rec], R).length, 0);
+  assert.equal(santaBonuses([rec]).length, 1);
+  assert.deepEqual(santaRules({ on: true, days: ['2026-12-24'], extra: [{ id: 'A B', kid: 'k', at: 'x' }, null] }).extra, [], '亂填的丟掉');
 });
 test('時間到兩次不算熟練', () => {
   assert.equal(won([e('2026-12-24T18:00', 5, { timeUp: true }), e('2026-12-24T18:30', 10, { timeUp: true })]).length, 0);
@@ -74,7 +94,7 @@ test('10 個禮物，打開一個少一個，全部打開就沒有', () => {
 test('每一關的紀錄代號都存得進試算表', () => {
   for (const id of json('content/levels/index.json').levels || json('content/levels/index.json')) {
     const s = String(id.id || id).replace(/\.md$/, '');
-    for (const i of [0, 9]) assert.match(giftKey(s, i), /^[a-z0-9-]{1,60}$/);
+    for (const i of [0, 9]) for (const k of [giftKey(s, i), giftKey(s + '-master', i)]) { assert.match(k, /^[a-z0-9-]{1,60}$/); assert.ok(isGiftKey(k)); }
   }
 });
 test('開到 5～15 的歐巴幣或寶石，沒有木材石材；每次算都一樣', () => {
@@ -116,7 +136,9 @@ test('繞 8 字，高度一定在測驗塔 1～4 倍，而且有高有低、不�
 test('亂數種子', () => { assert.equal(seeded('a')(), seeded('a')()); assert.notEqual(seeded('a')(), seeded('b')()); });
 test('文字都有，說明裡的數字是從設定填進去的', () => {
   for (const k of ['helloTitle', 'helloBody', 'ok', 'how', 'howTitle', 'howOk', 'banner', 'look', 'left', 'gotCoins', 'gotGems', 'allDone', 'upTitle', 'upBody', 'upDiary', 'sheet']) assert.ok(T[k], k);
-  assert.equal(T.rules.length, 4);
-  assert.ok(JSON.stringify(T.rules).includes('{n}') && JSON.stringify(T.rules).includes('{good}') && JSON.stringify(T.rules).includes('{tu}'));
+  assert.equal(T.howCards.length, 2);
+  assert.ok(T.helloBody.includes('{count}') && T.helloBody.includes('{master}'));
+  const say = JSON.stringify([T.howCards, T.howNotes]);
+  for (const k of ['n', 'good', 'tu', 'mt', 'count', 'master', 'sum']) assert.ok(say.includes('{' + k + '}'), k);
 });
 console.log('santa：' + n + ' 項通過');

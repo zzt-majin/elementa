@@ -110,7 +110,7 @@ import {
 import { makeMagicPortal, buildGameWorldPark } from './gameworld-3d.js';
 import { createSkyBirds } from './sky-birds.js';
 import { createSanta } from './santa.js';
-import { santaRules, santaTime, santaLevels, giftsLeft, openGift, giftRecord as santaRecord, santaBonuses, giftSpot } from '../engine/santa.js';
+import { santaRules, santaTime, santaLevels, santaExtra, giftsLeft, openGift, giftRecord as santaRecord, santaBonuses, giftSpot } from '../engine/santa.js';
 import { createBigTwoUI, buildRecordsNodes } from '../games/big-two/bigtwo-ui.js';
 import { createBoardBook } from '../engine/board.js';
 import { createBoardUI } from './board-ui.js';
@@ -4466,7 +4466,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const sig = kid + '|' + hist.length + '|' + (hist[hist.length - 1]?.id || '') + '|' + list.length;
     if (santaCache?.sig === sig) return santaCache;
     const byLevel = entriesByLevel();
-    const won = santaLevels(kidLevels().filter((l) => byLevel.has(l.meta.id)).map((l) => ({ id: l.meta.id, name: l.meta.name, list: byLevel.get(l.meta.id), limitOf: limitOfFor(l) })), { R: santaR, rules: econ.mastery, timeZone: calTz });
+    const won = [...santaExtra(kid, santaR), ...santaLevels(kidLevels().filter((l) => byLevel.has(l.meta.id)).map((l) => ({ id: l.meta.id, name: l.meta.name, list: byLevel.get(l.meta.id), limitOf: limitOfFor(l) })), { R: santaR, rules: econ.mastery, timeZone: calTz })]; // 補發的（extra）放前面
     santaCache = { sig, won, left: giftsLeft(won, list, santaR) };
     return santaCache;
   }
@@ -5044,7 +5044,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   // ---------- 會發禮物的聖誕老人（2026-12-24 家長 ok；engine/santa.js、world/santa.js、docs/聖誕老人.md）----------
   santa = createSanta({
     scene: view.scene, camera: view.camera, root: hudRoot, rules: santaR, text: () => text.santa || {},
-    ruleVals: { n: econ.mastery.recent, good: Math.round(econ.mastery.goodFrom * 10), tu: econ.mastery.timeUpWeak },
+    ruleVals: { n: econ.mastery.recent, good: Math.round(econ.mastery.goodFrom * 10), tu: econ.mastery.timeUpWeak, mt: Math.round(econ.mastery.masterTime * 10), count: santaR.gift.count, master: santaR.gift.masterCount, sum: santaR.gift.count + santaR.gift.masterCount },
     center: () => { const d = isl(princessIsland() || homeCode); return { x: d.position[0], z: d.position[1] }; },
     tower: santaTower,
     ground: (p) => (area ? surfaceAt(p, area, area.top).y : 0.9),

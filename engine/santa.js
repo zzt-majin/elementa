@@ -2,6 +2,7 @@
 // 會發禮物的聖誕老人（2026-12-24 家長決定）。純計算，不碰 DOM、不碰 three.js。數字在 config/santa.json，說明在 docs/聖誕老人.md。
 //   什麼時候在：days 那幾天的 fromHour～toHour（臺灣時間）。
 //   發什麼：活動時間裡「第一次」變成熟練（或精通）的關卡，每一關 gift.count 個禮物。第一次寫就熟練也算（和日記的「升級」不一樣）。
+//   「第一次」升到精通再發 gift.masterCount 個（2026-12-24，v5.47.0），代號是關卡後面加 -master。extra 是家長補發的，代號 extra-<id>。
 //   禮物不另外存：該有幾個從作答紀錄算出來，扣掉打開過的（建設本 kind 'place'、key 'xmas-<關卡>-<第幾個>'）就是還沒撿的，
 //   所以撿完以前不會不見，換一台裝置也還在。開到什麼照關卡和第幾個固定算出來，兩台裝置一起開也一樣。
 //   特殊服裝（2026-12-24，v5.45.0）：每個禮物 gift.costumeShare 的機會開到，紀錄的歐巴幣和寶石都是 0；是哪一套在 engine/costume.js。
@@ -31,11 +32,13 @@ export function santaRules(raw = {}) {
     since: Number.isFinite(since) ? since : 0,
     fly: { wide: num(f.wide, 5, 100, 34), deep: num(f.deep, 5, 100, 24), lapSec: num(f.lapSec, 8, 300, 30), low, high: Math.max(low, num(f.high, 1, 10, 4)), scale: num(f.scale, 0.5, 5, 2) },
     gift: {
-      count: Math.round(num(g.count, 1, 20, 10)), spread: pair(g.spread, 0, 60, [5, 10]), near: pair(g.near, 0, 60, [5, 24]),
+      count: Math.round(num(g.count, 1, 20, 10)), masterCount: Math.round(num(g.masterCount, 0, 20, 0)), spread: pair(g.spread, 0, 60, [5, 10]), near: pair(g.near, 0, 60, [5, 24]),
       min, most: Math.max(min, Math.round(num(g.most, 1, 1000, 15))), gemShare: num(g.gemShare, 0, 1, 0.5), costumeShare: num(g.costumeShare, 0, 1, 0),
       touch: num(g.touch, 0.5, 5, 1.5), fallFrom: num(g.fallFrom, 2, 80, 26), fallSpeed: num(g.fallSpeed, 0.5, 30, 5), gap: num(g.gap, 0, 10, 2.4),
     },
     look: { drop: num(l.drop, 0, 30, 5), button: num(l.button, 1, 60, 9) },
+    extra: (Array.isArray(r.extra) ? r.extra : []).filter((x) => isObj(x) && /^[a-z0-9]{1,20}$/.test(x.id) && x.kid && Number.isFinite(Date.parse(x.at)))
+      .map((x) => ({ id: x.id, kid: String(x.kid), count: Math.round(num(x.count, 1, 20, 1)), at: Date.parse(x.at) })),
     colors: (Array.isArray(r.colors) ? r.colors : []).filter((c) => Array.isArray(c) && c.length === 2 && c.every((x) => /^#[0-9a-f]{6}$/i.test(x))),
   };
 }
@@ -50,7 +53,8 @@ export function santaTime(now, R, timeZone = 'Asia/Taipei') {
 
 /**
  * 活動時間裡第一次變成熟練的關卡。levels：[{ id, name, list（作答，只要整關）, limitOf }]
- * 回傳 [{ level, name, at, first（第一次寫就熟練：日記的「升級」不會有這一關） }]，照時間排
+ * 回傳 [{ level, name, at, count（幾個禮物）, first（第一次寫就熟練：日記的「升級」不會有這一關） }]，照時間排。
+ * 第一次升到精通另外算一筆，level 是「關卡代號-master」；和熟練各發一次，不管之前有沒有熟練過。
  */
 export function santaLevels(levels, { R, rules, timeZone = 'Asia/Taipei' } = {}) {
   if (!R?.on) return [];
@@ -59,15 +63,24 @@ export function santaLevels(levels, { R, rules, timeZone = 'Asia/Taipei' } = {})
   for (const lv of Array.isArray(levels) ? levels : []) {
     const list = (lv.list || []).filter((e) => e && Number.isFinite(e.at) && e.total > 0).slice().sort((a, b) => a.at - b.at);
     if (!list.some((e) => hit(e.at))) continue;
+    let good = false; // 熟練、精通都只看第一次
     for (let i = 0; i < list.length; i++) {
-      const m = masteryOf(list.slice(0, i + 1), { now: list[i].at, rules, limitOf: lv.limitOf });
-      if (rankIndex(m.rank) < rankIndex('good')) continue;
-      if (hit(list[i].at)) out.push({ level: lv.id, name: lv.name || '', at: list[i].at, first: i === 0 });
-      break; // 只看第一次熟練
+      const at = list[i].at;
+      const rank = rankIndex(masteryOf(list.slice(0, i + 1), { now: at, rules, limitOf: lv.limitOf }).rank);
+      if (!good && rank >= rankIndex('good')) {
+        good = true;
+        if (hit(at)) out.push({ level: lv.id, name: lv.name || '', at, count: R.gift.count, first: i === 0 });
+      }
+      if (rank < rankIndex('master')) continue;
+      if (R.gift.masterCount && hit(at)) out.push({ level: lv.id + '-master', name: lv.name || '', at, count: R.gift.masterCount, first: false });
+      break;
     }
   }
   return out.sort((a, b) => a.at - b.at);
 }
+
+/** 家長補發給這個小孩的禮物，格式和 santaLevels 一樣 */
+export const santaExtra = (kid, R) => (R?.on ? R.extra : []).filter((x) => x.kid === kid).map((x) => ({ level: 'extra-' + x.id, name: '', at: x.at, count: x.count, first: false }));
 
 /** 是不是聖誕禮物的紀錄代號 */
 export const isGiftKey = (key) => KEY.test(String(key || ''));
@@ -77,7 +90,7 @@ export const giftKey = (level, i) => 'xmas-' + level + '-' + i;
 export function giftsLeft(won, builds, R) {
   const open = new Set((Array.isArray(builds) ? builds : []).filter((b) => b?.kind === 'place' && KEY.test(b.key)).map((b) => b.key));
   const out = [];
-  for (const w of won || []) for (let i = 0; i < R.gift.count; i++) { const key = giftKey(w.level, i); if (!open.has(key)) out.push({ level: w.level, i, key }); }
+  for (const w of won || []) for (let i = 0; i < (w.count ?? R.gift.count); i++) { const key = giftKey(w.level, i); if (!open.has(key)) out.push({ level: w.level, i, key }); }
   return out;
 }
 
