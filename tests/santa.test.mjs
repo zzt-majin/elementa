@@ -16,8 +16,8 @@ const econ = json('config/economy.json');
 const M = masteryRules(econ.mastery);
 const at = (s) => Date.parse(s + '+08:00');
 
-test('兩天的 08:00～22:00 才在', () => {
-  for (const [s, v] of [['2026-12-23T12:00', 0], ['2026-12-24T07:59', 0], ['2026-12-24T08:00', 1], ['2026-12-24T21:59', 1], ['2026-12-24T22:00', 0], ['2026-12-25T00:30', 0], ['2026-12-25T08:00', 1], ['2026-12-25T21:59:30', 1], ['2026-12-25T22:00', 0], ['2026-12-26T12:00', 0]]) assert.equal(santaTime(at(s), R), !!v, s);
+test('兩天的 08:00～23:30 才在', () => {
+  for (const [s, v] of [['2026-12-23T12:00', 0], ['2026-12-24T07:59', 0], ['2026-12-24T08:00', 1], ['2026-12-24T22:00', 1], ['2026-12-24T23:29:59', 1], ['2026-12-24T23:30', 0], ['2026-12-25T00:30', 0], ['2026-12-25T08:00', 1], ['2026-12-25T23:29:30', 1], ['2026-12-25T23:30', 0], ['2026-12-26T12:00', 0]]) assert.equal(santaTime(at(s), R), !!v, s);
 });
 test('沒有設定檔就整個關掉', () => {
   const off = santaRules({});
@@ -35,9 +35,20 @@ test('上線以後第一次熟練才發；第一次寫就 9 成也發', () => {
   const up = won([e('2026-12-20T09:00', 8), e('2026-12-24T19:00', 10)]);
   assert.equal(up.length, 1);
   assert.equal(up[0].first, false);
-  assert.equal(won([e('2026-12-24T22:30', 10)]).length, 0, '晚上十點以後不發');
+  assert.equal(won([e('2026-12-24T23:30', 10)]).length, 0, '晚上十一點半以後不發');
   assert.equal(won([e('2026-12-25T10:00', 10)]).length, 1);
   assert.equal(won([e('2026-12-24T19:00', 10), e('2026-12-25T10:00', 4), e('2026-12-25T11:00', 10), e('2026-12-25T12:00', 10), e('2026-12-25T13:00', 10)]).length, 1, '掉下去再熟練一次，不重複發');
+});
+test('關門時間從 22:00 改到 23:30：22:00 以後熟練的自動補 10 個，已經開過的不重複', () => {
+  const old = { ...R, toHour: 22 };
+  const lv = [{ id: 'x-1', list: [e('2026-12-24T20:00', 10)] }, { id: 'x-2', list: [e('2026-12-24T22:10', 9)] }];
+  const before = santaLevels(lv, { R: old, rules: M });
+  const after = santaLevels(lv, { R, rules: M });
+  assert.deepEqual(before.map((w) => w.level), ['x-1']);
+  assert.deepEqual(after.map((w) => w.level), ['x-1', 'x-2']);
+  const book = Array.from({ length: 10 }, (_, i) => giftRecord({ id: 'g' + i, at: at('2026-12-24T20:05') + i, level: 'x-1', i, coins: 5 }));
+  assert.equal(giftsLeft(before, book, old).length, 0);
+  assert.deepEqual(giftsLeft(after, book, R).map((g) => g.level), Array(10).fill('x-2'));
 });
 test('時間到兩次不算熟練', () => {
   assert.equal(won([e('2026-12-24T18:00', 5, { timeUp: true }), e('2026-12-24T18:30', 10, { timeUp: true })]).length, 0);
