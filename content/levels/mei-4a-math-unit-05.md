@@ -10,5 +10,7 @@ name: 除以三位數與多個0
 why: 同消一樣多個 0 商不變，但有餘數時要把消掉的 0 補回來
 minutes: 10
 order: 1
+bank: mei-4a-math-ext
 make: g4-div3-zeros*5
+cards: cards-g4-u6
 ---
