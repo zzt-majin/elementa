@@ -5103,7 +5103,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     tower: santaTower,
     ground: (p) => (area ? surfaceAt(p, area, area.top).y : 0.9),
     onOpen: takeSantaGift,
-    sfx: (n) => toolSfx.play(n),
+    sfx: (n, o) => toolSfx.play(n, o),
   });
   santa.setHidden(offIsland());
 

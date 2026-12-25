@@ -11,7 +11,7 @@ const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) 
 const PAPER = ['#e8515f', '#fff3c4'];
 
 /**
- * h：{ scene, camera, root, rules, text(), ruleVals, center()（繞哪座島）, tower()（{ base, h }）, ground(p)（那裡多高）, onOpen(gift) → { n, what, last }, sfx(name) }
+ * h：{ scene, camera, root, rules, text(), ruleVals, center()（繞哪座島）, tower()（{ base, h }）, ground(p)（那裡多高）, onOpen(gift) → { n, what, last }, sfx(name, { delay }) → 幾秒 }
  */
 export function createSanta(h) {
   const R = h.rules;
@@ -47,12 +47,21 @@ export function createSanta(h) {
   let owe = 0;
   const m4 = new THREE.Matrix4();
 
+  /** 「Ho Ho Ho～」（world/sfx.js 的 hoho，2026-12-25 家長要的）：打招呼、發禮物、按「看聖誕老人」時笑；正在笑就不疊在一起 */
+  let laughEnd = 0;
+  function laugh(delay = 0) {
+    const now = performance.now() / 1000;
+    if (now + delay < laughEnd) return;
+    const sec = h.sfx('hoho', { delay });
+    if (sec > 0) laughEnd = now + delay + sec;
+  }
+
   // ---------- 上面的小標籤 ----------
   const bar = el('div', 'santa-bar');
   bar.hidden = true;
   const lookBtn = el('button', 'santa-look');
   lookBtn.type = 'button';
-  lookBtn.addEventListener('click', () => { lookLeft = lookLeft > 0 ? 0 : R.look.button; lookBtn.blur(); });
+  lookBtn.addEventListener('click', () => { lookLeft = lookLeft > 0 ? 0 : R.look.button; if (lookLeft > 0) laugh(0.4); lookBtn.blur(); });
   const left = el('div', 'santa-left');
   const leftN = el('span', '');
   const arrow = el('span', 'santa-arrow', '➤');
@@ -122,6 +131,7 @@ export function createSanta(h) {
     banner.textContent = h.text().banner || '';
     banner.hidden = false;
     h.sfx('fanfare');
+    laugh(1.8); // 喇叭吹完再笑
     return true;
   }
 
@@ -189,6 +199,7 @@ export function createSanta(h) {
     ensure();
     hello = { t: 0 };
     lookLeft = 0;
+    laugh(0.7); // 雪橇飛到面前的時候
     document.body.classList.add('santa-hello');
     const T = h.text();
     const { back, btn, page } = card('');

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { santaRules, santaTime, santaLevels, santaExtra, giftsLeft, giftKey, isGiftKey, openGift, giftRecord, santaBonuses, dropTimes, giftSpot, flyAt, seeded } from '../engine/santa.js';
 import { masteryRules, masteryOf } from '../engine/mastery.js';
+import { SFX_TYPES, createToolSfx } from '../world/sfx.js';
 import { cleanBuild, effectiveBuilds } from '../engine/build.js';
 import { computeWallet, economyRules } from '../engine/economy.js';
 
@@ -151,5 +152,11 @@ test('說明卡寫的熟練條件是真的：5～10 題的關卡都成立', () =
     for (const w of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [5, 5, 0, 1, 0]]) assert.ok(good(rank(n, w)), n + ' 題最近 3 次最多錯 1 題');
     if (n < 10) assert.ok(!good(rank(n, [1])), n + ' 題第一次錯 1 題還不算');
   }
+});
+test('聖誕老人會笑 Ho Ho Ho（2026-12-25）', () => {
+  assert.ok(SFX_TYPES.includes('hoho'));
+  assert.equal(createToolSfx({ muted: () => true }).play('hoho'), 0, '靜音不出聲');
+  const src = readFileSync(new URL('../world/santa.js', import.meta.url), 'utf8');
+  assert.ok((src.match(/laugh\(\d/g) || []).length === 3, '打招呼、發禮物、看聖誕老人都會笑');
 });
 console.log('santa：' + n + ' 項通過');
