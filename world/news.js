@@ -251,17 +251,32 @@ export function createNews({ dialog, text = {} }) {
     return box;
   }
 
+  /** 今天也要補 1 關（2026-12-25）：關卡名稱、小提醒、「去補這一關」；補過了就只寫一句話 */
+  function fixBox(f, onGo) {
+    const box = el('section', 'exam-plan exam-fix' + (f.finished ? ' done' : ''));
+    box.append(el('b', 'exam-plan-title', f.title), el('p', 'exam-plan-now', f.level), el('p', 'exam-fix-tip', f.line));
+    if (f.go && f.code) {
+      const b = el('button', 'btn exam-fix-go', f.go);
+      b.type = 'button';
+      b.addEventListener('click', () => onGo(f.code, f.id));
+      box.append(b);
+    }
+    return box;
+  }
+
   /**
    * 期末考倒數（2026-12-14）：進故事島前跳出來。v 是 world/main.js 的 examView()：
    * 還有幾天（越近顏色越醒目）、哪一天考哪幾科、每一科的範圍和複習進度（按科目到那座島的測驗塔）。
    */
   function exam(v, onPick, onDone) {
     let picked = '';
+    let pickedLevel = '';
     const nodes = [el('p', 'exam-kicker', v.kicker), el('h2', 'exam-big', v.big)];
     if (v.bigNote) nodes.push(el('p', 'exam-big exam-big-note', v.bigNote)); // 2026-12-17：和「還有 N 天」一樣大
     if (v.dates) nodes.push(el('p', 'exam-dates', v.dates));
     if (v.schedule?.length) nodes.push(scheduleBox(v));
     if (v.plan) nodes.push(planBox(v.plan, (code) => { picked = code; document.querySelector('.cal-dialog.exam-card .exam-close')?.click(); }));
+    if (v.fix) nodes.push(fixBox(v.fix, (code, id) => { picked = code; pickedLevel = id; document.querySelector('.cal-dialog.exam-card .exam-close')?.click(); }));
     if (v.rows.length) {
       const box = el('div', 'login-prog exam-prog');
       const order = ['master', 'good', 'learning', 'weak', 'none'];
@@ -299,7 +314,7 @@ export function createNews({ dialog, text = {} }) {
     if (v.body) nodes.push(el('p', 'exam-body', v.body));
     if (v.home) nodes.push(el('p', 'exam-home', v.home)); // 蓋房子（2026-12-16）：「🏠 再熟練 N 關期末考的關卡，就能蓋床！」
     if (v.dive) nodes.push(el('p', 'exam-home exam-dive', v.dive)); // 潛水衣（2026-12-17）：「🤿 期末考熟練度到 50% 可以領潛水衣（現在 N%，還差 M 關）」
-    dialog(nodes, v.kicker, { cls: 'exam-card lv-' + v.level, closeLabel: v.close, closeCls: 'btn exam-close', modal: true, onClose: () => { onDone?.(); if (picked) onPick?.(picked); } });
+    dialog(nodes, v.kicker, { cls: 'exam-card lv-' + v.level, closeLabel: v.close, closeCls: 'btn exam-close', modal: true, onClose: () => { onDone?.(); if (picked) onPick?.(picked, pickedLevel); } });
     const box = document.querySelector('.cal-dialog.exam-card');
     // 卡片比螢幕高的時候，焦點在最下面的按鈕會自動捲到底：改成停在最上面，先看到還有幾天、今天寫幾關（2026-12-23）
     const toTop = () => { for (let e = box; e && e !== document.body; e = e.parentElement) if (e.scrollTop) e.scrollTop = 0; };

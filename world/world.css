@@ -1461,7 +1461,10 @@ body.test-mode .hot-on .putaway-btn.low, body.test-mode.hot-on .putaway-btn.low 
 .exam-plan-dots i.on { background: #2e9d6a; border-color: #2e9d6a; }
 .cal-dialog .exam-plan p { margin: 4px 0; }
 .exam-plan-now { font-weight: 700; }
-.exam-plan-go { margin-top: 6px; min-height: 44px; }
+.exam-plan-go, .exam-fix-go { margin-top: 6px; min-height: 44px; }
+/* 今天也要補 1 關（2026-12-25） */
+.exam-fix { border-color: #7bb661; background: #f2f9ec; color: #2f4d1f; }
+.exam-fix.done { border-color: #57b98a; background: #ebf8f1; color: #1f5a3e; }
 .exam-prog { text-align: left; margin-top: 10px; }
 .login-prog-row.exam-row { grid-template-columns: 62px minmax(0, 1fr) auto; align-items: center; }
 .exam-row .login-prog-num { white-space: nowrap; font-size: 13px; }

@@ -332,6 +332,28 @@
       "todo": "還有 {todo} 關還沒熟練，先練「不熟」和「練習中」的關卡吧！",
       "todoNone": "每一關都熟練了，太厲害了！"
     },
+    "fix": {
+      "_說明": "倒數卡上的「今天也要補 1 關」（2026-12-25 家長 ok，engine/exam.js 的 examFix）。{level} 關卡名稱、{subject} 科目。good 補好了、perfect 今天全對但平均還不到熟練、tried 今天補過了還沒熟練。tips 是每一關的小提醒：levels 寫關卡代號（或開頭），從上面往下找第一個對到的；都沒有就用 other。這個檔是公開的，不要寫分數。",
+      "title": "🌱 今天也要補 1 關：",
+      "level": "{subject}　{level}",
+      "tip": "💡 {tip}",
+      "go": "去補這一關 →",
+      "good": "🎉 補好了，這一關熟練了！",
+      "perfect": "👍 今天補過了，而且全對！明天再寫一次就更熟了。",
+      "tried": "👍 今天補過了！先看學習卡，明天再挑戰。",
+      "other": "先看學習卡，再慢慢寫，不用急！",
+      "tips": [
+        { "levels": ["jie-6a-en-u4-02"], "text": "1st、2nd、3rd 很特別，11、12、13 都加 th 喔！" },
+        { "levels": ["jie-6a-zh-l07-01", "jie-6a-zh-l08-01", "jie-6a-zh-l09-01", "jie-6a-zh-l10-01", "jie-6a-zh-l11-01", "jie-6a-zh-l12-01", "jie-6a-zh-r712-01"], "text": "先看整個詞的意思，再選讀音。" },
+        { "levels": ["jie-6a-soc-u3-03"], "text": "先想一想：這是「為什麼要設」，還是「設了以後的改變」？" },
+        { "levels": ["jie-6a-soc-u3-05"], "text": "代工是幫別人做，自有品牌是賣自己的牌子。" },
+        { "levels": ["mei-4a-en-u3-04", "mei-4a-en-u4-04", "mei-4a-en-r2-03"], "text": "先按 🔊 多聽幾次，跟著唸出來再選。" },
+        { "levels": ["mei-4a-en-u3-06", "mei-4a-en-u4-06"], "text": "先找「誰」放最前面，再看句尾是問號還是句點。" },
+        { "levels": ["mei-4a-math-unit-05"], "text": "消掉幾個 0，餘數就要補回幾個 0！" },
+        { "levels": ["mei-4a-math-u8-02"], "text": "先說說看，括號裡算出來的是什麼？" },
+        { "levels": ["mei-4a-math-u9-03"], "text": "單位先變一樣，小數點要對齊。" }
+      ]
+    },
     "chip": "📅 {name} {n} 天",
     "chipToday": "📅 今天{name}！",
     "pill": "📝 期末考",

@@ -1,6 +1,6 @@
 // tests/exam.test.mjs：期末考倒數和範圍（engine/exam.js、config/exam.json，2026-12-14）
 import { readFileSync } from 'node:fs';
-import { examRules, examPhase, dayOf, scopeOf, idInScope, levelExamState, examSubjects, examProgress, datesText, afterKey, examPlan, examSchedule } from '../engine/exam.js';
+import { examRules, examPhase, dayOf, scopeOf, idInScope, levelExamState, examSubjects, examProgress, datesText, afterKey, examPlan, examSchedule, examFix, fixTip } from '../engine/exam.js';
 
 let pass = 0;
 function ok(cond, msg) { if (!cond) { console.error('失敗：' + msg); process.exit(1); } pass++; }
@@ -122,6 +122,21 @@ ok(plan('妹妹', Me, tw(2027, 1, 6, 23)).mode === 'new' && plan('妹妹', Me, t
 ok(plan('妹妹', Me, tw(2027, 1, 14)) === null && plan('爸爸', Me) === null && plan('妹妹', Me, D23, examRules({ ...cfg, plan: undefined })) === null, '考完、沒寫計畫：不顯示');
 ok(Object.entries(R.plan.kids).every(([k, v]) => v.steps.every((s) => pool(k).some((x) => x.subject === s.subject && idInScope(x.id, s.levels) && st(x.id) === 'in'))), '計畫裡的每一段都有範圍內的關卡');
 ok(['title', 'count', 'now', 'side', 'go', 'doneTitle', 'doneNow', 'allTitle', 'reviewTitle', 'todo', 'todoNone'].every((k) => T.plan[k]), 'text.json 的 exam.plan 文字都有');
+
+// 今天也要補 1 關（2026-12-25）
+const D25 = tw(2026, 12, 25, 15);
+const F = (id, rank, avg, extra = {}) => ({ id, subject: meta(id).subject, before: { rank, avg, last: tw(2026, 12, 20) }, rank, today: 0, perfect: false, ...extra });
+const fix = (list, now = D25, kid = '妹妹') => examFix({ kid, items: list, now, rules: R });
+const fl = [F('mei-4a-math-u9-03', 'learning', 0.83), F('mei-4a-math-unit-05', 'weak', 0.6), F('mei-4a-en-u4-04', 'weak', 0.38), F('mei-4a-zh-l07-01', 'good', 1), F('mei-4a-en-u4-01', 'none', 0)];
+ok(fix(fl)?.id === 'mei-4a-en-u4-04' && fix(fl).state === 'todo', '補 1 關：不熟的先、平均最低的先');
+ok(fix(fl.slice(0, 1)).id === 'mei-4a-math-u9-03' && fix(fl.slice(3)) === null, '沒有不熟的就補練習中；都熟練或沒寫過：不顯示');
+ok(fix([F('mei-4a-math-unit-01', 'weak', 0.1), F('mei-4a-math-u9-03', 'learning', 0.83)]).id === 'mei-4a-math-u9-03', '範圍外的關不補');
+ok(fix([F('mei-4a-math-u8-02', 'weak', 0.5, { before: { rank: 'none', avg: 0, last: 0 }, today: 1 })]) === null, '今天才第一次寫的關，明天再補');
+const after = (x) => fix([{ ...fl[2], today: 1, ...x }, fl[1]]);
+ok(after({}).id === 'mei-4a-en-u4-04' && after({}).state === 'tried' && after({ rank: 'good', perfect: true }).state === 'good' && after({ rank: 'learning', perfect: true }).state === 'perfect', '補過了還是同一關：補好了、全對但還不到熟練、補過了');
+ok(fix(fl, tw(2027, 1, 8))?.id && fix(fl, tw(2027, 1, 12)) === null && fix(fl, tw(2026, 12, 13)) === null && fix(fl, D25, '爸爸') === null, '1/7 以後照樣補；考試當天、還沒開始鎖、沒寫範圍：不顯示');
+ok(['title', 'level', 'tip', 'go', 'good', 'perfect', 'tried', 'other'].every((k) => T.fix[k]) && T.fix.tips.every((x) => x.text && x.levels.length && x.levels.every((id) => meta(id) && st(id) === 'in')), 'exam.fix 文字都有，小提醒寫的都是範圍內的關卡');
+ok(fixTip('mei-4a-math-unit-05', T.fix.tips, T.fix.other).includes('餘數') && fixTip('mei-4a-sci-u4-01', T.fix.tips, T.fix.other) === T.fix.other, '小提醒：有寫的用自己的，沒寫的用共用的');
 
 // 日程表（2026-12-24）
 const S = (kid, day, rules = R) => examSchedule(kid, day, rules);

@@ -74,7 +74,7 @@ import { createHotbar } from './hotbar-ui.js';
 import { createMonsterArrows } from './monster-arrows-ui.js';
 import { arrowRules, arrowMarks } from '../engine/monster-arrows.js';
 import { homeRules, homeShare, newUnlocks, unlockRecord as homeUnlockRecord, nextGoal, unlockList, hasCabin, furnitureRecord, furniturePlaceRecord, roomLayout, furnRect } from '../engine/home.js'; // 蓋房子（2026-12-16）
-import { examRules, examPhase, levelExamState, scopeOf, examSubjects, examProgress, examPlan, examSchedule, datesText, afterKey } from '../engine/exam.js'; // 期末考倒數（2026-12-14）
+import { examRules, examPhase, levelExamState, scopeOf, examSubjects, examProgress, examPlan, examSchedule, datesText, afterKey, examFix, fixTip } from '../engine/exam.js'; // 期末考倒數（2026-12-14）
 import { skateRules, trackRules, isBoard, rideBoost, currentBoard, boardState, boardRecord, hasRidden, firstRideRecord, createSkateState, skatePose } from '../engine/skateboard.js';
 import { createSkateboard } from './skateboard3d.js';
 import { hotbarRules, loadBar, assignSlot, slotOf, pressSlot, barView, wheelList, slotLabel } from '../engine/hotbar.js';
@@ -3674,6 +3674,38 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       finished: done,
     };
   }
+  /** 倒數卡的「今天也要補 1 關」（2026-12-25；規則 engine/exam.js 的 examFix，小提醒 text.json 的 exam.fix） */
+  function examFixView() {
+    const T = EX().fix;
+    if (!T) return null;
+    const byLevel = entriesByLevel();
+    const now = Date.now();
+    const start = dayStart();
+    const mine = levels.filter((l) => l.meta.kid === kid && l.questions.length);
+    const p = examFix({ kid, now, rules: examR, items: mine.map((l) => {
+      const today = (byLevel.get(l.meta.id) || []).filter((e) => e.at >= start && e.at <= now);
+      const end = today[today.length - 1];
+      return { subject: l.meta.subject, id: l.meta.id, before: mOf(l, byLevel, start - 1), rank: mOf(l, byLevel, now).rank, today: today.length, perfect: !!end && end.score >= end.total };
+    }) });
+    if (!p) return null;
+    const l = mine.find((x) => x.meta.id === p.id);
+    return {
+      title: T.title,
+      level: fill(T.level, { subject: p.subject, level: l.meta.name }),
+      line: p.state === 'todo' ? fill(T.tip, { tip: fixTip(p.id, T.tips, T.other) }) : T[p.state],
+      go: p.state === 'todo' ? T.go : '',
+      code: subjects.islands.find((i) => i.subject === p.subject)?.code || '',
+      id: p.id,
+      finished: p.state !== 'todo',
+    };
+  }
+  /** 倒數卡按「去補這一關」：打開那座島的測驗塔，直接開始寫這一關 */
+  function startFix(code, id) {
+    const l = levels.find((x) => x.meta.id === id);
+    openBuilding(code, 'tower');
+    if (!l || blockedToday(id)) return;
+    gate(false, () => startQuiz(l, { backLabel: '' }));
+  }
   /** 期末考範圍每科熟練幾關（倒數卡、蓋房子解鎖都用） */
   function examRows() {
     if (!kid) return [];
@@ -3803,6 +3835,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       })),
       body: ph.phase === 'after' ? fill(T.afterBody, vals) : ph.lock ? fill(T.lockHint, vals) : '',
       plan: ph.phase === 'after' ? null : (() => { try { return examPlanView(); } catch (err) { console.error(err); return null; } })(), // 今天要寫幾關（2026-12-23）
+      fix: ph.phase === 'after' ? null : (() => { try { return examFixView(); } catch (err) { console.error(err); return null; } })(), // 今天也要補 1 關（2026-12-25）
       rows: ph.phase === 'after' ? [] : rows,
       ranks: { names: MT().names || {}, icons: MT().icons || {} },
       rowText: T.rowText || '',
@@ -3812,6 +3845,21 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       home: ph.phase === 'after' ? '' : (() => { try { return homeGoalLine(rows); } catch (err) { console.error(err); return ''; } })(),
       dive: ph.phase === 'after' ? '' : (() => { try { return diveGoalLine(rows); } catch (err) { console.error(err); return ''; } })(), // 潛水衣（2026-12-17）
     };
+  }
+  /**
+   * 倒數卡按了「去寫」「去補這一關」：後面可能還有公告、每日登入、祝賀要跳，等它們都關掉再帶小孩過去（2026-12-25；以前一有公告就不會過去）。
+   * 換小孩、自己打開別的畫面、等超過 3 分鐘就算了。
+   */
+  function examGo(who, go) {
+    let clear = 0;
+    let left = 600;
+    const tick = () => {
+      left -= 1;
+      if (left <= 0 || kid !== who || hud.isOpen()) return;
+      clear = calendar.isOpen() || document.querySelector('.cal-dialog, .intro-back, .pet-gift') ? 0 : clear + 1;
+      if (clear >= 3) go(); else setTimeout(tick, 300); // 一張關掉到下一張跳出來中間有空檔，連續三次都沒有才算
+    };
+    setTimeout(tick, 300);
   }
   let examOpenNow = false;
   const examSeen = new Set(); // 這次進故事島已經跳過倒數卡的小孩（每次進來都跳）
@@ -3832,7 +3880,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (ph.phase === 'after') store.set(afterKey(examR) + '.' + kid, '1');
     examOpenNow = true;
     walker.stop();
-    news.exam(examView(), (code) => setTimeout(() => { if (kid && !calendar.isOpen()) openBuilding(code, 'tower'); }, 450), () => { examOpenNow = false; setTimeout(checkCelebrate, 300); });
+    news.exam(examView(), (code, id) => examGo(kid, () => (id ? startFix(code, id) : openBuilding(code, 'tower'))), () => { examOpenNow = false; setTimeout(checkCelebrate, 300); });
     return true;
   }
   // 日曆下面的小牌子「📅 期末考 29 天」：點了再打開倒數卡

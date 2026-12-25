@@ -4,6 +4,7 @@
 //   進故事島前跳「期末考倒數」：還有幾天、考試日期、每一科的範圍和複習進度。
 //   lockFrom 那天起到最後一天考完：有寫範圍的科目，範圍外的測驗塔關卡變灰、不能寫；沒寫範圍的科目（例如數學還不知道）全部照常。
 //   倒數卡上的「今天要寫幾關」（2026-12-23）：examPlan，順序和關數在 config/exam.json 的 plan。
+//   倒數卡上的「今天也要補 1 關」（2026-12-25）：examFix，小提醒在 config/text.json 的 exam.fix。
 //   學習卡不鎖。考完的隔天起自動恢復，跳一次「期末考辛苦了！」（afterDays 天內、每個小孩一次）。
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -214,4 +215,30 @@ export function examPlan({ kid, items = [], now = Date.now(), rules = examRules(
     if (!last || dayNum(ph.today) - dayNum(dayOf(last, timeZone)) >= p.side.every) side = p.side.subject;
   }
   return { mode: 'new', target: Math.min(p.perDay, done + fresh.length), done, left: fresh.length, now: cur, side };
+}
+
+/**
+ * 倒數卡上的「今天也要補 1 關」（2026-12-25 家長 ok）：寫過但還沒熟練的關，每天挑 1 關。
+ * items：[{ subject, id, before: { rank, avg, last }（今天一早的熟練度）, rank（現在的熟練度）, today: 今天寫了幾次, perfect: 今天最後一次全對 }]
+ * 用今天一早的熟練度挑，所以整天都是同一關；今天才第一次寫的關不挑，明天再補。
+ * 順序：不熟 → 練習中；平均低的先；一樣就很久沒寫的先。
+ * 回傳 null（還沒開始鎖、已經開始考、沒有要補的）或 { id, subject, state }；
+ * state：todo 還沒補、good 補好了（熟練）、perfect 今天全對但平均還不到熟練、tried 今天補過了
+ */
+export function examFix({ kid, items = [], now = Date.now(), rules = examRules({}), timeZone = 'Asia/Taipei' } = {}) {
+  const ph = examPhase(now, rules, timeZone);
+  if (ph.phase !== 'before' || !ph.lock) return null;
+  const ORDER = { weak: 0, learning: 1 };
+  const pick = (Array.isArray(items) ? items : [])
+    .filter((x) => x && x.before && x.before.rank in ORDER && idInScope(x.id, scopeOf(kid, x.subject, rules)?.levels || []))
+    .sort((a, b) => ORDER[a.before.rank] - ORDER[b.before.rank] || a.before.avg - b.before.avg || a.before.last - b.before.last || (a.id < b.id ? -1 : 1))[0];
+  if (!pick) return null;
+  const state = !(pick.today > 0) ? 'todo' : pick.rank === 'good' || pick.rank === 'master' ? 'good' : pick.perfect ? 'perfect' : 'tried';
+  return { id: pick.id, subject: pick.subject, state };
+}
+
+/** 一關的小提醒：tips = [{ levels: [關卡代號或開頭], text }]，第一個對到的；沒有就用 other */
+export function fixTip(id, tips = [], other = '') {
+  const t = (Array.isArray(tips) ? tips : []).find((x) => x && Array.isArray(x.levels) && idInScope(id, x.levels));
+  return String(t?.text || other || '');
 }
