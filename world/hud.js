@@ -546,6 +546,7 @@ export function createHud(root, text) {
             li.append(row);
             const tl = extra.tryLine ? extra.tryLine(l) : null;
             if (tl && tl.text) li.append(el('p', tl.full ? 'try-line full' : 'try-line', tl.text));
+            if (tl?.goal) li.append(el('p', 'try-line goal-line', tl.goal)); // 想升到精通要多快（2026-12-24）
             if (extra.towerReward) li.append(el('p', 'coin-line', extra.towerReward.coinLine(l.meta.id, l.questions.length)));
           }
         }

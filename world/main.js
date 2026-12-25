@@ -100,7 +100,7 @@ import { createRaceUI } from '../games/quiz-race/race-ui.js';
 import { fetchRetry } from '../engine/fetch-retry.js';
 import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry, exploreStatus, raceLowAccuracy, focusSubjects, exploreOrder, battleAllKnown } from '../engine/economy.js';
 import { localDate } from '../engine/lunar.js';
-import { masteryOf, everGood, masteryUps, recommend, sortTowerLevels, towerSections, needsBonus, subjectProgress } from '../engine/mastery.js';
+import { masteryOf, masterGoal, everGood, masteryUps, recommend, sortTowerLevels, towerSections, needsBonus, subjectProgress } from '../engine/mastery.js';
 import { createParentPin, createPendingStore } from '../engine/chinese.js';
 import { ensureZhuyinFont } from './zhuyin.js';
 import {
@@ -3504,6 +3504,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   };
   const runInfo = (id, who = kid) => repeatInfo({ history: who ? ledger.history(who) : [], levelId: id, rules: econ });
   const rateName = (rate) => (rate < 1 ? fill(RT().off, { rate: discountName(rate) }) : '');
+  /** 「想升到精通：全對，而且不到 4 分 54 秒就寫完」：照這一次的限時算；綜合練習、已經精通的沒有（2026-12-24） */
+  function goalText(l, sec) {
+    if (!kid || testMode || l.meta.mix) return '';
+    const g = masterGoal(entriesByLevel().get(l.meta.id) || [], { rules: econ.mastery, limitOf: limitOfFor(l), limit: sec });
+    return g ? fill(MT().goal, { t: limitText(g.sec), k: g.left }) : '';
+  }
   /** 開始一關前：照第幾次打折限時；今天寫滿了回傳 { block } */
   function prepareRun(l) {
     if (!kid || testMode) return { level: l };
@@ -3512,7 +3518,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const base = baseMinutesOf(l);
     const sec = Math.round(base * 60 * info.rate);
     const tag = fill(RT().tag, { n: info.nth, t: limitText(sec), off: rateName(info.rate) });
-    return { level: { ...l, meta: { ...l.meta, baseMinutes: base, minutes: sec / 60, tryText: tag } }, info };
+    return { level: { ...l, meta: { ...l.meta, baseMinutes: base, minutes: sec / 60, tryText: tag, goalText: goalText(l, sec) } }, info };
   }
   /** 今天這一關寫滿了：跳提醒，回傳 true */
   function blockedToday(id) {
@@ -3532,7 +3538,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (info.blocked) return { text: T.full, full: true };
     const sec = Math.round(base * 60 * info.rate);
     const left = info.dailyMax ? fill(T.left, { k: info.dailyMax - info.today }) : '';
-    return { text: fill(T.line, { n: info.nth, t: limitText(sec), off: rateName(info.rate) }) + left, full: false };
+    return { text: fill(T.line, { n: info.nth, t: limitText(sec), off: rateName(info.rate) }) + left, full: false, goal: goalText(l, sec) };
   }
 
   // ---------- 熟練度（2026-12-01，規則在 engine/mastery.js） ----------

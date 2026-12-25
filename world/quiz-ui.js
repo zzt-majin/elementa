@@ -336,6 +336,7 @@ export function createQuizUI(root, {
     // 規則（錯 3 題以上…）放在最上面，一開始就看得到
     const note = BT ? '' : session.retry ? (level.retryOf ? T.remade?.note || '' : '') : (ruleNote?.() || '');
     const noteEl = note ? el('p', 'quiz-rule', note) : null;
+    const goalEl = !BT && !session.retry && level.meta.goalText ? el('p', 'quiz-rule quiz-goal', level.meta.goalText) : null; // 想升到精通要多快
     if (BT) {
       // 錯題小怪：上面是小怪和愛心，下面只有「確定」（不能回上一題）
       let head = null;
@@ -347,7 +348,7 @@ export function createQuizUI(root, {
       return;
     }
     // 提醒（還有幾題沒寫、確定要重新開始嗎…）放在按鈕下面，按了馬上看得到
-    show([bar, ...(noteEl ? [noteEl] : []), warnBox, dots, card, nav], { quiet: !!q.speech });
+    show([bar, ...(goalEl ? [goalEl] : []), ...(noteEl ? [noteEl] : []), warnBox, dots, card, nav], { quiet: !!q.speech });
     if (focus && input && q.zhMode !== 'zhuyin') input.focus();
   }
 

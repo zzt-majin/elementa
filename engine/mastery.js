@@ -83,6 +83,19 @@ function fast(e, all, R, limitOf) {
   return e.used < limit * R.masterTime;
 }
 
+/**
+ * 想升到精通要多快（2026-12-24）：開始寫之前寫給小孩看。limit 是這一次的限時（秒）。
+ * 回傳 { sec: 不到幾秒就寫完, left: 照這樣再寫幾次 }；已經精通了回傳 null
+ */
+export function masterGoal(list, { now = Date.now(), rules, limitOf, limit } = {}) {
+  const R = rules || MASTERY_DEFAULTS;
+  if (!(limit > 0) || masteryOf(list, { now, rules: R, limitOf }).rank === 'master') return null;
+  const all = (Array.isArray(list) ? list : []).filter((e) => e && Number.isFinite(e.at) && e.at <= now && e.total > 0);
+  let ok = 0;
+  while (ok < all.length && ok < R.recent - 1 && all[all.length - 1 - ok].score >= all[all.length - 1 - ok].total && fast(all[all.length - 1 - ok], all, R, limitOf)) ok += 1;
+  return { sec: Math.ceil(Math.round(limit * R.masterTime * 1000) / 1000), left: R.recent - ok };
+}
+
 /** 這個等級寫「不熟」或「該複習了」：做這一關會多給歐巴幣 */
 export const needsBonus = (m) => !!m && (m.rank === 'weak' || m.stale);
 

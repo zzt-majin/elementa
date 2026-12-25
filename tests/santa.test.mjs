@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { santaRules, santaTime, santaLevels, santaExtra, giftsLeft, giftKey, isGiftKey, openGift, giftRecord, santaBonuses, dropTimes, giftSpot, flyAt, seeded } from '../engine/santa.js';
-import { masteryRules } from '../engine/mastery.js';
+import { masteryRules, masteryOf } from '../engine/mastery.js';
 import { cleanBuild, effectiveBuilds } from '../engine/build.js';
 import { computeWallet, economyRules } from '../engine/economy.js';
 
@@ -136,9 +136,20 @@ test('繞 8 字，高度一定在測驗塔 1～4 倍，而且有高有低、不�
 test('亂數種子', () => { assert.equal(seeded('a')(), seeded('a')()); assert.notEqual(seeded('a')(), seeded('b')()); });
 test('文字都有，說明裡的數字是從設定填進去的', () => {
   for (const k of ['helloTitle', 'helloBody', 'ok', 'how', 'howTitle', 'howOk', 'banner', 'look', 'left', 'gotCoins', 'gotGems', 'allDone', 'upTitle', 'upBody', 'upDiary', 'sheet']) assert.ok(T[k], k);
-  assert.equal(T.howCards.length, 2);
+  assert.equal(T.howCards.length, 4);
+  assert.ok(T.howPrev && T.howNext && T.howPage.includes('{i}') && T.howPages.length > 1 && T.howPages.reduce((a, b) => a + b, 0) === T.howCards.length, '說明卡每一塊都排進頁裡');
   assert.ok(T.helloBody.includes('{count}') && T.helloBody.includes('{master}'));
   const say = JSON.stringify([T.howCards, T.howNotes]);
-  for (const k of ['n', 'good', 'tu', 'mt', 'count', 'master', 'sum']) assert.ok(say.includes('{' + k + '}'), k);
+  for (const k of ['n', 'tu', 'count', 'master', 'sum']) assert.ok(say.includes('{' + k + '}'), k);
+});
+test('說明卡寫的熟練條件是真的：5～10 題的關卡都成立', () => {
+  const rank = (total, wrong) => masteryOf(wrong.map((w, i) => ({ at: 1000 + i, score: total - w, total })), { now: 5000, rules: M }).rank;
+  const good = (r) => r === 'good' || r === 'master';
+  for (let n = 5; n <= 10; n++) {
+    assert.ok(good(rank(n, [0])), n + ' 題第一次全對');
+    assert.ok(good(rank(n, [1, 0])), n + ' 題錯 1 題，再寫一次全對');
+    for (const w of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [5, 5, 0, 1, 0]]) assert.ok(good(rank(n, w)), n + ' 題最近 3 次最多錯 1 題');
+    if (n < 10) assert.ok(!good(rank(n, [1])), n + ' 題第一次錯 1 題還不算');
+  }
 });
 console.log('santa：' + n + ' 項通過');

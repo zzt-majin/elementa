@@ -125,19 +125,34 @@ export function createSanta(h) {
     return true;
   }
 
-  /** 說明卡「如何得到禮物」：熟練、精通各一塊（怎樣算、發幾個），下面是發幾次的規則 */
-  function howNodes(T) {
+  /** 說明卡「如何得到禮物」的每一頁：寫哪一種題目、什麼時候寫 → 熟練、精通怎樣算、發幾個 → 怎麼知道成功、發幾次 */
+  function howPages(T) {
     const say = (s) => fill(s, h.ruleVals);
     const cards = (T.howCards || []).map((k) => {
       const box = el('section', 'santa-gain');
       const head = el('div', 'santa-gain-head');
-      head.append(el('b', '', say(k.title)), el('span', 'santa-gain-gift', say(k.gift)));
+      head.append(el('b', '', say(k.title)), ...(k.gift ? [el('span', 'santa-gain-gift', say(k.gift))] : []));
       const ul = el('ul', '');
       ul.append(...(k.lines || []).map((s) => el('li', '', say(s))));
       box.append(head, ul);
       return box;
     });
-    return [...cards, ...(T.howNotes || []).map((s) => el('p', 'santa-gain-note', say(s)))];
+    const pages = (T.howPages || [cards.length]).map((n) => cards.splice(0, n));
+    pages[pages.length - 1].push(...cards, ...(T.howNotes || []).map((s) => el('p', 'santa-gain-note', say(s))));
+    return pages;
+  }
+  /** 翻頁看說明：大按鈕「上一頁」「下一頁」，最後一頁才是「我懂了」（2026-12-24 家長要的） */
+  function showHow(c, done) {
+    const T = h.text();
+    const pages = howPages(T);
+    const go = (i) => {
+      const last = i === pages.length - 1;
+      c.page(T.howTitle || '', [...(pages.length > 1 ? [el('p', 'santa-page', fill(T.howPage, { i: i + 1, all: pages.length }))] : []), ...pages[i]], [
+        ...(i ? [c.btn('btn santa-turn prev', T.howPrev || '', () => go(i - 1))] : []),
+        last ? c.btn('btn intro-ok', T.howOk || '', done) : c.btn('btn santa-turn', T.howNext || '', () => go(i + 1)),
+      ]);
+    };
+    go(0);
   }
 
   /** 卡片：page(標題, 內容, 按鈕) 換一頁 */
@@ -163,10 +178,9 @@ export function createSanta(h) {
   function ask() {
     if (asking || hello) return;
     asking = true;
-    const T = h.text();
-    const { back, btn, page } = card(' reading');
-    page(T.howTitle || '', howNodes(T), [btn('btn intro-ok', T.howOk || '', () => { back.remove(); asking = false; })]);
-    h.root.append(back);
+    const c = card(' reading');
+    showHow(c, () => { c.back.remove(); asking = false; });
+    h.root.append(c.back);
   }
 
   /** 登入時正對鏡頭打招呼 */
@@ -181,7 +195,7 @@ export function createSanta(h) {
     const close = () => { back.remove(); document.body.classList.remove('santa-hello'); hello = null; team.setPose('fly'); onDone?.(); };
     const rules = () => {
       back.classList.add('reading');
-      page(T.howTitle || '', howNodes(T), [btn('btn intro-ok', T.howOk || '', close)]);
+      showHow({ btn, page }, close);
     };
     page(T.helloTitle || '', [el('p', 'intro-lead', fill(T.helloBody, h.ruleVals))], [btn('btn ghost santa-how', T.how || '', rules), btn('btn intro-ok', T.ok || '', close)]);
     h.root.append(back);

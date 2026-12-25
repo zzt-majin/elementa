@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { economyRules, computeWallet, repeatInfo, previewEarn, isMixId } from '../engine/economy.js';
-import { masteryRules, masteryOf, recommend, sortTowerLevels, masteryUps, needsBonus, MASTERY_DEFAULTS, rankIndex, subjectProgress } from '../engine/mastery.js';
+import { masteryRules, masteryOf, recommend, sortTowerLevels, masteryUps, masterGoal, needsBonus, MASTERY_DEFAULTS, rankIndex, subjectProgress } from '../engine/mastery.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -195,6 +195,26 @@ test('測驗塔關卡排序：今天推薦 → 練習中 → 還沒做 → 不�
   );
   // 不更動原陣列
   assert.equal(items[0].id, 'm1');
+});
+
+test('想升到精通要多快：照這次的限時算，照著寫就真的會精通', () => {
+  const t0 = Date.parse('2026-12-24T10:00:00+08:00');
+  const e = (i, score, used, limit = 420) => ({ at: t0 + i * 60000, score, total: 8, used, limit });
+  const opt = (limit) => ({ now: t0 + 9e6, rules: M, limit });
+  for (const [min, sec] of [[6, 252], [7, 294], [8, 336], [9, 378], [10, 420], [12, 504]]) assert.deepEqual(masterGoal([], opt(min * 60)), { sec, left: 3 });
+  assert.equal(masterGoal([], opt(378)).sec, 265, '9 折的限時照 9 折算');
+  assert.equal(masterGoal([e(1, 8, 100)], opt(378)).left, 2);
+  assert.equal(masterGoal([e(1, 8, 100), e(2, 8, 100)], opt(378)).left, 1);
+  assert.equal(masterGoal([e(1, 8, 100), e(2, 7, 100)], opt(420)).left, 3, '沒全對重新算');
+  assert.equal(masterGoal([e(1, 8, 100), e(2, 8, 400)], opt(420)).left, 3, '太慢重新算');
+  assert.equal(masterGoal([e(1, 8, 100), e(2, 8, 100), e(3, 8, 100)], opt(420)), null, '已經精通');
+  for (const limit of [360, 420, 378, 340, 480, 432]) {
+    const list = [];
+    for (let i = 1; i <= 3; i++) { const g = masterGoal(list, opt(limit)); assert.equal(g.left, 4 - i); list.push(e(i, 8, g.sec - 1, limit)); }
+    assert.equal(masteryOf(list, { now: t0 + 9e6, rules: M }).rank, 'master', '限時 ' + limit);
+    list[2] = e(3, 8, masterGoal([], opt(limit)).sec, limit);
+    if (Number.isInteger(limit * 0.7)) assert.equal(masteryOf(list, { now: t0 + 9e6, rules: M }).rank, 'good');
+  }
 });
 
 test('各科學習進度（2026-12-10 每日登入視窗）', () => {
