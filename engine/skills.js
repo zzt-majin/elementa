@@ -34,6 +34,7 @@ export function skillRules(raw = {}) {
     bank,
     bankFallback: typeof r.bankTopicFallback === 'string' ? r.bankTopicFallback : '第 {n} 部分',
     merge,
+    retired: new Set(Array.isArray(r.retired) ? r.retired.map(String) : []), // 不再用的題型：舊紀錄不列進弱點和學會
     names: r.names && typeof r.names === 'object' ? r.names : {},
   };
 }
@@ -123,6 +124,7 @@ export function skillStatus(history, { rules, island = '', now = Date.now() } = 
     if (!s) continue;
     const day = localDay(e.at);
     for (const [code, [right, wrong]] of Object.entries(s)) {
+      if (rules.retired?.has(code)) continue;
       let st = map.get(code);
       if (!st) { st = { code, wrongs: 0, rights: 0, lastWrongAt: 0, days: new Set(), learnedAt: 0 }; map.set(code, st); }
       st.rights += right;

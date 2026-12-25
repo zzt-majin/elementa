@@ -11,6 +11,6 @@ why: 分清五種長母音，仔細聽 lay／low／lie、tree／tray／true 這�
 minutes: 6
 order: 3
 bank: mei-4a-en-r2
-make: en-vowel-mix*8
+make: en-vowel-mix-find*4, en-vowel-mix-listen*4
 cards: vowel-a, vowel-e, vowel-i, vowel-o, vowel-u, vowel-triples
 ---

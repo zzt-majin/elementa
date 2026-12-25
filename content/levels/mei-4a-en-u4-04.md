@@ -11,6 +11,6 @@ why: u_e、ue、ui 都唸長母音 u（cute、blue、fruit）；仔細分辨 cub
 minutes: 6
 order: 4
 bank: mei-4a-en-u4
-make: en-long-u*8
+make: en-long-u-find*2, en-long-u-spell*3, en-long-u-listen*3
 cards: long-u, short-u
 ---

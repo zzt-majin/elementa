@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { parseBank, bankCards, loadBanks } from '../engine/words.js';
 import { letterHint, ordSuffix } from '../engine/generators/english.js';
 import { generateQuestion, checkQuestion, questionKey, typeNames, materialize, mixLevel, levelCfg } from '../engine/generate.js';
-import { englishCredit, creditOf, isCorrect, createSession, setAnswer, grade, wrongIndices, resultSummary, joinTiles } from '../engine/quiz.js';
+import { englishCredit, creditOf, isCorrect, createSession, setAnswer, grade, wrongIndices, resultSummary, joinTiles, partsOf, partScores } from '../engine/quiz.js';
 import { loadLevels } from '../engine/levels.js';
 import { createRng } from '../engine/rng.js';
 import { choiceSources, createDrawer } from '../games/quiz-race/race.js';
@@ -48,10 +48,11 @@ test('字數提示', () => {
 });
 
 const EN_ALL = typeNames().filter((t) => t.startsWith('en-'));
-test('英語題型有 26 種', () => eq(EN_ALL.length, 26));
+const PART = /^en-(long-[eiou]|vowel-mix)-(find|spell|listen)$/; // 長母音分三種練（2026-12-25），另外測
+test('英語題型有 26 種，長母音另外分成 14 種', () => { eq(EN_ALL.filter((t) => !PART.test(t)).length, 26); eq(EN_ALL.filter((t) => PART.test(t)).length, 14); });
 // 姐姐六上 Unit 1 用的 8 種；妹妹四上 Unit 1 / Unit 2 / Review 1 / Unit 3 的另外測
 const MEI_TYPES = ['en-pic-spell', 'en-pic-choose', 'en-do-does', 'en-pattern-choose', 'en-long-e', 'en-dictation', 'en-tiles'];
-const EN = EN_ALL.filter((t) => ![
+const EN = EN_ALL.filter((t) => !PART.test(t) && ![
   'en-do-does', 'en-long-e', 'en-tiles',
   'en-how-many', 'en-long-i', 'en-vowel-mix', 'en-reading',
   'en-day-spell', 'en-day-choose', 'en-proper-noun', 'en-long-o',
@@ -959,7 +960,7 @@ test('搶答賽：只抽看題可答的選擇題（不抽純聽音與長短文�
   const lv = en.map((l, i) => materialize(l, { seed: i + 1, cfg: subjCfg }));
   const sources = lv.flatMap(choiceSources);
   eq([...new Set(sources.map((s) => s.type))].sort(), [
-    'en-c-sound', 'en-date', 'en-day-choose', 'en-do-does', 'en-how-many', 'en-long-e', 'en-long-i', 'en-long-o', 'en-long-u', 'en-pattern-choose', 'en-pic-choose', 'en-possessive', 'en-proper-noun', 'en-quantity', 'en-silent', 'en-vowel-mix',
+    'en-c-sound', 'en-date', 'en-day-choose', 'en-do-does', 'en-how-many', 'en-long-e-find', 'en-long-e-spell', 'en-long-i-find', 'en-long-i-spell', 'en-long-o-find', 'en-long-o-spell', 'en-long-u-find', 'en-long-u-spell', 'en-pattern-choose', 'en-pic-choose', 'en-possessive', 'en-proper-noun', 'en-quantity', 'en-silent', 'en-vowel-mix-find',
   ]);
   const d = createDrawer(sources, { seed: 3, cfgOf: (subject, s) => levelCfg({ meta: { bank: s?.bank } }, subjCfg) });
   for (let i = 0; i < 200; i++) {
@@ -968,6 +969,52 @@ test('搶答賽：只抽看題可答的選擇題（不抽純聽音與長短文�
     ok(!q.speechOnly, '搶答賽不出純聽音題：' + q.text);
     ok(!q.noRace, '搶答賽不出閱讀長文題：' + q.text);
   }
+});
+
+// ---------- 長母音分成找字、拼法、聽音三種（2026-12-25 家長 ok） ----------
+const isPart = (q, part) => (part === 'listen' ? !!q.speechOnly : !q.speechOnly && q.text.includes('空格') === (part === 'spell'));
+for (const [base, c, parts] of [
+  ['en-long-e', meiCfg, ['find', 'spell', 'listen']], ['en-long-i', meiU2Cfg, ['find', 'spell', 'listen']],
+  ['en-long-o', meiU3Cfg, ['find', 'spell', 'listen']], ['en-long-u', meiU4Cfg, ['find', 'spell', 'listen']],
+  ['en-vowel-mix', meiR1Cfg, ['find', 'listen']], ['en-vowel-mix', meiR2Cfg, ['find', 'listen']],
+]) for (const part of parts) {
+  test(base + '-' + part + '（' + c.bank.meta.id + '）：只出這一種、都合格', () => {
+    const rng = createRng(77);
+    const keys = new Set();
+    for (let i = 0; i < 600; i++) {
+      const q = generateQuestion(base + '-' + part, rng, c);
+      const bad = checkQuestion(q);
+      if (bad) throw new Error(bad + '：' + q.text);
+      eq(q.part, part);
+      eq(q.gen, base + '-' + part);
+      ok(isPart(q, part), '出成別種：' + q.text);
+      keys.add(questionKey(q));
+    }
+    ok(keys.size >= 4, '題目太少種：' + keys.size);
+  });
+}
+test('妹妹六關長母音：每一份都是 8 題，三種的題數固定、同一種排在一起', () => {
+  const want = {
+    'mei-4a-en-unit-04': 'find2 spell3 listen3', 'mei-4a-en-u2-04': 'find2 spell3 listen3', 'mei-4a-en-u3-04': 'find2 spell3 listen3', 'mei-4a-en-u4-04': 'find2 spell3 listen3',
+    'mei-4a-en-r1-03': 'find4 listen4', 'mei-4a-en-r2-03': 'find4 listen4',
+  };
+  for (const [id, line] of Object.entries(want)) {
+    const l = en.find((x) => x.meta.id === id);
+    for (let s = 1; s <= 40; s++) {
+      const lv = materialize(l, { seed: s, cfg: subjCfg });
+      eq(lv.questions.length, 8, id);
+      eq(partsOf(lv.questions).map((p) => p.part + p.at.length).join(' '), line, id);
+      eq(partsOf(lv.questions).flatMap((p) => p.at), [0, 1, 2, 3, 4, 5, 6, 7], id + ' 同一種排在一起');
+      eq(new Set(lv.questions.map(questionKey)).size, 8, id + ' 題目重複');
+    }
+  }
+});
+test('partScores：每一種對幾題，沒寫的算沒對；不分種的關是空的', () => {
+  const it = (part, ok2) => ({ question: { part }, ok: ok2 });
+  eq(partScores({ items: [it('find', true), it('find', false), it('listen', true)] }), [{ part: 'find', right: 1, total: 2 }, { part: 'listen', right: 1, total: 1 }]);
+  eq(partScores({ items: [it('find', true), it('find', true)] }), [], '只有一種就不用分');
+  eq(partScores({ items: [it('find', true), it('spell', true), it(undefined, true)] }), [], '有的題目不分種');
+  eq(partScores({ items: [] }), []);
 });
 
 if (fails.length) { console.log(fails.join('\n')); console.log(`英語：通過 ${pass} 項（有失敗）`); process.exit(1); }

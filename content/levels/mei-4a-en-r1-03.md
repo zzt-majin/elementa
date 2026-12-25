@@ -11,6 +11,6 @@ why: 分清長母音 a（a_e/ai/ay）、長母音 e（e_e/ea/ee）和長母音 i
 minutes: 6
 order: 3
 bank: mei-4a-en-r1
-make: en-vowel-mix*8
+make: en-vowel-mix-find*4, en-vowel-mix-listen*4
 cards: vowel-a, vowel-e, vowel-i, vowel-triples
 ---

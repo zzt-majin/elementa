@@ -281,6 +281,22 @@ function gradeOne(q, given) {
   return { credit, notes, ok: credit === 1 };
 }
 
+/**
+ * 這一關分幾種練（2026-12-25，長母音的找字、拼法、聽音）：題目的 part 有兩種以上才算，順序照題目。
+ * questions：題目陣列；回傳 [{ part, at: [題目位置] }]，不分種回傳 []
+ */
+export function partsOf(questions) {
+  const out = new Map();
+  (questions || []).forEach((q, i) => { if (q?.part) { if (!out.has(q.part)) out.set(q.part, []); out.get(q.part).push(i); } });
+  return out.size >= 2 && [...out.values()].reduce((s, a) => s + a.length, 0) === questions.length ? [...out].map(([part, at]) => ({ part, at })) : [];
+}
+
+/** 成績照每一種分開算：[{ part, right, total }]；沒寫的算沒對 */
+export function partScores(result) {
+  const items = result?.items || [];
+  return partsOf(items.map((x) => x.question)).map(({ part, at }) => ({ part, right: at.filter((i) => items[i].ok).length, total: at.length }));
+}
+
 /** 錯題重練要練哪幾題（題目位置；半對的也要練） */
 export const wrongIndices = (result) => result.items.filter((x) => !x.ok).map((x) => x.index);
 

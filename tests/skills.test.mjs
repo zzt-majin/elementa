@@ -169,6 +169,17 @@ test('排序：快學會的在前面，一樣的話最近錯的在前面', () =>
   assert.deepEqual(st(h, T(5)).weak.map((x) => x.code), ['a', 'c', 'b']);
 });
 
+test('長母音分三種記（2026-12-25）：舊的「長母音」不再列進弱點和學會', () => {
+  const code = (gen) => skillOf({ gen }, rules);
+  for (const v of ['long-e', 'long-i', 'long-o', 'long-u']) assert.deepEqual(['find', 'spell', 'listen'].map((p) => code('en-' + v + '-' + p)), ['en-vowel-find', 'en-vowel-spell', 'en-vowel-listen']);
+  assert.deepEqual(['find', 'listen'].map((p) => code('en-vowel-mix-' + p)), ['en-vowel-find', 'en-vowel-listen']);
+  assert.equal(skillName('en-vowel-listen', rules), '長母音：聽音');
+  const e2 = (at, skills) => ({ id: 'z' + at, kind: 'level', level: 'a', island: 'english', at, score: 1, total: 2, skills });
+  const h = [e2(T(1), { 'en-long-e': [1, 7] }), e2(T(2), { 'en-vowel-find': [2, 0], 'en-vowel-spell': [3, 0], 'en-vowel-listen': [1, 2] })];
+  assert.deepEqual(skillStatus(h, { rules, now: T(3) }).weak.map((x) => x.code), ['en-vowel-listen']);
+  assert.deepEqual(skillStatus(h, { rules, now: T(3) }).learned, []);
+});
+
 // 後台（backend/Code.gs）的 skills_ 和網站的 cleanSkills 規則一樣
 const gs = await readFile(root + 'backend/Code.gs', 'utf8');
 test('Code.gs：作答紀錄第 12 欄「題型對錯」，skills_ 整理成 JSON、錯題重練不記', () => {

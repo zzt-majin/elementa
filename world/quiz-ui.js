@@ -6,7 +6,7 @@
 import {
   createSession, setAnswer, goTo, answered, blankCount, secondsLeft,
   grade, wrongIndices, createCountdown, mmss, joinTiles, isCorrect,
-  partitionResultItems, createWrongReview, wrongReviewSecondsLeft,
+  partitionResultItems, partsOf, partScores, createWrongReview, wrongReviewSecondsLeft,
   confirmWrongItem, wrongReviewProgress, packDraft, resumeDraft,
 } from '../engine/quiz.js';
 import {
@@ -228,6 +228,10 @@ export function createQuizUI(root, {
     if (isZh) appendRubyText(promptEl, q.text);
     else promptEl.textContent = q.text;
     card.append(el('p', 'muted', fill(T.counter, { n: session.current + 1, total: n })));
+    // 一關分好幾種練（長母音：找字、拼法、聽音）：寫現在是哪一種的第幾題
+    const seg = BT || session.retry || level.retryOf || level.meta.mix ? null : partsOf(level.questions).find((p) => p.at.includes(qi));
+    const segT = seg && T.parts?.kinds?.[seg.part];
+    if (segT) card.append(el('p', 'part-tag', fill(T.parts.tag, { ...segT, n: seg.at.indexOf(qi) + 1, total: seg.at.length })));
     // 錯題重練換數字（2026-12-07）：告訴小孩這一題換了什麼
     const remadeText = q.remade === 'shuffle' && q.type !== '選擇' && !Array.isArray(q.tiles) ? T.remade?.again : T.remade?.[q.remade];
     if (remadeText) card.append(el('p', 'remade-tag', remadeText));
@@ -786,6 +790,20 @@ export function createQuizUI(root, {
       card.append(el('p', 'muted', fill(T.retryNotCountedWithBonus || '', { coins: bonusCoins, coin: coinName })));
     }
     if (extra.rewardText) card.append(el('p', 'reward', extra.rewardText));
+    // 一關分好幾種練：每一種對幾題分開寫，有錯的多一句小提醒（2026-12-25）
+    const kinds = B || r.retry || level.retryOf || level.meta.mix ? [] : partScores(r).filter((p) => T.parts?.kinds?.[p.part]);
+    if (kinds.length) {
+      const ul = el('ul', 'part-scores');
+      for (const p of kinds) {
+        const k = T.parts.kinds[p.part];
+        const all = p.right === p.total;
+        const li = el('li', all ? 'ok' : 'no');
+        li.append(el('span', '', k.icon), el('strong', '', k.name), el('span', '', fill(all ? T.parts.all : T.parts.some, p)));
+        if (!all && k.tip) li.append(el('small', '', fill(T.parts.tip, k)));
+        ul.append(li);
+      }
+      card.append(ul);
+    }
 
     const guideEl = review.active ? el('p', 'wrong-guide', '') : null;
     if (guideEl) card.append(guideEl);

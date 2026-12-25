@@ -121,6 +121,9 @@
     "en-zh-en": "看中文寫英文",
     "en-do-does": "do 和 does",
     "en-long-e": "長母音",
+    "en-vowel-find": "長母音：找字",
+    "en-vowel-spell": "長母音：拼法",
+    "en-vowel-listen": "長母音：聽音",
     "en-tiles": "重組句子",
     "en-how-many": "How many 和單複數",
     "en-reading": "英語閱讀",
@@ -153,6 +156,8 @@
     "soc-map": "看地圖",
     "soc-reading": "社會閱讀"
   },
-  "_merge說明": "這些出題程式後面的數字不分（看地圖、閱讀短文不管第幾部分都是同一種題型）",
-  "merge": { "^soc-map-\\d+$": "soc-map", "^soc-reading-\\d+$": "soc-reading" }
+  "_merge說明": "這些出題程式後面的數字不分（看地圖、閱讀短文不管第幾部分都是同一種題型）；長母音 e、i、o、u 和混合的分成找字、拼法、聽音三種（2026-12-25）",
+  "_retired說明": "不再用的題型代號：以前的紀錄還在，但「我的弱點題型」和小怪不看它。en-long-e 是 2026-12-25 以前的「長母音」，沒有記是哪一種，拆不開，三種重新開始記（歐巴幣不變）",
+  "retired": ["en-long-e"],
+  "merge": { "^en-(long-[eiou]|vowel-mix)-find$": "en-vowel-find", "^en-long-[eiou]-spell$": "en-vowel-spell", "^en-(long-[eiou]|vowel-mix)-listen$": "en-vowel-listen", "^soc-map-\\d+$": "soc-map", "^soc-reading-\\d+$": "soc-reading" }
 }

@@ -11,6 +11,6 @@ why: o_e、oa、ow 都唸長母音 /oʊ/（hole、boat、snow）；仔細分辨 
 minutes: 6
 order: 4
 bank: mei-4a-en-u3
-make: en-long-o*8
+make: en-long-o-find*2, en-long-o-spell*3, en-long-o-listen*3
 cards: long-o, short-o
 ---

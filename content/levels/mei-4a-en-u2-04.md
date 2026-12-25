@@ -11,6 +11,6 @@ why: i_e、ie、igh 都唸長母音 /aɪ/（bite、pie、night）；注意分辨
 minutes: 6
 order: 4
 bank: mei-4a-en-u2
-make: en-long-i*8
+make: en-long-i-find*2, en-long-i-spell*3, en-long-i-listen*3
 cards: long-i, short-i
 ---

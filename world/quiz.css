@@ -178,6 +178,12 @@
 .result-footer { display: flex; flex-direction: column; gap: 12px; }
 .result-footer.locked { background: #faf6f9; }
 .result-footer .actions .btn:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.35); }
+/* 一關分好幾種練（長母音：找字、拼法、聽音，2026-12-25） */
+.part-tag { display: inline-block; margin: 2px 0 6px; padding: 4px 12px; border-radius: 999px; background: #eaf6ff; color: #1d5f8a; font-size: 15px; font-weight: 700; }
+.part-scores { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.part-scores li { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: center; padding: 9px 12px; border-radius: 14px; border: 2px solid #9be0b9; background: #e8f9ef; font-size: 16px; }
+.part-scores li.no { border-color: #f3d98a; background: #fff8df; }
+.part-scores small { grid-column: 2 / 4; font-size: 14.5px; line-height: 1.5; }
 /* 今天寫了好幾次還沒熟練：先看學習卡、明天再寫（2026-12-25） */
 .rest-tip { padding: 14px 16px; border-radius: 16px; background: #f2f9ec; border: 2px solid #7bb661; color: #2f4d1f; }
 .rest-tip strong { display: block; margin-bottom: 4px; font-size: 19px; line-height: 1.5; }

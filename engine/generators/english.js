@@ -310,6 +310,9 @@ const VOWEL_SHORT = { a: '長母音 a（/eɪ/）', e: '長母音 e（/i/）', i:
 
 // ---------- 題型 ----------
 
+/** 長母音的三種練習：找字、拼法、聽音（順序＝出題程式裡的 mode） */
+export const VOWEL_PARTS = ['find', 'spell', 'listen'];
+
 export const ENGLISH_TYPES = {
   /** A 看圖拼字：圖＋字數提示，寫出地方或做的事（過去式） */
   'en-pic-spell'(rng, cfg) {
@@ -574,7 +577,7 @@ export const ENGLISH_TYPES = {
     const bank = need(cfg);
     const longs = items(bank, 'long-e');
     const shorts = items(bank, 'short');
-    const mode = rng.int(0, 2);
+    const mode = cfg._part ? VOWEL_PARTS.indexOf(cfg._part) : rng.int(0, 2);
     if (mode === 0) {
       // 哪一個字有長 e 的音？
       const it = rng.pick(longs);
@@ -722,7 +725,7 @@ export const ENGLISH_TYPES = {
     const bank = need(cfg);
     const longs = items(bank, 'long-i');
     const shorts = items(bank, 'short-i');
-    const mode = rng.int(0, 2);
+    const mode = cfg._part ? VOWEL_PARTS.indexOf(cfg._part) : rng.int(0, 2);
     if (mode === 0) {
       const it = rng.pick(longs);
       const wrongs = rng.shuffle(shorts).slice(0, 3).map((x) => x.cols[0]);
@@ -767,7 +770,8 @@ export const ENGLISH_TYPES = {
       .filter((g) => g.items.length);
     if (groups.length < 2) throw new Error('教材檔至少要有兩段 vowel-a／vowel-e／vowel-i／vowel-o／vowel-u');
     const triples = sectionItems(bank, 'vowel-triples');
-    const mode = triples.length ? rng.int(0, 2) : rng.int(0, 1);
+    const mode = cfg._part === 'listen' ? 2 : cfg._part || !triples.length ? rng.int(0, 1) : rng.int(0, 2);
+    if (mode === 2 && !triples.length) throw new Error('教材檔沒有 vowel-triples，出不了聽音題');
     if (mode === 0) {
       // 哪一個字和 <sample> 有相同的長母音？
       const g = rng.pick(groups);
@@ -948,7 +952,7 @@ export const ENGLISH_TYPES = {
     const bank = need(cfg);
     const longs = items(bank, 'long-o');
     const shorts = items(bank, 'short-o');
-    const mode = rng.int(0, 2);
+    const mode = cfg._part ? VOWEL_PARTS.indexOf(cfg._part) : rng.int(0, 2);
     if (mode === 0) {
       const it = rng.pick(longs);
       const wrongs = rng.shuffle(shorts).slice(0, 3).map((x) => x.cols[0]);
@@ -989,7 +993,7 @@ export const ENGLISH_TYPES = {
     const bank = need(cfg);
     const longs = items(bank, 'long-u');
     const shorts = items(bank, 'short-u');
-    const mode = rng.int(0, 2);
+    const mode = cfg._part ? VOWEL_PARTS.indexOf(cfg._part) : rng.int(0, 2);
     if (mode === 0) {
       const it = rng.pick(longs);
       const wrongs = rng.shuffle(shorts).slice(0, 3).map((x) => x.cols[0]);
@@ -1302,3 +1306,13 @@ export const ENGLISH_TYPES = {
     };
   },
 };
+
+// ---------- 長母音分三種練、分開記錄（2026-12-25 家長 ok） ----------
+// en-long-o-find 找字、en-long-o-spell 拼法、en-long-o-listen 聽音（e、i、o、u 都有）；五種混合的 en-vowel-mix 沒有拼法題。
+// 題目多帶 part（find／spell／listen）：作答畫面的小標籤和成績的「三種分開看」用。沒有加後面那段的代號照舊三種混著出。
+for (const base of ['en-long-e', 'en-long-i', 'en-long-o', 'en-long-u', 'en-vowel-mix']) {
+  for (const part of VOWEL_PARTS) {
+    if (base === 'en-vowel-mix' && part === 'spell') continue;
+    ENGLISH_TYPES[base + '-' + part] = (rng, cfg) => ({ ...ENGLISH_TYPES[base](rng, { ...cfg, _part: part }), part });
+  }
+}
