@@ -4660,7 +4660,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     showWallet();
     markActive();
     if (!santaNow().left.length) hud.flash(T.allDone || '', 6000);
-    if (got.costume) { // 特殊服裝（5% 的機會，不重複）
+    if (got.costume) { // 特殊服裝（機會在 config/santa.json 的 costumeShare，不重複）
       const id = costumesOf(builds.effective(kid)).find((x) => !have.includes(x));
       const it = costumeAll.find((c) => c.id === id);
       if (it) showCostumeCard(it);

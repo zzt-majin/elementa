@@ -551,6 +551,7 @@ export function createPlayMode(ctx) {
       ? (G.rideFerrisStatus || '🎡 正在搭摩天輪看風景！')
       : (G.rideCarouselStatus || '🎠 正在搭巴洛克旋轉木馬！');
     refreshParkRideButtons();
+    if (kind === 'ferris') for (const c of P().parts?.capes || []) c.visible = false; // 披風、禮物袋會穿過椅背，坐著先收起來
     stepParkRide(0);
     if (kind === 'carousel') ctx.parkCarouselClose?.(true, ride);
     return true;
@@ -729,6 +730,7 @@ export function createPlayMode(ctx) {
     }
     if (st.kind === 'carousel' || st.kind === 'ferris') {
       st.park?.setSpeed?.(1);
+      for (const c of P().parts?.capes || []) c.visible = true;
       ctx.parkPanoramic?.(false);
       ctx.parkCarouselClose?.(false);
       const p = P().parts;

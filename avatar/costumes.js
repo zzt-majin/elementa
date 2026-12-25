@@ -1,5 +1,5 @@
 // avatar/costumes.js
-// 聖誕老人禮物裡的 5 套特殊服裝（2026-12-24 家長看過示意圖 ok）。全部自己設計、自己拼的，沒有用外面的素材，也不是卡通角色。
+// 聖誕老人禮物裡的特殊服裝（2026-12-24 五套、12-25 加聖誕老公公裝，家長都看過示意圖 ok）。全部自己設計、自己拼的，沒有用外面的素材，也不是卡通角色。
 // 一套＝衣服＋帽子（或護目鏡）＋鞋子＋手上的小道具，穿在平常造型的外面，臉和頭髮照小孩自己選的。
 //   parts：掛在身體各處的衣服（和 buildOutfit3D 一樣）；腰以下會蓋到腿的放在 skirtPivot，坐下時會跟著裙子一起彎（world/sit-skirt.js）。
 //   名字叫 'cape' 的（披風、氧氣瓶）坐下、躺下時先收起來，才不會穿過椅子和床。
@@ -253,6 +253,67 @@ const SETS = {
         rim.rotation.y = s * 0.35;
         A.hat.add(lens, rim);
       }
+    },
+  },
+  // 聖誕老公公：紅外套白毛邊、黑腰帶金扣環、軟軟的聖誕帽、白鬍子、綠手套、背後一袋禮物、手上拐杖糖
+  santa: {
+    base: { style: 'tracksuit', c1: '#d8343f', c2: '#d8343f', c3: '#a81f2e' },
+    shoes: { style: 'boot', c1: '#3a2f2a', c2: '#fffaf2', c3: '#241c18' },
+    make(K, A) {
+      const red = K.M('#d8343f', { roughness: 0.85, side: 2 });
+      const fur = K.M('#fffaf2', { roughness: 0.95 });
+      const black = K.M('#2f2723', { roughness: 0.4, side: 2 });
+      const green = '#2f8a5b';
+      // 一圈毛邊：很多顆小毛球，每顆的面少一點，平板才不會變慢
+      const fluff = (r, x, y, z) => K.mesh(new THREE.SphereGeometry(r, 8, 6), fur, x, y, z);
+      const puff = (to, r, t, y, n) => { for (let i = 0; i < n; i++) { const a = i / n * PI * 2; to.add(fluff(t * (i % 2 ? 1 : 0.9), Math.cos(a) * r, y, Math.sin(a) * r)); } };
+      A.torso.add(K.cloth([[0.272, -0.01], [0.285, 0.08], [0.268, 0.22], [0.225, 0.33], [0.15, 0.41]], red));
+      A.skirt.add(K.cloth([[0.375, -0.33], [0.33, -0.17], [0.272, 0.01]], red));
+      puff(A.skirt, 0.375, 0.052, -0.335, 26);
+      puff(A.torso, 0.165, 0.055, 0.4, 14);
+      for (let k = 0; k < 5; k++) A.torso.add(fluff(0.043, 0, 0.335 - k * 0.055, 0.225 + [0, 0.028, 0.045, 0.057, 0.06][k]));
+      for (let k = 0; k < 5; k++) A.skirt.add(fluff(0.043, 0, -0.07 - k * 0.055, 0.302 + k * 0.016));
+      A.torso.add(K.cloth([[0.29, -0.03], [0.297, 0.02], [0.292, 0.07]], black));
+      A.torso.add(K.box(0.15, 0.125, 0.03, K.gold, 0, 0.02, 0.305), K.box(0.095, 0.072, 0.034, black, 0, 0.02, 0.308), K.box(0.02, 0.08, 0.036, K.gold, 0.01, 0.02, 0.311));
+      for (const a of [A.forearmL, A.forearmR]) { puff(a, 0.06, 0.034, -0.15, 9); a.add(K.ball(0.064, green, 0, -0.225, 0)); }
+      for (const k of [A.kneeL, A.kneeR]) puff(k, 0.085, 0.036, -0.1, 11);
+      // 背後的禮物袋
+      const sack = new THREE.Group();
+      sack.name = 'cape';
+      const bag = '#b98a58';
+      sack.add(K.ball(0.25, bag, 0, 0.08, -0.47, [1, 1.12, 0.86]), K.tube(0.075, 0.13, 0.12, bag, 0, 0.37, -0.45), K.hoop(0.085, 0.02, K.gold, 0));
+      sack.children[2].position.set(0, 0.36, -0.45);
+      sack.add(K.cloth([[0.07, 0.39], [0.12, 0.47]], bag));
+      sack.children[3].position.z = -0.45;
+      const gift = (c, r2, w, x, y, z, rz) => { const g = new THREE.Group(); g.add(K.box(w, w, w, c, 0, 0, 0), K.box(w * 1.03, w * 1.03, w * 0.22, r2, 0, 0, 0), K.box(w * 0.22, w * 1.03, w * 1.03, r2, 0, 0, 0)); for (const s of [-1, 1]) { const b = K.ball(w * 0.24, r2, s * w * 0.22, w * 0.6, 0, [1.2, 0.7, 0.6]); b.rotation.z = s * 0.5; g.add(b); } g.position.set(x, y, z); g.rotation.z = rz; return g; };
+      sack.add(gift('#4aa3df', '#ffffff', 0.13, -0.05, 0.5, -0.46, 0.3), gift('#ffd34d', '#e8515f', 0.1, 0.075, 0.49, -0.42, -0.35));
+      A.torso.add(sack);
+      // 軟軟的帽子：往旁邊垂下來
+      const hp = [[0, 0.17, -0.01, 0.325], [0, 0.29, -0.03, 0.275], [0.04, 0.4, -0.05, 0.205], [0.12, 0.485, -0.07, 0.145], [0.23, 0.505, -0.08, 0.1], [0.33, 0.45, -0.07, 0.07], [0.38, 0.37, -0.05, 0.05]];
+      A.hat.add(K.cloth([[0.338, 0.14], [0.322, 0.23], [0.285, 0.32], [0.225, 0.41], [0.12, 0.5], [0, 0.53]], red));
+      for (let i = 2; i < hp.length - 1; i++) for (let k = 0; k < 4; k++) { const t = k / 4; const v = hp[i].map((q, n) => q + (hp[i + 1][n] - q) * t); A.hat.add(K.mesh(new THREE.SphereGeometry(v[3], 14, 10), red, v[0], v[1], v[2])); }
+      const band = new THREE.Group();
+      puff(band, 0.325, 0.068, 0, 24);
+      band.position.set(0, 0.15, -0.01);
+      band.rotation.x = -0.12;
+      A.hat.add(band, K.ball(0.085, fur, 0.4, 0.32, -0.04));
+      // 白鬍子：一團一團，露出笑臉
+      for (const s of [-1, 1]) {
+        for (const [x, y, z, r] of [[0.29, -0.07, 0.1, 0.055], [0.265, -0.15, 0.15, 0.07], [0.205, -0.225, 0.2, 0.082], [0.11, -0.28, 0.235, 0.09], [0.08, -0.365, 0.225, 0.075]]) { const b = K.mesh(new THREE.SphereGeometry(r, 12, 9), fur, s * x, y, z); b.scale.z = 0.8; A.hat.add(b); }
+        const m = K.ball(0.062, fur, s * 0.062, -0.095, 0.302, [1.35, 0.5, 0.6]);
+        m.rotation.z = -s * 0.32;
+        A.hat.add(m);
+      }
+      A.hat.add(K.ball(0.09, fur, 0, -0.3, 0.25, [1, 1, 0.8]), K.ball(0.065, fur, 0, -0.42, 0.22, [1, 1.1, 0.8]));
+      // 拐杖糖
+      const cane = [];
+      for (let k = 0; k <= 10; k++) cane.push([0, -0.12 + k * 0.04]);
+      for (let k = 1; k <= 8; k++) { const a = PI - k / 8 * PI * 1.05; cane.push([0.075 + Math.cos(a) * 0.075, 0.28 + Math.sin(a) * 0.075]); }
+      const path = new THREE.CatmullRomCurve3(cane.map((q) => new THREE.Vector3(0, q[1], q[0])));
+      const candy = pattern('cane', 256, 32, (x) => { x.fillStyle = '#ffffff'; x.fillRect(0, 0, 256, 32); x.fillStyle = '#e23b4b'; for (let i = -1; i < 9; i++) { x.beginPath(); x.moveTo(i * 32, 0); x.lineTo(i * 32 + 16, 0); x.lineTo(i * 32 + 48, 32); x.lineTo(i * 32 + 32, 32); x.fill(); } });
+      A.prop.add(K.mesh(new THREE.TubeGeometry(path, 60, 0.024, 10), candy ? K.M('#ffffff', { map: candy, roughness: 0.3 }) : K.M('#e23b4b')));
+      A.prop.rotation.x = 1.3;
+      A.prop.position.set(0, -0.03, 0.03);
     },
   },
 };

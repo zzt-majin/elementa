@@ -1,5 +1,5 @@
 // 用 Node 跑：node tests/costume.test.mjs
-// 聖誕禮物的特殊服裝（2026-12-24）：5% 開到、不重複、穿上脫下不用錢、原本的造型留著。
+// 聖誕禮物的特殊服裝（2026-12-24）：30% 開到（2026-12-25 以前是 5%）、不重複、穿上脫下不用錢、原本的造型留著。
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { costumeList, costumeOrder, ownedCostumes, wornCostume, costumeRecord, isCostumeGift } from '../engine/costume.js';
@@ -18,16 +18,17 @@ const S = salonRules(raw);
 const R = santaRules(json('config/santa.json'));
 const T = json('config/text.json');
 const KIDS = ['姐姐', '妹妹'];
+const FROM = Date.parse(L.find((c) => c.id === 6).from);
 
-test('五套、名字和編號不重複；壞掉的設定不收', () => {
-  assert.equal(L.length, 5);
-  assert.equal(new Set(L.map((c) => c.name)).size, 5);
-  assert.equal(new Set(L.map((c) => c.style)).size, 5);
+test('六套、名字和編號不重複；壞掉的設定不收', () => {
+  assert.equal(L.length, 6);
+  assert.equal(new Set(L.map((c) => c.name)).size, 6);
+  assert.equal(new Set(L.map((c) => c.style)).size, 6);
   assert.deepEqual(costumeList({}), []);
   assert.equal(costumeList({ costumes: [{ id: 1, name: 'a' }, { id: 1, name: 'b' }, { id: 0, name: 'c' }, null, { id: 2 }] }).length, 1);
 });
-test('每個禮物 5% 開到；五套都有了就不會再開到；其他禮物和以前一樣', () => {
-  assert.equal(R.gift.costumeShare, 0.05);
+test('每個禮物 30% 開到；全部都有了就不會再開到；其他禮物和以前一樣', () => {
+  assert.equal(R.gift.costumeShare, 0.3);
   let hit = 0;
   const N = 20000;
   for (let i = 0; i < N; i++) {
@@ -38,31 +39,44 @@ test('每個禮物 5% 開到；五套都有了就不會再開到；其他禮物�
     assert.ok(!old.costume && (old.coins || old.gems.math));
     if (g.costume) { hit++; assert.equal(g.coins, 0); assert.deepEqual(g.gems, {}); } else assert.deepEqual(g, old);
   }
-  assert.ok(Math.abs(hit / N - 0.05) < 0.006, String(hit / N));
+  assert.ok(Math.abs(hit / N - 0.3) < 0.012, String(hit / N));
 });
-test('一直開到五套都有：每次都是新的一套，不重複', () => {
+test('一直開到六套都有：每次都是新的一套，不重複', () => {
   for (const kid of KIDS) {
     const book = [];
     const got = [];
-    for (let k = 0; k < 3000 && got.length < 5; k++) {
+    for (let k = 0; k < 3000 && got.length < 6; k++) {
       const have = ownedCostumes(book, kid, L);
-      const g = openGift({ kid, level: 'x-' + Math.floor(k / 10), i: k % 10, at: 5, R, gemKeys: ['math'], costumesLeft: 5 - have.length });
-      const rec = giftRecord({ id: 'g' + k, at: 1000 + k, level: 'x-' + Math.floor(k / 10), i: k % 10, ...g });
+      const g = openGift({ kid, level: 'x-' + Math.floor(k / 10), i: k % 10, at: 5, R, gemKeys: ['math'], costumesLeft: 6 - have.length });
+      const rec = giftRecord({ id: 'g' + k, at: FROM + k, level: 'x-' + Math.floor(k / 10), i: k % 10, ...g });
       assert.ok(cleanBuild(rec));
       book.push(rec);
       const now = ownedCostumes(book, kid, L);
       assert.equal(now.length, have.length + (g.costume ? 1 : 0));
       if (g.costume) { const id = now.find((x) => !have.includes(x)); assert.ok(!got.includes(id)); got.push(id); }
     }
-    assert.equal(got.length, 5);
-    assert.deepEqual(got, costumeOrder(kid, L));
-    assert.deepEqual([...got].sort(), [1, 2, 3, 4, 5]);
+    assert.equal(got.length, 6);
+    assert.deepEqual(got, [6, ...costumeOrder(kid, L)]);
+    assert.deepEqual([...got].sort(), [1, 2, 3, 4, 5, 6]);
     // 開到服裝的禮物也算打開過；收支明細不列
     assert.equal(giftsLeft([{ level: 'x-0' }], book, R).length, 0);
-    assert.equal(santaBonuses(book).length, book.length - 5);
+    assert.equal(santaBonuses(book).length, book.length - 6);
     // 兩台裝置都開了同一個禮物：只算一套
     const c = book.find(isCostumeGift);
     assert.equal(ownedCostumes([c, { ...c, id: 'other', at: c.at + 9 }], kid, L).length, 1);
+  }
+});
+test('後來才加的聖誕老公公裝：已經開到的不會變，之後第一次開到的就是它（2026-12-25）', () => {
+  const old = L.filter((c) => c.id !== 6);
+  for (const kid of KIDS) for (let had = 0; had <= 5; had++) {
+    const book = Array.from({ length: had }, (_, i) => giftRecord({ id: 'o' + i, at: FROM - 9999 + i, level: 'lv', i, coins: 0, gems: {} }));
+    const before = ownedCostumes(book, kid, old);
+    assert.equal(before.length, had);
+    assert.deepEqual(ownedCostumes(book, kid, L), before, '已經有的一樣');
+    book.push(giftRecord({ id: 'n', at: FROM + 5, level: 'lw', i: 0, coins: 0, gems: {} }));
+    assert.deepEqual(ownedCostumes(book, kid, L), [...before, 6]);
+    for (let i = 1; i < 9; i++) book.push(giftRecord({ id: 'n' + i, at: FROM + 5 + i, level: 'lw', i, coins: 0, gems: {} }));
+    assert.deepEqual(ownedCostumes(book, kid, L), [...before, 6, ...costumeOrder(kid, L).slice(had)], '後面照原本的順序');
   }
 });
 const gift = (k) => giftRecord({ id: 'c' + k, at: 10 + k, level: 'lv', i: k, coins: 0, gems: {} });
