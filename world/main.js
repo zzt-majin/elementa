@@ -90,6 +90,7 @@ import { monsterRules, monsterSources, monsterWon, monsterCatches, streakRules, 
 import { createMonsterView } from './monster3d.js';
 import { seaRules, speciesOf, seaPets, catchRecord, releaseRecord, seaFees, seaHungry, catchState } from '../engine/seapets.js'; // 收服小怪當海洋寵物（2026-12-09）
 import { battleHead } from './monster-ui.js';
+import { wrongList } from '../engine/wrongs.js';
 import { skillRules, tallySkills, skillStatus, skillName, skillOf, genMayBe, skillKnow } from '../engine/skills.js';
 import { buildRetryLevel } from '../engine/retry.js';
 import { createRng, newSeed } from '../engine/rng.js';
@@ -749,6 +750,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const info = progress.record(level.meta.kid, level.meta.id, result);
       const summary = { ...resultSummary(result, level), id: newEntryId() };
       if (!result.retry) summary.skills = tallySkills(result.items, skillR); // 題型對錯（錯題重練不算）
+      // 錯題本（2026-12-25）：錯的是哪一題，只送到家長的試算表，畫面上沒有
+      try { summary.wrongs = wrongList(result.items, { labels: text.quiz?.wrongLog, nameOf: (q) => skillName(skillOf(q, skillR), skillR, monBanks()) }); } catch (err) { console.error(err); }
       const baseReward = earn(summary.kid, summary, result.retry ? 'retry' : 'level');
       const retryAlreadyGot = !!(result.retry && result.perfect && !baseReward && econ.retryPerfectDaily > 0 && Date.now() >= econ.retryBonusFrom);
       const rewardText = testMode ? [baseReward, TM().noRecord || '（測試模式：不記錄成績與收支）'].filter(Boolean).join(' ') : baseReward;

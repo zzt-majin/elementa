@@ -3,6 +3,7 @@
 // 「進度」是每一關的最佳成績，「作答紀錄」是每一次作答（測驗和搶答賽），
 // 「建設」是蓋了哪些橋和公路、買了哪些寵物、寶箱裡拿到的裝備、花了多少歐巴幣（第一次有人蓋橋時會自動建立）。
 // 寵物的「名稱」欄是小孩取的名字；每天的飼料和清潔費由網站從買的那一天算，不另外記。
+// 「錯題本」是答錯的題目，一題一列（2026-12-25；第一次有人答錯時會自動建立，網站不會讀回去）。
 // 「登入」是那一天有來玩，一天一筆；每日登入獎勵由網站從這些紀錄算，不另外記。
 
 const ACCOUNTS = '帳號';
@@ -12,6 +13,8 @@ const PROGRESS = '進度';
 const LOG = '作答紀錄';
 const BUILDS = '建設';
 const BUILD_HEADERS = ['時間', '小孩', '類型', '代號', '名稱', '歐巴幣', '寶石', '編號'];
+const WRONGS = '錯題本';
+const WRONG_HEADERS = ['時間', '小孩', '關卡名稱', '類型', '第幾題', '題型', '題目', '小孩寫的答案', '正確答案', '編號'];
 const BOARD = '留言板';
 const BOARD_HEADERS = ['時間', '日期', '作者', '身分', '文字', '手寫資料', '編號'];
 // 建設的「類型」對應網站的 kind
@@ -55,6 +58,7 @@ function setup() {
   if (!String(log.getRange(1, 10).getValue())) log.getRange(1, 10).setValue('編號'); // 舊的表補上第 10 欄
   sheet_(ss, BUILDS, BUILD_HEADERS);
   sheet_(ss, BOARD, BOARD_HEADERS);
+  sheet_(ss, WRONGS, WRONG_HEADERS);
   secret_();
 }
 
@@ -190,6 +194,8 @@ function save_(name, d) {
     if (log.getRange(1, 11).getValue() === '') log.getRange(1, 11).setValue(LOG_HEADERS[10]); // 舊的工作表補上「沒寫題數」標題
     if (log.getRange(1, 12).getValue() === '') log.getRange(1, 12).setValue(LOG_HEADERS[11]); // 舊的工作表補上「題型對錯」標題
     log.appendRow([now, name, level, levelName, score, total, used, d.timeUp === true ? '是' : '', kind, id, blanksCell, skillsCell]);
+    // 錯題本寫不進去也不能影響成績
+    if (!game && !monster) { try { wrongs_(ss, d.wrongs, [now, name, levelName, kind], id); } catch (err) { console.error(err); } }
     if (!retry && !monster) {
       const sh = ss.getSheetByName(PROGRESS);
       const rows = sh.getDataRange().getValues();
@@ -427,6 +433,22 @@ function skills_(v) {
     n++;
   });
   return n ? JSON.stringify(out) : '';
+}
+
+// 錯題本：一題一列，一次寫進去。前面加 ' 是告訴試算表「這是文字」，3/7 才不會變成日期、-5 和 =… 也不會被當成公式
+function wrongs_(ss, list, head, id) {
+  if (!Array.isArray(list) || !list.length) return;
+  const cell = function (v, max) {
+    const s = String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
+    return s ? "'" + s : '';
+  };
+  const rows = list.slice(0, 60).filter(function (x) { return x && typeof x === 'object' && x.q; }).map(function (x) {
+    const n = Math.floor(Number(x.n));
+    return head.concat([n >= 1 && n <= 200 ? n : '', cell(x.skill, 60), cell(x.q, 500), cell(x.given, 120) || '（沒寫）', cell(x.right, 120), id]);
+  });
+  if (!rows.length) return;
+  const sh = sheet_(ss, WRONGS, WRONG_HEADERS);
+  sh.getRange(sh.getLastRow() + 1, 1, rows.length, WRONG_HEADERS.length).setValues(rows);
 }
 
 // 寫進試算表前先整理文字，避免被當成公式

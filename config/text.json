@@ -21,6 +21,7 @@
   "noWebGL": "這台裝置的瀏覽器不能顯示 3D 群島。請換一個瀏覽器，或改用清單版。",
   "loadError": "有些資料讀不到：",
   "quiz": {
+    "wrongLog": { "pic": "（有圖）", "hear": "（朗讀：{x}）", "options": "（選項：{x}）" },
     "retryTag": "錯題重練",
     "parts": {
       "_說明": "一關分好幾種練（2026-12-25，長母音）：作答畫面的小標籤 tag（{icon}、{name}、{n} 這一種的第幾題、{total} 共幾題）、成績畫面分開寫 all／some（{right} 對幾題）。kinds 的代號是題目的 part；tip 是有錯時的小提醒。",

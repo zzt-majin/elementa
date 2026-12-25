@@ -149,6 +149,8 @@ export function createCloud({ settings, store, fetchFn, onStatus = () => {}, onP
         ...(game ? { kind: 'game' } : monster ? { kind: 'monster' } : {}),
         // 題型對錯（2026-12-07 弱點題型）：整關和綜合練習；搶答賽是弱點題型的對錯（模組 E）；錯題重練不送
         ...(!summary.retry && summary.skills && Object.keys(summary.skills).length ? { skills: summary.skills } : {}),
+        // 錯題本（2026-12-25）：錯的是哪一題（整關、綜合練習、錯題重練）；舊版後台不認得，會照樣存成績
+        ...(!game && !monster && Array.isArray(summary.wrongs) && summary.wrongs.length ? { wrongs: summary.wrongs } : {}),
       };
       push(item);
       api.flush();
