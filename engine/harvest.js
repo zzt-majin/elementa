@@ -34,9 +34,9 @@ export function harvestRules(raw = {}) {
     stonesPerIsland: Math.round(num(h.stonesPerIsland, 6, 0, 30)),
     reach: num(h.reach, 1.4, 0.3, 5), // 離樹（石頭）邊緣多近會跳「砍樹」
     treeEvery: num(h.treeEvery, 120, 5, 86400), // 每玩幾秒長回一棵樹
-    stoneEvery: num(h.stoneEvery, 180, 5, 86400),
+    stoneEvery: num(h.stoneEvery, 120, 5, 86400),
     treeDaily: Math.round(num(h.treeDaily, 20, 0, 1000)), // 一天最多長回幾棵
-    stoneDaily: Math.round(num(h.stoneDaily, 15, 0, 1000)),
+    stoneDaily: Math.round(num(h.stoneDaily, 20, 0, 1000)),
     activeWindow: num(h.activeWindow, 60, 5, 3600),
     growSeconds: num(h.growSeconds, 10, 0.5, 120), // 小樹苗長大要幾秒
     flushCount: Math.round(num(h.flushCount, 10, 1, 200)),

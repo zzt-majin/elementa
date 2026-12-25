@@ -71,7 +71,7 @@ ok(bagDue(bag, 1000 + 120000, H), '放了 2 分鐘就記');
 ok(!bagDue(cleanBag({}), 99999999, H), '空袋子不記');
 
 // ---- 樹和石頭長回來 ----
-ok(H.treeEvery === 120 && H.stoneEvery === 180 && H.treeDaily === 20 && H.stoneDaily === 15, '每 2 分鐘一棵樹、每 3 分鐘一顆石頭、一天 20 棵、15 顆');
+ok(H.treeEvery === 120 && H.stoneEvery === 120 && H.treeDaily === 20 && H.stoneDaily === 20, '樹和石頭一樣：每 2 分鐘 1 個、一天 20 個（2026-12-25）');
 let st = cleanNature(null);
 st = cutOne(st, 'math:t1', 'tree', 1);
 st = cutOne(st, 'math:t2', 'tree', 2);
@@ -86,9 +86,14 @@ const run = (s, secs, active = true, day = '2026-11-29', blocked) => {
 let r = run(st, 119);
 ok(r.grew.length === 0, '玩 119 秒：還沒長');
 r = run(r.s, 1);
-ok(r.grew.length === 1 && r.grew[0].id === 'math:t1', '玩滿 2 分鐘：最早砍的那棵長回來');
+ok(r.grew.length === 2 && r.grew.some((g) => g.id === 'math:t1') && r.grew.some((g) => g.kind === 'stone'), '玩滿 2 分鐘：最早砍的那棵長回來，石頭也冒出來');
 r = run(r.s, 60);
-ok(r.grew.length === 1 && r.grew[0].kind === 'stone', '玩滿 3 分鐘：石頭冒出來');
+ok(r.grew.length === 0, '再玩 1 分鐘：第 2 棵還沒長');
+// 樹和石頭各少很多個時，一天長回來的一樣多（2026-12-25）
+let cutLots = cleanNature(null);
+for (let i = 0; i < 30; i++) { cutLots = cutOne(cutLots, 'math:t' + i, 'tree', i); cutLots = cutOne(cutLots, 'math:s' + i, 'stone', i); }
+const grewAll = run(cutLots, 120 * 25).grew;
+ok(grewAll.filter((g) => g.kind === 'tree').length === 20 && grewAll.filter((g) => g.kind === 'stone').length === 20, '一天最多樹 20 棵、石頭 20 顆');
 r = run(r.s, 300, false);
 ok(r.grew.length === 0 && r.s.cut.length === 1, '沒在玩：不長');
 r = run(r.s, 120);

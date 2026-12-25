@@ -129,7 +129,7 @@
     { "code": "skateboard", "name": "滑板", "type": "board", "price": 300, "shopBlurb": "會跑很快的滑板！踩上去比走路快 2 倍，手上還能拿飛盤或鈴鐺喔！", "blurb": "四個輪子的滑板。按快捷列踩上去，比走路快 2 倍，再按一次就下來。溜滑板的時候不能砍樹、撿石頭、蓋東西，要先下來喔！到商店的「造型室」可以換板子和輪子的顏色。", "colors": { "deck": "#ff8fb1", "stripe": "#ffffff", "wheel": "#ffd166" } }
   ],
   "harvest": {
-    "_說明": "砍樹、撿粉紅石頭（2026-11-29 家長決定）：拿斧頭走到樹邊（reach 公尺內）按「砍樹」，砍 hits 下（一下 hitSeconds 秒）樹倒、留樹樁，+wood 木材；拿鏟子撿一顆粉紅石頭 +stone 石材。每座島 stonesPerIsland 顆石頭。有在玩（網頁在最前面、最近 activeWindow 秒內有動作）每 treeEvery 秒長回一棵樹、每 stoneEvery 秒冒出一顆石頭，一天最多 treeDaily 棵、stoneDaily 顆；小樹苗 growSeconds 秒長大。撿到的先放在這台裝置，滿 flushCount 次或 flushSeconds 秒才記到試算表一筆。",
+    "_說明": "砍樹、撿粉紅石頭（2026-11-29 家長決定）：拿斧頭走到樹邊（reach 公尺內）按「砍樹」，砍 hits 下（一下 hitSeconds 秒）樹倒、留樹樁，+wood 木材；拿鏟子撿一顆粉紅石頭 +stone 石材。每座島 stonesPerIsland 顆石頭。有在玩（網頁在最前面、最近 activeWindow 秒內有動作）每 treeEvery 秒長回一棵樹、每 stoneEvery 秒冒出一顆石頭，一天最多 treeDaily 棵、stoneDaily 顆；小樹苗 growSeconds 秒長大。撿到的先放在這台裝置，滿 flushCount 次或 flushSeconds 秒才記到試算表一筆。2026-12-25 家長決定：石頭和樹一樣，2 分鐘 1 顆、一天 20 顆（以前是 3 分鐘、15 顆；蓋東西、餵海洋寵物用的木材石材一樣多，石材一直不夠）。",
     "hits": 3,
     "hitSeconds": 0.45,
     "wood": 10,
@@ -139,9 +139,9 @@
     "stonesPerIsland": 18,
     "reach": 1.4,
     "treeEvery": 120,
-    "stoneEvery": 180,
+    "stoneEvery": 120,
     "treeDaily": 20,
-    "stoneDaily": 15,
+    "stoneDaily": 20,
     "activeWindow": 60,
     "growSeconds": 10,
     "flushCount": 10,
