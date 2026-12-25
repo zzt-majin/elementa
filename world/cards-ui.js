@@ -10,6 +10,7 @@ import { ensureZhuyinFont, appendRubyText } from './zhuyin.js';
  * root：放看卡畫面的元素（index.html 的 #cards）。
  * settings：cardSettings() 的回傳。
  * onClose()：按「回到學習屋」時呼叫。
+ * open(level, { leave, allKnown })：從成績畫面來的（2026-12-25）可以換「回到…」按鈕、全部都會了的字；不給就用平常的。
  * onOpenChange(open)：畫面打開或關上時呼叫（3D 場景可以趁這時暫停）。
  */
 export function createCardsUI(root, { text, settings, onClose, onOpenChange, speaker }) {
@@ -21,6 +22,7 @@ export function createCardsUI(root, { text, settings, onClose, onOpenChange, spe
   let shuffle = settings.shuffle;
   let subset = null; // 正在看「再看一次」的那幾張
   let showingSummary = false;
+  let words = {}; // 這一次換掉的字：{ leave, allKnown }
 
   function el(tag, cls, content) {
     const e = document.createElement(tag);
@@ -53,8 +55,9 @@ export function createCardsUI(root, { text, settings, onClose, onOpenChange, spe
     onOpenChange?.(false);
   }
 
-  function open(lv) {
+  function open(lv, custom = {}) {
     level = lv;
+    words = custom || {};
     if (lv?.meta?.subject === '國語') ensureZhuyinFont();
     cards = buildCards(lv, settings);
     subset = null;
@@ -148,7 +151,7 @@ export function createCardsUI(root, { text, settings, onClose, onOpenChange, spe
     const extra = el('div', 'side');
     extra.append(
       button(shuffle ? T.inOrder : T.shuffle, 'btn ghost small', () => { shuffle = !shuffle; newDeck(); }),
-      button(T.leave, 'btn ghost small', leave),
+      button(words.leave || T.leave, 'btn ghost small', leave),
     );
 
     // 英語卡／國語卡：喇叭按鈕放在卡片外面（卡片本身是翻面按鈕）
@@ -185,13 +188,13 @@ export function createCardsUI(root, { text, settings, onClose, onOpenChange, spe
     const box = el('section', 'quiz-card cards-done');
     box.append(el('h3', '', T.doneTitle), el('p', '', fill(T.doneBody, s)));
     if (s.unmarked) box.append(el('p', 'muted', fill(T.doneUnmarked, { n: s.unmarked })));
-    if (!s.again && !s.unmarked) box.append(el('p', 'won', T.doneAllKnown));
+    if (!s.again && !s.unmarked) box.append(el('p', 'won', words.allKnown || T.doneAllKnown));
 
     const actions = el('div', 'actions');
     if (s.again) actions.append(button(fill(T.reviewAgain, { n: s.again }), 'btn', () => { subset = s.againList; newDeck(); }));
     actions.append(
       button(T.restart, 'btn ghost', () => { subset = null; newDeck(); }),
-      button(T.leave, 'btn ghost', leave),
+      button(words.leave || T.leave, 'btn ghost', leave),
     );
     show([bar, box, actions]);
     root.scrollTop = 0;

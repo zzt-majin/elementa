@@ -980,7 +980,18 @@
     "min": "{m} 分鐘",
     "fullTitle": "今天練習夠了",
     "full": "今天這個題型練習夠了，去嘗試其它題型吧！",
-    "fullOk": "好"
+    "fullOk": "好",
+    "rest": {
+      "_說明": "同一關今天寫了 {n} 次還沒熟練，成績畫面的綠框（2026-12-25 家長 ok，config/economy.json 的 repeat.restAfter）。title、body、go：這次有錯；noCards：學習卡還沒打開時；unlocked：錯題都看懂以後那一行；perfect 開頭：這次全對但平均還不到熟練；allKnown：從這裡看完學習卡，全部都會了。",
+      "title": "🌱 今天這一關寫 {n} 次了，先休息一下！",
+      "body": "先看學習卡，明天再寫，會記得更牢喔！",
+      "noCards": "先看看錯的題目，明天再寫，會記得更牢喔！",
+      "go": "📖 看學習卡 →",
+      "unlocked": "🔓 錯題都看完囉，好棒！",
+      "perfectTitle": "👏 這次全對，好棒！",
+      "perfectBody": "明天再寫一次，就更熟了。",
+      "allKnown": "全部都會了！明天再來挑戰這一關。"
+    }
   },
   "mastery": {
     "_說明": "熟練度（2026-12-01）。names、icons 是五個等級的名字和圖示；how 是「熟練度怎麼算？」寫給小孩看的說明，{n} 看最近幾次、{weak}／{good}／{fast} 是幾成、{tu} 時間到幾次、{days} 幾天沒寫降一級、{a}／{b} 多給的歐巴幣。up 開頭的是升級的祝賀和日記，{name} 關卡名稱、{rank} 等級、{m}/{d} 日期。數字在 config/economy.json 的 mastery。",

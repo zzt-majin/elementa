@@ -19,6 +19,8 @@ import { ensureZhuyinFont, appendRubyText, buildZhuyinKeypad, buildPunctBar } fr
 /**
  * root：放測驗畫面的元素（index.html 的 #quiz）。
  * onResult(result, level)：交卷後呼叫，回傳要顯示的額外資訊（例如 { improved, record }）。
+ *   extra.rest（2026-12-25）：{ title, body, go, unlocked, open(backLabel) }，今天寫了好幾次還沒熟練，按鈕上面多一個綠框，「整關再挑戰」放到最後；
+ *   go 有字才有「看學習卡」按鈕，按了關掉成績畫面再呼叫 open。
  * onClose()：按「回到測驗塔」時呼叫。
  * onOpenChange(open)：測驗畫面打開或關上時呼叫（3D 場景可以趁這時暫停）。
  * onQuiet(on)：停在有喇叭的題目（聽寫等）時 on=true，讓背景音樂暫停；換到別題、看成績、離開時 false。
@@ -837,6 +839,7 @@ export function createQuizUI(root, {
       return li;
     };
 
+    const rest = !B && !r.retry ? extra.rest || null : null;
     let againBlocked = false;
     const actions = el('div', 'actions');
     const actionBtns = [];
@@ -881,8 +884,19 @@ export function createQuizUI(root, {
       actions.append(backBtn);
       actionBtns.push(backBtn);
     } else {
-      actions.append(againBtn, backBtn);
+      // 今天寫了好幾次還沒熟練：「整關再挑戰」放到最後（還是可以按）
+      actions.append(...(rest ? [backBtn, againBtn] : [againBtn, backBtn]));
       actionBtns.push(againBtn, backBtn);
+    }
+    let restEl = null;
+    if (rest) {
+      restEl = el('div', 'rest-tip');
+      restEl.append(el('strong', '', rest.title), el('p', '', rest.body));
+      if (rest.go) {
+        const goBtn = button(rest.go, 'btn', () => { const back = backLabel || T.back; hide(); rest.open(back); });
+        restEl.append(goBtn);
+        actionBtns.push(goBtn);
+      }
     }
 
     let footerEl = null;
@@ -922,10 +936,12 @@ export function createQuizUI(root, {
         lockHintEl = el('p', 'review-lock-hint', '');
         footerEl.append(lockHintEl);
       }
+      if (restEl) footerEl.append(restEl);
       footerEl.append(actions);
       nodes.push(footerEl);
     } else {
       // 全對：沒有門檻，行動按鈕直接放在分數卡下方
+      if (restEl) nodes.push(restEl);
       nodes.push(actions);
       const list = el('ol', 'review');
       correctList.forEach((entry) => list.append(buildItem(entry, { isWrong: false })));
@@ -963,7 +979,7 @@ export function createQuizUI(root, {
 
       if (lockHintEl) {
         lockHintEl.textContent = prog.unlocked
-          ? (T.reviewUnlocked || '')
+          ? (rest?.unlocked || T.reviewUnlocked || '')
           : fill(T.reviewLocked || '', { n: prog.remaining });
         lockHintEl.classList.toggle('unlocked', prog.unlocked);
       }

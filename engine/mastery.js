@@ -96,6 +96,16 @@ export function masterGoal(list, { now = Date.now(), rules, limitOf, limit } = {
   return { sec: Math.ceil(Math.round(limit * R.masterTime * 1000) / 1000), left: R.recent - ok };
 }
 
+/**
+ * 同一關今天寫了好幾次還沒熟練：成績畫面建議先看學習卡、明天再寫（2026-12-25，只是建議，不會擋）。
+ * today：今天寫了幾次（含這一次）；after：寫滿幾次才提醒（0 = 不提醒）；rank：寫完以後的等級；perfect：這次全對
+ * 回傳 ''（不用提醒）、'cards'（先看學習卡）、'perfect'（這次全對，明天再寫一次）
+ */
+export function restKind({ today = 0, after = 0, rank = 'none', perfect = false } = {}) {
+  if (!(after > 0) || today < after || rankIndex(rank) >= rankIndex('good')) return '';
+  return perfect ? 'perfect' : 'cards';
+}
+
 /** 這個等級寫「不熟」或「該複習了」：做這一關會多給歐巴幣 */
 export const needsBonus = (m) => !!m && (m.rank === 'weak' || m.stale);
 

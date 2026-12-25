@@ -100,7 +100,7 @@ import { createRaceUI } from '../games/quiz-race/race-ui.js';
 import { fetchRetry } from '../engine/fetch-retry.js';
 import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry, exploreStatus, raceLowAccuracy, focusSubjects, exploreOrder, battleAllKnown } from '../engine/economy.js';
 import { localDate } from '../engine/lunar.js';
-import { masteryOf, masterGoal, everGood, masteryUps, recommend, sortTowerLevels, towerSections, needsBonus, subjectProgress } from '../engine/mastery.js';
+import { masteryOf, masterGoal, restKind, everGood, masteryUps, recommend, sortTowerLevels, towerSections, needsBonus, subjectProgress } from '../engine/mastery.js';
 import { createParentPin, createPendingStore } from '../engine/chinese.js';
 import { ensureZhuyinFont } from './zhuyin.js';
 import {
@@ -753,7 +753,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const retryAlreadyGot = !!(result.retry && result.perfect && !baseReward && econ.retryPerfectDaily > 0 && Date.now() >= econ.retryBonusFrom);
       const rewardText = testMode ? [baseReward, TM().noRecord || '（測試模式：不記錄成績與收支）'].filter(Boolean).join(' ') : baseReward;
       try { hooks.onResult?.(summary, info); } catch (err) { console.error(err); }
-      return { ...info, rewardText, retryAlreadyGot };
+      return { ...info, rewardText, retryAlreadyGot, rest: result.retry ? null : restView(level, result) };
     },
     onClose() {
       if (lastBuilding) openBuilding(lastBuilding.code, lastBuilding.kind, lastBuilding.visit);
@@ -3553,6 +3553,24 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const sec = Math.round(base * 60 * info.rate);
     const tag = fill(RT().tag, { n: info.nth, t: limitText(sec), off: rateName(info.rate) });
     return { level: { ...l, meta: { ...l.meta, baseMinutes: base, minutes: sec / 60, tryText: tag, goalText: goalText(l, sec) } }, info };
+  }
+  /** 今天寫了好幾次還沒熟練：成績畫面的綠框（2026-12-25；規則 engine/mastery.js 的 restKind，文字 text.json 的 repeat.rest） */
+  function restView(l, result) {
+    const T = RT().rest;
+    if (!T || !kid || testMode || l.meta.mix) return null;
+    const today = runInfo(l.meta.id).today;
+    const src = levels.find((x) => x.meta.id === l.meta.id) || l;
+    const kind = restKind({ today, after: econ.repeat.restAfter, rank: mOf(src, entriesByLevel()).rank, perfect: result.perfect });
+    if (!kind) return null;
+    if (kind === 'perfect') return { title: T.perfectTitle, body: T.perfectBody };
+    const canCards = !!cardsUI && cardState(src, progress.get(src.meta.kid, src.meta.id), cardRule(src.meta.subject).rule).open;
+    return {
+      title: fill(T.title, { n: today }),
+      body: canCards ? T.body : T.noCards,
+      go: canCards ? T.go : '',
+      unlocked: T.unlocked,
+      open: (leave) => cardsUI.open(safeFresh(src) || src, { leave, allKnown: T.allKnown }),
+    };
   }
   /** 今天這一關寫滿了：跳提醒，回傳 true */
   function blockedToday(id) {

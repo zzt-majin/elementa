@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { economyRules, computeWallet, repeatInfo, previewEarn, isMixId } from '../engine/economy.js';
-import { masteryRules, masteryOf, recommend, sortTowerLevels, masteryUps, masterGoal, needsBonus, MASTERY_DEFAULTS, rankIndex, subjectProgress } from '../engine/mastery.js';
+import { masteryRules, masteryOf, recommend, sortTowerLevels, masteryUps, masterGoal, restKind, needsBonus, MASTERY_DEFAULTS, rankIndex, subjectProgress } from '../engine/mastery.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -22,7 +22,7 @@ const evs = (history) => computeWallet({ history, rules }).events.map((x) => x.c
 
 test('config：新規則時間、一天 5 次、9 折、第 50 次起 8 折、熟練度數字', () => {
   assert.equal(rules.repeatFrom, Date.parse('2026-12-01T00:00:00+08:00'));
-  assert.deepEqual(rules.repeat, { dailyMax: 5, rate: 0.9, lateRate: 0.8, lateFrom: 50 });
+  assert.deepEqual(rules.repeat, { dailyMax: 5, restAfter: 2, rate: 0.9, lateRate: 0.8, lateFrom: 50 });
   assert.equal(rules.mastery.recent, 3);
   assert.equal(rules.mastery.bonus, 10);
   assert.equal(rules.mastery.perfectBonus, 10);
@@ -230,6 +230,22 @@ test('各科學習進度（2026-12-10 每日登入視窗）', () => {
   assert.equal(p.total, 6);
   assert.equal(p.good, 2);
   assert.deepEqual(subjectProgress(null, null), { rows: [], total: 0, good: 0 });
+});
+
+test('今天寫 2 次還沒熟練：建議先看學習卡、明天再寫（2026-12-25）', () => {
+  const after = rules.repeat.restAfter;
+  assert.equal(restKind({ today: 1, after, rank: 'weak' }), '', '第 1 次不提醒');
+  assert.equal(restKind({ today: 2, after, rank: 'weak' }), 'cards');
+  assert.equal(restKind({ today: 4, after, rank: 'learning' }), 'cards', '第 3、4 次也提醒');
+  assert.equal(restKind({ today: 2, after, rank: 'learning', perfect: true }), 'perfect', '這次全對但平均還不到熟練');
+  assert.equal(restKind({ today: 2, after, rank: 'good', perfect: true }), '', '熟練了不提醒');
+  assert.equal(restKind({ today: 3, after, rank: 'master', perfect: true }), '');
+  assert.equal(restKind({ today: 5, after: 0, rank: 'weak' }), '', '0 = 不提醒');
+  assert.equal(restKind(), '');
+  assert.equal(economyRules({}).repeat.restAfter, 0, '沒寫就不提醒');
+  const T = JSON.parse(readFileSync(new URL('../config/text.json', import.meta.url), 'utf8')).repeat.rest;
+  for (const k of ['title', 'body', 'noCards', 'go', 'perfectTitle', 'perfectBody', 'allKnown']) assert.ok(T[k], '文字 ' + k);
+  assert.ok(T.title.includes('{n}'));
 });
 
 console.log(passed + ' 項通過' + (process.exitCode ? '，有失敗' : ''));

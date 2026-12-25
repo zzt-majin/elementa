@@ -178,6 +178,12 @@
 .result-footer { display: flex; flex-direction: column; gap: 12px; }
 .result-footer.locked { background: #faf6f9; }
 .result-footer .actions .btn:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.35); }
+/* 今天寫了好幾次還沒熟練：先看學習卡、明天再寫（2026-12-25） */
+.rest-tip { padding: 14px 16px; border-radius: 16px; background: #f2f9ec; border: 2px solid #7bb661; color: #2f4d1f; }
+.rest-tip strong { display: block; margin-bottom: 4px; font-size: 19px; line-height: 1.5; }
+.rest-tip p { margin: 0; font-size: 17px; line-height: 1.6; }
+.rest-tip .btn { width: 100%; min-height: 52px; margin-top: 12px; font-size: 18px; background: #43a87a; box-shadow: 0 3px 0 #2c7a55; }
+.result-footer .rest-tip .btn:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.35); }
 .review-lock-hint { margin: 0; padding: 10px 14px; border-radius: 12px; background: #fff3f5; color: #a3182e; font-size: 15px; font-weight: 700; line-height: 1.5; }
 .review-lock-hint.unlocked { background: #e8f9ef; color: #156d45; }
 .retry-main { font-weight: 700; }

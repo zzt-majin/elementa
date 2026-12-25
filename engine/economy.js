@@ -65,7 +65,7 @@ export const DEFAULTS = {
   gemDailyCapPerIsland: 30,
   wrongRates: [1, 0.9, 0.5],
   manyWrong: { done: 2, timeUp: 1, submitEarly: 0 },
-  repeat: { dailyMax: 5, rate: 0.9, lateRate: 0.8, lateFrom: 50 },
+  repeat: { dailyMax: 5, restAfter: 0, rate: 0.9, lateRate: 0.8, lateFrom: 50 },
   explore: { familiarFirstRate: 0.5, familiarFloor: 2, brave: 10, firstClear: 20, taskPerLevel: 20, taskDaily: 2, raceFreeGames: 2, focusSubjects: [] },
   statementMax: 100,
 };
@@ -125,6 +125,7 @@ export function economyRules(raw = {}) {
   const rate = (v, d) => (Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) <= 1 && v !== '' && v !== null ? Number(v) : d);
   rules.repeat = {
     dailyMax: n(rp.dailyMax, 0, 1000, D.repeat.dailyMax), // 0 = 不限
+    restAfter: n(rp.restAfter, 0, 1000, D.repeat.restAfter), // 今天寫滿幾次還沒熟練就建議休息；0 = 不提醒
     rate: rate(rp.rate, D.repeat.rate),
     lateRate: rate(rp.lateRate, D.repeat.lateRate),
     lateFrom: n(rp.lateFrom, 1, 100000, D.repeat.lateFrom),
