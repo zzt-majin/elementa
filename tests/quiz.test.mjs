@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseLevel, loadLevels } from '../engine/levels.js';
 import { materialize } from '../engine/generate.js';
 import {
-  quizSettings, normalizeAnswer, isCorrect, createSession, setAnswer, goTo, blankCount,
+  packDraft, resumeDraft, quizSettings, normalizeAnswer, isCorrect, createSession, setAnswer, goTo, blankCount,
   secondsLeft, grade, wrongIndices, resultSummary, createCountdown, mmss, levelLimitSeconds,
   partitionResultItems, createWrongReview, wrongReviewSecondsLeft, canConfirmWrongItem,
   confirmWrongItem, wrongReviewProgress,
@@ -267,5 +267,25 @@ for (const l of levels) {
     assert.equal(wrongIndices(blank).length, l.questions.length);
   });
 }
+
+test('寫到一半的考卷：重新整理以後接著寫，時間從剩下的秒數繼續', () => {
+  const s = createSession(sample, { now: T0 });
+  setAnswer(s, 1, 0); setAnswer(s, '12', 1); goTo(s, 1);
+  s.tilePicks = { 1: [2, 0] };
+  const d = JSON.parse(JSON.stringify(packDraft(s, T0 + 60000)));
+  const back = resumeDraft(d, sample, { now: T0 + 10 * 60000 });
+  assert.deepEqual([back.answers, back.current, back.order, back.tilePicks], [{ 0: 1, 1: '12' }, 1, s.order, { 1: [2, 0] }]);
+  assert.equal(Math.round((back.deadline - (T0 + 10 * 60000)) / 1000), s.limit - 60, '重新整理那段時間不扣');
+  assert.equal(back.startedAt, T0 + 9 * 60000, '用了幾秒照樣算得對');
+  assert.equal(resumeDraft(d, sample, { now: T0 + 32 * 60000 }), null, '超過 30 分鐘');
+  assert.equal(resumeDraft(d, { ...sample, meta: { ...sample.meta, id: 'other' } }, { now: T0 + 60000 }), null, '不是同一關');
+  assert.equal(resumeDraft({ ...d, order: [0, 99] }, sample, { now: T0 + 60000 }), null, '題目對不上');
+  assert.equal(resumeDraft({ ...d, left: 0 }, sample, { now: T0 + 60000 }), null, '時間已經到了');
+  assert.equal(resumeDraft(d, sample, { now: T0 + 60000, settings: quizSettings({ draftMinutes: 0 }) }), null, '設 0 就不留');
+  for (const x of [null, 'x', {}, { ...d, answers: 5 }]) assert.doesNotThrow(() => resumeDraft(x, sample, { now: T0 + 60000 }));
+  s.finished = true;
+  assert.equal(packDraft(s), null, '交卷了不存');
+  assert.equal(packDraft({ ...createSession(sample), battle: {} }), null, '小怪不存');
+});
 
 console.log(process.exitCode ? '有測試沒通過' : `全部通過（${passed} 項，實際關卡 ${levels.length} 個）`);

@@ -13,6 +13,7 @@ export const QUIZ_DEFAULTS = {
   tickMs: 250,                  // 時鐘多久更新一次
   warnBlankOnSubmit: true,      // 有空白題時，交卷要按兩次
   reviewWrongSeconds: 2,        // 交卷後有錯題時，每張錯題卡先閱讀幾秒才能點「我看懂了」（0 = 不倒數）
+  draftMinutes: 30,             // 寫到一半網頁被重新整理，幾分鐘內可以接著寫（0 = 不留）
   requireWrongReview: true,     // 交卷後有錯題時，是否要求點完全部錯題才解鎖下方按鈕
 };
 
@@ -20,8 +21,8 @@ export function quizSettings(config = {}) {
   const s = { ...QUIZ_DEFAULTS };
   for (const k of Object.keys(QUIZ_DEFAULTS)) {
     const v = config[k];
-    if (k === 'reviewWrongSeconds') {
-      if (v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 60) {
+    if (k === 'reviewWrongSeconds' || k === 'draftMinutes') {
+      if (v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= (k === 'draftMinutes' ? 1440 : 60)) {
         s[k] = Number(v);
       }
       continue;
@@ -210,6 +211,36 @@ export const blankCount = (session) => session.order.filter((i) => !answered(ses
 /** 剩下幾秒（可能有小數，最小 0） */
 export function secondsLeft(session, now = Date.now()) {
   return Math.max(0, (session.deadline - now) / 1000);
+}
+
+/**
+ * 寫到一半的考卷（2026-12-25，手機不小心重新整理也不會白寫）：存成可以放進 localStorage 的樣子。
+ * 只存還剩幾秒，不存幾點截止：重新整理、網頁重開的那段時間不扣。
+ */
+export function packDraft(session, now = Date.now()) {
+  if (!session || session.finished || session.battle) return null;
+  const { levelId, order, answers, current, retry, limit, tilePicks } = session;
+  return { levelId, order, answers, current, retry, limit, ...(tilePicks ? { tilePicks } : {}), left: Math.round(secondsLeft(session, now)), at: now };
+}
+
+/** 存起來的考卷還能不能接著寫；可以就回傳新的 session（從剩下的秒數繼續），太久、壞掉、和題目對不上回傳 null */
+export function resumeDraft(draft, level, { now = Date.now(), settings = QUIZ_DEFAULTS } = {}) {
+  const d = draft;
+  if (!d || typeof d !== 'object' || !Array.isArray(level?.questions) || !level.questions.length || d.levelId !== level.meta?.id) return null;
+  if (!(settings.draftMinutes > 0) || !Number.isFinite(d.at) || d.at > now + 60000 || now - d.at > settings.draftMinutes * 60000) return null;
+  if (!(d.limit > 0) || !(d.left > 0)) return null;
+  const n = level.questions.length;
+  if (!Array.isArray(d.order) || !d.order.length || d.order.some((i) => !Number.isInteger(i) || i < 0 || i >= n)) return null;
+  const answers = {};
+  for (const [k, v] of Object.entries(d.answers && typeof d.answers === 'object' ? d.answers : {})) if (d.order.includes(Number(k)) && (typeof v === 'string' || Number.isInteger(v))) answers[k] = v;
+  const left = Math.min(d.left, d.limit);
+  const deadline = now + left * 1000;
+  return {
+    levelId: d.levelId, order: d.order.slice(), answers,
+    current: Number.isInteger(d.current) && d.current >= 0 && d.current < d.order.length ? d.current : 0,
+    retry: !!d.retry, limit: d.limit, startedAt: deadline - d.limit * 1000, deadline, finished: false,
+    ...(d.tilePicks && typeof d.tilePicks === 'object' ? { tilePicks: d.tilePicks } : {}),
+  };
 }
 
 /** 判分並結束這一場。之後再改答案不會有效果。 */

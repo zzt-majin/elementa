@@ -709,7 +709,7 @@ export function createHud(root, text) {
      * 提醒視窗（蓋在面板上面）：n = { title, tag, body, ok, cancel }。按 ok 呼叫 onOk；按 cancel 或 Esc 只關掉。
      * 例如在姐妹的島上開始測驗前：「你在妹妹的島上，這裡的活動不記成績」
      */
-    showNotice(n, onOk) {
+    showNotice(n, onOk, onNo) {
       root.querySelector('.intro-back')?.remove();
       const back = el('div', 'intro-back');
       const box = el('section', 'intro notice');
@@ -728,9 +728,10 @@ export function createHud(root, text) {
       box.append(row);
       const close = () => back.remove();
       ok.addEventListener('click', () => { close(); onOk?.(); });
-      no.addEventListener('click', close);
+      const nope = () => { close(); onNo?.(); };
+      no.addEventListener('click', nope);
       back.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); nope(); }
         if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === ok && n.cancel ? no : ok).focus(); }
       });
       back.append(box);

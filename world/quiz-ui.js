@@ -7,7 +7,7 @@ import {
   createSession, setAnswer, goTo, answered, blankCount, secondsLeft,
   grade, wrongIndices, createCountdown, mmss, joinTiles, isCorrect,
   partitionResultItems, createWrongReview, wrongReviewSecondsLeft,
-  confirmWrongItem, wrongReviewProgress,
+  confirmWrongItem, wrongReviewProgress, packDraft, resumeDraft,
 } from '../engine/quiz.js';
 import {
   levelNeedsParentCheck, evaluateForReview, finalizeParentReview,
@@ -29,6 +29,7 @@ import { ensureZhuyinFont, appendRubyText, buildZhuyinKeypad, buildPunctBar } fr
  * parentPin / pendingStore / kidOf / onPendingChange：國語造詞造句的家長本機 PIN 驗證與待檢核暫存。
  * remakeRetry(level, wrong)：錯題重練要做的新題目（數學換數字、題庫題選項換位置而且延後，engine/retry.js）；
  *   回傳 null 或不給就照舊（原來的錯題再做一次）。
+ * drafts：寫到一半的考卷存在哪裡（2026-12-25）{ level(level, backLabel), state(draft), clear() }；不給就不存。resume(level, draft, backLabel) 接著寫。
  * 戰鬥模式（錯題小怪，2026-12-07 模組 B）：level.meta.battle 有東西時，不計時、一題一題按「確定」、不能回上一題，
  *   最上面放 battle.head(state) 畫的小怪（state：{ hits: [每一題對不對], last: 'hit' | 'miss' | '', total }），
  *   交卷畫面的標題、印章、按鈕照 onResult 回傳的 extra.battle（{ title, stamp, lines, againLabel, again(), backLabel }），
@@ -36,7 +37,7 @@ import { ensureZhuyinFont, appendRubyText, buildZhuyinKeypad, buildPunctBar } fr
  */
 export function createQuizUI(root, {
   text, settings, onResult, onClose, onOpenChange, onQuiet, refresh, ruleNote, speaker, prepare, remakeRetry,
-  retryBonus, parentPin, pendingStore, kidOf, onPendingChange, useCloudParent, verifyParent,
+  retryBonus, parentPin, pendingStore, kidOf, onPendingChange, useCloudParent, verifyParent, drafts,
 }) {
   const T = text.quiz;
   const ZH = text.chinese || {};
@@ -47,7 +48,8 @@ export function createQuizUI(root, {
   let session = null;
   let countdown = null;
   let reviewTimer = null; // 成績畫面錯題閱讀倒數
-  let confirm = null; // 'submit' | 'restart' | 'leave'：再按一次才會執行
+  let confirm = null; // 'battleBlank'：小怪那一題還沒寫就按確定，寫一行提醒
+  let savedAt = 0; // 上次存「寫到一半的考卷」的時間
   let lastResult = null;
   let backLabel = ''; // 成績畫面「回到…」按鈕的字；從學習屋來的測驗會換成「回到學習屋」
 
@@ -80,6 +82,19 @@ export function createQuizUI(root, {
     root.replaceChildren();
     onOpenChange?.(false);
   }
+  // ---------- 寫到一半的考卷（2026-12-25） ----------
+  const writing = () => !!session && !session.finished && !session.battle && !root.hidden;
+  function saveDraft() {
+    if (!drafts || !writing()) return;
+    savedAt = Date.now();
+    try { drafts.state(packDraft(session, savedAt)); } catch (err) { console.error(err); }
+  }
+  function clearDraft() { try { drafts?.clear(); } catch (err) { console.error(err); } }
+  // 不小心往下拉、按到上一頁：電腦和安卓的瀏覽器會先問一次
+  function guard(e) { if (writing()) { saveDraft(); e.preventDefault(); e.returnValue = ''; } }
+  window.addEventListener('beforeunload', guard);
+  window.addEventListener('pagehide', saveDraft);
+
   function stopClock() { if (countdown) { countdown.stop(); countdown = null; } }
   function stopReviewTimer() { if (reviewTimer !== null) { clearInterval(reviewTimer); reviewTimer = null; } }
 
@@ -101,6 +116,7 @@ export function createQuizUI(root, {
 
     session = createSession(lv, { only, settings });
     confirm = null;
+    savedAt = 0;
     if (lv?.meta?.battle) {
       // 錯題小怪：不計時
       session.battle = { hits: [], last: '', total: session.order.length };
@@ -108,11 +124,33 @@ export function createQuizUI(root, {
       return;
     }
     drawQuiz();
+    try { drafts?.level(level, backLabel); } catch (err) { console.error(err); }
+    saveDraft();
+    runClock();
+  }
+  function runClock() {
     countdown = createCountdown(session, {
       tickMs: settings.tickMs,
-      onTick: updateClock,
+      onTick: (left) => { updateClock(left); if (Date.now() - savedAt > 5000) saveDraft(); },
       onEnd: () => finish(true),
     });
+  }
+  /** 接著寫剛剛寫到一半的考卷；不能接回傳 false */
+  function resume(lv, draft, back = '') {
+    const s = resumeDraft(draft, lv, { settings });
+    if (!s) return false;
+    stopClock();
+    stopReviewTimer();
+    speaker?.stop();
+    backLabel = back || '';
+    level = lv;
+    if (lv.meta.subject === '國語') ensureZhuyinFont();
+    session = s;
+    confirm = null;
+    drawQuiz({ focus: false });
+    saveDraft();
+    runClock();
+    return true;
   }
 
   /** 開場前提醒：這一關需要爸媽輸入驗證碼檢核語意才能領歐巴幣 */
@@ -144,6 +182,7 @@ export function createQuizUI(root, {
   }
 
   function drawQuiz({ focus = true } = {}) {
+    if (savedAt) saveDraft();
     const n = session.order.length;
     const qi = session.order[session.current];
     const q = level.questions[qi];
@@ -161,10 +200,10 @@ export function createQuizUI(root, {
     }
     // 上方右邊：重新開始、離開、交卷，最右邊是計時
     const tools = el('div', 'quiz-tools');
-    if (BT) tools.append(button(BT.text?.leave || T.leave, 'btn ghost small', () => ask('leave', () => { const st = { left: true, hits: [...(session?.battle?.hits || [])] }; hide(); BT.onBack?.(st); })));
+    if (BT) tools.append(button(BT.text?.leave || T.leave, 'btn ghost small', () => ask('leave', BT.text?.leaveWarn, () => { const st = { left: true, hits: [...(session?.battle?.hits || [])] }; hide(); BT.onBack?.(st); })));
     else tools.append(
-      button(T.restart, 'btn ghost small', () => ask('restart', () => start(level, { only: session.retry ? session.order : null, skipNotice: true }))),
-      button(T.leave, 'btn ghost small', () => ask('leave', () => { hide(); onClose?.(); })),
+      button(T.restart, 'btn ghost small', () => ask('restart', T.restartWarn, () => start(level, { only: session.retry ? session.order : null, skipNotice: true }))),
+      button(T.leave, 'btn ghost small', () => ask('leave', T.leaveWarn, () => { clearDraft(); hide(); onClose?.(); })),
       button(T.submit, 'btn submit', trySubmit),
       clockEl,
     );
@@ -237,7 +276,7 @@ export function createQuizUI(root, {
       };
       input.addEventListener('input', () => syncZy(input.value));
       input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); if (BT) battleConfirm(); else if (session.current < n - 1) move(session.current + 1); }
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (BT) battleConfirm(); else if (session.current < n - 1) move(session.current + 1); }
       });
       row.append(label, input);
       card.append(row, buildZhuyinKeypad({
@@ -313,16 +352,13 @@ export function createQuizUI(root, {
         warnBox.replaceChildren();
       });
       input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); if (BT) battleConfirm(); else if (session.current < n - 1) move(session.current + 1); }
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (BT) battleConfirm(); else if (session.current < n - 1) move(session.current + 1); }
       });
       row.append(label, input);
       if (q.unit) row.append(el('span', '', q.unit));
       card.append(row);
     }
 
-    if (confirm === 'submit') warnBox.append(el('p', 'warn', fill(T.blankWarn, { n: blankCount(session) })));
-    if (confirm === 'restart') warnBox.append(el('p', 'warn', T.restartWarn));
-    if (confirm === 'leave') warnBox.append(el('p', 'warn', BT?.text?.leaveWarn || T.leaveWarn));
     if (confirm === 'battleBlank') warnBox.append(el('p', 'warn', BT?.text?.needAnswer || ''));
 
     const nav = el('div', 'quiz-nav');
@@ -408,10 +444,34 @@ export function createQuizUI(root, {
     drawQuiz();
   }
 
-  function ask(kind, run) {
-    if (confirm === kind) { confirm = null; run(); return; }
-    confirm = kind;
-    drawQuiz({ focus: false });
+  /**
+   * 交卷、重新開始、離開都先問一次（2026-12-25 小孩反映手機會誤按）：卡片在畫面中間，不會和剛按的按鈕疊在一起；
+   * 剛跳出來的半秒按了沒有用，連點兩下也不會直接交卷。時間照樣走，時間到卡片會跟著收掉。
+   */
+  function ask(kind, body, run) {
+    root.querySelector('.quiz-ask')?.remove();
+    const A = T.ask || {};
+    const from = document.activeElement;
+    const back = el('div', 'quiz-ask');
+    const box = el('section', 'quiz-ask-card');
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', A[kind + 'Title'] || '');
+    const openedAt = Date.now();
+    const close = () => { back.remove(); if (from?.isConnected) from.focus({ preventScroll: true }); };
+    const guarded = (fn) => () => { if (Date.now() - openedAt >= 500) fn(); };
+    const keep = button(A.keep || '', 'btn quiz-ask-keep', guarded(close));
+    const go = button(A[kind + 'Go'] || '', 'btn ghost quiz-ask-go', guarded(() => { back.remove(); run(); }));
+    const row = el('div', 'quiz-ask-row');
+    row.append(keep, go);
+    box.append(el('h3', '', A[kind + 'Title'] || ''), el('p', '', body || ''), row);
+    back.append(box);
+    back.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+      if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === keep ? go : keep).focus(); }
+    });
+    root.append(back);
+    keep.focus({ preventScroll: true });
   }
 
   /** 錯題小怪：這一題按「確定」→ 馬上知道對不對，換下一題；最後一題按了就交卷 */
@@ -433,17 +493,16 @@ export function createQuizUI(root, {
   }
 
   function trySubmit() {
-    if (settings.warnBlankOnSubmit && blankCount(session) > 0 && confirm !== 'submit') {
-      confirm = 'submit';
-      drawQuiz({ focus: false });
-      return;
-    }
-    finish(false);
+    if (!session || session.finished) return;
+    const n = blankCount(session);
+    if (n > 0 && !settings.warnBlankOnSubmit) { finish(false); return; }
+    ask('submit', n > 0 ? fill(T.blankWarn, { n }) : fill(T.doneWarn, { n: session.order.length }), () => finish(false));
   }
 
   function finish(timeUp) {
     if (!session || session.finished) return;
     stopClock();
+    clearDraft();
     // 含有需爸媽檢核題目的關卡：先由系統自動檢查結構／標點／常用詞，再進入家長 PIN 檢核畫面
     if (levelNeedsParentCheck(level)) {
       session.finished = true;
@@ -558,8 +617,8 @@ export function createQuizUI(root, {
           drawParentReview(lv, review, { pendingId, unlocked: true, decisions });
         }
       };
-      p1.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (p2) p2.focus(); else submitPin(); } });
-      p2?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitPin(); } });
+      p1.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (p2) p2.focus(); else submitPin(); } });
+      p2?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submitPin(); } });
       form.append(button(
         busy ? (ZH.cloudPinBusy || '驗證中…') : firstTime ? (ZH.pinSetupBtn || '設定 PIN 並解鎖') : (ZH.pinUnlockBtn || '解鎖批改'),
         'btn',
@@ -942,10 +1001,11 @@ export function createQuizUI(root, {
   }
 
   // 平板切回前景時馬上檢查一次時間，不用等下一次更新
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && countdown) countdown.check(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveDraft(); else if (countdown) countdown.check(); });
 
   return {
     start,
+    resume,
     openPendingReview,
     close: hide,
     get open() { return !root.hidden; },

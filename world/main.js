@@ -2,7 +2,7 @@
 // 把設定、關卡、測驗引擎和 3D 場景接在一起。index.html 只呼叫 startWorld()。
 import * as THREE from 'three';
 import { loadLevels, kidsIn, levelsFor, timeLimitMinutes } from '../engine/levels.js';
-import { quizSettings, resultSummary, mmss } from '../engine/quiz.js';
+import { quizSettings, resultSummary, mmss, resumeDraft } from '../engine/quiz.js';
 import { createProgress, localStorageStorage } from '../engine/progress.js';
 import { createScene } from './scene.js';
 import { createCameraRig } from './camera.js';
@@ -697,12 +697,27 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     boardUI.open();
     return true;
   }
+  var draftKid = ''; // 現在這份考卷存在哪個小孩底下
+  function dropDraft(who) { store.set('quizLevel.' + who, ''); store.set('quizDraft.' + who, ''); }
+  function readDraft(who) {
+    try {
+      const l = JSON.parse(store.get('quizLevel.' + who) || 'null');
+      const d = JSON.parse(store.get('quizDraft.' + who) || 'null');
+      return l && d && resumeDraft(d, l.level, { settings }) ? { level: l.level, back: l.back, d } : null;
+    } catch { return null; }
+  }
   const quiz = createQuizUI(quizRoot, {
     text,
     settings,
     parentPin,
     pendingStore: pendingReviews,
     kidOf: () => kid,
+    // 寫到一半的考卷（2026-12-25）：題目存一次，答案和剩下時間一直更新；在姐妹的島上、測試模式不存
+    drafts: {
+      level: (l, back) => { draftKid = !visitActivity && !testMode ? kid : ''; if (draftKid) store.set('quizLevel.' + draftKid, JSON.stringify({ level: l, back })); },
+      state: (d) => { if (draftKid && d) store.set('quizDraft.' + draftKid, JSON.stringify(d)); },
+      clear: () => { if (draftKid) dropDraft(draftKid); },
+    },
     onPendingChange: () => { if (lastBuilding) openBuilding(lastBuilding.code, lastBuilding.kind, lastBuilding.visit); },
     useCloudParent: () => !!hooks.cloudEnabled?.(),
     verifyParent: (pw) => (hooks.verifyParent ? hooks.verifyParent(pw) : Promise.resolve({ ok: false, error: 'off' })),
@@ -2346,10 +2361,29 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const list = allMilestones().filter((m) => m.day !== today || done.has(m.id)).map((m) => ({ id: m.id, day: m.day, line: m.line }));
     calendar.setDiary(fill(CT().diaryTitle, { kid }), list, fresh);
   }
+  const draftSeen = new Set(); // 這次打開網站已經問過的小孩
+  function checkDraft() {
+    if (draftSeen.has(kid) || quiz?.open || hud.isOpen()) return false;
+    const who = kid;
+    draftSeen.add(who);
+    const got = readDraft(who);
+    if (!got) return false;
+    const T = text.quiz.draft || {};
+    const done = Object.values(got.d.answers || {}).filter((v) => v !== '').length;
+    hud.showNotice({ title: T.title, tag: '', body: fill(T.body, { name: got.level.meta.name, done, total: got.d.order.length, t: mmss(got.d.left) }), ok: T.ok, cancel: T.cancel }, () => {
+      const again = kid === who && readDraft(who);
+      if (!again) return;
+      visitActivity = false;
+      draftKid = who;
+      quiz.resume(again.level, again.d, again.back);
+    }, () => { dropDraft(who); setTimeout(checkCelebrate, 400); });
+    return true;
+  }
   /** 有還沒祝賀的里程碑就跳出來（一次一個，按了再跳下一個） */
   function checkCelebrate() {
     if (testMode) return;
     if (!started || !kid || paused || growing || costumeCard || calendar.isOpen() || playMode?.active() || rpsUI.isOpen()) return; // 玩到一半不跳，玩完再跳（猜拳也是）
+    if (checkDraft()) return; // 考卷寫到一半網頁被重新整理：最先問要不要接著寫（2026-12-25）
     if (checkSanta()) return; // 聖誕老人打招呼（2026-12-24，只有活動那兩天）
     if (checkExam()) return; // 期末考倒數最先（2026-12-14）
     if (checkNews()) return; // 再來版本更新公告
