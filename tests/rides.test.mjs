@@ -82,4 +82,9 @@ ok(['Up', 'Open', 'Sit', 'Go', 'Here', 'Done'].every((k) => T.playRide['gondola'
 ok(['Up', 'Helmet', 'Peek', 'Aim', 'Ready', 'Boom', 'Fly', 'Bounce', 'Land', 'Ten', 'Done'].every((k) => T.playRide['cannon' + k]) && T.playRide.cannonCams.length === 3, '大砲的文字都有');
 ok(['Up', 'On', 'Beam', 'Fly', 'Here', 'Spin', 'Done'].every((k) => T.playRide['portal' + k]) && T.playRide.portalCams.length === 3, '傳送門的文字都有');
 
+// ---- 摩天輪、旋轉木馬不能用 ride 這個名字（2026-12-25：被當成纜車，畫面整個停住） ----
+const pm = readFileSync(new URL('../world/play-mode.js', import.meta.url), 'utf8');
+const park = pm.slice(pm.indexOf('function refreshParkRideButtons'), pm.indexOf('坐在書桌看書（2026-12-23 家長 ok；小木屋房間裡'));
+ok(park.length > 1000 && park.includes('park: ride') && !/\bst\.ride\b|state\.ride\b|^\s+ride,$/m.test(park), '遊樂園的設施記在 park，不是 ride');
+
 console.log(`rides: ${pass} 項通過`);

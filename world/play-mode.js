@@ -496,9 +496,9 @@ export function createPlayMode(ctx) {
     const st = state;
     if (!st || (st.kind !== 'carousel' && st.kind !== 'ferris')) return;
     const G = GWT();
-    const fast = (st.ride.speedMult?.() || 1) > 1.3;
+    const fast = (st.park.speedMult?.() || 1) > 1.3;
     const speedBtn = [fast ? (G.rideSlow || '🌸 切回悠閒速度') : (G.rideFast || '⚡ 切換輕快速度'), 'go', () => {
-      st.ride.setSpeed(fast ? 1 : 2.15);
+      st.park.setSpeed(fast ? 1 : 2.15);
       refreshParkRideButtons();
     }];
     const list = [];
@@ -512,7 +512,7 @@ export function createPlayMode(ctx) {
       list.push(
         [st.closeView ? (G.rideCarouselNormal || '🌸 切回一般視角') : (G.rideCarouselClose || '✨ 近距離欣賞'), 'ghost', () => {
           st.closeView = !st.closeView;
-          ctx.parkCarouselClose?.(st.closeView, st.ride);
+          ctx.parkCarouselClose?.(st.closeView, st.park);
           refreshParkRideButtons();
         }],
         [G.rideNextHorse || '🐴 換一匹小馬', 'ghost', () => {
@@ -533,7 +533,7 @@ export function createPlayMode(ctx) {
     const exitPos = door ? { ...spot(door), heading: door.face ?? 0 } : info.exit;
     state = {
       kind,
-      ride,
+      park: ride, // 不能叫 ride：有 ride 的會被當成橋旁邊的設施（纜車、大砲、傳送門），畫面會整個停住（2026-12-25 修正）
       seatIdx,
       wide: false,
       closeView: kind === 'carousel',
@@ -559,7 +559,7 @@ export function createPlayMode(ctx) {
     const st = state;
     if (!st || (st.kind !== 'carousel' && st.kind !== 'ferris')) return;
     st.waveT += dt;
-    const seat = st.ride.getSeatWorld(st.seatIdx);
+    const seat = st.park.getSeatWorld(st.seatIdx);
     const g = P().group;
     g.position.set(seat.x, seat.y, seat.z);
     g.rotation.y = seat.heading;
@@ -728,7 +728,7 @@ export function createPlayMode(ctx) {
       if (p?.elbowR) p.elbowR.rotation.z = 0;
     }
     if (st.kind === 'carousel' || st.kind === 'ferris') {
-      st.ride?.setSpeed?.(1);
+      st.park?.setSpeed?.(1);
       ctx.parkPanoramic?.(false);
       ctx.parkCarouselClose?.(false);
       const p = P().parts;
@@ -994,7 +994,7 @@ export function createPlayMode(ctx) {
       if (state.kind === 'swing') return { ...base, amp: state.s.amp, angle: swingAngle(state.s), top: state.s.top, best: state.best, ring: ring.visible, cycle: state.s.cycle };
       if (state.kind === 'slide') return { ...base, n: state.n, wait: state.wait || 0, camYaw: state.cam?.yaw ?? null, face: state.info.rect.a || 0 };
       if (state.kind === 'read') return { ...base, cam: state.camView, page: state.s?.page || 0, flip: !!state.s?.flip, hold: state.hold };
-      if (state.kind === 'carousel' || state.kind === 'ferris') return { ...base, seatIdx: state.seatIdx, wide: !!state.wide, speed: state.ride?.speedMult?.() || 1 };
+      if (state.kind === 'carousel' || state.kind === 'ferris') return { ...base, seatIdx: state.seatIdx, wide: !!state.wide, speed: state.park?.speedMult?.() || 1 };
       if (state.fun) return { ...base, furn: state.fun, act: state.act || '', cam: state.camView, t: state.t, k: state.k ?? state.u };
       if (state.ride) return { ...base, cam: state.camView, sit: state.sit, link: state.z.link.k?.() };
       return { ...base, hang: !!state.hang, len: state.z.len, to: state.z.toName, camYaw: state.cam?.yaw ?? null };

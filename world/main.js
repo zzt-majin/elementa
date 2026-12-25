@@ -5583,7 +5583,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       skyBirds.update(t);
     }
     stepGrowing(dt);
-    playMode?.update(dt, t);
+    stepPlay(dt, t);
     vendLift = vendFx.update(dt, { playing: !!playMode?.active() });
     // 滑板：比走路快 skR.times 倍，喝草莓飲料時照快的（vendFx 每一格會先設好 boost）
     rideActive = riding() && !playMode?.active();
@@ -5671,6 +5671,13 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     }
   }
 
+  /** 玩設施這一格出錯時：不要讓整個畫面停住，小公主回到地上（2026-12-25） */
+  function stepPlay(dt, t) {
+    try { playMode?.update(dt, t); } catch (err) {
+      console.error(err);
+      try { playMode.abort(); } catch (e2) { console.error(e2); }
+    }
+  }
   /** 每一格：小公主走路、動畫、門口按鈕 */
   function stepPrincess(dt) {
     princessModel.showProp?.(!playMode?.active() && !craft?.active() && !rpsUI.isOpen() && !vendFx.drinking()); // 特殊服裝手上的小道具：玩設施時收起來
