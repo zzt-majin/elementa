@@ -1956,7 +1956,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     hud.flash(id ? fill(SL().costumeDone, { name: it.name }) : SL().costumeOffDone || '', 5000);
     return true;
   }
-  let costumeCard = null;
+  let costumeCard = null; // 特殊服裝的大卡片；要用 costumeOpen() 問，卡片被別的畫面收掉時才不會以為還開著（2026-12-26）
+  const costumeOpen = () => !!costumeCard?.isConnected;
   /** 禮物開到特殊服裝：跳出大卡片，可以馬上穿上 */
   function showCostumeCard(it) {
     const T = text.santa || {};
@@ -2385,7 +2386,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 有還沒祝賀的里程碑就跳出來（一次一個，按了再跳下一個） */
   function checkCelebrate() {
     if (testMode) return;
-    if (!started || !kid || paused || growing || costumeCard || calendar.isOpen() || playMode?.active() || rpsUI.isOpen()) return; // 玩到一半不跳，玩完再跳（猜拳也是）
+    if (!started || !kid || paused || growing || costumeOpen() || calendar.isOpen() || playMode?.active() || rpsUI.isOpen()) return; // 玩到一半不跳，玩完再跳（猜拳也是）
     if (checkDraft()) return; // 考卷寫到一半網頁被重新整理：最先問要不要接著寫（2026-12-25）
     if (checkSanta()) return; // 聖誕老人打招呼（2026-12-24，只有活動那兩天）
     if (checkExam()) return; // 期末考倒數最先（2026-12-14）
@@ -3998,7 +3999,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     let left = 600;
     const tick = () => {
       left -= 1;
-      if (left <= 0 || kid !== who || hud.isOpen()) return;
+      if (left <= 0 || kid !== who || (hud.isOpen() && !hud.introOpen())) return; // 跳出來的卡片也算 isOpen，要等它關掉，不能放棄（2026-12-26）
       clear = calendar.isOpen() || document.querySelector('.cal-dialog, .intro-back, .pet-gift') ? 0 : clear + 1;
       if (clear >= 3) go(); else setTimeout(tick, 300); // 一張關掉到下一張跳出來中間有空檔，連續三次都沒有才算
     };
@@ -4774,9 +4775,13 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function stepSanta(dt, t) {
     if (!santa) return;
     if (t - santaLook > 0.5 || t < santaLook) { santaLook = t; santaTick(); }
+    if (area && mode === 'walk' && !paused && !playMode?.active() && !craft?.active() && !offIsland() && !diving()) {
+      const at = santa.push(walker); // 不能走進禮物裡
+      if (at) { const q = resolveWalk(at, area, Number(av.body) || 0.35); walker.place(q); }
+    }
     const y = area ? surfaceAt(walker, area, area.top).y : 0.9;
     const me = { x: walker.x, y, z: walker.z };
-    santa.update(dt, t, me, started && mode === 'walk' && !paused && !costumeCard && !hud.isOpen() && !diving() && !playMode?.active() && !craft?.active() && !onVisit && !calendar.isOpen());
+    santa.update(dt, t, me, started && mode === 'walk' && !paused && !costumeOpen() && !hud.isOpen() && !diving() && !playMode?.active() && !craft?.active() && !onVisit && !calendar.isOpen());
     if (mode === 'walk' && !playMode?.active() && !craft?.active() && !offIsland()) santa.camera(dt, walker.moving > 0.2);
   }
 
@@ -5798,7 +5803,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       if (door) { door = null; hud.setEnter(null); }
       return;
     }
-    const free = mode === 'walk' && !hud.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !growing && !harvesting && !craft?.active() && !roomMode?.active() && !rpsUI.isOpen() && !play.locked && !vendFx.drinking() && !santa?.greeting() && !costumeCard; // 放家具時門口按鈕也藏起來（2026-12-16）；喝飲料時（2026-12-05）、女神猜拳、金飛盤特寫時也不能走； 蓋橋動畫、砍樹、蓋建築、調整位置、看留言板、造型室時先不能走
+    const free = mode === 'walk' && !hud.isOpen() && !boardUI?.isOpen() && !salonUI?.isOpen && !growing && !harvesting && !craft?.active() && !roomMode?.active() && !rpsUI.isOpen() && !play.locked && !vendFx.drinking() && !santa?.greeting() && !costumeOpen(); // 放家具時門口按鈕也藏起來（2026-12-16）；喝飲料時（2026-12-05）、女神猜拳、金飛盤特寫時也不能走； 蓋橋動畫、砍樹、蓋建築、調整位置、看留言板、造型室時先不能走
     if (area) {
       const ax = controls.axis();
       // 第一人稱：上下鍵前進後退、左右鍵轉身；看哪裡就面向哪裡（往後退不轉身）

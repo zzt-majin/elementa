@@ -10,8 +10,8 @@
     "wide": 34, "deep": 24, "lapSec": 30, "low": 1, "high": 4, "scale": 2.1
   },
   "gift": {
-    "_說明": "每一關新熟練發 count 個；第一次升到精通再發 masterCount 個（0 = 不發）；spread 是 10 個禮物在幾秒到幾秒之間陸續放出來；near 離小公主幾公尺到幾公尺；min～most 是歐巴幣或寶石的數量；gemShare 開到寶石的機會；costumeShare 每個禮物開到特殊服裝的機會（config/salon.json 的 costumes，不重複，全部都有了就不會再開到）；touch 走到多近就打開；fallFrom 從多高掉下來、fallSpeed 每秒掉幾公尺；gap 禮物之間至少離多遠。",
-    "count": 10, "masterCount": 5, "spread": [5, 10], "near": [4, 16], "min": 5, "most": 15, "gemShare": 0.5, "costumeShare": 0.3, "touch": 1.5, "fallFrom": 26, "fallSpeed": 5, "gap": 2.4
+    "_說明": "每一關新熟練發 count 個；第一次升到精通再發 masterCount 個（0 = 不發）；spread 是 10 個禮物在幾秒到幾秒之間陸續放出來；near 離小公主幾公尺到幾公尺；min～most 是歐巴幣或寶石的數量；gemShare 開到寶石的機會；costumeShare 每個禮物開到特殊服裝的機會（config/salon.json 的 costumes，不重複，全部都有了就不會再開到）；touch 走到多近就打開；body 禮物是實心的，最近只能站到幾公尺（要比 touch 小）；catch 離地幾公尺以下就可以接住；fallFrom 從多高掉下來、fallSpeed 每秒掉幾公尺；gap 禮物之間至少離多遠。",
+    "count": 10, "masterCount": 5, "spread": [5, 10], "near": [4, 16], "min": 5, "most": 15, "gemShare": 0.5, "costumeShare": 0.3, "touch": 1.5, "body": 1.1, "catch": 2.2, "fallFrom": 26, "fallSpeed": 5, "gap": 2.4
   },
   "extra": [
     { "id": "1224a", "kid": "妹妹", "count": 1, "at": "2026-12-24T22:37:00+08:00", "note": "家長不小心幫忙打開 1 個，補回來" }

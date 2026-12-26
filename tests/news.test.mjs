@@ -93,5 +93,11 @@ const star = parseUpdates('## 2026-12-16 星號\n- 🏠 **蓋小木屋**：要 *
 ok(star[0]?.items[0]?.head === '🏠 蓋小木屋' && star[0].items[0].text === '要 熟練 喔', '公告的 ** 會拿掉');
 ok(list.every((v) => v.items.every((i) => !(i.head + i.text).includes('**'))), 'updates.md 每一項都沒有 **');
 
+// 活動公告的「到期」（2026-12-26 家長：過了 12/25 還會跳聖誕節的公告）
+const xm = parseUpdates('## 2026-12-25 聖誕\n到期：2026-12-25\n- 🎅 來了：發禮物\n');
+ok(xm[0].until === '2026-12-25' && xm[0].items.length === 1, '讀到「到期」，不會變成公告的一項');
+ok(newsToShow({ list: xm, today: '2026-12-25', rules }).show && !newsToShow({ list: xm, today: '2026-12-26', rules }).show, '到期那天還會跳，隔天就不跳');
+ok(list.filter((v) => v.until).length === 4 && list.filter((v) => v.until).every((v) => /聖誕|禮物/.test(v.title)), '真的公告檔：聖誕節的 4 則有寫到期');
+
 console.log(fail.length ? '失敗：\n- ' + fail.join('\n- ') : '', '\n通過 ' + pass + ' 項，失敗 ' + fail.length + ' 項');
 if (fail.length) process.exit(1);

@@ -3,7 +3,7 @@
 //   天上繞 8 字、登入時正對鏡頭打招呼（含「怎樣算熟練？」）、發 10 個禮物、走過去打開、抬頭看天空的鏡頭、上面的小標籤。
 // 什麼時候在、發幾個、開到什麼都在 engine/santa.js；模型在 world/santa3d.js；數字在 config/santa.json。
 import * as THREE from 'three';
-import { flyAt, dropTimes } from '../engine/santa.js';
+import { flyAt, dropTimes, keepOut } from '../engine/santa.js';
 import { makeTeam, giftModel } from './santa3d.js';
 
 const fill = (s, v) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
@@ -25,6 +25,7 @@ export function createSanta(h) {
   let drop = null; // 正在發：{ list, t, done }
   let lookLeft = 0;
   let lookK = 0;
+  let backEl = null; // 打招呼、「如何得到禮物」的卡片；被別的畫面收掉時要知道（2026-12-26）
   let asking = false; // 看聖誕老人的時候，打開「如何得到禮物」
   let stay = 0; // 禮物都放出來以後，聖誕老人再飛一下
   const c = { x: 0, z: 0, set: false };
@@ -191,6 +192,7 @@ export function createSanta(h) {
     const c = card(' reading');
     showHow(c, () => { c.back.remove(); asking = false; });
     h.root.append(c.back);
+    backEl = c.back;
   }
 
   /** 登入時正對鏡頭打招呼 */
@@ -210,6 +212,7 @@ export function createSanta(h) {
     };
     page(T.helloTitle || '', [el('p', 'intro-lead', fill(T.helloBody, h.ruleVals))], [btn('btn ghost santa-how', T.how || '', rules), btn('btn intro-ok', T.ok || '', close)]);
     h.root.append(back);
+    backEl = back;
   }
 
   function sparkle(dt, p) {
@@ -261,6 +264,10 @@ export function createSanta(h) {
   /** 一格。me 是小公主的位置；free 是可以撿禮物（在走路、沒有打開別的畫面） */
   function update(dt, t, me, free) {
     group.visible = !hidden;
+    if ((hello || asking) && !backEl?.isConnected) { // 卡片被別的畫面收掉：不要一直停在打招呼
+      if (hello) { document.body.classList.remove('santa-hello'); hello = null; team?.setPose('fly'); }
+      asking = false;
+    }
     if (stay > 0) stay -= dt;
     const show = !hidden && (here || !!hello || !!drop || stay > 0);
     if (show) ensure();
@@ -271,6 +278,7 @@ export function createSanta(h) {
       drop.t += dt;
       if (drop.t > drop.end) { drop = null; stay = 12; banner.hidden = true; }
     }
+    let opened = false; // 一格只開一個，兩張特殊服裝卡片才不會疊在一起
     for (const o of [...gifts.values()]) {
       if (o.falling) {
         if (o.wait > 0) { o.wait -= dt; if (o.wait > 0) continue; o.m.group.visible = true; }
@@ -279,11 +287,12 @@ export function createSanta(h) {
         o.m.group.visible = o.m.group.position.distanceTo(h.camera.position) > 4 || y <= o.y; // 鏡頭飛回來時不要穿過禮物
         o.m.group.rotation.z = Math.sin(t * 2 + o.g.i) * 0.12 * Math.min(1, (y - o.y) / 3);
         if (y <= o.y) { o.falling = false; o.m.chute.visible = false; o.m.group.rotation.z = 0; o.ring.visible = true; }
-        continue;
+        if (y - o.y > R.gift.catch) continue; // 快到地上時小公主站在下面：直接接住，不會穿過她
       }
-      if (!free || hidden || Math.hypot(me.x - o.x, me.z - o.z) > R.gift.touch) continue;
+      if (opened || !free || hidden || Math.hypot(me.x - o.x, me.z - o.z) > R.gift.touch) continue;
       const r = h.onOpen(o.g);
       if (!r) continue;
+      opened = true;
       take(o.g.key);
       h.sfx('card');
       if (!r.say) continue; // 開到特殊服裝：跳大卡片（world/main.js）
@@ -314,6 +323,12 @@ export function createSanta(h) {
         arrow.style.transform = 'rotate(' + Math.round((-turn * 180) / Math.PI - 90) + 'deg)';
       }
     }
+  }
+
+  /** 禮物是實心的：小公主太靠近時，回傳要站到哪裡（2026-12-26 家長回報會穿過去）；沒有碰到回傳 null */
+  function push(me) {
+    if (hidden) return null;
+    return keepOut(me, [...gifts.values()].filter((o) => !o.falling), R.gift.body);
   }
 
   /** 鏡頭：打招呼時正對聖誕老人；看聖誕老人時飛到雪橇旁邊看。在 rig.update 之後叫 */
@@ -349,7 +364,7 @@ export function createSanta(h) {
   }
 
   return {
-    sync, start, greet, update, camera,
+    sync, start, greet, update, camera, push,
     setHere(v) { here = !!v; },
     setHidden(v) { hidden = !!v; group.visible = !hidden; },
     busy: () => !!drop,

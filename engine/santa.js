@@ -34,7 +34,7 @@ export function santaRules(raw = {}) {
     gift: {
       count: Math.round(num(g.count, 1, 20, 10)), masterCount: Math.round(num(g.masterCount, 0, 20, 0)), spread: pair(g.spread, 0, 60, [5, 10]), near: pair(g.near, 0, 60, [5, 24]),
       min, most: Math.max(min, Math.round(num(g.most, 1, 1000, 15))), gemShare: num(g.gemShare, 0, 1, 0.5), costumeShare: num(g.costumeShare, 0, 1, 0),
-      touch: num(g.touch, 0.5, 5, 1.5), fallFrom: num(g.fallFrom, 2, 80, 26), fallSpeed: num(g.fallSpeed, 0.5, 30, 5), gap: num(g.gap, 0, 10, 2.4),
+      touch: num(g.touch, 0.5, 5, 1.5), body: Math.min(num(g.body, 0, 4, 0), num(g.touch, 0.5, 5, 1.5) - 0.1), catch: num(g.catch, 0, 10, 0), fallFrom: num(g.fallFrom, 2, 80, 26), fallSpeed: num(g.fallSpeed, 0.5, 30, 5), gap: num(g.gap, 0, 10, 2.4),
     },
     look: { drop: num(l.drop, 0, 30, 5), button: num(l.button, 1, 60, 9) },
     extra: (Array.isArray(r.extra) ? r.extra : []).filter((x) => isObj(x) && /^[a-z0-9]{1,20}$/.test(x.id) && x.kid && Number.isFinite(Date.parse(x.at)))
@@ -91,6 +91,20 @@ export function giftsLeft(won, builds, R) {
   const open = new Set((Array.isArray(builds) ? builds : []).filter((b) => b?.kind === 'place' && KEY.test(b.key)).map((b) => b.key));
   const out = [];
   for (const w of won || []) for (let i = 0; i < (w.count ?? R.gift.count); i++) { const key = giftKey(w.level, i); if (!open.has(key)) out.push({ level: w.level, i, key }); }
+  return out;
+}
+
+/** 禮物是實心的：離禮物不到 body 公尺，就退到剛好 body 公尺的地方；沒有碰到回傳 null。gifts：[{ x, z }] */
+export function keepOut(me, gifts, body) {
+  let out = null;
+  for (const g of gifts) {
+    const p = out || me;
+    const dx = p.x - g.x;
+    const dz = p.z - g.z;
+    const d = Math.hypot(dx, dz);
+    if (d >= body) continue;
+    out = d < 1e-6 ? { x: g.x + body, z: g.z } : { x: g.x + (dx / d) * body, z: g.z + (dz / d) * body };
+  }
   return out;
 }
 

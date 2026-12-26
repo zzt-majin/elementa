@@ -6,6 +6,8 @@
 // 之後不再自己跳，想看再從日曆的「更新公告」打開（歷史清單）。
 // 跳過哪幾天記在這台裝置（localStorage），不送到試算表。
 
+// 活動的公告可以在標題下面寫一行「到期：2026-12-25」：那天過了就不再自己跳，歷史清單還是看得到（2026-12-26）。
+
 export const NEWS_DEFAULTS = { file: 'content/updates.md', showDays: 3, historyMax: 10 };
 
 /** 把 config/updates.json 讀成規則；數字不合理就用預設 */
@@ -45,6 +47,8 @@ export function parseUpdates(src) {
     }
     if (/^#{1,2}\s/.test(line)) { cur = null; continue; }
     if (!cur) continue;
+    const end = /^到期：\s*(\d{4}-\d{2}-\d{2})$/.exec(line);
+    if (end) { cur.until = end[1]; continue; }
     const it = /^[-*]\s+(.+)$/.exec(line);
     if (it && cur.items.length < MAX_ITEMS) {
       const body = clip(it[1].replace(/\*\*/g, '')); // 「**」不會變粗體，拿掉（2026-12-16 深夜：以前的公告畫面上都看得到 **）
@@ -73,12 +77,14 @@ export function readSeen(raw) {
  * 今天要不要跳最近一版的公告。
  * list：parseUpdates 的結果；seen：readSeen 的結果；today：'2026-11-30'。
  * 回傳 { show, latest, seen 跳了以後要存的紀錄 }。
+ * 最近一版寫了「到期」而且已經過了那一天 → 不跳。
  * 規則：最近一版和記的不一樣 → 從頭算；今天還沒跳過、跳過的天數還不到 showDays → 跳。
  */
 export function newsToShow({ list = [], seen = { id: '', days: [] }, today = '', rules } = {}) {
   const r = rules || newsRules({});
   const latest = list[0] || null;
   if (!latest || !today || r.showDays <= 0) return { show: false, latest, seen };
+  if (latest.until && today > latest.until) return { show: false, latest, seen };
   const days = seen.id === latest.id ? seen.days : [];
   if (days.includes(today) || days.length >= r.showDays) return { show: false, latest, seen: { id: latest.id, days } };
   return { show: true, latest, seen: { id: latest.id, days: [...days, today] } };

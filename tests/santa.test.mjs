@@ -2,7 +2,7 @@
 // 會發禮物的聖誕老人（2026-12-24）：時間、哪些關卡發禮物、開到什麼、不重複、掉在哪裡、飛多高。
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { santaRules, santaTime, santaLevels, santaExtra, giftsLeft, giftKey, isGiftKey, openGift, giftRecord, santaBonuses, dropTimes, giftSpot, flyAt, seeded } from '../engine/santa.js';
+import { santaRules, santaTime, santaLevels, santaExtra, giftsLeft, giftKey, isGiftKey, openGift, giftRecord, santaBonuses, dropTimes, giftSpot, flyAt, seeded, keepOut } from '../engine/santa.js';
 import { masteryRules, masteryOf } from '../engine/mastery.js';
 import { SFX_TYPES, createToolSfx } from '../world/sfx.js';
 import { cleanBuild, effectiveBuilds } from '../engine/build.js';
@@ -159,4 +159,13 @@ test('聖誕老人會笑 Ho Ho Ho（2026-12-25）', () => {
   const src = readFileSync(new URL('../world/santa.js', import.meta.url), 'utf8');
   assert.ok((src.match(/laugh\(\d/g) || []).length === 3, '打招呼、發禮物、看聖誕老人都會笑');
 });
+// 禮物是實心的（2026-12-26 家長回報會穿過去）
+{
+  const B = R.gift.body;
+  assert.ok(B > 0.8 && B < R.gift.touch && R.gift.catch > 0, '站得到的最近距離要比打開的距離小，不然會打不開');
+  const g = [{ x: 0, z: 0 }];
+  assert.equal(keepOut({ x: B, z: 0 }, g, B), null);
+  for (const p of [{ x: 0.3, z: 0.2 }, { x: 0, z: 0 }, { x: -0.9, z: 0 }]) { const q = keepOut(p, g, B); assert.ok(Math.abs(Math.hypot(q.x, q.z) - B) < 1e-9); }
+}
+
 console.log('santa：' + n + ' 項通過');
