@@ -2,7 +2,7 @@
 // 左上角的日曆：民國年、農曆、干支、節氣、國定假日（紅字）、讀每天的名人生日和紀念日檔案。
 import { readFileSync } from 'node:fs';
 import { calendarDay, termDay, numberZh } from '../engine/lunar.js';
-import { parseDaybook, subtitleOf, ICONS } from '../engine/daybook.js';
+import { parseDaybook, subtitleOf, ICONS, diaryPages, diaryTail } from '../engine/daybook.js';
 
 let pass = 0;
 const fail = [];
@@ -72,6 +72,16 @@ ok(parseDaybook('## 生日 A\n\n圖案：獅子\n\n介紹：x').people[0].icon =
     ok(got.length === raw.length && got.every((i, k) => i !== '星星' || raw[k] === '星星'), f + ' 的圖案都認得：' + got.join('、'));
   }
 }
+
+// 日記太多時分頁（2026-12-26 家長：一天的日記太多會超出畫面）
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+ok(same(diaryPages([10, 10, 10, 10, 10], 25), [[0], [1, 2], [3, 4]]), '從最新的往前排，最後一頁是滿的');
+ok(same(diaryPages([10, 10], 25), [[0, 1]]) && same(diaryPages([], 25), []), '放得下就一頁，沒有日記是空的');
+ok(same(diaryPages([50, 10], 25), [[0], [1]]), '一則比一頁還高：自己一頁');
+ok([0, 7, 33, 90].every((room) => same(diaryPages([5, 20, 8, 30, 12, 9], room).flat(), [0, 1, 2, 3, 4, 5])), '不管多高，每一則都看得到、順序不變');
+ok(diaryTail([10, 10, 10], 25) === 1 && diaryTail([10, 10, 10], 5) === 3 && diaryTail([10, 10, 10], 99) === 0 && diaryTail([10, 10, 10], 25, 1) === 0, '小日曆放得下最後幾則');
+const calT = JSON.parse(readFileSync(new URL('../config/text.json', import.meta.url), 'utf8')).calendar;
+ok(['diaryAll', 'diarySub', 'diaryPrev', 'diaryNext', 'diaryPage'].every((k) => calT[k]), '日記本的文字都有');
 
 console.log(`calendar: ${pass} 通過` + (fail.length ? `，${fail.length} 失敗：\n- ` + fail.join('\n- ') : ''));
 if (fail.length) process.exit(1);

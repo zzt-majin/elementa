@@ -59,3 +59,26 @@ export function subtitleOf(item, month, day) {
 }
 
 function clip(s, n) { return String(s).trim().slice(0, n); }
+
+/**
+ * 日記分頁（2026-12-26 家長：一天的日記太多會超出畫面）：heights 每一則的高度，room 一頁放得下多高。
+ * 回傳 [[0, 1, 2], [3, 4]…]（每一頁放第幾則）。從最新的往前排，所以打開看到的最後一頁是滿的，比較短的是第 1 頁。每頁至少一則；沒有日記是空的。
+ */
+export function diaryPages(heights, room) {
+  const pages = [];
+  let sum = 0;
+  for (let i = heights.length - 1; i >= 0; i--) {
+    if (!pages.length || sum + heights[i] > room) { pages.unshift([]); sum = 0; }
+    pages[0].unshift(i);
+    sum += heights[i];
+  }
+  return pages;
+}
+
+/** 小日曆放得下最後幾則（end 是最後一則，通常是最新的）：回傳從第幾則開始放；一則都放不下就回傳 end + 1 */
+export function diaryTail(heights, room, end = heights.length - 1) {
+  let from = end + 1;
+  let sum = 0;
+  while (from > 0 && sum + heights[from - 1] <= room) { from -= 1; sum += heights[from]; }
+  return from;
+}

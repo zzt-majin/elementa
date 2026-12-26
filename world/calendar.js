@@ -4,7 +4,7 @@
 // 日期和農曆在 engine/lunar.js 算，每天的名人和紀念日讀 content/calendar/月-日.md（engine/daybook.js）。
 // 所有從檔案來的文字都用 textContent 放進畫面，不會被當成 HTML。
 import { calendarDay } from '../engine/lunar.js';
-import { parseDaybook, subtitleOf } from '../engine/daybook.js';
+import { parseDaybook, subtitleOf, diaryPages, diaryTail } from '../engine/daybook.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 // 89 種圖案：本專案自己畫的簡單線條圖（viewBox 0 0 64 64），fill 的部分用 [d, 'fill'] 表示
@@ -202,6 +202,8 @@ export function createCalendar(root, host, { text = {}, config = {}, fetchText, 
   let lastFocus = null;
   let info = null;
   let diary = { title: '', entries: [], fresh: '' }; // 日記：{ title, entries: [{ id, day: '2026-11-27', line }]（全部的日子）, fresh 剛寫進去、要閃一下的 id }
+  let diarySet = null; // 小日曆上日記的畫面零件（fitDiary 用）
+  let diaryBook = null; // 打開中的日記本：重新分頁的函式
   let onDialogClose = null;
   let login = null; // 今天的登入狀態（engine/login.js 的 loginStatus）：日曆今天那一頁顯示「累計登入 23 天・連續第 3 天」
 
@@ -282,9 +284,10 @@ export function createCalendar(root, host, { text = {}, config = {}, fetchText, 
       page.append(nb);
     }
     root.replaceChildren(page);
+    fitDiary();
     root.setAttribute('aria-label', fill(T.label, { date: info.rocText + info.monthZh + info.day + '日' + info.weekdayZh }));
     const key = info.key;
-    bookOf(key).then((b) => { if (shownKey === key) renderFoot(foot, b); });
+    bookOf(key).then((b) => { if (shownKey === key) { renderFoot(foot, b); fitDiary(); } });
   }
 
   /**
@@ -324,6 +327,7 @@ export function createCalendar(root, host, { text = {}, config = {}, fetchText, 
   /** 日曆最下面的日記（橫線紙）：顯示的那一天完成的里程碑 */
   function renderDiary() {
     const box = el('div', 'cal-diary');
+    diarySet = null;
     if (!diary.title) { box.hidden = true; return box; }
     const t = el('div', 'cal-diary-title');
     t.append(smallIcon(BOOK), el('span', '', diary.title));
@@ -331,8 +335,97 @@ export function createCalendar(root, host, { text = {}, config = {}, fetchText, 
     const day = shownDay();
     const list = diary.entries.filter((e) => !e.day || e.day === day);
     if (!list.length) box.append(el('p', 'cal-diary-empty', offset ? (T.diaryEmptyOther || T.diaryEmpty) : T.diaryEmpty));
-    for (const e of list) box.append(el('p', 'cal-diary-line' + (e.id === diary.fresh ? ' fresh' : ''), e.line));
+    const lines = list.map((e) => el('p', 'cal-diary-line' + (e.id === diary.fresh ? ' fresh' : ''), e.line));
+    // 放不下：只放最新的幾則，按這個打開日記本看全部（2026-12-26）
+    const all = el('button', 'cal-diary-all', fill(T.diaryAll, { n: list.length }));
+    all.type = 'button';
+    all.hidden = true;
+    all.addEventListener('click', () => openDiary(list));
+    box.append(...lines, all);
+    diarySet = { title: t, lines, all, fresh: list.findIndex((e) => e.id === diary.fresh) };
     return box;
+  }
+
+  /** 日曆最多能多高：到畫面下面為止；蓋得到的快捷列、日曆下面的期末考小牌子要先扣掉 */
+  function roomForCalendar() {
+    const H = host.getBoundingClientRect();
+    const C = root.getBoundingClientRect();
+    let bottom = H.bottom - 14;
+    const bar = host.querySelector('.hotbar');
+    const B = bar?.offsetParent ? bar.getBoundingClientRect() : null;
+    if (B?.height && B.left < C.right && B.right > C.left) bottom = Math.min(bottom, B.top - 8);
+    const tag = host.querySelector('.exam-chip');
+    if (tag?.offsetParent) bottom = Math.min(bottom, H.bottom - tag.offsetHeight - 14);
+    return bottom - C.top;
+  }
+  /** 照畫面剩下的高度決定小日曆放幾則日記；日曆自己就比畫面高時（手機橫拿），整張日曆可以上下捲 */
+  function fitDiary() {
+    if (!root.offsetHeight) return; // 手機收起來的時候量不到，打開時再算（下面的 ResizeObserver）
+    const room = roomForCalendar();
+    const S = diarySet;
+    root.classList.remove('tall');
+    if (S?.lines.length) {
+      S.title.hidden = false;
+      S.all.hidden = false;
+      for (const p of S.lines) p.hidden = false;
+      const tops = [...S.lines, S.all].map((p) => p.getBoundingClientRect().top);
+      const heights = S.lines.map((_, i) => tops[i + 1] - tops[i]);
+      const sum = heights.reduce((a, b) => a + b, 0);
+      const rest = root.offsetHeight - sum; // 日記以外的高度（含「看全部」按鈕）
+      const fits = rest - S.all.offsetHeight + sum <= room;
+      const end = S.fresh >= 0 ? S.fresh : S.lines.length - 1;
+      const from = fits ? 0 : diaryTail(heights, room - rest, end);
+      S.lines.forEach((p, i) => { p.hidden = !fits && (i < from || i > end); });
+      S.all.hidden = fits;
+      S.title.hidden = !fits && from > end; // 一則都放不下：只留按鈕，省一行
+    }
+    root.style.setProperty('--cal-max', Math.max(160, Math.floor(room)) + 'px');
+    root.classList.toggle('tall', root.offsetHeight > room + 1);
+  }
+
+  /** 日記本：大字，一頁放不下就用「上一頁」「下一頁」翻（2026-12-26 家長要的）。打開先看最新的那一頁 */
+  function openDiary(list) {
+    const lines = list.map((e) => el('p', 'diary-line', e.line));
+    const page = el('div', 'diary-page');
+    page.append(...lines);
+    const turn = (label, step) => {
+      const b = el('button', 'diary-turn', label);
+      b.type = 'button';
+      b.addEventListener('click', () => { at += step; show(); });
+      return b;
+    };
+    const prev = turn(T.diaryPrev, -1);
+    const next = turn(T.diaryNext, 1);
+    const count = el('span', 'diary-count');
+    count.setAttribute('aria-live', 'polite');
+    const pager = el('div', 'diary-pager');
+    pager.append(prev, count, next);
+    let pages = [];
+    let at = -1; // -1：最後一頁
+    const show = () => {
+      if (at < 0 || at >= pages.length) at = pages.length - 1;
+      lines.forEach((p, i) => { p.hidden = !pages[at].includes(i); });
+      count.textContent = fill(T.diaryPage, { i: at + 1, all: pages.length });
+      prev.disabled = at === 0;
+      next.disabled = at === pages.length - 1;
+    };
+    const layout = () => {
+      const first = pages[at]?.[0]; // 轉方向時留在剛才看的地方
+      page.style.height = '';
+      pager.hidden = false;
+      for (const p of lines) p.hidden = false;
+      const heights = lines.map((p) => p.offsetHeight + (parseFloat(getComputedStyle(p).marginTop) || 0));
+      const box = page.parentElement;
+      const room = Math.min(460, host.clientHeight - 64 - (box.scrollHeight - page.offsetHeight));
+      pages = diaryPages(heights, Math.max(90, room)); // 64：外框的留白，和 .cal-dialog 的 max-height 一樣
+      pager.hidden = pages.length < 2;
+      page.style.height = Math.max(...pages.map((g) => g.reduce((a, i) => a + heights[i], 0))) + 'px'; // 每一頁一樣高，按鈕才不會跳來跳去
+      if (first !== undefined) at = pages.findIndex((g) => g.includes(first));
+      show();
+    };
+    openDialog([el('h2', 'diary-head', diary.title), el('p', 'diary-sub', fill(T.diarySub, { m: info.month, d: info.day, n: list.length })), page, pager], diary.title, { cls: 'diary-book', onClose: () => { diaryBook = null; } });
+    diaryBook = layout;
+    layout();
   }
 
   function chip(item, cls) {
@@ -471,6 +564,12 @@ export function createCalendar(root, host, { text = {}, config = {}, fetchText, 
   }
 
   render();
+  // 打開日曆（手機）、轉方向、視窗變大變小時重新算
+  const refit = () => { try { fitDiary(); } catch (err) { console.error(err); } };
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => requestAnimationFrame(refit)).observe(root);
+    new ResizeObserver(() => requestAnimationFrame(() => { refit(); if (dialog?.querySelector('.diary-book')) diaryBook?.(); })).observe(host);
+  }
   // 換日：每分鐘看一下日期有沒有變（過了台灣時間半夜 12 點就換一頁）
   const timer = setInterval(() => {
     const k = calendarDay(now(), { timeZone: tz, holidays: {} }).key;
@@ -484,14 +583,14 @@ export function createCalendar(root, host, { text = {}, config = {}, fetchText, 
     setDiary(title, entries, fresh = '') {
       diary = { title: title || '', entries: Array.isArray(entries) ? entries : [], fresh };
       const old = root.querySelector('.cal-diary');
-      if (old) old.replaceWith(renderDiary());
+      if (old) { old.replaceWith(renderDiary()); fitDiary(); }
     },
     isOpen: () => !!dialog,
     /** 今天的登入狀態（null = 不顯示）：{ claimed, count, streak, cycle } */
     setLogin(status) {
       login = status || null;
       const old = root.querySelector('.cal-login');
-      if (old) old.replaceWith(renderLogin());
+      if (old) { old.replaceWith(renderLogin()); fitDiary(); }
     },
     /** 借用日曆的小視窗（更新公告、每日登入領獎）：nodes、label、opts 同 openDialog（cls、closeLabel、closeCls、modal、onClose） */
     dialog: (nodes, label, opts) => openDialog(nodes, label, opts),
