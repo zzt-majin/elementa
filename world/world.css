@@ -1464,6 +1464,14 @@ body.test-mode .hot-on .putaway-btn.low, body.test-mode.hot-on .putaway-btn.low 
 .exam-plan-go, .exam-fix-go { margin-top: 6px; min-height: 44px; }
 /* 今天也要補 1 關（2026-12-25） */
 .exam-fix { border-color: #7bb661; background: #f2f9ec; color: #2f4d1f; }
+.exam-mock { border-color: #5b8fd6; background: #eef5ff; color: #1f3d66; }
+.exam-mock-days { list-style: none; margin: 8px 0; padding: 0; text-align: left; }
+.exam-mock-days li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-height: 44px; padding: 2px 8px; border-top: 1px solid #cfe0f6; }
+.exam-mock-days li.today { background: #fff; border-radius: 10px; font-weight: 700; }
+.exam-mock-name { flex: 1 1 auto; }
+.exam-mock-note { font-size: 15px; }
+.exam-mock-go { min-height: 44px; }
+.exam-mock.done { border-color: #57b98a; background: #ebf8f1; color: #1f5a3e; }
 .exam-fix.done { border-color: #57b98a; background: #ebf8f1; color: #1f5a3e; }
 .exam-prog { text-align: left; margin-top: 10px; }
 .login-prog-row.exam-row { grid-template-columns: 62px minmax(0, 1fr) auto; align-items: center; }

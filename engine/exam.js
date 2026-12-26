@@ -5,6 +5,7 @@
 //   lockFrom 那天起到最後一天考完：有寫範圍的科目，範圍外的測驗塔關卡變灰、不能寫；沒寫範圍的科目（例如數學還不知道）全部照常。
 //   倒數卡上的「今天要寫幾關」（2026-12-23）：examPlan，順序和關數在 config/exam.json 的 plan。
 //   倒數卡上的「今天也要補 1 關」（2026-12-25）：examFix，小提醒在 config/text.json 的 exam.fix。
+//   倒數卡上的「期末模擬考」（2026-12-25）：examMock、mockReport，日期、題數、時間在 config/exam.json 的 mock。
 //   學習卡不鎖。考完的隔天起自動恢復，跳一次「期末考辛苦了！」（afterDays 天內、每個小孩一次）。
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -47,6 +48,7 @@ export function examRules(raw = {}) {
     kids,
     schedule,
     plan: planRules(r.plan, kids),
+    mock: mockRules(r.mock),
   };
 }
 
@@ -67,6 +69,19 @@ function planRules(raw, scopes) {
     kids[kid] = { perDay, steps, side: every && sc[v.side.subject] ? { subject: v.side.subject, every } : null };
   }
   return { until: r.until, kids };
+}
+
+/** config/exam.json 的 mock → { minutes, warnMinutes, count, counts, days: [{ date, subject }] }；days 空的 = 沒有模擬考 */
+function mockRules(raw) {
+  const r = isObj(raw) ? raw : {};
+  const n = (v, d) => Math.round(num(v, d, 5, 60));
+  return {
+    minutes: num(r.minutes, 40, 5, 120),
+    warnMinutes: num(r.warnMinutes, 10, 0, 60),
+    count: n(r.count, 30),
+    counts: Object.fromEntries(Object.entries(isObj(r.counts) ? r.counts : {}).map(([k, v]) => [k, n(v, 30)])),
+    days: Object.entries(isObj(r.days) ? r.days : {}).filter(([d, s]) => goodDay(d) && typeof s === 'string' && s).map(([date, subject]) => ({ date, subject })).sort((a, b) => (a.date < b.date ? -1 : 1)),
+  };
 }
 
 /** 某個時間在這個時區是哪一天：'2027-01-12' */
@@ -235,6 +250,61 @@ export function examFix({ kid, items = [], now = Date.now(), rules = examRules({
   if (!pick) return null;
   const state = !(pick.today > 0) ? 'todo' : pick.rank === 'good' || pick.rank === 'master' ? 'good' : pick.perfect ? 'perfect' : 'tried';
   return { id: pick.id, subject: pick.subject, state };
+}
+
+/** 這一科的模擬考出幾題 */
+export const mockCount = (subject, rules) => rules.mock.counts[subject] || rules.mock.count;
+
+/**
+ * 倒數卡上的「期末模擬考」（2026-12-25 家長 ok）：一天一科，沒寫到的之後幾天還能補，同一科一天 1 次。
+ * ids：{ 科目: 這一科模擬考的代號 }，沒有題目的科目不列。history：作答紀錄 [{ level, at, score, total, kind }]。
+ * preview：測試模式，日期還沒到也全部打開。
+ * 回傳 null（還沒到第一天、已經開始考）或 { rows: [{ date, weekday, subject, id, count, when, best（100 分制，沒考過是 null）, doneToday, open }], next }；
+ * when：past、today、later；open：現在可以考；next：現在該考哪一科（今天這科 → 最早沒考的那科），沒有是 null
+ */
+export function examMock({ kid, ids = {}, history = [], now = Date.now(), rules = examRules({}), preview = false, timeZone = 'Asia/Taipei' } = {}) {
+  const ph = examPhase(now, rules, timeZone);
+  const days = rules.mock.days.filter((d) => ids[d.subject] && scopeOf(kid, d.subject, rules));
+  if (!days.length || (!preview && (ph.phase !== 'before' || ph.today < rules.mock.days[0].date))) return null;
+  const rows = days.map(({ date, subject }) => {
+    const mine = (Array.isArray(history) ? history : []).filter((e) => e && e.kind === 'level' && e.level === ids[subject] && e.at <= now && e.total > 0);
+    const doneToday = mine.some((e) => dayOf(e.at, timeZone) === ph.today);
+    const when = date < ph.today ? 'past' : date === ph.today ? 'today' : 'later';
+    return {
+      date, weekday: new Date(dayNum(date) * 86400000).getUTCDay(), subject, id: ids[subject], count: mockCount(subject, rules), when,
+      best: mine.length ? Math.max(...mine.map((e) => points(e.score, e.total))) : null,
+      doneToday, open: preview || (when !== 'later' && !doneToday),
+    };
+  });
+  const todo = rows.filter((r) => r.open && r.best === null);
+  return { rows, next: todo.find((r) => r.when === 'today') || todo[0] || null };
+}
+
+/** 換算成 100 分；沒有全對就最多 99 分 */
+export const points = (score, total) => (score >= total ? 100 : Math.min(99, Math.round((score / total) * 100)));
+
+/**
+ * 模擬考的成績單：items 是 engine/quiz.js grade() 的 items，每一題有 unitName（單元）、from（從哪一關抽的）。
+ * 回傳 { points, units: [{ name, right, total }], weak: { name, from } 或 null }；weak 是對的比例最低的單元，from 是裡面錯最多的那一關
+ */
+export function mockReport(items = [], order = []) {
+  const map = new Map(order.map((name) => [name, { name, right: 0, total: 0, wrong: {} }]));
+  let score = 0;
+  for (const x of items) {
+    const name = x.question?.unitName || '';
+    if (!map.has(name)) map.set(name, { name, right: 0, total: 0, wrong: {} });
+    const u = map.get(name);
+    u.total += 1;
+    score += x.credit || 0;
+    if (x.ok) u.right += 1; else { const f = x.question?.from || ''; u.wrong[f] = (u.wrong[f] || 0) + 1; }
+  }
+  const units = [...map.values()].filter((u) => u.total);
+  const low = units.filter((u) => u.right < u.total).sort((a, b) => a.right / a.total - b.right / b.total)[0];
+  return {
+    points: items.length ? points(score, items.length) : 0,
+    units: units.map(({ name, right, total }) => ({ name, right, total })),
+    weak: low ? { name: low.name, from: Object.entries(low.wrong).sort((a, b) => b[1] - a[1])[0][0] } : null,
+  };
 }
 
 /** 一關的小提醒：tips = [{ levels: [關卡代號或開頭], text }]，第一個對到的；沒有就用 other */

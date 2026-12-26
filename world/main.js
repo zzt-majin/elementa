@@ -74,7 +74,7 @@ import { createHotbar } from './hotbar-ui.js';
 import { createMonsterArrows } from './monster-arrows-ui.js';
 import { arrowRules, arrowMarks } from '../engine/monster-arrows.js';
 import { homeRules, homeShare, newUnlocks, unlockRecord as homeUnlockRecord, nextGoal, unlockList, hasCabin, furnitureRecord, furniturePlaceRecord, roomLayout, furnRect } from '../engine/home.js'; // 蓋房子（2026-12-16）
-import { examRules, examPhase, levelExamState, scopeOf, examSubjects, examProgress, examPlan, examSchedule, datesText, afterKey, examFix, fixTip } from '../engine/exam.js'; // 期末考倒數（2026-12-14）
+import { examRules, examPhase, levelExamState, scopeOf, examSubjects, examProgress, examPlan, examSchedule, datesText, afterKey, examFix, fixTip, examMock, mockReport, mockCount, idInScope } from '../engine/exam.js'; // 期末考倒數（2026-12-14）
 import { skateRules, trackRules, isBoard, rideBoost, currentBoard, boardState, boardRecord, hasRidden, firstRideRecord, createSkateState, skatePose } from '../engine/skateboard.js';
 import { createSkateboard } from './skateboard3d.js';
 import { hotbarRules, loadBar, assignSlot, slotOf, pressSlot, barView, wheelList, slotLabel } from '../engine/hotbar.js';
@@ -756,7 +756,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const retryAlreadyGot = !!(result.retry && result.perfect && !baseReward && econ.retryPerfectDaily > 0 && Date.now() >= econ.retryBonusFrom);
       const rewardText = testMode ? [baseReward, TM().noRecord || '（測試模式：不記錄成績與收支）'].filter(Boolean).join(' ') : baseReward;
       try { hooks.onResult?.(summary, info); } catch (err) { console.error(err); }
-      return { ...info, rewardText, retryAlreadyGot, rest: result.retry ? null : restView(level, result) };
+      return { ...info, rewardText, retryAlreadyGot, rest: result.retry ? null : restView(level, result), mock: !result.retry && level.meta.mock ? mockReport(result.items, level.meta.mixUnits) : null };
     },
     onClose() {
       if (lastBuilding) openBuilding(lastBuilding.code, lastBuilding.kind, lastBuilding.visit);
@@ -3498,6 +3498,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
 
   /** 同一關出一份新題目（關卡檔有 make 的才會變；綜合練習照原本勾的單元重抽） */
   function freshen(l) {
+    if (l.meta.mock) return buildMock(l.meta.subject);
     if (l.meta.mix) return buildMix(l.meta.mixUnits, l.meta.mixPreset, l.meta.subject, l.meta.kid);
     return materialize(l, { cfg: genCfg[l.meta.subject] });
   }
@@ -3551,6 +3552,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function prepareRun(l) {
     if (!kid || testMode) return { level: l };
     const info = runInfo(l.meta.id);
+    if (l.meta.mock) return info.today ? { block: true, info } : { level: l, info }; // 模擬考：一天 1 次，時間不打折
     if (info.blocked) return { block: true, info };
     const base = baseMinutesOf(l);
     const sec = Math.round(base * 60 * info.rate);
@@ -3559,6 +3561,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 今天寫了好幾次還沒熟練：成績畫面的綠框（2026-12-25；規則 engine/mastery.js 的 restKind，文字 text.json 的 repeat.rest） */
   function restView(l, result) {
+    if (l.meta.mock) return mockWeakView(l, result);
     const T = RT().rest;
     if (!T || !kid || testMode || l.meta.mix) return null;
     const today = runInfo(l.meta.id).today;
@@ -3761,6 +3764,81 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (!l || blockedToday(id)) return;
     gate(false, () => startQuiz(l, { backLabel: '' }));
   }
+  // ---------- 期末模擬考（2026-12-25 家長 ok；規則 engine/exam.js 的 examMock、設定 config/exam.json 的 mock、說明 docs/期末考.md） ----------
+  function MK() { return EX().mock || {}; }
+  /** 這個小孩這一科範圍內可以出題的關卡 */
+  const mockLevels = (subject) => { const sc = scopeOf(kid, subject, examR); return sc ? levels.filter((l) => l.meta.kid === kid && l.meta.subject === subject && l.meta.unit && l.meta.make && idInScope(l.meta.id, sc.levels)) : []; };
+  /** 代號和綜合練習一樣的寫法（jie-6a-math-mix-25）：歐巴幣照綜合練習、不算熟練度，後台也不用改 */
+  const mockId = (subject) => { const l = mockLevels(subject)[0]; return l ? l.meta.id.split('-').slice(0, 3).join('-') + '-mix-' + mockCount(subject, examR) : ''; };
+  function buildMock(subject) {
+    const T = MK();
+    const list = mockLevels(subject);
+    const units = [...new Set(list.map((l) => l.meta.unit))].map((unit) => ({ unit, levels: list.filter((l) => l.meta.unit === unit) }));
+    const { minutes, warnMinutes } = examR.mock;
+    const count = mockCount(subject, examR);
+    return mixLevel(units, {
+      count,
+      cfg: genCfg[subject],
+      meta: {
+        id: mockId(subject), kid, grade: list[0]?.meta.grade, subject, source: T.name, name: fill(T.name, { subject }),
+        why: fill(T.why, { scope: scopeOf(kid, subject, examR)?.label || '' }),
+        minutes, mixUnits: units.map((u) => u.unit), mixPreset: { count, minutes },
+        mock: { warnSec: warnMinutes * 60, warnMin: warnMinutes },
+      },
+    });
+  }
+  /** 倒數卡的模擬考框 */
+  function examMockView() {
+    const T = MK();
+    if (!T.title) return null;
+    const ids = Object.fromEntries(examR.mock.days.map((d) => [d.subject, mockId(d.subject)]));
+    const m = examMock({ kid, ids, history: ledger.history(kid), rules: examR, preview: testMode });
+    if (!m) return null;
+    const code = (s) => subjects.islands.find((i) => i.subject === s)?.code || '';
+    const n = m.next;
+    return {
+      title: n ? fill(n.when === 'past' ? T.makeup : T.title, n) : T.doneTitle,
+      line: n ? fill(T.line, { n: n.count, m: examR.mock.minutes }) : T.doneLine,
+      go: n ? fill(T.go, n) : '',
+      code: n ? code(n.subject) : '',
+      finished: !n,
+      rows: m.rows.map((r) => ({
+        today: r.when === 'today',
+        name: fill(T.row, { date: datesText([r.date]), week: (EX().scheduleWeek || [])[r.weekday] || '', subject: r.subject }),
+        note: r.best !== null ? fill(T.best, { p: r.best }) : r.when === 'today' ? T.today : fill(T.count, { n: r.count }),
+        go: r.open && r !== n ? (r.best === null ? T.try : T.again) : '',
+        done: r.doneToday ? T.doneToday : '',
+        code: code(r.subject),
+      })),
+    };
+  }
+  /** 倒數卡按「開始模擬考」：打開那座島的測驗塔，直接開始 */
+  function startMock(code) {
+    const subject = subjects.islands.find((i) => i.code === code)?.subject;
+    let lv;
+    try { lv = buildMock(subject); } catch (err) { console.error(err); hud.showErrors([{ file: MK().name, message: err.message }]); return; }
+    openBuilding(code, 'tower');
+    gate(false, () => {
+      const r = prepareRun(lv);
+      if (r.block) hud.showNotice({ title: MK().blockedTitle, tag: '', body: MK().blocked, ok: MK().blockedOk, cancel: '' }, () => {});
+      else quiz.start(r.level, { backLabel: '' });
+    });
+  }
+  /** 模擬考成績單下面的綠框：錯最多的單元，帶去看學習卡 */
+  function mockWeakView(l, result) {
+    const T = MK();
+    const { weak } = mockReport(result.items, l.meta.mixUnits);
+    if (!weak || !kid) return null;
+    const src = levels.find((x) => x.meta.id === weak.from);
+    const canCards = !!src && !!cardsUI && cardState(src, progress.get(src.meta.kid, src.meta.id), cardRule(src.meta.subject).rule).open;
+    return {
+      title: fill(T.weakTitle, { unit: weak.name }),
+      body: canCards ? T.weakBody : T.weakNoCards,
+      go: canCards ? T.weakGo : '',
+      unlocked: RT().rest?.unlocked,
+      open: (leave) => cardsUI.open(safeFresh(src) || src, { leave, allKnown: T.weakKnown }),
+    };
+  }
   /** 期末考範圍每科熟練幾關（倒數卡、蓋房子解鎖都用） */
   function examRows() {
     if (!kid) return [];
@@ -3891,6 +3969,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       body: ph.phase === 'after' ? fill(T.afterBody, vals) : ph.lock ? fill(T.lockHint, vals) : '',
       plan: ph.phase === 'after' ? null : (() => { try { return examPlanView(); } catch (err) { console.error(err); return null; } })(), // 今天要寫幾關（2026-12-23）
       fix: ph.phase === 'after' ? null : (() => { try { return examFixView(); } catch (err) { console.error(err); return null; } })(), // 今天也要補 1 關（2026-12-25）
+      mock: ph.phase === 'after' ? null : (() => { try { return examMockView(); } catch (err) { console.error(err); return null; } })(), // 期末模擬考（2026-12-25）
       rows: ph.phase === 'after' ? [] : rows,
       ranks: { names: MT().names || {}, icons: MT().icons || {} },
       rowText: T.rowText || '',
@@ -3920,7 +3999,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const examSeen = new Set(); // 這次進故事島已經跳過倒數卡的小孩（每次進來都跳）
   /** 進故事島先跳期末考倒數（排在版本公告前面）；考完 afterDays 天內跳一次「辛苦了」。回傳 true 表示跳出來了 */
   function checkExam(force = false) {
-    if (testMode) return false;
+    if (testMode && !force) return false; // 測試模式不自己跳；按小牌子可以打開（模擬考先試寫）
     if (examOpenNow) return true;
     if (!news?.exam || !started || !kid || paused || growing || calendar.isOpen() || hudRoot.querySelector('.intro-back') || playMode?.active()) return false;
     if (!force && hud.isOpen()) return false;
@@ -3935,7 +4014,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (ph.phase === 'after') store.set(afterKey(examR) + '.' + kid, '1');
     examOpenNow = true;
     walker.stop();
-    news.exam(examView(), (code, id) => examGo(kid, () => (id ? startFix(code, id) : openBuilding(code, 'tower'))), () => { examOpenNow = false; setTimeout(checkCelebrate, 300); });
+    news.exam(examView(), (code, id) => examGo(kid, () => (id === 'mock' ? startMock(code) : id ? startFix(code, id) : openBuilding(code, 'tower'))), () => { examOpenNow = false; setTimeout(checkCelebrate, 300); });
     return true;
   }
   // 日曆下面的小牌子「📅 期末考 29 天」：點了再打開倒數卡

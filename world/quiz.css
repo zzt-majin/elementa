@@ -10,6 +10,14 @@
 .dots { display: flex; flex-wrap: wrap; gap: 8px; }
 .dots button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--soft); background: #fff; color: var(--ink); font: 700 16px "Noto Sans TC", sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; }
 .dots button.done { background: var(--main); border-color: var(--main); color: #fff; }
+.dots button.skip { background: #ffe9ad; border-color: #e0a02a; color: #5b3d12; }
+.mock-warn { margin: 0; padding: 10px 14px; border: 2px solid #e0a02a; border-radius: 12px; background: #fff3d1; color: #5b3d12; font-weight: 700; }
+.mock-warn[hidden] { display: none; }
+.mock-units { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 8px; }
+.mock-units li { display: grid; gap: 4px; }
+.mock-bar { display: block; height: 12px; border-radius: 6px; background: #e6e9ee; overflow: hidden; }
+.mock-bar i { display: block; height: 100%; background: #2e9d6a; }
+.mock-units li.no .mock-bar i { background: #e0a02a; }
 .dots button.cur { box-shadow: 0 0 0 3px var(--deep); }
 .quiz-card { background: #fff; border-radius: 22px; padding: 20px; box-shadow: 0 6px 0 var(--soft), 0 14px 30px rgba(90, 40, 70, .12); }
 .quiz-card .prompt { font-size: 21px; font-weight: 500; line-height: 1.65; margin: 4px 0 16px; white-space: pre-line; }

@@ -177,10 +177,22 @@ export function createQuizUI(root, {
   }
 
   let clockEl = null;
+  let mockWarn = null;
+  const MT = text.exam?.mock || {};
+  /** 正在寫（或剛寫完）的是期末模擬考就回傳它的設定；錯題重練不算 */
+  const mockOf = () => (level?.meta?.mock && !session?.retry && !level.retryOf ? level.meta.mock : null);
   function updateClock(left) {
     if (!clockEl) return;
     clockEl.textContent = mmss(left);
     clockEl.classList.toggle('low', left <= settings.lowTimeSeconds);
+    // 期末模擬考：剩幾分鐘時提醒先把會的寫完
+    const mk = mockOf();
+    if (mockWarn && mk && left <= mk.warnSec && left > 0) {
+      const k = blankCount(session);
+      const line = fill(k ? MT.warn : MT.warnDone, { m: mk.warnMin, k });
+      if (mockWarn.textContent !== line) mockWarn.textContent = line;
+      mockWarn.hidden = false;
+    }
   }
 
   function drawQuiz({ focus = true } = {}) {
@@ -188,6 +200,9 @@ export function createQuizUI(root, {
     const n = session.order.length;
     const qi = session.order[session.current];
     const q = level.questions[qi];
+    const mk = mockOf();
+    const seen = (session.seen ||= new Set()); // 看過的題目（模擬考：看過沒寫的題號變黃色）
+    seen.add(qi);
 
     const bar = el('div', 'quiz-bar');
     const title = el('h2', '', level.meta.name);
@@ -204,19 +219,21 @@ export function createQuizUI(root, {
     const tools = el('div', 'quiz-tools');
     if (BT) tools.append(button(BT.text?.leave || T.leave, 'btn ghost small', () => ask('leave', BT.text?.leaveWarn, () => { const st = { left: true, hits: [...(session?.battle?.hits || [])] }; hide(); BT.onBack?.(st); })));
     else tools.append(
-      button(T.restart, 'btn ghost small', () => ask('restart', T.restartWarn, () => start(level, { only: session.retry ? session.order : null, skipNotice: true }))),
+      ...(mk ? [] : [button(T.restart, 'btn ghost small', () => ask('restart', T.restartWarn, () => start(level, { only: session.retry ? session.order : null, skipNotice: true })))]), // 模擬考不能重新開始
       button(T.leave, 'btn ghost small', () => ask('leave', T.leaveWarn, () => { clearDraft(); hide(); onClose?.(); })),
       button(T.submit, 'btn submit', trySubmit),
       clockEl,
     );
     bar.append(title, tools);
+    mockWarn = mk ? el('p', 'mock-warn', '') : null;
+    if (mockWarn) { mockWarn.hidden = true; mockWarn.setAttribute('aria-live', 'polite'); }
     if (!BT) updateClock(secondsLeft(session));
 
     const dots = el('div', 'dots');
     dots.setAttribute('role', 'group');
     dots.setAttribute('aria-label', T.questionNumbers);
     session.order.forEach((k, i) => {
-      const d = button(String(i + 1), (answered(session, k) ? 'done ' : '') + (i === session.current ? 'cur' : ''), () => move(i));
+      const d = button(String(i + 1), (answered(session, k) ? 'done ' : mk && seen.has(k) && i !== session.current ? 'skip ' : '') + (i === session.current ? 'cur' : ''), () => move(i));
       d.setAttribute('aria-label', fill(T.questionN, { n: i + 1 }));
       if (i === session.current) d.setAttribute('aria-current', 'step');
       dots.append(d);
@@ -390,7 +407,7 @@ export function createQuizUI(root, {
       return;
     }
     // 提醒（還有幾題沒寫、確定要重新開始嗎…）放在按鈕下面，按了馬上看得到
-    show([bar, ...(goalEl ? [goalEl] : []), ...(noteEl ? [noteEl] : []), warnBox, dots, card, nav], { quiet: !!q.speech });
+    show([bar, ...(goalEl ? [goalEl] : []), ...(noteEl ? [noteEl] : []), warnBox, ...(mockWarn ? [mockWarn] : []), dots, card, nav], { quiet: !!q.speech });
     if (focus && input && q.zhMode !== 'zhuyin') input.focus();
   }
 
@@ -764,8 +781,9 @@ export function createQuizUI(root, {
 
     const card = el('section', 'quiz-card result');
     const score = el('div', 'score');
-    const big = el('div', 'big', String(r.score));
-    big.append(el('small', '', ' / ' + r.total));
+    const mock = !B && !r.retry ? extra.mock || null : null; // 期末模擬考：換算 100 分
+    const big = el('div', 'big', String(mock ? mock.points : r.score));
+    big.append(el('small', '', mock ? MT.points : ' / ' + r.total));
     let stamp;
     if (B) stamp = el('div', 'stamp' + (r.perfect ? '' : ' miss'), B.stamp || '');
     else if (r.perfect && !r.retry) stamp = el('div', 'stamp', level.meta.lost ? fill(T.stampLost, { n: level.meta.lost }) : T.stampPass);
@@ -800,6 +818,20 @@ export function createQuizUI(root, {
         const li = el('li', all ? 'ok' : 'no');
         li.append(el('span', '', k.icon), el('strong', '', k.name), el('span', '', fill(all ? T.parts.all : T.parts.some, p)));
         if (!all && k.tip) li.append(el('small', '', fill(T.parts.tip, k)));
+        ul.append(li);
+      }
+      card.append(ul);
+    }
+
+    if (mock) {
+      const ul = el('ul', 'mock-units');
+      for (const u of mock.units) {
+        const li = el('li', u.right / u.total >= 0.8 ? 'ok' : 'no');
+        const bar2 = el('span', 'mock-bar');
+        const fillEl = el('i', '');
+        fillEl.style.width = Math.round((u.right / u.total) * 100) + '%';
+        bar2.append(fillEl);
+        li.append(el('span', '', fill(MT.unit, u)), bar2);
         ul.append(li);
       }
       card.append(ul);
@@ -877,7 +909,8 @@ export function createQuizUI(root, {
       actions.append(retryBtn);
       actionBtns.push(retryBtn);
     }
-    const againBtn = B ? null : button(T.again, 'btn ghost', (ev) => {
+    const againBtn = B || mock ? null : // 模擬考一天 1 次
+       button(T.again, 'btn ghost', (ev) => {
       let lv = level;
       try { lv = refresh ? refresh(level) || level : level; } catch (err) { console.error(err); }
       const p = prepare ? prepare(lv) : { level: lv };
@@ -903,8 +936,8 @@ export function createQuizUI(root, {
       actionBtns.push(backBtn);
     } else {
       // 今天寫了好幾次還沒熟練：「整關再挑戰」放到最後（還是可以按）
-      actions.append(...(rest ? [backBtn, againBtn] : [againBtn, backBtn]));
-      actionBtns.push(againBtn, backBtn);
+      actions.append(...(rest ? [backBtn, againBtn] : [againBtn, backBtn]).filter(Boolean));
+      actionBtns.push(...[againBtn, backBtn].filter(Boolean));
     }
     let restEl = null;
     if (rest) {

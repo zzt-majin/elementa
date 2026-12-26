@@ -303,14 +303,14 @@ export function mixLevel(units, { count, seed = newSeed(), cfg = {}, meta = {} }
       // 需要爸媽檢核的造詞造句關不進限時綜合練習，確保小孩獨自練習流暢
       if (l.meta?.parentCheck === true || String(l.meta?.parentCheck) === 'true') continue;
       const lc = levelCfg(l, cfg);
-      for (const { type, count: c } of parseMake(l.meta.make || '')) for (let k = 0; k < c; k++) pool.push({ type, lc });
+      for (const { type, count: c } of parseMake(l.meta.make || '')) for (let k = 0; k < c; k++) pool.push({ type, lc, from: l.meta.id });
     }
     if (!pool.length) return;
     let bag = [];
     for (let n = 0; n < per[i]; n++) {
       if (!bag.length) bag = rng.shuffle(pool);
-      const { type, lc } = bag.pop();
-      const q = { ...pickFit(() => generateQuestion(type, rng, lc), seen, guard), unitName: u.unit };
+      const { type, lc, from } = bag.pop();
+      const q = { ...pickFit(() => generateQuestion(type, rng, lc), seen, guard), unitName: u.unit, from };
       seen.add(q);
       guard.add(q);
       questions.push(q);

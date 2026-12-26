@@ -251,6 +251,33 @@ export function createNews({ dialog, text = {} }) {
     return box;
   }
 
+  /** 期末模擬考（2026-12-25）：今天考哪一科、五天的表（分數、補考） */
+  function mockBox(m, onGo) {
+    const box = el('section', 'exam-plan exam-mock' + (m.finished ? ' done' : ''));
+    box.append(el('b', 'exam-plan-title', m.title), el('p', 'exam-plan-now', m.line));
+    if (m.go) {
+      const b = el('button', 'btn exam-mock-go', m.go);
+      b.type = 'button';
+      b.addEventListener('click', () => onGo(m.code));
+      box.append(b);
+    }
+    const ul = el('ul', 'exam-mock-days');
+    for (const r of m.rows) {
+      const li = el('li', r.today ? 'today' : '');
+      li.append(el('span', 'exam-mock-name', r.name), el('span', 'exam-mock-note', r.done ? r.note + '・' + r.done : r.note));
+      if (r.go) {
+        const b = el('button', 'btn small ghost', r.go);
+        b.type = 'button';
+        b.setAttribute('aria-label', r.name + ' ' + r.go);
+        b.addEventListener('click', () => onGo(r.code));
+        li.append(b);
+      }
+      ul.append(li);
+    }
+    box.append(ul);
+    return box;
+  }
+
   /** 今天也要補 1 關（2026-12-25）：關卡名稱、小提醒、「去補這一關」；補過了就只寫一句話 */
   function fixBox(f, onGo) {
     const box = el('section', 'exam-plan exam-fix' + (f.finished ? ' done' : ''));
@@ -275,6 +302,7 @@ export function createNews({ dialog, text = {} }) {
     if (v.bigNote) nodes.push(el('p', 'exam-big exam-big-note', v.bigNote)); // 2026-12-17：和「還有 N 天」一樣大
     if (v.dates) nodes.push(el('p', 'exam-dates', v.dates));
     if (v.schedule?.length) nodes.push(scheduleBox(v));
+    if (v.mock) nodes.push(mockBox(v.mock, (code) => { picked = code; pickedLevel = 'mock'; document.querySelector('.cal-dialog.exam-card .exam-close')?.click(); }));
     if (v.plan) nodes.push(planBox(v.plan, (code) => { picked = code; document.querySelector('.cal-dialog.exam-card .exam-close')?.click(); }));
     if (v.fix) nodes.push(fixBox(v.fix, (code, id) => { picked = code; pickedLevel = id; document.querySelector('.cal-dialog.exam-card .exam-close')?.click(); }));
     if (v.rows.length) {
@@ -318,7 +346,7 @@ export function createNews({ dialog, text = {} }) {
     const box = document.querySelector('.cal-dialog.exam-card');
     // 卡片比螢幕高的時候，焦點在最下面的按鈕會自動捲到底：改成停在最上面，先看到還有幾天、今天寫幾關（2026-12-23）
     const toTop = () => { for (let e = box; e && e !== document.body; e = e.parentElement) if (e.scrollTop) e.scrollTop = 0; };
-    (box?.querySelector('.exam-plan-go') || box?.querySelector('.exam-close'))?.focus({ preventScroll: true });
+    (box?.querySelector('.exam-mock-go') || box?.querySelector('.exam-plan-go') || box?.querySelector('.exam-close'))?.focus({ preventScroll: true });
     toTop();
     setTimeout(toTop, 60);
     addX(box, v.close, () => box?.querySelector('.exam-close')?.click());

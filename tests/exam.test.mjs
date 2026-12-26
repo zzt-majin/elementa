@@ -1,6 +1,6 @@
 // tests/exam.test.mjs：期末考倒數和範圍（engine/exam.js、config/exam.json，2026-12-14）
 import { readFileSync } from 'node:fs';
-import { examRules, examPhase, dayOf, scopeOf, idInScope, levelExamState, examSubjects, examProgress, datesText, afterKey, examPlan, examSchedule, examFix, fixTip } from '../engine/exam.js';
+import { examRules, examPhase, dayOf, scopeOf, idInScope, levelExamState, examSubjects, examProgress, datesText, afterKey, examPlan, examSchedule, examFix, fixTip, examMock, mockReport, mockCount, points } from '../engine/exam.js';
 
 let pass = 0;
 function ok(cond, msg) { if (!cond) { console.error('失敗：' + msg); process.exit(1); } pass++; }
@@ -151,5 +151,50 @@ ok(when('2027-01-11') === 'tomorrow,later' && when('2027-01-12') === 'today,tomo
 const two = examRules({ ...cfg, schedule: { '2027-01-12': { 姐姐: '國語', 妹妹: '數學' }, '2027-01-13': { 姐姐: '英語', 妹妹: ' ' }, '2027-02-30': '社會' } });
 ok(S('姐姐', '2026-12-24', two).map((d) => d.subjects).join() === '國語,英語' && S('妹妹', '2026-12-24', two).map((d) => d.subjects).join() === '數學', '兩個小孩可以分開寫；沒寫的日子不列');
 ok(!two.schedule['2027-02-30'] && S('姐姐', '2026-12-24', examRules({ ...cfg, schedule: { '2027-01-12': 5, '2027-01-13': [] } })).length === 0 && S('姐姐', '', examRules({})).length === 0, '亂填、沒寫日程不會壞');
+
+// 期末模擬考（2026-12-25）
+const ids = Object.fromEntries(R.mock.days.map((d) => [d.subject, 'x-' + d.subject]));
+const H = (s, d, h, score, total, kind = 'level') => ({ level: ids[s], at: tw(2027, 1, d, h), score, total, kind });
+const mock = (now, history = [], extra = {}) => examMock({ kid: '姐姐', ids, history, now, rules: R, ...extra });
+ok(R.mock.minutes === 40 && mockCount('數學', R) === 25 && mockCount('國語', R) === 35 && R.mock.days.map((d) => d.subject).join() === '數學,社會,國語,英語,自然', '模擬考：40 分鐘、數學 25 題、其他 35 題、五天五科');
+ok(R.mock.days.every((d) => d.date > R.plan.until && d.date < R.dates[0]) && ['姐姐', '妹妹'].every((k) => Object.keys(R.kids[k]).sort().join() === R.mock.days.map((d) => d.subject).sort().join()), '日期在寫完新關卡以後、考試以前；每一科都考得到');
+ok(mock(tw(2027, 1, 6, 23)) === null && mock(tw(2027, 1, 12)) === null && mock(tw(2027, 1, 7), [], { kid: '爸爸' }) === null, '1/6 還沒有、考試當天沒有、沒寫範圍的人沒有');
+let mk = mock(tw(2027, 1, 7));
+ok(mk.next.subject === '數學' && mk.rows.map((r) => r.open).join() === 'true,false,false,false,false', '1/7：今天數學，之後的還不能考');
+mk = mock(tw(2027, 1, 9));
+ok(mk.next.subject === '國語' && mk.rows.filter((r) => r.open).length === 3, '1/9：先考今天的國語，沒考的數學、社會可以補');
+mk = mock(tw(2027, 1, 9, 20), [H('國語', 9, 18, 30, 35)]);
+ok(mk.next.subject === '數學' && mk.rows[2].doneToday && !mk.rows[2].open && mk.rows[2].best === 86, '國語今天考過：不能再考、寫 86 分，換補數學');
+mk = mock(tw(2027, 1, 10), [H('數學', 7, 18, 20, 25), H('數學', 8, 18, 23, 25), H('數學', 8, 19, 25, 25, 'retry'), H('社會', 8, 18, 35, 35), H('國語', 9, 18, 30, 35), H('英語', 10, 9, 30, 35)]);
+ok(mk.next === null && mk.rows[0].best === 92 && mk.rows[0].open && !mk.rows[3].open, '到今天的都考了：沒有下一科；最高分不算錯題重練；隔天可以再考一次');
+ok(mock(tw(2026, 12, 25), [], { preview: true }).rows.every((r) => r.open), '測試模式：日期還沒到也可以試寫');
+ok(examMock({ kid: '姐姐', ids: { 數學: 'x' }, now: tw(2027, 1, 8), rules: R }).rows.length === 1 && examRules({ dates: ['2027-01-12'], mock: { days: { 'x': '數學' }, count: 'a' } }).mock.days.length === 0, '沒有題目的科目不列；亂填不會壞');
+ok(points(35, 35) === 100 && points(34.9, 35) === 99 && points(0, 25) === 0, '100 分制：沒全對最多 99 分');
+const it = (unitName, from, good, credit = good ? 1 : 0) => ({ ok: good, credit, question: { unitName, from } });
+const rep = mockReport([it('乙', 'b1', false), it('甲', 'a1', true), it('乙', 'b2', false), it('乙', 'b2', false, 0.5), it('甲', 'a1', false)], ['甲', '乙', '丙']);
+ok(rep.points === 30 && rep.units.map((u) => u.name + u.right + u.total).join() === '甲12,乙03' && rep.weak.name === '乙' && rep.weak.from === 'b2', '成績單：照單元順序、錯最多的單元和關卡');
+ok(mockReport([it('甲', 'a1', true)]).weak === null && mockReport([]).points === 0, '全對：沒有要補的單元');
+const allT = JSON.stringify(T.mock);
+ok(['title', 'makeup', 'go', 'doneTitle', 'row', 'best', 'try', 'again', 'warn', 'warnDone', 'unit', 'weakTitle', 'weakGo', 'blocked'].every((k) => T.mock[k]) && !allT.includes('undefined'), 'text.json 的 exam.mock 文字都有');
+{ // 真的出題：兩個小孩、每一科，題數夠、不重複、每個單元平均、題目都合格
+  const { loadLevels } = await import('../engine/levels.js');
+  const { loadBanks } = await import('../engine/words.js');
+  const { mixLevel, questionKey, checkQuestion } = await import('../engine/generate.js');
+  const { isMixId } = await import('../engine/economy.js');
+  const read = async (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
+  const { levels } = await loadLevels('content/levels', read);
+  const { banks } = await loadBanks(levels, 'content/words', read);
+  for (const kid of ['姐姐', '妹妹']) for (const { subject } of R.mock.days) {
+    const list = levels.filter((l) => l.meta.kid === kid && l.meta.subject === subject && l.meta.unit && l.meta.make && idInScope(l.meta.id, scopeOf(kid, subject, R).levels));
+    const units = [...new Set(list.map((l) => l.meta.unit))].map((unit) => ({ unit, levels: list.filter((l) => l.meta.unit === unit) }));
+    const n = mockCount(subject, R);
+    ok(new Set(list.map((l) => l.meta.id.split('-').slice(0, 3).join('-'))).size === 1 && isMixId(list[0].meta.id.split('-').slice(0, 3).join('-') + '-mix-' + n), kid + subject + '：代號算綜合練習');
+    for (let seed = 1; seed <= 5; seed++) {
+      const q = mixLevel(units, { count: n, seed, cfg: { banks } }).questions;
+      const per = units.map((u) => q.filter((x) => x.unitName === u.unit).length);
+      ok(q.length === n && new Set(q.map(questionKey)).size === n && q.every((x) => !checkQuestion(x) && list.some((l) => l.meta.id === x.from)) && Math.max(...per) - Math.min(...per) <= 1, kid + subject + '：模擬考 ' + n + ' 題');
+    }
+  }
+}
 
 console.log(`exam: ${pass} 項通過`);
