@@ -345,7 +345,16 @@ export function createHud(root, text) {
       if (best) wrap.append(el('span', best.best >= p.count ? 'best won' : 'best', fill(T.best, { n: best.best, total: p.count })));
       row.append(wrap);
     }
-    box.append(list, row, warn);
+    const how = [];
+    if (mix.how) { // 歐巴幣怎麼拿（2026-12-26）
+      const h = el('div', 'reward-box mix-how');
+      const ul = el('ul');
+      ul.append(...mix.how.lines.map((s) => el('li', '', s)));
+      h.append(el('h4', '', mix.how.title), ul);
+      if (mix.how.example) h.append(el('p', '', mix.how.example));
+      how.push(h);
+    }
+    box.append(list, ...how, row, warn);
     sync();
     return box;
   }

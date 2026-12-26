@@ -74,7 +74,7 @@ import { createHotbar } from './hotbar-ui.js';
 import { createMonsterArrows } from './monster-arrows-ui.js';
 import { arrowRules, arrowMarks } from '../engine/monster-arrows.js';
 import { homeRules, homeShare, newUnlocks, unlockRecord as homeUnlockRecord, nextGoal, unlockList, hasCabin, furnitureRecord, furniturePlaceRecord, roomLayout, furnRect } from '../engine/home.js'; // 蓋房子（2026-12-16）
-import { examRules, examPhase, levelExamState, scopeOf, examSubjects, examProgress, examPlan, examSchedule, datesText, afterKey, examFix, fixTip, examMock, mockReport, mockCount, idInScope } from '../engine/exam.js'; // 期末考倒數（2026-12-14）
+import { examRules, examPhase, levelExamState, scopeOf, examSubjects, examProgress, examPlan, examSchedule, datesText, afterKey, examFix, fixTip, examMock, mockReport, mockCount, points, idInScope } from '../engine/exam.js'; // 期末考倒數（2026-12-14）
 import { skateRules, trackRules, isBoard, rideBoost, currentBoard, boardState, boardRecord, hasRidden, firstRideRecord, createSkateState, skatePose } from '../engine/skateboard.js';
 import { createSkateboard } from './skateboard3d.js';
 import { hotbarRules, loadBar, assignSlot, slotOf, pressSlot, barView, wheelList, slotLabel } from '../engine/hotbar.js';
@@ -99,7 +99,7 @@ import { createSpeaker } from './speech.js';
 import { raceSettings, rulesFor, raceId, poolState, buildPool, createDrawer, raceSummary, shouldRecord } from '../games/quiz-race/race.js';
 import { createRaceUI } from '../games/quiz-race/race-ui.js';
 import { fetchRetry } from '../engine/fetch-retry.js';
-import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry, exploreStatus, raceLowAccuracy, focusSubjects, exploreOrder, battleAllKnown, isMockId } from '../engine/economy.js';
+import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry, exploreStatus, raceLowAccuracy, focusSubjects, exploreOrder, battleAllKnown, isMockId, mixBands } from '../engine/economy.js';
 import { localDate } from '../engine/lunar.js';
 import { masteryOf, masterGoal, restKind, everGood, masteryUps, recommend, sortTowerLevels, towerSections, needsBonus, subjectProgress } from '../engine/mastery.js';
 import { createParentPin, createPendingStore } from '../engine/chinese.js';
@@ -723,7 +723,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     useCloudParent: () => !!hooks.cloudEnabled?.(),
     verifyParent: (pw) => (hooks.verifyParent ? hooks.verifyParent(pw) : Promise.resolve({ ok: false, error: 'off' })),
     // 作答畫面最上面的歐巴幣規則（錯題重練、在姐妹的島上不顯示）
-    ruleNote: (l) => (visitActivity ? '' : l?.meta?.mock ? mockCoinNote(l) : fill(RW().quizNote, { w: econ.wrongRates.length, coin: coinName(), ...econ.manyWrong })),
+    ruleNote: (l) => (visitActivity ? '' : l?.meta?.mock ? mockCoinNote(l) : mixCoinNote(l) || fill(RW().quizNote, { w: econ.wrongRates.length, coin: coinName(), ...econ.manyWrong })),
     refresh: (l) => freshen(l), // 「整關再挑戰」出新題目
     remakeRetry: (l, wrong) => remakeRetry(l, wrong), // 錯題重練換數字、選項換位置（2026-12-07）
     // 「整關再挑戰」：一樣算第幾次、限時打折、一天 5 次（在姐妹的島上不算）
@@ -3348,6 +3348,29 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     return (n % 10 === 0 ? n / 10 : n) + ' 折';
   };
 
+  /** 作答畫面最上面：綜合練習錯太多題時，幾分以上拿幾枚（2026-12-26）；不是綜合練習、題數太少拿不到時是空的 */
+  function mixCoinNote(l) {
+    const T = RW();
+    const bands = l?.meta?.id ? mixBands(l.meta.id, l.questions.length, econ) : [];
+    return bands.length && T.mixNote ? fill(T.mixNote, { w: econ.wrongRates.length, coin: coinName(), done: econ.manyWrong.done, min: bands.at(-1).min, list: bands.map((b) => fill(T.mixBand, { min: b.min, n: b.coins })).join('、') }) : '';
+  }
+
+  /** 綜合練習題數按鈕上面的說明框：歐巴幣怎麼拿，寫給小孩看（2026-12-26 家長要的） */
+  function mixHow(presets, idOf) {
+    const T = RW().mixHow;
+    const { bands, from } = econ.mix;
+    if (!T || !bands.length || Date.now() < from) return null;
+    const w = econ.wrongRates.length;
+    // 例子：第一個「錯太多題還拿得到」的題數，剛好錯 w 題
+    const p = presets.find((x) => mixBands(idOf(x), x.count, econ).length);
+    const vals = {
+      coin: coinName(), per: econ.levelFirstPerfectPerQuestion, first: econ.levelFirstSubmit, w, r1: discountName(econ.wrongRates[1] ?? 0), r2: discountName(econ.wrongRates[2] ?? 0),
+      list: bands.map((b) => fill(RW().mixBand, { min: b.min, n: b.coins })).join('、'), min: bands.at(-1).min, ...econ.manyWrong,
+      ...(p ? { n: p.count, k: p.count - w, p: points(p.count - w, p.count), c: mixBands(idOf(p), p.count, econ)[0].coins } : {}),
+    };
+    return { title: fill(T.title, vals), lines: T.lines.map((s) => fill(s, vals)), example: p ? fill(T.example, vals) : '' };
+  }
+
   /** 測驗塔上方：歐巴幣怎麼拿（錯幾題打幾折） */
   function towerReward(def) {
     const T = RW();
@@ -3359,13 +3382,15 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       title: T.towerTitle,
       rule: fill(T.towerRule, { coin: coinName(), first, per, ex: first + per * 7, ex7: per * 7, list, none: rates.length, daily: econ.levelRepeatPerfectDaily, ...econ.manyWrong,
         rate: discountName(econ.repeat.rate), late: discountName(econ.repeat.lateRate), lateFrom: econ.repeat.lateFrom, max: econ.repeat.dailyMax, bonus: econ.mastery.bonus, pbonus: econ.mastery.perfectBonus })
+        + (Date.now() >= econ.mix.from && econ.mix.bands.length ? ' ' + fill(T.mixRule, { w: rates.length, list: econ.mix.bands.map((b) => fill(T.mixBand, { min: b.min, n: b.coins })).join('、') }) : '')
         + (exploreOn() ? ' ' + fill(XT().towerRule, exploreVals()) : ''),
       /** 這一關（或綜合練習）現在交卷：全對、錯 1 題、錯 2 題…各會拿多少 */
       coinLine(levelId, total) {
         const vals = rates.map((_, w) => (total - w >= 0 ? preview({ level: levelId, island: def.code, score: total - w, total, kind: 'level', blanks: 0 }).coins : 0));
-        const many = total >= rates.length ? preview({ level: levelId, island: def.code, score: total - rates.length, total, kind: 'level', blanks: 0 }).coins : 0;
+        const bands = mixBands(levelId, total, econ); // 綜合練習錯太多題看分數
+        const many = total >= rates.length ? preview({ level: levelId, island: def.code, score: bands.length ? 0 : total - rates.length, total, kind: 'level', blanks: 0 }).coins : 0;
         if (vals.every((v) => !v) && !many) return T.levelDone;
-        const items = [...vals.map((n, w) => (w ? fill(T.wrongItem, { w, n }) : fill(T.perfectItem, { n }))), ...(total >= rates.length ? [fill(T.manyItem, { w: rates.length, n: many })] : [])].join('・');
+        const items = [...vals.map((n, w) => (w ? fill(T.wrongItem, { w, n }) : fill(T.perfectItem, { n }))), ...(bands.length ? [fill(T.mixItem, { w: rates.length, n: many, list: bands.map((b) => fill(T.mixBandItem, { min: b.min, n: b.coins })).join('、') })] : total >= rates.length ? [fill(T.manyItem, { w: rates.length, n: many })] : [])].join('・');
         return fill(T.levelLine, { items, coin: coinName() });
       },
     };
@@ -4826,6 +4851,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       selected,
       presets: presetsFor(def.subject, sample?.meta.grade),
       best: (p) => (visit ? null : progress.get(kid, mixId(sample, p.count))),
+      how: visit ? null : mixHow(presetsFor(def.subject, sample?.meta.grade), (p) => mixId(sample, p.count)),
       coinLine: visit ? null : (p) => towerReward(def).coinLine(mixId(sample, p.count), p.count),
       tryLine: visit ? null : (p) => tryLine({ meta: { id: mixId(sample, p.count), mix: true, mixPreset: p, minutes: p.minutes }, questions: [] }, p.minutes),
       toggle(u, on) {

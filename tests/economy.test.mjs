@@ -2,7 +2,7 @@
 // 檢查歐巴幣和寶石的帳本：每條規則、每天上限、錯題重練不給、合併本機和雲端紀錄不重複、扣掉花費。
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { economyRules, computeWallet, walletStatement, canAfford, createLedger, cleanEntry, localDay, DEFAULTS, previewEarn, isMockId, manyWrongCoins, repeatInfo, raceLowAccuracy, raceWeakRight } from '../engine/economy.js';
+import { economyRules, computeWallet, walletStatement, canAfford, createLedger, cleanEntry, localDay, DEFAULTS, previewEarn, isMockId, mixBands, manyWrongCoins, repeatInfo, raceLowAccuracy, raceWeakRight } from '../engine/economy.js';
 import { memoryStorage } from '../engine/progress.js';
 
 let passed = 0;
@@ -609,10 +609,24 @@ test('模擬考：隔天再考照樣給、寶石和探險獎勵不變；一般�
   assert.deepEqual(w.events.map((x) => x.coins), [60, 125]);
   assert.equal(w.events[0].gems.math, 20);
   assert.equal(mkCoins(lvB(9, 10, 0, false, MOCK_AT, 'jie-6a-math-mix-10')), 54);
-  assert.equal(mkCoins(lvB(7, 10, 0, false, MOCK_AT, 'jie-6a-math-mix-10')), 2);
   assert.equal(mkCoins(mk(20, 25, 0, false, live.mockExam.from - 1)), 2);
   assert.ok(isMockId('mei-4a-zh-mix-35', live) && !isMockId('mei-4a-zh-mix-15', live) && !isMockId('jie-6a-math-unit-25', live));
   assert.equal(economyRules({}).mockExam.from, Infinity);
+});
+test('一般綜合練習：錯 0～2 題照舊，錯 3 題以上 80 分 20、60 分 10、其他寫完 2', () => {
+  const m = (score, total, blanks = 0, timeUp = false, at = MOCK_AT) => mkCoins(lvB(score, total, blanks, timeUp, at, 'mei-4a-zh-mix-' + total));
+  assert.deepEqual([10, 9, 8, 7, 6, 5, 0].map((s) => m(s, 10)), [60, 54, 30, 10, 10, 2, 2]);
+  assert.deepEqual([15, 14, 13, 12, 11, 9, 8].map((s) => m(s, 15)), [85, 76, 42, 20, 10, 10, 2]);
+  assert.deepEqual([4, 3, 2, 1].map((s) => m(s, 4)), [30, 27, 15, 2]);
+  assert.deepEqual([m(5, 10, 2, true), m(5, 10, 2), m(7, 10, 3)], [1, 0, 10]);
+  assert.equal(m(7, 10, 0, false, live.mix.from - 1), 2); // 以前寫的照舊
+  const plain = lvB(7, 10, 0, false, MOCK_AT, 'mei-4a-zh-l07-01'); // 一般關卡不看分數
+  assert.equal(mkCoins(plain), previewEarn({ rules: { ...live, mix: { from: Infinity, bands: [] } }, entry: plain, now: plain.at }).coins);
+  assert.deepEqual([4, 10, 15].map((t) => mixBands('mei-4a-zh-mix-' + t, t, live, MOCK_AT).map((b) => b.min)), [[], [60], [80, 60]]);
+  assert.deepEqual([mixBands('mei-4a-zh-mix-35', 35, live, MOCK_AT), mixBands('mei-4a-zh-mix-15', 15, live, live.mix.from - 1), mixBands('mei-4a-zh-l07-01', 15, live, MOCK_AT)], [[], [], []]);
+  assert.equal(economyRules({}).mix.from, Infinity);
+  const H = JSON.parse(readFileSync(new URL('../config/text.json', import.meta.url), 'utf8')).reward.mixHow; // 給小孩看的說明
+  assert.ok(H.title && H.lines.length === 4 && ['{n}', '{k}', '{p}', '{c}'].every((k) => H.example.includes(k)));
 });
 test('模擬考的題數和 exam.json 一樣，綜合練習沒有用到', () => {
   const read = (f) => JSON.parse(readFileSync(new URL('../config/' + f, import.meta.url), 'utf8'));

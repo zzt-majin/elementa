@@ -46,6 +46,8 @@
 // 期末模擬考（2026-12-26 家長定，mockExam.from 以後寫的才照這個算）：題數在 mockExam.counts 裡的綜合練習代號（…-mix-25、…-mix-35）。
 //   換算 100 分（和成績單同一個算法）：100 分每題 levelFirstPerfectPerQuestion 枚，其他照 mockExam.bands 給固定的枚數；
 //   不到最低那一段：全部寫完 mockExam.done 枚，沒寫完照 manyWrong。不另外給第一次交卷的錢，所以畫面寫幾枚就是幾枚。
+//
+// 一般綜合練習（2026-12-26 家長定，mix.from 以後寫的才照這個算）：錯 0～2 題照舊打折；錯更多題時照 mix.bands 看分數給，不到最低那一段照 manyWrong。
 import { masteryRules, masteryOf, needsBonus } from './mastery.js';
 import { points } from './exam.js';
 
@@ -81,14 +83,30 @@ export const isMixId = (id) => /-mix-\d+$/.test(String(id || ''));
 /** 期末模擬考的代號：綜合練習，而且題數是模擬考的題數 */
 export const isMockId = (id, rules) => isMixId(id) && !!rules?.mockExam?.counts.includes(Number(String(id).split('-').pop()));
 
+const bandOf = (bands, e) => { const p = points(e.score, e.total); return bands.find((b) => p >= b.min) || null; };
+
+/** 一般綜合練習（不是模擬考）錯太多題時，照分數給幾枚；不是綜合練習、規則開始以前、不到最低那一段，回傳 null（照 manyWrong） */
+export function mixCoins(e, rules) {
+  const m = rules?.mix;
+  if (!m || !(e.at >= m.from) || !isMixId(e.level) || isMockId(e.level, rules)) return null;
+  return bandOf(m.bands, e)?.coins ?? null;
+}
+
+/** 這麼多題的綜合練習，錯太多題時還拿得到的那幾段（10 題錯 3 題最多 70 分，拿不到 80 分那一段）；規則還沒開始是空的 */
+export function mixBands(levelId, total, rules, now = Date.now()) {
+  const m = rules?.mix;
+  const right = total - (rules?.wrongRates?.length ?? 0);
+  if (!m || now < m.from || right <= 0 || !isMixId(levelId) || isMockId(levelId, rules)) return [];
+  return m.bands.filter((b) => points(right, total) >= b.min);
+}
+
 /** 期末模擬考這一次給幾枚；不是模擬考、或規則開始以前寫的，回傳 null（照一般算法） */
 export function mockCoins(e, rules) {
   const m = rules?.mockExam;
   if (!m || !(e.at >= m.from) || !isMockId(e.level, rules)) return null;
   const full = rules.levelFirstPerfectPerQuestion * e.total;
-  const p = points(e.score, e.total);
-  if (p >= 100) return full;
-  const band = m.bands.find((b) => p >= b.min);
+  if (points(e.score, e.total) >= 100) return full;
+  const band = bandOf(m.bands, e);
   return Math.min(full, band ? band.coins : e.blanks === 0 ? m.done : manyWrongCoins(e, rules));
 }
 
@@ -133,13 +151,16 @@ export function economyRules(raw = {}) {
   };
   // 期末模擬考照分數給（2026-12-26）；沒寫時間就照一般綜合練習
   const mx = obj(raw.mockExam);
-  const mxFrom = typeof mx.from === 'string' && mx.from ? Date.parse(mx.from) : NaN;
+  const fromOf = (v) => { const t = typeof v === 'string' && v ? Date.parse(v) : NaN; return Number.isFinite(t) ? t : Infinity; };
+  const bandsOf = (v) => (Array.isArray(v) ? v : []).map((b) => ({ min: n(b?.min, 1, 99, 0), coins: n(b?.coins, 0, 1000, 0) })).filter((b) => b.min).sort((a, b) => b.min - a.min);
   rules.mockExam = {
-    from: Number.isFinite(mxFrom) ? mxFrom : Infinity,
+    from: fromOf(mx.from),
     counts: (Array.isArray(mx.counts) ? mx.counts : []).map(Number).filter((v) => Number.isInteger(v) && v > 0),
-    bands: (Array.isArray(mx.bands) ? mx.bands : []).map((b) => ({ min: n(b?.min, 1, 99, 0), coins: n(b?.coins, 0, 1000, 0) })).filter((b) => b.min).sort((a, b) => b.min - a.min),
+    bands: bandsOf(mx.bands),
     done: n(mx.done, 0, 1000, rules.manyWrong.done),
   };
+  // 一般綜合練習錯太多題時看分數（2026-12-26）；沒寫時間就照舊
+  rules.mix = { from: fromOf(raw.mix?.from), bands: bandsOf(raw.mix?.bands) };
   // 歐巴幣歸零的時間：ISO 時間字串，例如 2026-11-27T18:00:00+08:00；空白就不歸零
   const resetAt = typeof raw.coinsResetAt === 'string' && raw.coinsResetAt ? Date.parse(raw.coinsResetAt) : NaN;
   rules.coinsResetAt = Number.isFinite(resetAt) ? resetAt : 0;
@@ -334,7 +355,7 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
   const dueOf = (e, full) => {
     if (e.score >= e.total) return full;
     const rate = rateOf(e.score, e.total);
-    return rate > 0 ? Math.floor(full * rate) : Math.min(full, manyWrongCoins(e, r));
+    return rate > 0 ? Math.floor(full * rate) : Math.min(full, mixCoins(e, r) ?? manyWrongCoins(e, r));
   };
   const events = [];
   const M = r.mastery || masteryRules({});
