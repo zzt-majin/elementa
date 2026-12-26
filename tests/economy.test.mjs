@@ -2,7 +2,7 @@
 // 檢查歐巴幣和寶石的帳本：每條規則、每天上限、錯題重練不給、合併本機和雲端紀錄不重複、扣掉花費。
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { economyRules, computeWallet, walletStatement, canAfford, createLedger, cleanEntry, localDay, DEFAULTS, previewEarn, manyWrongCoins, repeatInfo, raceLowAccuracy, raceWeakRight } from '../engine/economy.js';
+import { economyRules, computeWallet, walletStatement, canAfford, createLedger, cleanEntry, localDay, DEFAULTS, previewEarn, isMockId, manyWrongCoins, repeatInfo, raceLowAccuracy, raceWeakRight } from '../engine/economy.js';
 import { memoryStorage } from '../engine/progress.js';
 
 let passed = 0;
@@ -587,6 +587,40 @@ test('出發探險按鈕寫清楚要去哪一關（2026-12-10）', () => {
   assert.ok(T.taskGoHere.includes('{name}') && !T.taskGoHere.includes('{island}'), '這座島：只寫關卡名');
   const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
   assert.equal(fill(T.taskGoTo, { island: '英語島', name: '水果聽寫' }), '出發探險：英語島「水果聽寫」→');
+});
+
+// ---------- 期末模擬考照分數給（2026-12-26 家長定）----------
+const MOCK_AT = Date.parse('2027-01-07T18:00:00+08:00');
+const mk = (score, total, blanks = 0, timeUp = false, at = MOCK_AT) => lvB(score, total, blanks, timeUp, at, 'jie-6a-math-mix-' + total);
+const mkCoins = (e) => previewEarn({ rules: live, entry: e, now: e.at }).coins;
+
+test('模擬考：100 分每題 5 枚，90、80、60 分以上給 100、60、30', () => {
+  assert.deepEqual([mkCoins(mk(25, 25)), mkCoins(mk(35, 35))], [125, 175]);
+  // 25 題一題 4 分：96、92、88、80、76、60、56
+  assert.deepEqual([24, 23, 22, 20, 19, 15, 14].map((s) => mkCoins(mk(s, 25))), [100, 100, 60, 60, 30, 30, 10]);
+  // 35 題：32 → 91、31 → 89、28 → 80、27 → 77、21 → 60、20 → 57、半分 31.5 → 90
+  assert.deepEqual([34, 32, 31, 28, 27, 21, 20, 0, 31.5].map((s) => mkCoins(mk(s, 35))), [100, 100, 60, 60, 30, 30, 10, 10, 100]);
+});
+test('模擬考：不到 60 分又沒寫完，時間到 1、自己先交卷 0；60 分以上沒寫完照分數', () => {
+  assert.deepEqual([mkCoins(mk(10, 35, 5, true)), mkCoins(mk(10, 35, 5)), mkCoins(mk(30, 35, 5, true))], [1, 0, 60]);
+});
+test('模擬考：隔天再考照樣給、寶石和探險獎勵不變；一般綜合練習、規則以前寫的照舊', () => {
+  const w = computeWallet({ history: [mk(20, 25), mk(25, 25, 0, false, MOCK_AT + DAY)], rules: live, islandOf: () => 'math' });
+  assert.deepEqual(w.events.map((x) => x.coins), [60, 125]);
+  assert.equal(w.events[0].gems.math, 20);
+  assert.equal(mkCoins(lvB(9, 10, 0, false, MOCK_AT, 'jie-6a-math-mix-10')), 54);
+  assert.equal(mkCoins(lvB(7, 10, 0, false, MOCK_AT, 'jie-6a-math-mix-10')), 2);
+  assert.equal(mkCoins(mk(20, 25, 0, false, live.mockExam.from - 1)), 2);
+  assert.ok(isMockId('mei-4a-zh-mix-35', live) && !isMockId('mei-4a-zh-mix-15', live) && !isMockId('jie-6a-math-unit-25', live));
+  assert.equal(economyRules({}).mockExam.from, Infinity);
+});
+test('模擬考的題數和 exam.json 一樣，綜合練習沒有用到', () => {
+  const read = (f) => JSON.parse(readFileSync(new URL('../config/' + f, import.meta.url), 'utf8'));
+  const m = read('exam.json').mock;
+  assert.deepEqual([...new Set([m.count, ...Object.values(m.counts)])].sort(), [...live.mockExam.counts].sort());
+  for (const c of live.mockExam.counts) assert.ok(!JSON.stringify(read('mix.json')).includes('"count":' + c));
+  const T = read('text.json').exam.mock;
+  for (const k of ['coinNote', 'coinBand', 'blankWarn']) assert.ok(T[k]);
 });
 
 console.log(passed + ' 項通過' + (process.exitCode ? '，有失敗' : ''));

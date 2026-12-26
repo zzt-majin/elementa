@@ -24,7 +24,7 @@ import { ensureZhuyinFont, appendRubyText, buildZhuyinKeypad, buildPunctBar } fr
  * onClose()：按「回到測驗塔」時呼叫。
  * onOpenChange(open)：測驗畫面打開或關上時呼叫（3D 場景可以趁這時暫停）。
  * onQuiet(on)：停在有喇叭的題目（聽寫等）時 on=true，讓背景音樂暫停；換到別題、看成績、離開時 false。
- * ruleNote()：回傳作答畫面最上面要寫的規則（歐巴幣怎麼拿），空字串就不顯示；錯題重練不顯示。
+ * ruleNote(level)：回傳作答畫面最上面要寫的規則（歐巴幣怎麼拿），空字串就不顯示；錯題重練不顯示。
  * refresh(level)：按「整關再挑戰」時呼叫，回傳同一關的新題目（出題模組用）；不給就用原來的題目。
  * speaker：world/speech.js 的 createSpeaker()；題目有「語音」時顯示喇叭按鈕（聽寫題只有喇叭，不顯示英文）。
  * prepare(level)：按「整關再挑戰」時，照第幾次打折限時（回傳 { level }），今天寫滿了回傳 { block: true }。
@@ -393,7 +393,7 @@ export function createQuizUI(root, {
     nav.append(side);
 
     // 規則（錯 3 題以上…）放在最上面，一開始就看得到
-    const note = BT ? '' : session.retry ? (level.retryOf ? T.remade?.note || '' : '') : (ruleNote?.() || '');
+    const note = BT ? '' : session.retry ? (level.retryOf ? T.remade?.note || '' : '') : (ruleNote?.(level) || '');
     const noteEl = note ? el('p', 'quiz-rule', note) : null;
     const goalEl = !BT && !session.retry && level.meta.goalText ? el('p', 'quiz-rule quiz-goal', level.meta.goalText) : null; // 想升到精通要多快
     if (BT) {
@@ -519,7 +519,7 @@ export function createQuizUI(root, {
     if (!session || session.finished) return;
     const n = blankCount(session);
     if (n > 0 && !settings.warnBlankOnSubmit) { finish(false); return; }
-    ask('submit', n > 0 ? fill(T.blankWarn, { n }) : fill(T.doneWarn, { n: session.order.length }), () => finish(false));
+    ask('submit', n > 0 ? fill((mockOf() && MT.blankWarn) || T.blankWarn, { n }) : fill(T.doneWarn, { n: session.order.length }), () => finish(false));
   }
 
   function finish(timeUp) {

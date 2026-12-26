@@ -42,7 +42,12 @@
 //   每日探險任務還是一天 explore.taskDaily（2）格：有小怪可以打（有弱點題型今天還沒答對過）的時候，最後一格留給「打敗 1 隻小怪」，
 //   關卡只能拿前面的格子；沒有小怪時照舊全部給關卡。「有沒有小怪」照那一筆以前的作答紀錄算，所以以前的歐巴幣不會變。
 //   要算有沒有小怪，rules.skillRules 要放 engine/skills.js 的 skillRules()（world/main.js 放的）；沒放就照舊。
+//
+// 期末模擬考（2026-12-26 家長定，mockExam.from 以後寫的才照這個算）：題數在 mockExam.counts 裡的綜合練習代號（…-mix-25、…-mix-35）。
+//   換算 100 分（和成績單同一個算法）：100 分每題 levelFirstPerfectPerQuestion 枚，其他照 mockExam.bands 給固定的枚數；
+//   不到最低那一段：全部寫完 mockExam.done 枚，沒寫完照 manyWrong。不另外給第一次交卷的錢，所以畫面寫幾枚就是幾枚。
 import { masteryRules, masteryOf, needsBonus } from './mastery.js';
+import { points } from './exam.js';
 
 export const DEFAULTS = {
   firstLoginGift: 50,
@@ -72,6 +77,20 @@ export const DEFAULTS = {
 
 /** 綜合練習的代號（jie-6a-math-mix-10）：沒有熟練度、不多給不熟的錢 */
 export const isMixId = (id) => /-mix-\d+$/.test(String(id || ''));
+
+/** 期末模擬考的代號：綜合練習，而且題數是模擬考的題數 */
+export const isMockId = (id, rules) => isMixId(id) && !!rules?.mockExam?.counts.includes(Number(String(id).split('-').pop()));
+
+/** 期末模擬考這一次給幾枚；不是模擬考、或規則開始以前寫的，回傳 null（照一般算法） */
+export function mockCoins(e, rules) {
+  const m = rules?.mockExam;
+  if (!m || !(e.at >= m.from) || !isMockId(e.level, rules)) return null;
+  const full = rules.levelFirstPerfectPerQuestion * e.total;
+  const p = points(e.score, e.total);
+  if (p >= 100) return full;
+  const band = m.bands.find((b) => p >= b.min);
+  return Math.min(full, band ? band.coins : e.blanks === 0 ? m.done : manyWrongCoins(e, rules));
+}
 
 /** 把 config/economy.json 讀成規則；數字不合理就用預設 */
 export function economyRules(raw = {}) {
@@ -111,6 +130,15 @@ export function economyRules(raw = {}) {
     done: n(mw.done, 0, 1000, D.manyWrong.done),
     timeUp: n(mw.timeUp, 0, 1000, D.manyWrong.timeUp),
     submitEarly: n(mw.submitEarly, 0, 1000, D.manyWrong.submitEarly),
+  };
+  // 期末模擬考照分數給（2026-12-26）；沒寫時間就照一般綜合練習
+  const mx = obj(raw.mockExam);
+  const mxFrom = typeof mx.from === 'string' && mx.from ? Date.parse(mx.from) : NaN;
+  rules.mockExam = {
+    from: Number.isFinite(mxFrom) ? mxFrom : Infinity,
+    counts: (Array.isArray(mx.counts) ? mx.counts : []).map(Number).filter((v) => Number.isInteger(v) && v > 0),
+    bands: (Array.isArray(mx.bands) ? mx.bands : []).map((b) => ({ min: n(b?.min, 1, 99, 0), coins: n(b?.coins, 0, 1000, 0) })).filter((b) => b.min).sort((a, b) => b.min - a.min),
+    done: n(mx.done, 0, 1000, rules.manyWrong.done),
   };
   // 歐巴幣歸零的時間：ISO 時間字串，例如 2026-11-27T18:00:00+08:00；空白就不歸零
   const resetAt = typeof raw.coinsResetAt === 'string' && raw.coinsResetAt ? Date.parse(raw.coinsResetAt) : NaN;
@@ -464,7 +492,7 @@ export function computeWallet({ history = [], spends = [], bonuses = [], rules, 
           c.n += 1;
           if (!r.repeat.dailyMax || c.n <= r.repeat.dailyMax) {
             const full = r.levelFirstPerfectPerQuestion * e.total + (c.submitPaid ? 0 : r.levelFirstSubmit);
-            let base = dueOf(e, full);
+            let base = mockCoins(e, r) ?? dueOf(e, full); // 期末模擬考照分數給
             // 已熟練、精通的關（探險規則）：當天第 1 次溫習打折，第 2 次起保底幾枚
             if (exOn && familiar) {
               if (xs.famDay !== day) { xs.famDay = day; xs.famN = 0; }

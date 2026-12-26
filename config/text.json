@@ -386,10 +386,10 @@
       ]
     },
     "mock": {
-      "_說明": "期末模擬考（2026-12-25 家長 ok，engine/exam.js 的 examMock、config/exam.json 的 mock）。{subject} 科目、{n} 題數、{m} 分鐘、{date} 日期、{week} 星期幾、{p} 分數、{unit} 單元。warn 是剩 {m} 分鐘時的提醒，{k} 還有幾題沒寫。",
+      "_說明": "期末模擬考（2026-12-25 家長 ok，engine/exam.js 的 examMock、config/exam.json 的 mock）。{subject} 科目、{n} 題數、{m} 分鐘、{date} 日期、{week} 星期幾、{p} 分數、{unit} 單元。warn 是剩 {m} 分鐘時的提醒，{k} 還有幾題沒寫。coinNote 是作答畫面最上面的歐巴幣規則（數字在 config/economy.json 的 mockExam），{full} 考 100 分幾枚、{list} 每一段的 coinBand、{min} 最低那一段幾分、{done} 全部寫完幾枚。",
       "title": "📝 今天模擬考：{subject}",
       "makeup": "📝 還沒考的模擬考：{subject}",
-      "line": "{n} 題，{m} 分鐘，跟真的考試一樣！",
+      "line": "{n} 題，{m} 分鐘，跟真的考試一樣！分數越高，歐巴幣越多！",
       "go": "開始{subject}模擬考 →",
       "doneTitle": "🎉 今天的模擬考考完了！",
       "doneLine": "看看哪個單元錯比較多，先複習那個單元。",
@@ -407,6 +407,9 @@
       "blockedOk": "我知道了",
       "warn": "⏰ 剩不到 {m} 分鐘！還有 {k} 題沒寫，先把會的寫完。",
       "warnDone": "⏰ 剩不到 {m} 分鐘！都寫好了，從第 1 題開始再檢查一次。",
+      "coinNote": "🏆 考 100 分 {full} 枚{coin}，{list}。不到 {min} 分，每一題都寫完也有 {done} 枚，所以每一題都要寫喔！",
+      "coinBand": "{min} 分以上 {n} 枚",
+      "blankWarn": "還有 {n} 題沒寫。還沒寫完就交卷，分數太低會拿不到歐巴幣喔！",
       "points": " 分",
       "unit": "{name}　對 {right} 題，共 {total} 題",
       "weakTitle": "先複習「{unit}」，考試就更有把握！",

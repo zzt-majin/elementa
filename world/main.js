@@ -99,7 +99,7 @@ import { createSpeaker } from './speech.js';
 import { raceSettings, rulesFor, raceId, poolState, buildPool, createDrawer, raceSummary, shouldRecord } from '../games/quiz-race/race.js';
 import { createRaceUI } from '../games/quiz-race/race-ui.js';
 import { fetchRetry } from '../engine/fetch-retry.js';
-import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry, exploreStatus, raceLowAccuracy, focusSubjects, exploreOrder, battleAllKnown } from '../engine/economy.js';
+import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry, exploreStatus, raceLowAccuracy, focusSubjects, exploreOrder, battleAllKnown, isMockId } from '../engine/economy.js';
 import { localDate } from '../engine/lunar.js';
 import { masteryOf, masterGoal, restKind, everGood, masteryUps, recommend, sortTowerLevels, towerSections, needsBonus, subjectProgress } from '../engine/mastery.js';
 import { createParentPin, createPendingStore } from '../engine/chinese.js';
@@ -646,7 +646,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     for (const [code, n] of Object.entries(ev.gems)) parts.push(fill(T.gems, { n, name: econ.gems[code]?.name || '' }));
     // 錯太多題又沒寫完就交卷：告訴小孩下次寫完再交也有歐巴幣
     const early = kind === 'level' && !ev.coins && summary.blanks > 0 && !summary.timeUp && summary.total - summary.score >= econ.wrongRates.length;
-    const hint = early ? fill(RW().earlyHint, { n: econ.manyWrong.done, coin: coinName() }) : '';
+    const hint = early ? fill(RW().earlyHint, { n: isMockId(entry.level, econ) ? econ.mockExam.done : econ.manyWrong.done, coin: coinName() }) : '';
     let line = parts.length ? fill(T.reward, { items: parts.join('、') }) : (early || ev.parts?.lowAccuracy ? '' : (T.noReward || '')); // 正確率不到一半：結束畫面另外說
     // 探險新關卡（2026-12-04）：勇敢獎、首通開荒獎、探險任務、熟練的關打折、搶答賽還沒解鎖
     const ET = XT();
@@ -723,7 +723,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     useCloudParent: () => !!hooks.cloudEnabled?.(),
     verifyParent: (pw) => (hooks.verifyParent ? hooks.verifyParent(pw) : Promise.resolve({ ok: false, error: 'off' })),
     // 作答畫面最上面的歐巴幣規則（錯題重練、在姐妹的島上不顯示）
-    ruleNote: () => (visitActivity ? '' : fill(RW().quizNote, { w: econ.wrongRates.length, coin: coinName(), ...econ.manyWrong })),
+    ruleNote: (l) => (visitActivity ? '' : l?.meta?.mock ? mockCoinNote(l) : fill(RW().quizNote, { w: econ.wrongRates.length, coin: coinName(), ...econ.manyWrong })),
     refresh: (l) => freshen(l), // 「整關再挑戰」出新題目
     remakeRetry: (l, wrong) => remakeRetry(l, wrong), // 錯題重練換數字、選項換位置（2026-12-07）
     // 「整關再挑戰」：一樣算第幾次、限時打折、一天 5 次（在姐妹的島上不算）
@@ -3768,7 +3768,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function MK() { return EX().mock || {}; }
   /** 這個小孩這一科範圍內可以出題的關卡 */
   const mockLevels = (subject) => { const sc = scopeOf(kid, subject, examR); return sc ? levels.filter((l) => l.meta.kid === kid && l.meta.subject === subject && l.meta.unit && l.meta.make && idInScope(l.meta.id, sc.levels)) : []; };
-  /** 代號和綜合練習一樣的寫法（jie-6a-math-mix-25）：歐巴幣照綜合練習、不算熟練度，後台也不用改 */
+  /** 代號和綜合練習一樣的寫法（jie-6a-math-mix-25）：歐巴幣照分數給（economy.json 的 mockExam）、不算熟練度，後台也不用改 */
   const mockId = (subject) => { const l = mockLevels(subject)[0]; return l ? l.meta.id.split('-').slice(0, 3).join('-') + '-mix-' + mockCount(subject, examR) : ''; };
   function buildMock(subject) {
     const T = MK();
@@ -3785,6 +3785,15 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         minutes, mixUnits: units.map((u) => u.unit), mixPreset: { count, minutes },
         mock: { warnSec: warnMinutes * 60, warnMin: warnMinutes },
       },
+    });
+  }
+  /** 作答畫面最上面：考幾分拿幾枚（2026-12-26） */
+  function mockCoinNote(l) {
+    const T = MK();
+    const { bands, done } = econ.mockExam;
+    return fill(T.coinNote, {
+      coin: econ.currencyName || '', full: econ.levelFirstPerfectPerQuestion * l.questions.length, done,
+      list: bands.map((b) => fill(T.coinBand, { min: b.min, n: b.coins })).join('、'), min: bands.at(-1)?.min ?? 100,
     });
   }
   /** 倒數卡的模擬考框 */
