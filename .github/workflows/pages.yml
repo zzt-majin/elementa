@@ -24,6 +24,10 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
+      # 把關卡、教材、設定合成一個檔，網站打開比較快（docs/網站載入變快.md）。這一步失敗也照樣發佈，只是比較慢。
+      - name: 合成一個檔
+        run: node tools/pack.mjs
+        continue-on-error: true
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
