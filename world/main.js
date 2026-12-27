@@ -106,13 +106,13 @@ import { createParentPin, createPendingStore } from '../engine/chinese.js';
 import { ensureZhuyinFont } from './zhuyin.js';
 import {
   gameWorldRules, entryStateOf, canAffordCost, unlockRecord, dailyEntryRecord,
-  bigTwoResultRecord, bigTwoTodayStatus, gameWorldRecords, gameWorldWalletAdjust, isGameWorldUnlocked,
+  bigTwoResultRecord, bigTwoWeekStatus, weekGoods, openStateOf, gameWorldRecords, gameWorldWalletAdjust, isGameWorldUnlocked,
 } from '../engine/gameworld.js';
 import { makeMagicPortal, buildGameWorldPark } from './gameworld-3d.js';
 import { createSkyBirds } from './sky-birds.js';
 import { createSanta } from './santa.js';
 import { santaRules, santaTime, santaLevels, santaExtra, giftsLeft, openGift, giftRecord as santaRecord, santaBonuses, giftSpot } from '../engine/santa.js';
-import { createBigTwoUI, buildRecordsNodes } from '../games/big-two/bigtwo-ui.js';
+import { createBigTwoUI, buildRecordsNodes, buildWeekNode } from '../games/big-two/bigtwo-ui.js';
 import { createBoardBook } from '../engine/board.js';
 import { createBoardUI } from './board-ui.js';
 import { createSecretTrigger, createMemoryStorage, createMemoryBookStorage, buildTestModeBuilds, applyTestWallet, applyTestMaterials } from '../engine/test-mode.js';
@@ -2470,6 +2470,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   // ---------- 遊戲世界（魔法任意門、3D 夢幻遊樂園、大老二，2026-12-03 家長定）----------
   let inGameWorld = false;
   let gwPortal = null;
+  var gwGoods = { sig: '', n: 0 };
+  var gwLook = 0;
+  var gwSign = '';
   let parkView = null;
   let gwBarEl = null;
 
@@ -2528,15 +2531,59 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     for (const v of chestViews.values()) if (v.group) v.group.visible = !off;
   }
 
+  /** 今天的日期（遊戲世界用） */
+  function gwDay() { return todayKey() || new Date().toISOString().slice(0, 10); }
+  /** 今天有沒有開放（週末才開放，2026-12-27）；測試模式每天都開 */
+  function gwOpen() { return testMode ? { open: true, why: '', next: gwDay() } : openStateOf(gwDay(), gwConf); }
+  /** 這個週末的大老二還能玩幾局；這週新熟練幾關，作答有變才重算 */
+  function gwWeek() {
+    const day = gwDay();
+    const list = kid ? builds.effective(kid) : [];
+    if (testMode || !kid) { const st = bigTwoWeekStatus(list, { day, rules: gwConf }); return { ...st, open: true, left: st.max }; }
+    const hist = ledger.history(kid);
+    const sig = kid + '|' + day + '|' + hist.length + '|' + (hist[hist.length - 1]?.id || '');
+    if (gwGoods.sig !== sig) {
+      const by = entriesByLevel();
+      gwGoods = { sig, n: weekGoods(kidLevels().filter((l) => by.has(l.meta.id)).map((l) => ({ list: by.get(l.meta.id), limitOf: limitOfFor(l) })), { day, rules: econ.mastery, timeZone: calTz }) };
+    }
+    return bigTwoWeekStatus(list, { day, goods: gwGoods.n, rules: gwConf });
+  }
+  /** 沒開放的時候：說明什麼時候開、規則、這週新熟練幾關 */
+  function openGwClosed(st) {
+    const W = GW().weekend || {};
+    const off = st.why === 'closed';
+    const p = (cls, t) => { const e = document.createElement('p'); e.className = cls; e.textContent = t; return e; };
+    const [y, m, d] = st.next.split('-').map(Number);
+    const nodes = [
+      p('gw-closed-big', off ? W.closedBody : W.body),
+      p('gw-closed-next', fill(W.next, { m, d, w: '日一二三四五六'[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] })),
+    ];
+    if (!off && kid) nodes.push(buildWeekNode(gwWeek(), text));
+    calendar.dialog?.(nodes, off ? W.closedTitle : W.title, { closeLabel: W.ok });
+  }
+  /** 每 2 秒看一次：換日期就換門牌；打烊了，等正在玩的玩完再回故事島 */
+  function stepGwDoor(t) {
+    if (t - gwLook < 2 && t >= gwLook) return;
+    gwLook = t;
+    const sign = gwDay() + '|' + testMode;
+    if (!inGameWorld) { if (gwPortal && sign !== gwSign) drawPortal(); return; }
+    if (gwOpen().open || paused || bigTwoUI.isOpen || playMode?.active() || hud.isOpen() || calendar.isOpen() || hudRoot.querySelector('.intro-back')) return;
+    exitGameWorld();
+    hud.flash(GW().weekend?.leave || '', 6000);
+  }
+
   function drawPortal() {
     freeMerged(portalGroup);
     portalGroup.clear();
     gwPortal = null;
     const unlocked = !!(kid && isGameWorldUnlocked(builds.effective(kid)));
     const p = portalWorldPos();
+    const today = gwOpen();
+    gwSign = gwDay() + '|' + testMode;
+    const W = GW().weekend || {};
     gwPortal = makeMagicPortal(colors, {
       labelText: unlocked ? (GW().portalSignOpen || '遊戲世界') : (GW().portalSignLocked || '開啟遊戲世界'),
-      labelSub: unlocked ? (GW().portalSignSubOpen || '穿過任意門去遊樂園') : (GW().portalSignSubLocked || '100 歐巴幣＋5 鑽石＋5 黃金＋5 紅寶石'),
+      labelSub: !today.open ? (today.why === 'closed' ? W.closedSign : W.sign) : unlocked ? (GW().portalSignSubOpen || '穿過任意門去遊樂園') : (GW().portalSignSubLocked || '免費開啟'),
       tag: 'gw-portal',
     });
     gwPortal.group.position.set(p.x, 0.9, p.z);
@@ -2584,11 +2631,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     getState() {
       const list = kid ? builds.effective(kid) : [];
       const w = kid ? walletOf(kid) : { coins: 0, gems: {} };
-      const day = todayKey() || new Date().toISOString().slice(0, 10);
-      const st = bigTwoTodayStatus(list, { day, rules: gwConf });
       return {
         coins: w.coins,
-        today: testMode ? { played: st.played, max: gwConf.bigTwo.dailyMax, left: gwConf.bigTwo.dailyMax, nextRound: st.nextRound } : st,
+        today: gwWeek(),
         recordsData: gameWorldRecords(list, gwConf),
       };
     },
@@ -2598,9 +2643,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       store.set('gw.active.' + kid, JSON.stringify({ day, bet, diff, round, at: Date.now() }));
     },
     onMatchEnd({ bet, diff, round, won, remaining }) {
-      if (!kid) return { coins: 0, today: { played: 0, max: gwConf.bigTwo.dailyMax, left: gwConf.bigTwo.dailyMax, nextRound: 1 } };
+      if (!kid) return { coins: 0, today: gwWeek() };
+      let day = gwDay();
+      try { day = JSON.parse(store.get('gw.active.' + kid) || '{}').day || day; } catch { /* 用今天 */ } // 半夜 12 點還在打：算開始那一天的
       store.set('gw.active.' + kid, '');
-      const day = todayKey() || new Date().toISOString().slice(0, 10);
       const rec = bigTwoResultRecord({
         id: newEntryId(),
         at: Date.now(),
@@ -2617,12 +2663,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         try { hooks.onBuild?.(kid, { ...rec, name: `大老二（${dLabel}・${won ? '勝' : '負'}）` }); } catch (err) { console.error(err); }
       }
       showWallet();
-      const list = builds.effective(kid);
-      const st = bigTwoTodayStatus(list, { day, rules: gwConf });
-      return {
-        coins: walletOf(kid).coins,
-        today: testMode ? { played: st.played, max: gwConf.bigTwo.dailyMax, left: gwConf.bigTwo.dailyMax, nextRound: st.nextRound } : st,
-      };
+      return { coins: walletOf(kid).coins, today: gwWeek() };
     },
     onOpenChange(open) { paused = open; },
     onClose() {},
@@ -2892,7 +2933,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       hud.showNotice({ title: T.unlockTitle || '開啟遊戲世界', body: T.locked || '請先登入帳號喔！', ok: T.close || '我知道了' });
       return;
     }
-    const day = todayKey() || new Date().toISOString().slice(0, 10);
+    const openNow = gwOpen();
+    if (!openNow.open) { openGwClosed(openNow); return; }
+    const day = gwDay();
     const st = entryStateOf({ builds: builds.effective(kid), now: Date.now(), day });
     const hasHeld = !!heldItem();
     const unequipMsg = T.unequipNote || '進遊戲世界時會解除裝備喔！';
@@ -2915,7 +2958,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const w = walletOf(kid);
     const pay = canAffordCost(w, cost);
     const vals = {
-      price: roadPriceText(cost),
+      price: roadPriceText(cost) || T.free || '免費',
       have: haveText(w, cost),
       short: roadPriceText({ coins: pay.shortCoins, gems: pay.shortGems }, '、'),
     };
@@ -5737,6 +5780,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       });
     }
     for (const v of bridgeViews.values()) if (v.view.buoy) v.view.buoy.position.y = Math.sin(t * 1.6 + v.line.len) * 0.15;
+    stepGwDoor(t);
     if (inGameWorld) {
       parkView?.update(t, dt);
       monView.group.visible = false; // 遊戲世界裡沒有錯題小怪
@@ -5923,7 +5967,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       let label = null;
       if (want?.kind === 'gw-portal') {
         const unlocked = !!(kid && isGameWorldUnlocked(builds.effective(kid)));
-        label = unlocked ? (GW().doorEnter || '🎡 進入遊戲世界') : (GW().doorUnlock || '✨ 開啟遊戲世界');
+        const today = gwOpen();
+        const W = GW().weekend || {};
+        label = !today.open ? (today.why === 'closed' ? W.closedDoor : W.door) : unlocked ? (GW().doorEnter || '🎡 進入遊戲世界') : (GW().doorUnlock || '✨ 開啟遊戲世界');
       } else if (want?.kind === 'gw-bigtwo') {
         label = GW().doorBigTwo || '🃏 進入大老二撲克牌館';
       } else if (want?.kind === 'gw-carousel') {

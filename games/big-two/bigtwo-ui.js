@@ -122,11 +122,24 @@ function statTile(label, value) {
   return d;
 }
 
+/** 週末規則和這週的局數（大老二大廳、任意門前面的說明共用）；st 是 bigTwoWeekStatus 的結果 */
+export function buildWeekNode(st, text = {}) {
+  const T = text.gameWorld?.weekend || {};
+  const box = el('div', 'gw-week');
+  const sum = el('div', 'gw-week-sum');
+  const part = (n, label, cls = '') => { const d = el('div', 'gw-week-n ' + cls); d.append(el('b', '', String(n)), el('span', '', label)); return d; };
+  sum.append(part(st.base, T.base), el('i', '', '＋'), part(st.extra, fill(T.extra, { goods: st.goods })), el('i', '', '＝'), part(st.max, T.max, 'total'));
+  const ul = el('ul', 'gw-week-rules');
+  for (const line of T.rules || []) ul.append(el('li', '', fill(line, { base: st.base })));
+  box.append(sum, ul);
+  return box;
+}
+
 /**
  * root：掛載點（#game）
  * rules：gameWorldRules()
  * text：config/text.json
- * getState()：回傳 { coins, today: { played, max, left, nextRound }, recordsData }
+ * getState()：回傳 { coins, today: bigTwoWeekStatus()（這個週末）, recordsData }
  * onMatchStart({ bet, diff, round })：開始發牌時呼叫（記下進行中狀態防重整逃跑）
  * onMatchEnd({ bet, diff, round, won, remaining })：對戰結束（或中途認輸）時呼叫並回傳最新 coins 與 today
  * onClose()：回到 3D 遊樂園
@@ -136,6 +149,7 @@ function statTile(label, value) {
 export function createBigTwoUI(root, { rules, text = {}, timeZone = 'Asia/Taipei', getState, onMatchStart, onMatchEnd, onClose, onOpenChange, sfx = null }) {
   const cfg = rules.bigTwo;
   const T = text.gameWorld || {};
+  const W = T.weekend || {};
   let active = false;
   let screen = ''; // 'lobby' | 'play' | 'end'
   let difficulty = cfg.defaultDifficulty || 'medium';
@@ -143,6 +157,7 @@ export function createBigTwoUI(root, { rules, text = {}, timeZone = 'Asia/Taipei
   let sortMode = 'rank'; // 'rank' | 'suit'
   let game = null;
   let currentRound = 1;
+  let weekRound = ''; // 牌桌上寫「這個週末第 3 / 12 局」
   let selected = new Set();
   let hintList = [];
   let hintIdx = 0;
@@ -191,6 +206,7 @@ export function createBigTwoUI(root, { rules, text = {}, timeZone = 'Asia/Taipei
     if (st.today.left <= 0) return;
     if (st.coins < bet) return;
     currentRound = st.today.nextRound;
+    weekRound = fill(W.round, { n: st.today.played + 1, max: st.today.max });
     game = createGame({ difficulty });
     selected = new Set();
     hintList = [];
@@ -362,7 +378,7 @@ export function createBigTwoUI(root, { rules, text = {}, timeZone = 'Asia/Taipei
     const card = el('div', 'b2-modal-card small');
     card.append(
       el('h2', 'b2-modal-title', '確定要中途離開嗎？'),
-      el('p', 'b2-modal-body', `這局已經下注 ${bet} 歐巴幣並計入今日場次。現在離開會直接算認輸、失去這 ${bet} 歐巴幣喔！`),
+      el('p', 'b2-modal-body', `這局已經下注 ${bet} 歐巴幣，也算玩了 1 局。現在離開會直接算認輸、失去這 ${bet} 歐巴幣喔！`),
     );
     const row = el('div', 'b2-modal-actions');
     const stay = el('button', 'btn', '繼續打完這局');
@@ -381,13 +397,13 @@ export function createBigTwoUI(root, { rules, text = {}, timeZone = 'Asia/Taipei
     const head = el('div', 'b2-lobby-head');
     head.append(
       el('h1', 'b2-title', T.bigTwoTitle || '🃏 大老二撲克牌館'),
-      el('div', 'b2-quota', `今天剩餘 ${st.today.left} / ${st.today.max} 局 ・ 目前有 ${st.coins} 歐巴幣`),
+      el('div', 'b2-quota', fill(W.quota, { left: st.today.left, played: st.today.played, max: st.today.max, coins: st.coins })),
     );
-    wrap.append(head);
+    wrap.append(head, buildWeekNode(st.today, text));
 
-    // 開局前給小孩看的簡明規則說明卡（可展開／收合，預設展開方便第一次就看懂）
+    // 開局前給小孩看的簡明規則說明卡（可展開／收合，沒玩過的先展開）
     const rulesBox = el('details', 'b2-lobby-rules');
-    rulesBox.open = true;
+    rulesBox.open = !st.recordsData?.summary?.total; // 玩過的先收起來
     rulesBox.append(el('summary', 'b2-lobby-rules-sum', '📖 規則說明（開局前先看懂！）'));
     const rList = el('ul', 'b2-lobby-rules-list');
     for (const ln of [
@@ -440,7 +456,7 @@ export function createBigTwoUI(root, { rules, text = {}, timeZone = 'Asia/Taipei
     const preview = bigTwoPayout(bet, difficulty, rules);
     const pv = el('p', 'b2-bet-preview');
     if (st.today.left <= 0) {
-      pv.textContent = T.bigTwoLimit || '今天大老二已經玩滿 3 局囉！明天再來挑戰吧！';
+      pv.textContent = st.today.open ? T.bigTwoLimit : W.over;
       pv.classList.add('warn');
     } else if (st.coins < cfg.minBet) {
       pv.textContent = fill(T.bigTwoNoCoins || '歐巴幣不夠 {min} 枚喔！先回故事島寫題目賺歐巴幣再來玩吧！', { min: cfg.minBet });
@@ -504,7 +520,7 @@ export function createBigTwoUI(root, { rules, text = {}, timeZone = 'Asia/Taipei
     const top = el('header', 'b2-topbar');
     const info = el('div', 'b2-pills');
     info.append(
-      el('span', 'b2-pill', `第 ${currentRound} / ${cfg.dailyMax} 局`),
+      el('span', 'b2-pill', weekRound),
       el('span', 'b2-pill diff', `${d.icon} ${d.label}對手`),
       el('span', 'b2-pill stake', `💰 下注 ${p.bet} → 贏得 ${p.payout}`),
     );
@@ -621,11 +637,11 @@ export function createBigTwoUI(root, { rules, text = {}, timeZone = 'Asia/Taipei
     }
     card.append(summary);
 
-    const bal = el('p', 'b2-end-bal', `目前歐巴幣：${st.coins} 枚 ・ 今天還剩 ${st.today.left} / ${st.today.max} 局`);
+    const bal = el('p', 'b2-end-bal', fill(W.quota, { left: st.today.left, played: st.today.played, max: st.today.max, coins: st.coins }));
     card.append(bal);
 
     const acts = el('div', 'b2-lobby-actions');
-    const again = el('button', 'btn b2-start-btn', st.today.left > 0 ? `再玩一局（剩 ${st.today.left} 局）` : '今天已玩滿 3 局');
+    const again = el('button', 'btn b2-start-btn', fill(st.today.left > 0 ? W.again : st.today.open ? W.full : W.over, { left: st.today.left }));
     again.type = 'button';
     again.disabled = st.today.left <= 0 || st.coins < cfg.minBet;
     again.addEventListener('click', () => { screen = 'lobby'; render(); });

@@ -6,12 +6,12 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 12px;
+  padding: 12px; /* 直的置中用下面的 margin: auto：justify-content 置中的話，太高的時候最上面會捲不到 */
   background: radial-gradient(circle at 50% 10%, #fff6e8 0%, #ffe6f0 55%, #dff4ff 100%);
   overflow-y: auto;
   touch-action: manipulation;
 }
+.b2-shell > :not(.b2-modal-back) { margin-block: auto; }
 
 /* 大廳與結算卡 */
 .b2-lobby, .b2-end {
@@ -38,6 +38,24 @@
   font-size: 15px;
   margin-bottom: 12px;
 }
+.gw-week {
+  text-align: left;
+  background: #eefaf0;
+  border: 2px solid #9ed8ab;
+  border-radius: 16px;
+  padding: 10px 14px;
+  margin: 0 0 12px;
+  color: #3b2a30;
+}
+.gw-week-sum { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.gw-week-sum > i { font-style: normal; font-weight: 700; font-size: 20px; }
+.gw-week-n { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 74px; }
+.gw-week-n b { font-size: 26px; line-height: 1.2; color: #2c7a45; }
+.gw-week-n.total b { color: var(--deep, #d94f7c); font-size: 32px; }
+.gw-week-n span { font-size: 14px; line-height: 1.4; }
+.gw-week-rules { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: 15px; line-height: 1.55; }
+.gw-closed-big { margin: 0 0 6px; text-align: center; font-size: 19px; line-height: 1.6; font-weight: 700; }
+.gw-closed-next { margin: 0 0 12px; text-align: center; font-size: 16px; }
 .b2-lobby-rules {
   text-align: left;
   background: #fff9ec;

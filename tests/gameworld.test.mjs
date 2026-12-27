@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import {
   gameWorldRules, entryStateOf, canAffordCost, unlockRecord, dailyEntryRecord,
-  bigTwoPayout, bigTwoResultRecord, bigTwoTodayStatus, gameWorldRecords,
+  bigTwoPayout, bigTwoResultRecord, bigTwoWeekStatus, weekGoods, weekOf, openStateOf, unlockRefund, gameWorldRecords,
   gameWorldWalletAdjust, isGameWorldUnlocked,
 } from '../engine/gameworld.js';
 import {
@@ -27,9 +27,10 @@ const R = gameWorldRules(gwRaw);
 const econ = economyRules(econRaw);
 
 // ---- 1. 設定檔規則驗證 ----
-ok(R.unlock.coins === 100 && R.unlock.gems.math === 5 && R.unlock.gems.english === 5 && R.unlock.gems.chinese === 5, '首次開啟：100 歐巴幣＋5 鑽石＋5 黃金＋5 紅寶石');
+ok(R.unlock.coins === 0 && Object.keys(R.unlock.gems).length === 0, '開啟遊戲世界免費（2026-12-27）');
+const OLD = { ...R, unlock: { coins: 100, gems: { math: 5, english: 5, chinese: 5 } } }; // 以前要錢的時候
 ok(R.dailyEntry.coins === 50 && R.dailyEntry.gems.math === 5 && R.dailyEntry.gems.english === 5 && !R.dailyEntry.gems.chinese, '每日門票：50 歐巴幣＋5 鑽石＋5 黃金');
-ok(R.bigTwo.dailyMax === 3, '大老二每天最多 3 局');
+ok(R.bigTwo.weekendMax === 10 && R.bigTwo.perGood === 1, '大老二每個週末 10 局，每新熟練 1 關多 1 局');
 ok(JSON.stringify(R.bigTwo.betOptions) === JSON.stringify([100, 200, 300, 400, 500]), '下注 100～500 每 100 為一單位');
 
 // 賠率驗證：初級 100→150、中級 100→200、高級 100→300
@@ -48,11 +49,11 @@ let builds = [];
 ok(!isGameWorldUnlocked(builds), '未解鎖前 isGameWorldUnlocked 為 false');
 ok(entryStateOf({ builds, now: tDay1 }).state === 'locked', '未解鎖前狀態為 locked');
 
-ok(!canAffordCost({ coins: 80, gems: { math: 5, english: 5, chinese: 5 } }, R.unlock).ok, '歐巴幣不夠不能開啟');
-ok(!canAffordCost({ coins: 100, gems: { math: 5, english: 4, chinese: 5 } }, R.unlock).ok, '黃金不夠不能開啟');
-ok(canAffordCost({ coins: 100, gems: { math: 5, english: 5, chinese: 5 } }, R.unlock).ok, '剛好夠就能開啟');
+ok(!canAffordCost({ coins: 80, gems: { math: 5, english: 5, chinese: 5 } }, OLD.unlock).ok, '歐巴幣不夠不能開啟');
+ok(!canAffordCost({ coins: 100, gems: { math: 5, english: 4, chinese: 5 } }, OLD.unlock).ok, '黃金不夠不能開啟');
+ok(canAffordCost({ coins: 100, gems: { math: 5, english: 5, chinese: 5 } }, OLD.unlock).ok, '剛好夠就能開啟');
 
-const uRec = unlockRecord({ id: 'gw-u1', at: tDay1, rules: R });
+const uRec = unlockRecord({ id: 'gw-u1', at: tDay1, rules: OLD });
 builds.push(uRec);
 ok(isGameWorldUnlocked(builds), '解鎖後 isGameWorldUnlocked 為 true');
 ok(entryStateOf({ builds, now: tDay1 }).state === 'free', '首次開啟當天免費進場');
@@ -73,8 +74,6 @@ const m2 = bigTwoResultRecord({ id: 'b2-2', at: tDay2 + 2000, day: '2026-12-04',
 const m3 = bigTwoResultRecord({ id: 'b2-3', at: tDay2 + 3000, day: '2026-12-04', round: 3, diff: 'hard', won: true, bet: 100, remaining: 0, rules: R });
 builds.push(m1, m2, m3);
 
-const todaySt = bigTwoTodayStatus(builds, { day: '2026-12-04', rules: R });
-ok(todaySt.played === 3 && todaySt.left === 0, '今天打完 3 局後剩餘 0 局');
 
 const recs = gameWorldRecords(builds, R);
 ok(recs.summary.total === 3 && recs.summary.wins === 2 && recs.summary.losses === 1 && recs.summary.winRate === 67, '戰績統計正確（3 局 2 勝 1 負 67%）');
@@ -90,9 +89,43 @@ const stmt = walletStatement({
   rules: econ,
   now: tDay2 + 5000,
 });
-ok(stmt.wallet.coins === -100, '歐巴幣明細與錢包總計算完全一致（-100 -50 +50 -200 +200 = -100）');
-ok(stmt.wallet.gems.math === -10 && stmt.wallet.gems.english === -10 && stmt.wallet.gems.chinese === -5, '寶石扣除正確（鑽石 -10、黃金 -10、紅寶石 -5）');
+ok(stmt.wallet.coins === 0, '歐巴幣明細與錢包總計算完全一致（-100 -50 +50 -200 +200，再退 100 = 0）');
+ok(stmt.wallet.gems.math === -5 && stmt.wallet.gems.english === -5 && stmt.wallet.gems.chinese === 0, '開通費的寶石退回來，只剩門票（鑽石 -5、黃金 -5）');
 ok(stmt.rows.some((x) => x.key === 'gw-unlock') && stmt.rows.some((x) => x.key === 'gw-day-20261204') && stmt.rows.some((x) => x.type === 'gwWin') && stmt.rows.some((x) => x.kind === 'gwLose'), '所有花費與收入都完整出現在收支明細');
+
+// ---- 3b. 週末才開放、退開通費（2026-12-27 家長決定）----
+const same = (a, b, name) => ok(JSON.stringify(a) === JSON.stringify(b), name + '：' + JSON.stringify(a));
+same(unlockRefund(builds, R).map((x) => [x.type, x.coins, x.gems, x.at]), [['gwRefund', 100, { math: 5, english: 5, chinese: 5 }, R.refund.at]], '退還當時花的，寫在退的那一天');
+same(unlockRefund([...builds, { ...uRec, id: 'gw-u2', at: tDay2 }], R).length, 1, '兩台裝置都開過也只退一次');
+same(unlockRefund([unlockRecord({ id: 'gw-u9', at: tDay2, rules: R })], R), [], '免費開啟的沒有東西可以退');
+same(unlockRefund([], R), [], '沒開過的不會退');
+const freeStmt = walletStatement({ history: [], spends: [], extraBonuses: gameWorldWalletAdjust([uRec], R).bonuses, rules: econ, now: R.refund.at + 1000 });
+ok(freeStmt.rows.some((x) => x.type === 'gwRefund' && x.dir !== 'out'), '收支明細看得到退還');
+
+same(openStateOf('2026-12-26', R), { open: true, why: '', next: '2026-12-26' }, '星期六開門');
+same(openStateOf('2026-12-27', R).open, true, '星期日開門');
+same(openStateOf('2026-12-28', R), { open: false, why: 'weekday', next: '2027-01-02' }, '星期一沒開，下次是 1/2（跨年）');
+same(openStateOf('2027-01-01', R).open, false, '元旦是星期五，沒開');
+same(openStateOf('2027-01-09', R), { open: false, why: 'closed', next: '2027-01-16' }, '期末考前最後一個週末不開');
+same(openStateOf('2027-01-05', R).why, 'closed', '那一週的平日也說考完再來玩');
+same(openStateOf('2027-01-12', R), { open: false, why: 'weekday', next: '2027-01-16' }, '考完的那個週末開門');
+same([weekOf('2026-12-27'), weekOf('2026-12-28'), weekOf('2027-01-01')], [{ from: '2026-12-21', to: '2026-12-27' }, { from: '2026-12-28', to: '2027-01-03' }, { from: '2026-12-28', to: '2027-01-03' }], '一週是星期一到星期日');
+
+const b2 = (day, round) => bigTwoResultRecord({ id: 'w-' + day + '-' + round, at: Date.parse(day + 'T12:00:00+08:00') + round, day, round, diff: 'easy', won: true, bet: 100, rules: R });
+const week = [b2('2026-12-20', 1), b2('2026-12-23', 1), b2('2026-12-26', 1), b2('2026-12-26', 2), b2('2026-12-27', 1)]; // 上個週末 1 局、平日（舊規則）1 局、這個週末 3 局
+const pick = (s) => [s.played, s.max, s.left, s.nextRound, s.open];
+same(pick(bigTwoWeekStatus(week, { day: '2026-12-27', goods: 2, rules: R })), [3, 12, 9, 2, true], '六日合計，熟練 2 關多 2 局，上個週末和平日的不算');
+same(pick(bigTwoWeekStatus(week, { day: '2026-12-28', goods: 0, rules: R })), [0, 10, 0, 1, false], '新的一週重新算，平日不能玩');
+same(bigTwoWeekStatus(Array.from({ length: 14 }, (_, i) => b2('2026-12-26', i + 1)), { day: '2026-12-26', goods: 1, rules: R }).left, 0, '玩超過也不會變負的');
+same(pick(bigTwoWeekStatus([], { day: '2027-01-09', goods: 5, rules: R })), [0, 15, 0, 1, false], '考前週末 0 局');
+
+const mk = (s, score = 8) => ({ at: Date.parse(s + '+08:00'), score, total: 8, seconds: 200 });
+const goods = (lists, day = '2026-12-27') => weekGoods(lists.map((list) => ({ list, limitOf: () => 480 })), { day, rules: econ.mastery });
+same(goods([[mk('2026-12-21T00:00:00')], [mk('2026-12-27T23:59:00')]]), 2, '星期一 0 點到星期日 23:59 都算');
+same(goods([[mk('2026-12-20T23:59:00')], [mk('2026-12-28T00:00:00')]]), 0, '前一週、下一週的不算');
+same(goods([[mk('2026-12-10T10:00:00'), mk('2026-12-22T10:00:00', 2), mk('2026-12-23T10:00:00'), mk('2026-12-24T10:00:00'), mk('2026-12-25T10:00:00')]]), 0, '以前熟練過、掉下去再熟練的不算');
+same(goods([[mk('2026-12-22T10:00:00', 3)]]), 0, '沒有熟練不算');
+same(gameWorldRules({}).open, { weekdays: [6, 0], closedDays: [] }, '設定檔讀不到也是週末開放');
 
 // ---- 4. 大老二牌型與規則驗證 ----
 const c = (rankStr, suitStr) => {

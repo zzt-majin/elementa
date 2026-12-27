@@ -124,6 +124,7 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
         payout: row.payout || 0,
       });
     }
+    if (row.type === 'gwRefund') return t.gwRefund || '退還遊戲世界的開通費'; // 2026-12-27
     if (row.type === 'diveChest') return t.diveChest || '潛水時打開海上的寶箱';
     if (row.type === 'santaGift') return t.santaGift || '打開聖誕老人的禮物'; // 2026-12-24
     if (row.type === 'gift') return t.gift || '見面禮';

@@ -3,17 +3,20 @@
 // 純計算，不碰 DOM、不碰 three.js，Node 可以直接測試。
 //
 // 雲端相容設計（免改 backend/Code.gs）：
-//   - 首次解鎖：kind 'item'，key 'gw-unlock'，coins 100，gems { math:5, english:5, chinese:5 }
+//   - 首次解鎖：kind 'item'，key 'gw-unlock'，2026-12-27 起免費（以前是 coins 100，gems { math:5, english:5, chinese:5 }，已退還）
 //   - 每日門票：kind 'item'，key 'gw-day-YYYYMMDD'，coins 50，gems { math:5, english:5 }（同一天同小孩自動去重，每天只扣一次）
 //   - 大老二對戰紀錄：kind 'place'，key 'gw-b2-YYYYMMDD-<局次>-<難度>-<win|lose>-b<下注>-r<剩餘張數>'
 //     （因為 kind 'place' 在 NOT_MONEY 裡，不會被舊花費誤算；由 gameWorldWalletAdjust 統一轉成歐巴幣收入 bonus 或輸掉 spend）
 import { effectiveBuilds } from './build.js';
 import { localDay } from './economy.js';
+import { dayOf as tzDay } from './exam.js';
+import { masteryOf, rankIndex } from './mastery.js';
 
 export const GW_UNLOCK_KEY = 'gw-unlock';
 export const GW_DAY_PREFIX = 'gw-day-';
 export const GW_B2_PREFIX = 'gw-b2-';
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
 const num = (v, def, min, max) => {
   const n = Number(v);
@@ -35,6 +38,9 @@ export function gameWorldRules(raw = {}) {
   const u = isObj(r.unlock) ? r.unlock : {};
   const d = isObj(r.dailyEntry) ? r.dailyEntry : {};
   const b = isObj(r.bigTwo) ? r.bigTwo : {};
+  const op = isObj(r.open) ? r.open : {};
+  const days = (Array.isArray(op.weekdays) ? op.weekdays : []).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
+  const refundAt = Date.parse(r.refund?.at);
   const defs = {
     easy: { label: '初級', icon: '🌱', mult: 1.5, desc: '' },
     medium: { label: '中級', icon: '⭐', mult: 2.0, desc: '' },
@@ -65,6 +71,8 @@ export function gameWorldRules(raw = {}) {
       coins: Math.round(num(d.coins, 50, 0, 100000)),
       gems: cleanGems(d.gems, { math: 5, english: 5 }),
     },
+    refund: { on: r.refund?.on === true && Number.isFinite(refundAt), at: Number.isFinite(refundAt) ? refundAt : 0 },
+    open: { weekdays: days.length ? [...new Set(days)] : [6, 0], closedDays: (Array.isArray(op.closedDays) ? op.closedDays : []).filter((d) => DAY.test(d)) },
     portal: {
       reach: num(r.portal?.reach, 2.8, 1, 8),
       offsetFromEdge: num(r.portal?.offsetFromEdge, 2.2, 0.5, 8),
@@ -75,7 +83,8 @@ export function gameWorldRules(raw = {}) {
       beachWalk: num(r.park?.beachWalk, 0.94, 0.8, 0.99),
     },
     bigTwo: {
-      dailyMax: Math.round(num(b.dailyMax, 3, 1, 50)),
+      weekendMax: Math.round(num(b.weekendMax, 10, 0, 100)),
+      perGood: Math.round(num(b.perGood, 1, 0, 20)),
       minBet,
       maxBet,
       betStep,
@@ -244,27 +253,77 @@ export function gameWorldRecords(builds, rules) {
   };
 }
 
-/** 今天玩了幾局大老二（跨裝置統計） */
-export function bigTwoTodayStatus(builds, { now = Date.now(), day = '', dayOf = localDay, rules } = {}) {
+// ---------- 週末才開放（2026-12-27 家長決定）----------
+const dayMs = (day) => Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10));
+const addDays = (day, n) => new Date(dayMs(day) + n * 86400000).toISOString().slice(0, 10);
+const weekdayOf = (day) => new Date(dayMs(day)).getUTCDay();
+
+/** 這一天有沒有開放：{ open, why: '' | 'weekday'（平日）| 'closed'（特別不開放）, next: 下一個開放的日子 } */
+export function openStateOf(day, rules) {
+  const O = (rules || gameWorldRules({})).open;
+  const why = (d) => (!O.weekdays.includes(weekdayOf(d)) ? 'weekday' : O.closedDays.includes(d) ? 'closed' : '');
+  let next = day;
+  for (let i = 0; i < 60 && why(next); i++) next = addDays(next, 1);
+  // 平日的話，看接下來最近的那個週末是不是特別不開放
+  let soon = day;
+  while (why(soon) === 'weekday') soon = addDays(soon, 1);
+  return { open: !why(day), why: why(day) && why(soon) === 'closed' ? 'closed' : why(day), next };
+}
+
+/** 這一天是哪一週：星期一到星期日 { from, to } */
+export function weekOf(day) {
+  const from = addDays(day, -((weekdayOf(day) + 6) % 7));
+  return { from, to: addDays(from, 6) };
+}
+
+/** 這一週「第一次」變成熟練的關卡有幾關。levels：[{ list（作答，只要整關）, limitOf }]（和聖誕禮物一樣，以前熟練過又掉下去的不算） */
+export function weekGoods(levels, { day, rules, timeZone = 'Asia/Taipei' }) {
+  const { from, to } = weekOf(day);
+  const inWeek = (at) => { const d = tzDay(at, timeZone); return d >= from && d <= to; };
+  let n = 0;
+  for (const lv of Array.isArray(levels) ? levels : []) {
+    const list = (lv.list || []).filter((e) => e && Number.isFinite(e.at) && e.total > 0).slice().sort((a, b) => a.at - b.at);
+    if (!list.some((e) => inWeek(e.at))) continue;
+    const i = list.findIndex((e, k) => rankIndex(masteryOf(list.slice(0, k + 1), { now: e.at, rules, limitOf: lv.limitOf }).rank) >= rankIndex('good'));
+    if (i >= 0 && inWeek(list[i].at)) n += 1;
+  }
+  return n;
+}
+
+/**
+ * 這個週末的大老二：玩了幾局、還能玩幾局（跨裝置統計）。goods 是 weekGoods 的結果。
+ * 只算這一週裡開放日（星期六、日）玩的；nextRound 是今天的第幾局（紀錄代號用）
+ */
+export function bigTwoWeekStatus(builds, { day, goods = 0, rules } = {}) {
   const r = rules || gameWorldRules({});
-  const today = day || dayOf(now);
+  const { from, to } = weekOf(day);
   const { records } = gameWorldRecords(builds, r);
-  const todayList = records.filter((x) => x.day === today);
-  const played = todayList.length;
-  const max = r.bigTwo.dailyMax;
-  const nextRound = todayList.reduce((mx, x) => Math.max(mx, x.round), 0) + 1;
-  return { today, played, max, left: Math.max(0, max - played), nextRound };
+  const played = records.filter((x) => x.day >= from && x.day <= to && r.open.weekdays.includes(weekdayOf(x.day))).length;
+  const nextRound = records.filter((x) => x.day === day).reduce((mx, x) => Math.max(mx, x.round), 0) + 1;
+  const base = r.bigTwo.weekendMax;
+  const extra = goods * r.bigTwo.perGood;
+  const max = base + extra;
+  const open = openStateOf(day, r).open;
+  return { today: day, open, played, base, goods, extra, max, left: open ? Math.max(0, max - played) : 0, nextRound };
+}
+
+/** 退還以前花的開通費：從 gw-unlock 那一筆算，當時花多少退多少；沒花過就沒有 */
+export function unlockRefund(builds, rules) {
+  const r = rules || gameWorldRules({});
+  const b = r.refund.on ? unlockBuildOf(builds) : null;
+  if (!b || !(b.coins > 0 || Object.keys(b.gems || {}).length)) return [];
+  return [{ id: b.id + '-refund', at: Math.max(b.at, r.refund.at), type: 'gwRefund', coins: b.coins, gems: { ...b.gems } }];
 }
 
 /**
  * 算出遊戲世界對歐巴幣錢包與收支明細的影響：
- * - bonuses：大老二獲勝的淨賺歐巴幣（正數）
+ * - bonuses：大老二獲勝的淨賺歐巴幣（正數）、退還的開通費（2026-12-27）
  * - spends：大老二輸掉的下注歐巴幣（正數花費）
  * （首次解鎖 gw-unlock 與每日門票 gw-day-* 本身是 kind:'item'，已經在一般 spends 裡計算）
  */
 export function gameWorldWalletAdjust(builds, rules) {
   const r = rules || gameWorldRules({});
-  const bonuses = [];
+  const bonuses = unlockRefund(builds, r);
   const spends = [];
   for (const b of effectiveBuilds(builds)) {
     const rec = parseBigTwoRecord(b, r);
