@@ -111,7 +111,7 @@ import {
 import { makeMagicPortal, buildGameWorldPark } from './gameworld-3d.js';
 import { createSkyBirds } from './sky-birds.js';
 import { createSanta } from './santa.js';
-import { santaRules, santaTime, santaLevels, santaExtra, giftsLeft, openGift, giftRecord as santaRecord, santaBonuses, giftSpot } from '../engine/santa.js';
+import { santaRules, santaWho, santaLevels, santaExtra, giftsLeft, openGift, giftRecord as santaRecord, santaBonuses, giftSpot } from '../engine/santa.js';
 import { createBigTwoUI, buildRecordsNodes, buildWeekNode } from '../games/big-two/bigtwo-ui.js';
 import { createBoardBook } from '../engine/board.js';
 import { createBoardUI } from './board-ui.js';
@@ -119,7 +119,7 @@ import { createSecretTrigger, createMemoryStorage, createMemoryBookStorage, buil
 import { salonRules, currentStyle, salonState, salonRecord, sameStyle } from '../engine/salon.js';
 import { createSalonUI } from './salon-ui.js';
 import { createCostumePreviewer } from './costume-preview.js';
-import { costumeList, ownedCostumes, wornCostume, costumeRecord } from '../engine/costume.js';
+import { costumeList, startedCostumes, ownedCostumes, wornCostume, costumeRecord } from '../engine/costume.js';
 
 const store = {
   get(k) { try { return localStorage.getItem('elementa.' + k); } catch { return null; } },
@@ -1998,7 +1998,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       onSwitchShopTab: (t) => openShop(t),
       board: boardNow(),
       suit: suitNow(),
-      costume: { list: costumeAll, owned: kid ? costumesOf(list) : [], current: costumeNow(list), onApply: (id) => applyCostume(id) },
+      costume: { list: testMode ? costumeAll : startedCostumes(costumeAll), owned: kid ? costumesOf(list) : [], current: costumeNow(list), onApply: (id) => applyCostume(id) },
     };
   }
   /** 造型室「🤿 潛水衣」頁（2026-12-17）：換潛水衣、氧氣筒、蛙鏡的顏色，價錢和換公主造型一樣；要先領潛水衣 */
@@ -4778,12 +4778,18 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     santaCache = { sig, won, left: giftsLeft(won, list, santaR) };
     return santaCache;
   }
+  /** 誰發的禮物就用誰的文字；沒寫的用聖誕老人的 */
+  const santaTexts = new Map(); // 每一格都會問，合好的留著用
+  function santaText(who = 'santa') {
+    if (!santaTexts.has(who)) santaTexts.set(who, { ...(text.santa || {}), ...((who !== 'santa' && text[who]) || {}) });
+    return santaTexts.get(who);
+  }
   /** 第一次寫就熟練的關卡，日記原本不會寫（不算「升級」）：活動時補上，也跳祝賀 */
   function santaMilestones() {
-    const T = text.santa || {};
     return santaNow().won.filter((w) => w.first).map((w) => {
+      const T = santaText(w.who);
       const d = localDate(w.at, calTz);
-      const vals = { m: d.month, d: d.day, name: w.name };
+      const vals = { m: d.month, d: d.day, name: w.name, who: T.who };
       return { id: 'santa-' + w.level, at: w.at, day: d.year + '-' + String(d.month).padStart(2, '0') + '-' + String(d.day).padStart(2, '0'), art: 'login', title: fill(T.upTitle, vals), body: fill(T.upBody, vals), line: fill(T.upDiary, vals) };
     });
   }
@@ -4831,7 +4837,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   let santaSig = '';
   /** 每 0.5 秒看一次：放還沒撿的禮物；有新的熟練關卡而且祝賀、日記都寫好了，就請聖誕老人發禮物 */
   function santaTick() {
-    santa.setHere(!testMode && !!kid && santaTime(Date.now(), santaR, calTz));
+    santa.setHere(!testMode && kid ? santaWho(Date.now(), santaR, calTz) : '');
     if (!area || santa.busy()) return;
     const { won, left } = santaNow();
     const drops = won.length ? santaDrops() : {};
@@ -4846,22 +4852,26 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const mine = new Set(left.filter((g) => g.level === next.level).map((g) => g.key));
     const all = santaPlace(left, drops);
     santa.sync(all.filter((g) => !mine.has(g.key)));
-    santa.start(all.filter((g) => mine.has(g.key)));
+    santa.start(all.filter((g) => mine.has(g.key)), next.who);
   }
   /** 走到禮物旁邊：打開、記到建設本（存到試算表），回傳要跳的字 */
   function takeSantaGift(g) {
     if (!kid || testMode) return null;
     const w = santaNow().won.find((x) => x.level === g.level);
     if (!w) return null;
-    const T = text.santa || {};
+    const T = santaText(w.who);
     const have = costumesOf(builds.effective(kid));
-    const got = openGift({ kid, level: g.level, i: g.i, at: w.at, R: santaR, gemKeys: gemCodes(), costumesLeft: costumeAll.length - have.length });
+    const got = openGift({ kid, level: g.level, i: g.i, at: w.at, R: santaR, gemKeys: gemCodes(), costumesLeft: startedCostumes(costumeAll).length - have.length });
     const now = Date.now();
     const rec = santaRecord({ id: newEntryId(now), at: now, level: g.level, i: g.i, ...got });
     if (!diveSave(rec, (got.costume ? T.costumeSheet : T.sheet) || '')) return null;
     showWallet();
     markActive();
-    if (!santaNow().left.length) hud.flash(T.allDone || '', 6000);
+    if (!santaNow().left.length) {
+      const by = santaWho(now, santaR, calTz); // 活動結束了就不說「還會再發」
+      const D = santaText(by);
+      hud.flash((by ? fill(D.allDone, { who: D.who }) : D.allDoneOver) || '', 6000);
+    }
     if (got.costume) { // 特殊服裝（機會在 config/santa.json 的 costumeShare，不重複）
       const id = costumesOf(builds.effective(kid)).find((x) => !have.includes(x));
       const it = costumeAll.find((c) => c.id === id);
@@ -4875,9 +4885,10 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function checkSanta() {
     if (testMode || !santa) return false;
     if (santa.greeting()) return true;
-    if (!started || !kid || santaSeen.has(kid) || !santaTime(Date.now(), santaR, calTz)) return false;
+    if (!started || !kid || santaSeen.has(kid) || !santaWho(Date.now(), santaR, calTz)) return false;
     if (paused || growing || onVisit || offIsland() || diving() || hud.isOpen() || mode !== 'walk' || hudRoot.querySelector('.intro-back')) return false;
     santaSeen.add(kid);
+    santa.setHere(santaWho(Date.now(), santaR, calTz));
     walker.stop();
     santa.greet(() => setTimeout(checkCelebrate, 400));
     return true;
@@ -5356,7 +5367,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
 
   // ---------- 會發禮物的聖誕老人（2026-12-24 家長 ok；engine/santa.js、world/santa.js、docs/聖誕老人.md）----------
   santa = createSanta({
-    scene: view.scene, camera: view.camera, root: hudRoot, rules: santaR, text: () => text.santa || {},
+    scene: view.scene, camera: view.camera, root: hudRoot, rules: santaR, text: santaText,
     ruleVals: { n: econ.mastery.recent, good: Math.round(econ.mastery.goodFrom * 10), tu: econ.mastery.timeUpWeak, mt: Math.round(econ.mastery.masterTime * 10), count: santaR.gift.count, master: santaR.gift.masterCount, sum: santaR.gift.count + santaR.gift.masterCount },
     center: () => { const d = isl(princessIsland() || homeCode); return { x: d.position[0], z: d.position[1] }; },
     tower: santaTower,

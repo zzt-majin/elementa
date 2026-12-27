@@ -1,6 +1,6 @@
 // engine/santa.js
 // 會發禮物的聖誕老人（2026-12-24 家長決定）。純計算，不碰 DOM、不碰 three.js。數字在 config/santa.json，說明在 docs/聖誕老人.md。
-//   什麼時候在：days 那幾天的 fromHour～toHour（臺灣時間）。
+//   什麼時候在：days 那幾天的 fromHour～toHour（臺灣時間）是聖誕老人；spans 是一直連著的活動，例如羊年小天使（2026-12-27）。
 //   發什麼：活動時間裡「第一次」變成熟練（或精通）的關卡，每一關 gift.count 個禮物。第一次寫就熟練也算（和日記的「升級」不一樣）。
 //   「第一次」升到精通再發 gift.masterCount 個（2026-12-24，v5.47.0），代號是關卡後面加 -master。extra 是家長補發的，代號 extra-<id>。
 //   禮物不另外存：該有幾個從作答紀錄算出來，扣掉打開過的（建設本 kind 'place'、key 'xmas-<關卡>-<第幾個>'）就是還沒撿的，
@@ -22,11 +22,13 @@ export function santaRules(raw = {}) {
   const l = isObj(r.look) ? r.look : {};
   const days = (Array.isArray(r.days) ? r.days : []).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
   const since = Date.parse(r.since);
+  const spans = (Array.isArray(r.spans) ? r.spans : []).filter((s) => isObj(s) && /^[a-z]{1,20}$/.test(s.who)).map((s) => ({ who: s.who, from: Date.parse(s.from), to: Date.parse(s.to) })).filter((s) => s.from < s.to);
   const min = Math.round(num(g.min, 1, 1000, 5));
   const low = num(f.low, 1, 10, 1);
   return {
-    on: r.on === true && days.length > 0,
+    on: r.on === true && days.length + spans.length > 0,
     days,
+    spans,
     fromHour: num(r.fromHour, 0, 24, 8),
     toHour: num(r.toHour, 0, 24, 22),
     since: Number.isFinite(since) ? since : 0,
@@ -43,9 +45,17 @@ export function santaRules(raw = {}) {
   };
 }
 
-/** 這個時間聖誕老人在不在 */
-export function santaTime(now, R, timeZone = 'Asia/Taipei') {
-  if (!R?.on || !R.days.includes(dayOf(now, timeZone))) return false;
+/** 這個時間誰在發禮物：'santa' 聖誕老人、'lamb' 羊年小天使…；沒有人是 '' */
+export function santaWho(now, R, timeZone = 'Asia/Taipei') {
+  if (!R?.on) return '';
+  const span = (R.spans || []).find((s) => now >= s.from && now < s.to);
+  return span ? span.who : onDays(now, R, timeZone) ? 'santa' : '';
+}
+/** 這個時間有沒有人在發禮物 */
+export const santaTime = (now, R, timeZone) => !!santaWho(now, R, timeZone);
+
+function onDays(now, R, timeZone) {
+  if (!R.days.includes(dayOf(now, timeZone))) return false;
   const p = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(now));
   const h = Number(p.find((x) => x.type === 'hour').value) + Number(p.find((x) => x.type === 'minute').value) / 60;
   return h >= R.fromHour && h < R.toHour;
@@ -53,7 +63,7 @@ export function santaTime(now, R, timeZone = 'Asia/Taipei') {
 
 /**
  * 活動時間裡第一次變成熟練的關卡。levels：[{ id, name, list（作答，只要整關）, limitOf }]
- * 回傳 [{ level, name, at, count（幾個禮物）, first（第一次寫就熟練：日記的「升級」不會有這一關） }]，照時間排。
+ * 回傳 [{ level, name, at, who（誰發的）, count（幾個禮物）, first（第一次寫就熟練：日記的「升級」不會有這一關） }]，照時間排。
  * 第一次升到精通另外算一筆，level 是「關卡代號-master」；和熟練各發一次，不管之前有沒有熟練過。
  */
 export function santaLevels(levels, { R, rules, timeZone = 'Asia/Taipei' } = {}) {
@@ -69,10 +79,10 @@ export function santaLevels(levels, { R, rules, timeZone = 'Asia/Taipei' } = {})
       const rank = rankIndex(masteryOf(list.slice(0, i + 1), { now: at, rules, limitOf: lv.limitOf }).rank);
       if (!good && rank >= rankIndex('good')) {
         good = true;
-        if (hit(at)) out.push({ level: lv.id, name: lv.name || '', at, count: R.gift.count, first: i === 0 });
+        if (hit(at)) out.push({ level: lv.id, name: lv.name || '', at, who: santaWho(at, R, timeZone), count: R.gift.count, first: i === 0 });
       }
       if (rank < rankIndex('master')) continue;
-      if (R.gift.masterCount && hit(at)) out.push({ level: lv.id + '-master', name: lv.name || '', at, count: R.gift.masterCount, first: false });
+      if (R.gift.masterCount && hit(at)) out.push({ level: lv.id + '-master', name: lv.name || '', at, who: santaWho(at, R, timeZone), count: R.gift.masterCount, first: false });
       break;
     }
   }
@@ -80,7 +90,7 @@ export function santaLevels(levels, { R, rules, timeZone = 'Asia/Taipei' } = {})
 }
 
 /** 家長補發給這個小孩的禮物，格式和 santaLevels 一樣 */
-export const santaExtra = (kid, R) => (R?.on ? R.extra : []).filter((x) => x.kid === kid).map((x) => ({ level: 'extra-' + x.id, name: '', at: x.at, count: x.count, first: false }));
+export const santaExtra = (kid, R) => (R?.on ? R.extra : []).filter((x) => x.kid === kid).map((x) => ({ level: 'extra-' + x.id, name: '', at: x.at, who: 'santa', count: x.count, first: false }));
 
 /** 是不是聖誕禮物的紀錄代號 */
 export const isGiftKey = (key) => KEY.test(String(key || ''));

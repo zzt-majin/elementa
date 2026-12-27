@@ -2,7 +2,7 @@
 // 會發禮物的聖誕老人（2026-12-24）：時間、哪些關卡發禮物、開到什麼、不重複、掉在哪裡、飛多高。
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { santaRules, santaTime, santaLevels, santaExtra, giftsLeft, giftKey, isGiftKey, openGift, giftRecord, santaBonuses, dropTimes, giftSpot, flyAt, seeded, keepOut } from '../engine/santa.js';
+import { santaRules, santaTime, santaWho, santaLevels, santaExtra, giftsLeft, giftKey, isGiftKey, openGift, giftRecord, santaBonuses, dropTimes, giftSpot, flyAt, seeded, keepOut } from '../engine/santa.js';
 import { masteryRules, masteryOf } from '../engine/mastery.js';
 import { SFX_TYPES, createToolSfx } from '../world/sfx.js';
 import { cleanBuild, effectiveBuilds } from '../engine/build.js';
@@ -19,6 +19,16 @@ const at = (s) => Date.parse(s + '+08:00');
 
 test('兩天的 08:00～23:30 才在', () => {
   for (const [s, v] of [['2026-12-23T12:00', 0], ['2026-12-24T07:59', 0], ['2026-12-24T08:00', 1], ['2026-12-24T22:00', 1], ['2026-12-24T23:29:59', 1], ['2026-12-24T23:30', 0], ['2026-12-25T00:30', 0], ['2026-12-25T08:00', 1], ['2026-12-25T23:29:30', 1], ['2026-12-25T23:30', 0], ['2026-12-26T12:00', 0]]) assert.equal(santaTime(at(s), R), !!v, s);
+});
+test('羊年小天使：12/31 19:00～1/3 23:00 一直都在，半夜也算（2026-12-27）', () => {
+  for (const [s, v] of [['2026-12-24T12:00', 'santa'], ['2026-12-26T12:00', ''], ['2026-12-31T18:59:59', ''], ['2026-12-31T19:00', 'lamb'], ['2027-01-01T00:00', 'lamb'], ['2027-01-02T03:00', 'lamb'], ['2027-01-03T22:59:59', 'lamb'], ['2027-01-03T23:00', ''], ['2027-01-04T12:00', '']]) assert.equal(santaWho(at(s), R), v, s);
+  assert.deepEqual(santaRules({ on: true, spans: [{ who: 'lamb', from: 'x', to: 'y' }, { who: 'A', from: '2027-01-01', to: '2027-01-02' }, { who: 'lamb', from: '2027-01-02', to: '2027-01-01' }, null] }).on, false, '亂填的丟掉');
+});
+test('小天使發的禮物規則和聖誕老人一樣；聖誕節的禮物還在、不會重複', () => {
+  const list = [{ id: 'x-1', list: [{ at: at('2026-12-24T19:00'), score: 10, total: 10 }] }, { id: 'x-2', list: [{ at: at('2027-01-01T01:00'), score: 10, total: 10 }] }, { id: 'x-3', list: [{ at: at('2026-12-28T10:00'), score: 10, total: 10 }] }, { id: 'x-4', list: [{ at: at('2026-12-20T10:00'), score: 10, total: 10 }, { at: at('2027-01-01T10:00'), score: 10, total: 10 }] }];
+  assert.deepEqual(santaLevels(list, { R, rules: M }).map((w) => [w.level, w.who, w.count]), [['x-1', 'santa', 10], ['x-2', 'lamb', 10]], '活動以外熟練的、以前熟練過的都不發');
+  const before = santaLevels(list, { R: { ...R, spans: [] }, rules: M });
+  assert.deepEqual(before.map((w) => w.level), ['x-1'], '加了小天使，聖誕節的不變');
 });
 test('沒有設定檔就整個關掉', () => {
   const off = santaRules({});
@@ -152,6 +162,17 @@ test('說明卡寫的熟練條件是真的：5～10 題的關卡都成立', () =
     for (const w of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [5, 5, 0, 1, 0]]) assert.ok(good(rank(n, w)), n + ' 題最近 3 次最多錯 1 題');
     if (n < 10) assert.ok(!good(rank(n, [1])), n + ' 題第一次錯 1 題還不算');
   }
+});
+test('小天使的文字、模型、咩咩咩（2026-12-27）', () => {
+  const all = json('config/text.json');
+  const L = all.lamb;
+  for (const k of ['who', 'when', 'helloTitle', 'helloBody', 'look', 'sheet', 'costumeSheet']) assert.ok(L[k] && T[k], k);
+  assert.ok(!JSON.stringify(L).replace(L._說明, '').includes('聖誕'), '小天使的文字沒有聖誕');
+  for (const k of ['howCards', 'howNotes', 'banner', 'allDone', 'upBody']) assert.ok(!JSON.stringify(T[k]).includes('聖誕老人'), k + ' 用 {who}');
+  assert.ok(SFX_TYPES.includes('baa'));
+  assert.equal(createToolSfx({ muted: () => true }).play('baa'), 0, '靜音不出聲');
+  const src = readFileSync(new URL('../world/santa.js', import.meta.url), 'utf8');
+  for (const s of R.spans) assert.ok(src.includes(s.who + ': { make:') && all[s.who], s.who + ' 有模型和文字');
 });
 test('聖誕老人會笑 Ho Ho Ho（2026-12-25）', () => {
   assert.ok(SFX_TYPES.includes('hoho'));

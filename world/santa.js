@@ -5,20 +5,26 @@
 import * as THREE from 'three';
 import { flyAt, dropTimes, keepOut } from '../engine/santa.js';
 import { makeTeam, giftModel } from './santa3d.js';
+import { makeLambTeam } from './lamb3d.js'; // 羊年小天使（2026-12-27）
 
 const fill = (s, v) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
+/** 誰來發禮物 → 模型、叫聲、打招呼時放大幾倍；沒寫的照聖誕老人 */
+const GUESTS = { santa: { make: makeTeam, sound: 'hoho', hello: 1 }, lamb: { make: makeLambTeam, sound: 'baa', hello: 1.35 } };
+const guestOf = (who) => GUESTS[who] || GUESTS.santa;
 const PAPER = ['#e8515f', '#fff3c4'];
 
 /**
- * h：{ scene, camera, root, rules, text(), ruleVals, center()（繞哪座島）, tower()（{ base, h }）, ground(p)（那裡多高）, onOpen(gift) → { n, what, last }, sfx(name, { delay }) → 幾秒 }
+ * h：{ scene, camera, root, rules, text(who), ruleVals, center()（繞哪座島）, tower()（{ base, h }）, ground(p)（那裡多高）, onOpen(gift) → { n, what, last }, sfx(name, { delay }) → 幾秒 }
  */
 export function createSanta(h) {
   const R = h.rules;
   const group = new THREE.Group();
   group.name = 'santa-world';
   h.scene.add(group);
-  let team = null; // 要用才做
+  let team = null; // 要用才做：現在畫面上的那一個
+  let who = 'santa'; // 誰在發禮物
+  const teams = new Map();
   let here = false; // 現在是活動時間
   let hidden = false; // 遊戲世界、小木屋房間裡
   let hello = null; // 正在打招呼：{ c }
@@ -53,7 +59,7 @@ export function createSanta(h) {
   function laugh(delay = 0) {
     const now = performance.now() / 1000;
     if (now + delay < laughEnd) return;
-    const sec = h.sfx('hoho', { delay });
+    const sec = h.sfx(guestOf(who).sound, { delay });
     if (sec > 0) laughEnd = now + delay + sec;
   }
 
@@ -82,10 +88,14 @@ export function createSanta(h) {
   let gotT = 0;
 
   function ensure() {
-    if (team) return team;
-    team = makeTeam();
-    team.group.scale.setScalar(R.fly.scale);
-    group.add(team.group);
+    if (!teams.has(who)) {
+      const made = guestOf(who).make();
+      made.group.scale.setScalar(R.fly.scale);
+      group.add(made.group);
+      teams.set(who, made);
+    }
+    const now = teams.get(who);
+    if (team !== now) { if (team) team.group.visible = false; team = now; }
     return team;
   }
 
@@ -123,22 +133,28 @@ export function createSanta(h) {
   }
 
   /** 發禮物：上面跳「聖誕老人發禮物囉！」，5～10 秒內一個一個從高空飄下來 */
-  function start(list) {
+  function start(list, by = who) {
     if (drop || !list.length) return false;
+    who = by || who;
     const times = dropTimes(list.length, R);
     list.forEach((g, i) => put(g, true, times[i]));
     drop = { end: times[times.length - 1] + 1.5, t: 0 };
     lookLeft = R.look.drop;
-    banner.textContent = h.text().banner || '';
+    banner.textContent = words().banner;
     banner.hidden = false;
     h.sfx('fanfare');
     laugh(1.8); // 喇叭吹完再笑
     return true;
   }
 
+  /** 現在這一位的文字；{who} 換成名字 */
+  function words() {
+    const T = h.text(who);
+    return { ...T, banner: fill(T.banner, { who: T.who }) };
+  }
   /** 說明卡「如何得到禮物」的每一頁：寫哪一種題目、什麼時候寫 → 熟練、精通怎樣算、發幾個 → 怎麼知道成功、發幾次 */
   function howPages(T) {
-    const say = (s) => fill(s, h.ruleVals);
+    const say = (s) => fill(s, { ...h.ruleVals, who: T.who, when: T.when });
     const cards = (T.howCards || []).map((k) => {
       const box = el('section', 'santa-gain');
       const head = el('div', 'santa-gain-head');
@@ -154,7 +170,7 @@ export function createSanta(h) {
   }
   /** 翻頁看說明：大按鈕「上一頁」「下一頁」，最後一頁才是「我懂了」（2026-12-24 家長要的） */
   function showHow(c, done) {
-    const T = h.text();
+    const T = words();
     const pages = howPages(T);
     const go = (i) => {
       const last = i === pages.length - 1;
@@ -203,7 +219,7 @@ export function createSanta(h) {
     lookLeft = 0;
     laugh(0.7); // 雪橇飛到面前的時候
     document.body.classList.add('santa-hello');
-    const T = h.text();
+    const T = words();
     const { back, btn, page } = card('');
     const close = () => { back.remove(); document.body.classList.remove('santa-hello'); hello = null; team.setPose('fly'); onDone?.(); };
     const rules = () => {
@@ -242,11 +258,12 @@ export function createSanta(h) {
     team.legs.forEach((l) => { l.rotation.x = l.userData.base + Math.sin(t * (hello ? 3 : 9) + l.userData.phase) * (hello ? 0.12 : 0.42); });
     if (team.wave) team.wave.rotation.z = -2.35 + Math.sin(t * 5) * 0.28;
     if (team.nod) team.nod.rotation.z = Math.sin(t * 1.7) * 0.05;
+    (team.wings || []).forEach((w) => { w.rotation.y = w.userData.base + w.userData.s * (0.15 + Math.sin(t * (hello ? 4 : 7)) * 0.32); }); // 拍翅膀
     if (hello) {
       hello.t += dt;
       const near = Math.max(0, 1 - hello.t / 1.6);
       team.setPose('hello');
-      g.scale.setScalar(1);
+      g.scale.setScalar(guestOf(who).hello);
       g.position.set(at.x, 13.5 + near * near * 7 + Math.sin(t * 1.4) * 0.12, at.z + 34 - near * near * 16);
       g.rotation.set(0, 0.1 + Math.sin(t * 0.8) * 0.04, 0);
       return null;
@@ -273,6 +290,12 @@ export function createSanta(h) {
     if (show) ensure();
     if (team) team.group.visible = show;
     const p = show ? pose(dt, t) : null;
+    if (team?.turn && show) { // 小天使：看牠的時候，轉過來面對鏡頭
+      const g = team.group;
+      const want = !hello && lookK > 0.02 ? Math.atan2(h.camera.position.x - g.position.x, h.camera.position.z - g.position.z) - g.rotation.y : 0;
+      const d = want - team.turn.rotation.y;
+      team.turn.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-5 * dt));
+    }
     sparkle(dt, p);
     if (drop) {
       drop.t += dt;
@@ -302,7 +325,7 @@ export function createSanta(h) {
     }
     if (gotT > 0) { gotT -= dt; if (gotT <= 0) got.hidden = true; }
     // 小標籤：最近的禮物在哪個方向、幾公尺
-    const T = h.text();
+    const T = words();
     const canLook = here && !hidden && !hello;
     const n = gifts.size;
     bar.hidden = hidden || !!hello || asking || !!drop || !free || (!canLook && !n);
@@ -365,11 +388,12 @@ export function createSanta(h) {
 
   return {
     sync, start, greet, update, camera, push,
-    setHere(v) { here = !!v; },
+    /** 現在誰在發禮物（engine/santa.js 的 santaWho），沒有人是 '' */
+    setHere(v) { here = !!v; if (v && !drop && !hello) who = v; },
     setHidden(v) { hidden = !!v; group.visible = !hidden; },
     busy: () => !!drop,
     greeting: () => !!hello || asking,
     looking: () => lookLeft > 0,
-    debug: () => ({ here, hidden, hello: !!hello, drop: !!drop, look: lookLeft, team: team ? team.group.position.toArray() : null, gifts: [...gifts.values()].map((o) => ({ key: o.g.key, x: o.x, z: o.z, y: o.m.group.position.y, falling: o.falling, chute: o.m.chute.visible })) }),
+    debug: () => ({ who, here, hidden, hello: !!hello, drop: !!drop, look: lookLeft, team: team ? team.group.position.toArray() : null, gifts: [...gifts.values()].map((o) => ({ key: o.g.key, x: o.x, z: o.z, y: o.m.group.position.y, falling: o.falling, chute: o.m.chute.visible })) }),
   };
 }

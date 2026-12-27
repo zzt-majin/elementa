@@ -2,10 +2,10 @@
 // 工具與遊戲世界音效（2026-12-03 家長需求）：斧頭砍樹（chop／fell）、鏟子挖石頭（dig）、
 // 魔法任意門傳送（portal）、大老二出牌（card）、PASS（pass）、獲勝（win）、失敗（lose）、
 // 喝販賣機飲料的喇叭祝賀聲（fanfare）和煙火（firework）（2026-12-05）、
-// 人體大砲發射（cannon）（2026-12-23）、聖誕老人笑「Ho Ho Ho」（hoho）（2026-12-25）。
+// 人體大砲發射（cannon）（2026-12-23）、聖誕老人笑「Ho Ho Ho」（hoho）（2026-12-25）、羊年小天使「咩咩咩」（baa）（2026-12-27）。
 // 使用瀏覽器內建 Web Audio API 即時合成，不需要音檔、沒有版權問題；跟隨右上角靜音開關。
 
-export const SFX_TYPES = ['chop', 'fell', 'dig', 'portal', 'card', 'pass', 'win', 'lose', 'fanfare', 'firework', 'cannon', 'hoho'];
+export const SFX_TYPES = ['chop', 'fell', 'dig', 'portal', 'card', 'pass', 'win', 'lose', 'fanfare', 'firework', 'cannon', 'hoho', 'baa'];
 
 /**
  * volume：0～1（config/toys.json 的 harvest.sound.volume）；muted：回傳現在是否靜音。
@@ -432,7 +432,66 @@ export function createToolSfx({ volume = 0.55, muted = () => false } = {}) {
     return 1.65;
   }
 
-  const SOUNDS = { chop: playChop, fell: playFell, dig: playDig, portal: playPortal, card: playCard, pass: playPass, win: playWin, lose: playLose, fanfare: playFanfare, firework: playFirework, cannon: playCannon, hoho: playHoho };
+  // 羊年小天使「咩、咩、咩～」：小羊的聲音又高又會抖。先閉著嘴巴「ㄇ」（悶悶的），再打開變成「ㄝ」（三個共鳴），大小聲一直抖
+  function playBaa(out0, t) {
+    const c = ctx;
+    // [第幾秒開始, 多長, 音高從, 音高到, 大小]：短、短、長
+    const calls = [[0, 0.36, 430, 385, 0.85], [0.47, 0.36, 445, 390, 0.9], [0.95, 0.85, 455, 340, 1]];
+    for (const [dt, dur, f0, f1, amp] of calls) {
+      const on = t + dt;
+      const open = on + 0.09; // 嘴巴打開
+      const end = on + dur;
+      const mouth = [['peaking', 300, 760, 12, 2.5], ['peaking', 1000, 1850, 15, 4], ['peaking', 2300, 2750, 11, 5], ['lowpass', 520, 4200, 0, 0.6]].map(([type, a, b, gain, q]) => {
+        const f = c.createBiquadFilter();
+        f.type = type;
+        f.Q.value = q;
+        f.gain.setValueAtTime(a > 400 ? 0 : gain, on); // 嘴巴閉著：只有低低的「ㄇ」
+        f.gain.setValueAtTime(a > 400 ? 0 : gain, open - 0.02);
+        f.gain.linearRampToValueAtTime(gain, open + 0.05);
+        f.frequency.setValueAtTime(a, on);
+        f.frequency.setValueAtTime(a, open - 0.02);
+        f.frequency.exponentialRampToValueAtTime(b, open + 0.05);
+        return f;
+      });
+      const g = c.createGain();
+      g.gain.value = 0.3 * amp;
+      [...mouth, g].reduce((x, y) => x.connect(y)).connect(out0);
+      const voice = c.createGain();
+      voice.gain.setValueAtTime(0.0001, on);
+      voice.gain.exponentialRampToValueAtTime(0.4, on + 0.04);
+      voice.gain.linearRampToValueAtTime(0.55, open + 0.06);
+      voice.gain.setValueAtTime(0.55, on + dur * 0.6);
+      voice.gain.exponentialRampToValueAtTime(0.0001, end);
+      const trem = c.createGain(); // 抖抖的大小聲
+      trem.gain.value = 0.68;
+      voice.connect(trem).connect(mouth[0]);
+      const shake = c.createOscillator();
+      shake.frequency.value = 10.5;
+      const loud = c.createGain();
+      loud.gain.value = 0.32;
+      const pitch = c.createGain();
+      pitch.gain.value = 16;
+      shake.connect(loud).connect(trem.gain);
+      shake.connect(pitch);
+      for (const cents of [-5, 6]) {
+        const o = c.createOscillator();
+        o.type = 'sawtooth';
+        o.detune.value = cents;
+        o.frequency.setValueAtTime(f0 * 0.9, on);
+        o.frequency.linearRampToValueAtTime(f0, open);
+        o.frequency.exponentialRampToValueAtTime(f1, end);
+        pitch.connect(o.frequency);
+        o.connect(voice);
+        o.start(on);
+        o.stop(end + 0.03);
+      }
+      shake.start(on);
+      shake.stop(end + 0.03);
+    }
+    return 1.85;
+  }
+
+  const SOUNDS = { chop: playChop, fell: playFell, dig: playDig, portal: playPortal, card: playCard, pass: playPass, win: playWin, lose: playLose, fanfare: playFanfare, firework: playFirework, cannon: playCannon, hoho: playHoho, baa: playBaa };
 
   return {
     play(kind, { delay = 0, level = 1 } = {}) {

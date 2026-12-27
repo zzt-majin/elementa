@@ -62,7 +62,8 @@
     { "id": 3, "name": "海盜船長裝", "style": "pirate", "bg": "#d9f1f5" },
     { "id": 4, "name": "消防隊員裝", "style": "firefighter", "bg": "#ffeccf" },
     { "id": 5, "name": "極光小英雄裝", "style": "aurora", "bg": "#dff6ee" },
-    { "id": 6, "name": "聖誕老公公裝", "style": "santa", "bg": "#e7f3ec", "from": "2026-12-25T17:35:00+08:00" }
+    { "id": 6, "name": "聖誕老公公裝", "style": "santa", "bg": "#e7f3ec", "from": "2026-12-25T17:35:00+08:00" },
+    { "id": 7, "name": "小羊天使裝", "style": "lamb", "bg": "#e3f3ff", "from": "2026-12-31T19:00:00+08:00" }
   ],
   "catalog": {
     "eye": [

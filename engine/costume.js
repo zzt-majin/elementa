@@ -25,6 +25,8 @@ export function costumeList(raw) {
 
 /** 後來才加的服裝（有 from）從什麼時候開始可以開到；一開始就有的是 0 */
 const startOf = (c) => Date.parse(c.from) || 0;
+/** 現在開得到的服裝：from 還沒到的先不算、也先不給看（2026-12-27） */
+export const startedCostumes = (list, now = Date.now()) => list.filter((c) => startOf(c) <= now);
 
 /**
  * 一開始就有的服裝，這個小孩會照什麼順序開到（每個小孩不一樣，每次算都一樣）：回傳 id 的陣列。
@@ -43,9 +45,9 @@ export const isCostumeGift = (b) => b?.kind === 'place' && isGiftKey(b.key) && !
 /** 已經有哪幾套（照開到的先後） */
 export function ownedCostumes(builds, kid, list) {
   const old = costumeOrder(kid, list);
-  const added = list.filter(startOf).sort((a, b) => startOf(a) - startOf(b));
+  const added = list.filter(startOf).sort((a, b) => startOf(b) - startOf(a));
   const out = [];
-  // from 以後第一次開到的，就是後來才加的那一套；其他的照原本的順序
+  // from 以後第一次開到的，就是後來才加的那一套（好幾套都還沒有的話，最新的先）；其他的照原本的順序
   for (const b of effectiveBuilds(builds).filter(isCostumeGift).sort((a, z) => a.at - z.at)) {
     const k = added.findIndex((c) => startOf(c) <= b.at);
     if (k >= 0) out.push(added.splice(k, 1)[0].id);
