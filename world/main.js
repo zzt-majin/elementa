@@ -5353,10 +5353,11 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   startText.textContent = text.tapToStart;
   startGate.replaceChildren(startText);
   startGate.hidden = false;
+  hudRoot.classList.add('before-start'); // 還沒按出發：下面的快捷列、提示、小怪箭頭先藏起來，不蓋住出發按鈕（world/world.css，2026-12-27）
   // 版本更新公告（content/updates.md）：讀好了才跳（開始按鈕之後才會跳）
   siteFetch(newsConf.file, { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : '')).catch(() => '')
     .then((src) => { newsList = parseUpdates(src); newsReady = true; setTimeout(checkCelebrate, 0); });
-  startGate.addEventListener('click', () => { startGate.hidden = true; music.start(); started = true; checkCelebrate(); }, { once: true });
+  startGate.addEventListener('click', () => { startGate.hidden = true; hudRoot.classList.remove('before-start'); music.start(); started = true; checkCelebrate(); }, { once: true });
 
   // 天氣和日夜（2026-12-22 家長 ok）：右上角「天氣」按鈕，小孩可以自己打開、關掉
   const weather = createWeather({
