@@ -19,6 +19,9 @@ private/
 secrets*
 config/local*.json
 
+# 發佈時自己產生的合併檔（tools/pack.mjs），不放進 repo
+content/pack.json
+
 # 系統檔
 .DS_Store
 Thumbs.db

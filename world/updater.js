@@ -4,6 +4,7 @@
 // 群島畫好以後，main.js 用 setUpdateHost 告訴這裡「現在可不可以重新整理」「提示怎麼跳」。
 import { VERSION } from '../engine/version.js';
 import { fetchRetry } from '../engine/fetch-retry.js';
+import { siteFetch } from '../engine/pack.js'; // 這裡最早跑，合併檔會跟主程式同時下載
 import { updaterRules, versionIn, isNewer, refreshAll, nextTry } from '../engine/updater.js';
 
 const KEY = 'elementa.updater';
@@ -26,7 +27,7 @@ export async function startUpdater({ configPath = 'config/' } = {}) {
   running = true;
   document.documentElement.dataset.version = VERSION;
   let conf = {};
-  try { const r = await fetchRetry(configPath + 'updates.json', { cache: 'no-cache' }); if (r.ok) conf = await r.json(); } catch { /* 用預設 */ }
+  try { const r = await siteFetch(configPath + 'updates.json', { cache: 'no-cache' }); if (r.ok) conf = await r.json(); } catch { /* 用預設 */ }
   const rules = updaterRules(conf);
   if (!rules.on) return;
 

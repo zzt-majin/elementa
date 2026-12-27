@@ -5,6 +5,7 @@
 // 連線、排隊補存在 engine/cloud.js；網址和秒數在 config/backend.json；畫面文字在 config/text.json 的 login 區。
 // config/backend.json 的 api 空白時，這個模組什麼都不做，成績只存在這台裝置。
 import { cloudSettings, createCloud, localStore } from '../engine/cloud.js';
+import { siteFetch } from '../engine/pack.js';
 
 export function createAccount({ hudRoot, configPath = 'config/', fetchFn = globalThis.fetch?.bind(globalThis), storePrefix = 'elementa.cloud.' }) {
   let world = null;
@@ -21,7 +22,7 @@ export function createAccount({ hudRoot, configPath = 'config/', fetchFn = globa
     world = w;
     let raw = {};
     try {
-      const res = await fetchFn(configPath + 'backend.json', { cache: 'no-cache' });
+      const res = await siteFetch(configPath + 'backend.json', { cache: 'no-cache' });
       if (res.ok) raw = await res.json();
     } catch { /* 沒有這個檔就當作不登入 */ }
     const settings = cloudSettings(raw);
