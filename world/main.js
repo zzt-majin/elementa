@@ -71,6 +71,8 @@ import { styleRules, styleOf, stylePicks, currentStyles, openStyleRecord, setSty
 import { createBell } from './bell.js';
 import { createEquip, itemPicture } from './equip.js';
 import { createHotbar } from './hotbar-ui.js';
+import { createWhereTag } from './where-tag.js';
+import { whereOf, whereName } from '../engine/where.js';
 import { createMonsterArrows } from './monster-arrows-ui.js';
 import { arrowRules, arrowMarks } from '../engine/monster-arrows.js';
 import { homeRules, homeShare, newUnlocks, unlockRecord as homeUnlockRecord, nextGoal, unlockList, hasCabin, furnitureRecord, furniturePlaceRecord, roomLayout, furnRect } from '../engine/home.js'; // 蓋房子（2026-12-16）
@@ -1753,7 +1755,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const monShort = Object.fromEntries((monstersConfig?.species || []).map((s) => [s.code, String(s.short || '')]));
   const monTipKey = () => 'monTip.' + kid;
   const monTipOn = () => store.get(monTipKey()) !== 'off';
-  const AVOID_SEL = '#calendar, header.top > *, .santa-bar > *, #enter, #throw, #ring, #putaway, .hotbar, .exam-chip';
+  const AVOID_SEL = '#calendar, header.top > *, .santa-bar > *, .where-tag, #enter, #throw, #ring, #putaway, .hotbar, .exam-chip';
   let monAvoid = [];
   let monAvoidAt = 0;
   function monAvoidBoxes(now) {
@@ -5831,6 +5833,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     footprints.update(t);
     wheelTracks?.update(t);
     rig.update(dt);
+    stepWhere();
     try { stepSanta(dt, t); } catch (err) { if (!santaErr) { santaErr = true; console.error(err); } }
     stepDecor();
     view.setIndoors(offIsland()); // 房間、遊戲世界裡一直是白天
@@ -5878,6 +5881,28 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     return !started || eyeAllowed();
   }
   setUpdateHost({ ready: updateReady, say: (sec) => hud.flash(text.updater?.notice || '', sec * 1000 + 3000) });
+
+  // ---------- 小公主在哪座島（2026-12-27 家長 ok；engine/where.js、world/where-tag.js）----------
+  const whereTag = createWhereTag({ root: hudRoot, text: text.where });
+  const whereV = new THREE.Vector3();
+  let whereAt = null;
+  function stepWhere() {
+    const p = princessModel.group.position;
+    whereAt = whereOf({ off: offIsland() || !area, diving: diving(), ground: area && !playMode?.active() ? groundUnder({ x: p.x, z: p.z }, area) : null, last: whereAt });
+    whereTag.show(onVisit ? '' : whereName(whereAt, islandNames, text.where));
+    if (mode !== 'map' || !whereAt.kind || onVisit || hud.isOpen()) { whereTag.pin(null); return; }
+    // 地圖：在島上就放在那座島的名牌上面，在橋上、海上就放在小公主頭上
+    const label = islandsGroup.children.find((g) => g.userData.island === whereAt.island)?.userData.label;
+    const cam = view.camera;
+    let up = 8;
+    if (label) {
+      label.getWorldPosition(whereV);
+      up += label.scale.y / 2 * cam.projectionMatrix.elements[5] * hudRoot.clientHeight / 2; // 名牌不管遠近都一樣大
+    } else whereV.set(p.x, p.y + 2, p.z);
+    whereV.project(cam);
+    const seen = whereV.z < 1 && Math.abs(whereV.x) < 1 && Math.abs(whereV.y) < 1;
+    whereTag.pin(seen ? { x: (whereV.x + 1) / 2 * hudRoot.clientWidth, y: (1 - whereV.y) / 2 * hudRoot.clientHeight - up } : null);
+  }
 
   /** 鏡頭離得很遠的島：小花、石板、草叢不畫 */
   const decorFar = Number(world.quality?.decorDistance) || 130;
