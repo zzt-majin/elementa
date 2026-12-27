@@ -240,14 +240,35 @@ export function createNews({ dialog, text = {} }) {
       row.append(dots, el('span', '', p.count));
       box.append(row);
     }
+    // 今天要寫的每一關（2026-12-26 家長要的）：名字、寫過打勾；還沒寫的按一下就開始
+    if (p.list?.length) {
+      const ol = el('ol', 'exam-plan-list');
+      for (const x of p.list) {
+        const li = el('li', x.more ? 'more' : x.done ? 'done' : '');
+        const b = el(x.press ? 'button' : 'span', 'exam-plan-item');
+        b.append(el('span', '', x.text), el('span', 'exam-plan-mark', x.note));
+        if (x.press) { b.type = 'button'; b.setAttribute('aria-label', x.text + ' ' + x.note); b.addEventListener('click', () => onGo(x.code, x.id)); }
+        li.append(b);
+        ol.append(li);
+      }
+      box.append(ol);
+    }
     box.append(el('p', 'exam-plan-now', p.line));
-    if (p.side) box.append(el('p', 'exam-plan-side', p.side));
+    if (p.where) box.append(el('p', 'exam-plan-where', p.where));
     if (p.code) {
       const b = el('button', 'btn exam-plan-go', p.go);
       b.type = 'button';
-      b.addEventListener('click', () => onGo(p.code));
+      b.addEventListener('click', () => onGo(p.code, p.id));
       box.append(b);
     }
+    return box;
+  }
+  /** 給這個小孩的小提醒（2026-12-26；文字 text.json 的 exam.plan.tips） */
+  function tipsBox(p) {
+    const box = el('section', 'exam-plan exam-tips');
+    const ul = el('ul', '');
+    for (const t of p.tips) ul.append(el('li', '', t));
+    box.append(el('b', 'exam-plan-title', p.tipsTitle), ul);
     return box;
   }
 
@@ -303,8 +324,9 @@ export function createNews({ dialog, text = {} }) {
     if (v.dates) nodes.push(el('p', 'exam-dates', v.dates));
     if (v.schedule?.length) nodes.push(scheduleBox(v));
     if (v.mock) nodes.push(mockBox(v.mock, (code) => { picked = code; pickedLevel = 'mock'; document.querySelector('.cal-dialog.exam-card .exam-close')?.click(); }));
-    if (v.plan) nodes.push(planBox(v.plan, (code) => { picked = code; document.querySelector('.cal-dialog.exam-card .exam-close')?.click(); }));
     if (v.fix) nodes.push(fixBox(v.fix, (code, id) => { picked = code; pickedLevel = id; document.querySelector('.cal-dialog.exam-card .exam-close')?.click(); }));
+    if (v.plan) nodes.push(planBox(v.plan, (code, id) => { picked = code; pickedLevel = id || ''; document.querySelector('.cal-dialog.exam-card .exam-close')?.click(); }));
+    if (v.plan?.tips?.length) nodes.push(tipsBox(v.plan));
     if (v.rows.length) {
       const box = el('div', 'login-prog exam-prog');
       const order = ['master', 'good', 'learning', 'weak', 'none'];

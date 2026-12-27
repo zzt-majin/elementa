@@ -52,7 +52,7 @@ export function examRules(raw = {}) {
   };
 }
 
-/** config/exam.json 的 plan → { until, kids: { 小孩: { perDay, steps: [{ subject, label, levels }], side } } }；沒寫或亂填 = 沒有計畫 */
+/** config/exam.json 的 plan → { until, kids: { 小孩: { perDay, steps: [{ subject, label, levels }], side, remindDone, fixFirst: { from, levels } } } }；沒寫或亂填 = 沒有計畫 */
 function planRules(raw, scopes) {
   const r = isObj(raw) ? raw : {};
   const kids = {};
@@ -66,7 +66,9 @@ function planRules(raw, scopes) {
       return { subject: s.subject, label: String(s.label || s.subject), levels: own.length ? own : sc[s.subject].levels };
     });
     const every = Math.round(num(v.side?.every, 0, 1, 30));
-    kids[kid] = { perDay, steps, side: every && sc[v.side.subject] ? { subject: v.side.subject, every } : null };
+    kids[kid] = { perDay, steps, side: every && sc[v.side.subject] ? { subject: v.side.subject, every } : null,
+      remindDone: v.remindDone === true,
+      fixFirst: { from: goodDay(v.fixFirst?.from) ? v.fixFirst.from : '', levels: (Array.isArray(v.fixFirst?.levels) ? v.fixFirst.levels : []).map(String) } };
   }
   return { until: r.until, kids };
 }
@@ -229,7 +231,20 @@ export function examPlan({ kid, items = [], now = Date.now(), rules = examRules(
     const last = Math.max(0, ...mine.filter((x) => x.subject === p.side.subject).map((x) => x.first || 0));
     if (!last || dayNum(ph.today) - dayNum(dayOf(last, timeZone)) >= p.side.every) side = p.side.subject;
   }
-  return { mode: 'new', target: Math.min(p.perDay, done + fresh.length), done, left: fresh.length, now: cur, side };
+  const target = Math.min(p.perDay, done + fresh.length);
+  // 今天的清單（2026-12-26）：寫過的照時間排前面，後面照計畫的順序補到 target；要穿插的科目放最後一個
+  const queue = planQueue(fresh, p, Object.keys(rules.kids[kid]));
+  const todoList = queue.slice(0, Math.max(0, target - done));
+  if (side && todoList.length && !todoList.some((x) => x.subject === side)) todoList[todoList.length - 1] = queue.find((x) => x.subject === side);
+  const wrote = mine.filter((x) => x.first > 0 && dayOf(x.first, timeZone) === ph.today).sort((a, b) => a.first - b.first);
+  const row = (x, isDone) => ({ id: x.id, subject: x.subject, done: isDone });
+  return { mode: 'new', target, done, left: fresh.length, now: cur, side, list: [...wrote.map((x) => row(x, true)), ...todoList.map((x) => row(x, false))], next: row(todoList[0] || queue[0], false) };
+}
+
+/** 還沒寫過的關照計畫排隊：一段一段來，計畫沒寫到的科目排後面；同一段裡照代號（u6-01、u6-02…u10-01） */
+function planQueue(fresh, p, subjects) {
+  const stepOf = (x) => { const i = p.steps.findIndex((s) => x.subject === s.subject && idInScope(x.id, s.levels)); return i < 0 ? p.steps.length + subjects.indexOf(x.subject) : i; };
+  return fresh.map((x) => ({ x, s: stepOf(x) })).sort((a, b) => a.s - b.s || a.x.id.localeCompare(b.x.id, 'en', { numeric: true })).map((o) => o.x);
 }
 
 /**
@@ -244,9 +259,13 @@ export function examFix({ kid, items = [], now = Date.now(), rules = examRules({
   const ph = examPhase(now, rules, timeZone);
   if (ph.phase !== 'before' || !ph.lock) return null;
   const ORDER = { weak: 0, learning: 1 };
-  const pick = (Array.isArray(items) ? items : [])
+  const list = (Array.isArray(items) ? items : [])
     .filter((x) => x && x.before && x.before.rank in ORDER && idInScope(x.id, scopeOf(kid, x.subject, rules)?.levels || []))
-    .sort((a, b) => ORDER[a.before.rank] - ORDER[b.before.rank] || a.before.avg - b.before.avg || a.before.last - b.before.last || (a.id < b.id ? -1 : 1))[0];
+    .sort((a, b) => ORDER[a.before.rank] - ORDER[b.before.rank] || a.before.avg - b.before.avg || a.before.last - b.before.last || (a.id < b.id ? -1 : 1));
+  // 指定先補的（2026-12-26，plan 的 fixFirst）：from 那天以後還沒補過的照順序先來；今天才補的整天都是同一關
+  const F = rules.plan?.kids?.[kid]?.fixFirst;
+  const first = F?.from && ph.today >= F.from ? F.levels.map((id) => list.find((x) => x.id === id)).find((x) => x && dayOf(x.before.last, timeZone) < F.from) : null;
+  const pick = first || list[0];
   if (!pick) return null;
   const state = !(pick.today > 0) ? 'todo' : pick.rank === 'good' || pick.rank === 'master' ? 'good' : pick.perfect ? 'perfect' : 'tried';
   return { id: pick.id, subject: pick.subject, state };
@@ -305,6 +324,21 @@ export function mockReport(items = [], order = []) {
     units: units.map(({ name, right, total }) => ({ name, right, total })),
     weak: low ? { name: low.name, from: Object.entries(low.wrong).sort((a, b) => b[1] - a[1])[0][0] } : null,
   };
+}
+
+/**
+ * 提醒「這一關已經全對了」時，建議改去補哪一關（2026-12-26）：先看今天要補的那一關，補過了就找範圍內其他不熟、練習中、今天還沒寫的（平均低的先）。
+ * items 和 examFix 一樣；skip 是正要寫的那一關。沒有就回傳 null。
+ */
+export function weakNext({ kid, items = [], now = Date.now(), rules = examRules({}), skip = '', timeZone = 'Asia/Taipei' } = {}) {
+  const f = examFix({ kid, items, now, rules, timeZone });
+  if (f && f.state === 'todo' && f.id !== skip) return { id: f.id, subject: f.subject };
+  const ph = examPhase(now, rules, timeZone);
+  if (!ph.lock) return null;
+  const x = (Array.isArray(items) ? items : [])
+    .filter((i) => i && i.id !== skip && !(i.today > 0) && (i.rank === 'weak' || i.rank === 'learning') && idInScope(i.id, scopeOf(kid, i.subject, rules)?.levels || []))
+    .sort((a, b) => a.before.avg - b.before.avg || (a.id < b.id ? -1 : 1))[0];
+  return x ? { id: x.id, subject: x.subject } : null;
 }
 
 /** 一關的小提醒：tips = [{ levels: [關卡代號或開頭], text }]，第一個對到的；沒有就用 other */

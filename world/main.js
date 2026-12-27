@@ -74,7 +74,7 @@ import { createHotbar } from './hotbar-ui.js';
 import { createMonsterArrows } from './monster-arrows-ui.js';
 import { arrowRules, arrowMarks } from '../engine/monster-arrows.js';
 import { homeRules, homeShare, newUnlocks, unlockRecord as homeUnlockRecord, nextGoal, unlockList, hasCabin, furnitureRecord, furniturePlaceRecord, roomLayout, furnRect } from '../engine/home.js'; // 蓋房子（2026-12-16）
-import { examRules, examPhase, levelExamState, scopeOf, examSubjects, examProgress, examPlan, examSchedule, datesText, afterKey, examFix, fixTip, examMock, mockReport, mockCount, points, idInScope } from '../engine/exam.js'; // 期末考倒數（2026-12-14）
+import { examRules, examPhase, levelExamState, scopeOf, examSubjects, examProgress, examPlan, examSchedule, datesText, afterKey, examFix, fixTip, weakNext, examMock, mockReport, mockCount, points, idInScope } from '../engine/exam.js'; // 期末考倒數（2026-12-14）
 import { skateRules, trackRules, isBoard, rideBoost, currentBoard, boardState, boardRecord, hasRidden, firstRideRecord, createSkateState, skatePose } from '../engine/skateboard.js';
 import { createSkateboard } from './skateboard3d.js';
 import { hotbarRules, loadBar, assignSlot, slotOf, pressSlot, barView, wheelList, slotLabel } from '../engine/hotbar.js';
@@ -101,7 +101,7 @@ import { createRaceUI } from '../games/quiz-race/race-ui.js';
 import { fetchRetry } from '../engine/fetch-retry.js';
 import { economyRules, computeWallet, walletStatement, createLedger, newEntryId, previewEarn, canAfford, repeatInfo, cleanEntry, exploreStatus, raceLowAccuracy, focusSubjects, exploreOrder, battleAllKnown, isMockId, mixBands } from '../engine/economy.js';
 import { localDate } from '../engine/lunar.js';
-import { masteryOf, masterGoal, restKind, everGood, masteryUps, recommend, sortTowerLevels, towerSections, needsBonus, subjectProgress } from '../engine/mastery.js';
+import { masteryOf, masterGoal, restKind, alreadyPerfect, everGood, masteryUps, recommend, sortTowerLevels, towerSections, needsBonus, subjectProgress } from '../engine/mastery.js';
 import { createParentPin, createPendingStore } from '../engine/chinese.js';
 import { ensureZhuyinFont } from './zhuyin.js';
 import {
@@ -727,6 +727,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     refresh: (l) => freshen(l), // 「整關再挑戰」出新題目
     remakeRetry: (l, wrong) => remakeRetry(l, wrong), // 錯題重練換數字、選項換位置（2026-12-07）
     // 「整關再挑戰」：一樣算第幾次、限時打折、一天 5 次（在姐妹的島上不算）
+    already: (l) => alreadyView(l), // 「整關再挑戰」已經全對的關：先提醒（2026-12-26）
     prepare: (l) => (visitActivity ? { level: l } : prepareRun(l)),
     // 預估此刻把這關錯題全部訂正答對能拿幾枚歐巴幣（每關每天一次；姐妹島拜訪時為 0）
     retryBonus(lv) {
@@ -3548,12 +3549,38 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function startQuiz(l, opts) {
     // 期末考範圍外的關卡鎖起來（2026-12-14）：只擋關卡檔裡的關（綜合練習照勾的單元）
     if (!visitActivity && levels.some((x) => x.meta.id === l?.meta?.id) && !examOpen(l)) { hud.flash(fill(EX().lockedFlash, { name: examR.name }), 5000); return; }
+    // 已經全對的關又要寫：先提醒去補不熟的（2026-12-26）；按「還是要寫」就照樣開始
+    if (!opts?.sure) {
+      const n = alreadyView(l);
+      if (n) { hud.showNotice({ title: n.title, tag: '', body: n.body, ok: n.ok, cancel: n.cancel }, n.go, () => startQuiz(l, { ...opts, sure: true })); return; }
+    }
     const fresh = safeFresh(l);
     if (!fresh) return;
     if (visitActivity) { quiz.start(fresh, opts); return; }
     const p = prepareRun(fresh);
     if (p.block) { showBlocked(); return; }
     quiz.start(p.level, opts);
+  }
+
+  /** 「這一關你已經全對了」的提醒（2026-12-26；規則 engine/mastery.js 的 alreadyPerfect、engine/exam.js 的 weakNext，文字 text.json 的 repeat.already）；不用提醒就回傳 null */
+  function alreadyView(l) {
+    const T = RT().already;
+    const id = l?.meta?.id;
+    if (!T || !id || !kid || visitActivity || testMode || l.meta.mix || l.meta.mock || !examR.plan?.kids?.[kid]?.remindDone || !examNow().lock) return null;
+    const src = levels.find((x) => x.meta.id === id);
+    if (!src) return null;
+    try {
+      const byLevel = entriesByLevel();
+      if (!alreadyPerfect({ list: byLevel.get(id) || [], m: mOf(src, byLevel), dayStart: dayStart() })) return null;
+      const weak = weakNext({ kid, items: examFixItems(), rules: examR, skip: id });
+      const plan = weak ? null : examPlan({ kid, items: examPlanItems(), rules: examR });
+      const to = weak || plan?.next;
+      const dst = to && levels.find((x) => x.meta.id === to.id);
+      if (!dst) return null; // 沒有不熟的，也沒有新的：讓她寫
+      const code = subjects.islands.find((i) => i.subject === to.subject)?.code || '';
+      const vals = { name: src.meta.name, subject: to.subject, level: dst.meta.name };
+      return { title: fill(T.title, vals), body: fill(weak ? T.body : T.bodyNew, vals), ok: weak ? T.ok : T.okNew, cancel: T.cancel, go: () => startFix(code, to.id) };
+    } catch (err) { console.error(err); return null; }
   }
 
   // ---------- 重做同一關：第幾次、限時打折、一天幾次（2026-12-01，規則在 engine/economy.js 的 repeatInfo） ----------
@@ -3733,46 +3760,61 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     };
   }
   /** 倒數卡的「今天要寫幾關、現在輪到哪一科」（2026-12-23；規則 engine/exam.js 的 examPlan） */
-  function examPlanView() {
+  function examPlanItems(now = Date.now()) {
     const byLevel = entriesByLevel();
-    const now = Date.now();
-    const items = levels.filter((l) => l.meta.kid === kid && l.questions.length).map((l) => {
+    return levels.filter((l) => l.meta.kid === kid && l.questions.length).map((l) => {
       const at = (byLevel.get(l.meta.id) || []).map((e) => e.at).filter((t) => t > 0 && t <= now);
       return { subject: l.meta.subject, id: l.meta.id, rank: mOf(l, byLevel, now).rank, first: at.length ? Math.min(...at) : 0 };
     });
+  }
+  function examPlanView() {
+    const now = Date.now();
+    const items = examPlanItems(now);
     const p = examPlan({ kid, items, now, rules: examR });
     const T = EX().plan;
     if (!p || !T) return null;
-    if (p.mode !== 'new') return { title: p.mode === 'all' ? T.allTitle : T.reviewTitle, line: p.todo ? fill(T.todo, p) : T.todoNone };
+    const tips = { tipsTitle: fill(T.tipsTitle, { kid }), tips: T.tips?.[kid] || [] };
+    if (p.mode !== 'new') return { title: p.mode === 'all' ? T.allTitle : T.reviewTitle, line: p.todo ? fill(T.todo, p) : T.todoNone, ...tips };
     const done = p.done >= p.target;
-    const vals = { ...p, ...p.now };
+    const codeOf = (subject) => subjects.islands.find((i) => i.subject === subject)?.code || '';
     return {
       title: fill(done ? T.doneTitle : T.title, { target: p.target }),
       target: p.target,
       done: p.done,
       count: fill(T.count, p),
-      line: fill(done ? T.doneNow : T.now, { label: vals.label, left: p.now.left }),
-      side: !done && p.side ? fill(T.side, p) : '',
-      go: fill(T.go, { subject: p.now.subject }),
-      code: subjects.islands.find((i) => i.subject === p.now.subject)?.code || '',
+      line: done ? fill(T.doneNow, { label: p.now.label, left: p.now.left }) : T.next,
+      where: T.where,
+      list: p.list.map((x) => {
+        const l = levels.find((y) => y.meta.id === x.id);
+        // 練過還沒熟練：今天還沒練滿 2 遍（repeat.restAfter）就再練 1 遍，練滿了明天再補
+        const ok = ['good', 'master'].includes(items.find((y) => y.id === x.id)?.rank);
+        const more = x.done && !ok && runInfo(x.id).today < (econ.repeat.restAfter || 2);
+        return { text: fill(T.list, { subject: x.subject, level: l?.meta.name || '' }), note: !x.done ? '→' : ok ? T.done : more ? T.again : T.tomorrow, id: x.id, code: codeOf(x.subject), done: x.done, press: !x.done || more, more };
+      }),
+      ...tips,
+      go: done ? T.goMore : fill(T.go, { n: p.done + 1 }),
+      code: codeOf(p.next.subject),
+      id: p.next.id,
       finished: done,
     };
   }
   /** 倒數卡的「今天也要補 1 關」（2026-12-25；規則 engine/exam.js 的 examFix，小提醒 text.json 的 exam.fix） */
-  function examFixView() {
-    const T = EX().fix;
-    if (!T) return null;
+  function examFixItems(now = Date.now()) {
     const byLevel = entriesByLevel();
-    const now = Date.now();
     const start = dayStart();
-    const mine = levels.filter((l) => l.meta.kid === kid && l.questions.length);
-    const p = examFix({ kid, now, rules: examR, items: mine.map((l) => {
+    return levels.filter((l) => l.meta.kid === kid && l.questions.length).map((l) => {
       const today = (byLevel.get(l.meta.id) || []).filter((e) => e.at >= start && e.at <= now);
       const end = today[today.length - 1];
       return { subject: l.meta.subject, id: l.meta.id, before: mOf(l, byLevel, start - 1), rank: mOf(l, byLevel, now).rank, today: today.length, perfect: !!end && end.score >= end.total };
-    }) });
+    });
+  }
+  function examFixView() {
+    const T = EX().fix;
+    if (!T) return null;
+    const now = Date.now();
+    const p = examFix({ kid, now, rules: examR, items: examFixItems(now) });
     if (!p) return null;
-    const l = mine.find((x) => x.meta.id === p.id);
+    const l = levels.find((x) => x.meta.id === p.id);
     return {
       title: T.title,
       level: fill(T.level, { subject: p.subject, level: l.meta.name }),

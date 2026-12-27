@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { economyRules, computeWallet, repeatInfo, previewEarn, isMixId } from '../engine/economy.js';
-import { masteryRules, masteryOf, recommend, sortTowerLevels, masteryUps, masterGoal, restKind, needsBonus, MASTERY_DEFAULTS, rankIndex, subjectProgress } from '../engine/mastery.js';
+import { masteryRules, masteryOf, recommend, sortTowerLevels, masteryUps, masterGoal, restKind, alreadyPerfect, needsBonus, MASTERY_DEFAULTS, rankIndex, subjectProgress } from '../engine/mastery.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -246,6 +246,19 @@ test('今天寫 2 次還沒熟練：建議先看學習卡、明天再寫（2026-
   const T = JSON.parse(readFileSync(new URL('../config/text.json', import.meta.url), 'utf8')).repeat.rest;
   for (const k of ['title', 'body', 'noCards', 'go', 'perfectTitle', 'perfectBody', 'allKnown']) assert.ok(T[k], '文字 ' + k);
   assert.ok(T.title.includes('{n}'));
+});
+
+test('已經全對的關又要寫：提醒去補不熟的（2026-12-26）', () => {
+  const day = 1000;
+  const e = (at, score) => ({ at, score, total: 8 });
+  assert.equal(alreadyPerfect({ list: [e(1, 8)], m: { rank: 'good' }, dayStart: day }), true, '熟練而且最後一次全對');
+  assert.equal(alreadyPerfect({ list: [e(1, 8), e(2, 7)], m: { rank: 'good' }, dayStart: day }), false, '最後一次有錯：讓她寫');
+  assert.equal(alreadyPerfect({ list: [e(1, 4), e(2, 8)], m: { rank: 'learning' }, dayStart: day }), false, '還不到熟練，隔天可以再寫');
+  assert.equal(alreadyPerfect({ list: [e(1, 4), e(day, 8)], m: { rank: 'learning' }, dayStart: day }), true, '今天才剛全對');
+  assert.equal(alreadyPerfect({ list: [e(1, 8)], m: { rank: 'learning', stale: true }, dayStart: day }), false, '該複習了不提醒');
+  assert.equal(alreadyPerfect(), false);
+  const T = JSON.parse(readFileSync(new URL('../config/text.json', import.meta.url), 'utf8')).repeat.already;
+  for (const k of ['title', 'body', 'bodyNew', 'ok', 'okNew', 'cancel']) assert.ok(T[k], '文字 ' + k);
 });
 
 console.log(passed + ' 項通過' + (process.exitCode ? '，有失敗' : ''));

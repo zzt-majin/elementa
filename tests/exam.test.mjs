@@ -1,6 +1,6 @@
 // tests/exam.test.mjs：期末考倒數和範圍（engine/exam.js、config/exam.json，2026-12-14）
 import { readFileSync } from 'node:fs';
-import { examRules, examPhase, dayOf, scopeOf, idInScope, levelExamState, examSubjects, examProgress, datesText, afterKey, examPlan, examSchedule, examFix, fixTip, examMock, mockReport, mockCount, points } from '../engine/exam.js';
+import { examRules, examPhase, dayOf, scopeOf, idInScope, levelExamState, examSubjects, examProgress, datesText, afterKey, examPlan, examSchedule, examFix, fixTip, weakNext, examMock, mockReport, mockCount, points } from '../engine/exam.js';
 
 let pass = 0;
 function ok(cond, msg) { if (!cond) { console.error('失敗：' + msg); process.exit(1); } pass++; }
@@ -103,8 +103,8 @@ ok(plan('姐姐', J, tw(2026, 12, 24, 0) + 1000).done === 0, '台灣時間過了
 const old = tw(2026, 12, 20);
 for (const x of J) if (x.subject === '數學' && !x.first) { x.first = old; x.rank = 'good'; }
 const order = [];
-for (const pre of ['jie-6a-sci-u4', 'jie-6a-soc-u4', 'jie-6a-zh', 'jie-6a-en-u3']) { order.push(plan('姐姐', J).now.label); if (pre === 'jie-6a-zh') for (const l of ['l10', 'l11', 'l12']) write(J, 'jie-6a-zh-' + l, old); else write(J, pre, old); }
-ok(order.join() === '自然第四單元,社會第四單元,國語第 10～12 課,英語 Unit 3', '姐姐寫完一科自動換下一科：' + order.join());
+for (const pre of ['jie-6a-sci-u4', 'jie-6a-soc', 'jie-6a-zh', 'jie-6a-en-u3']) { order.push(plan('姐姐', J).now.label); if (pre === 'jie-6a-zh') for (const l of ['l10', 'l11', 'l12']) write(J, 'jie-6a-zh-' + l, old); else write(J, pre, old); }
+ok(order.join() === '自然第四單元,社會第三、四單元,國語第 10～12 課,英語 Unit 3', '姐姐寫完一科自動換下一科：' + order.join());
 p1 = plan('姐姐', J);
 ok(p1.now && p1.left > 0 && scopeOf('姐姐', p1.now.subject, R), '順序都寫完：換範圍內其他還沒寫過的：' + p1.now.label);
 for (const x of J) if (st(x.id) === 'in' && !x.first) { x.first = old; x.rank = 'good'; }
@@ -121,7 +121,25 @@ ok(plan('妹妹', Me).side === '' && plan('妹妹', Me, tw(2026, 12, 24)).side =
 ok(plan('妹妹', Me, tw(2027, 1, 6, 23)).mode === 'new' && plan('妹妹', Me, tw(2027, 1, 7, 0) + 1000).mode === 'review' && plan('妹妹', Me, tw(2027, 1, 12)).mode === 'review', '1/7 起只複習');
 ok(plan('妹妹', Me, tw(2027, 1, 14)) === null && plan('爸爸', Me) === null && plan('妹妹', Me, D23, examRules({ ...cfg, plan: undefined })) === null, '考完、沒寫計畫：不顯示');
 ok(Object.entries(R.plan.kids).every(([k, v]) => v.steps.every((s) => pool(k).some((x) => x.subject === s.subject && idInScope(x.id, s.levels) && st(x.id) === 'in'))), '計畫裡的每一段都有範圍內的關卡');
-ok(['title', 'count', 'now', 'side', 'go', 'doneTitle', 'doneNow', 'allTitle', 'reviewTitle', 'todo', 'todoNone'].every((k) => T.plan[k]), 'text.json 的 exam.plan 文字都有');
+ok(['title', 'count', 'list', 'done', 'again', 'tomorrow', 'go', 'goMore', 'next', 'tipsTitle', 'doneTitle', 'doneNow', 'allTitle', 'reviewTitle', 'todo', 'todoNone'].every((k) => T.plan[k]), 'text.json 的 exam.plan 文字都有');
+
+// 今天的清單（2026-12-26 家長要的：列出每一關的名字）
+const names = (p) => p.list.map((x) => (x.done ? '*' : '') + x.id.replace(/^(jie-6a|mei-4a)-/, '')).join();
+const D27 = tw(2026, 12, 27, 9);
+const some = (kid, wrote) => pool(kid).map((x) => (wrote.some((w) => idInScope(x.id, [w])) ? { ...x, first: tw(2026, 12, 26), rank: 'good' } : x));
+const J27 = some('姐姐', ['jie-6a-math-unit', 'jie-6a-math-u6', 'jie-6a-math-u7', 'jie-6a-sci-u3', 'jie-6a-soc-u3-01', 'jie-6a-soc-u3-02', 'jie-6a-soc-u3-03', 'jie-6a-soc-u3-04', 'jie-6a-soc-u3-05']);
+ok(names(plan('姐姐', J27, D27)) === 'math-u8-01,math-u8-02,math-u8-03,math-u8-04,sci-u4-01', '姐姐的清單照計畫排：' + names(plan('姐姐', J27, D27)));
+const M27 = some('妹妹', ['mei-4a-math-unit-05', 'mei-4a-math-u6-03', 'mei-4a-math-u8-01', 'mei-4a-math-u8-02', 'mei-4a-math-u9', 'mei-4a-math-u10', 'mei-4a-zh-l07-01']);
+ok(names(plan('妹妹', M27, D27)) === 'math-u6-01,math-u6-02,math-u7-01,math-u7-02', '妹妹的清單：先補跳過的除法和三角形');
+M27.find((x) => x.id === 'mei-4a-math-u6-01').first = D27 - 60000;
+const m27 = plan('妹妹', M27, D27);
+ok(names(m27) === '*math-u6-01,math-u6-02,math-u7-01,math-u7-02' && m27.next.id === 'mei-4a-math-u6-02', '寫過的打勾，下一關往前');
+ok(names(plan('妹妹', M27, tw(2026, 12, 29, 9))) === 'math-u6-02,math-u7-01,math-u7-02,zh-l07-02', '要穿插國語的那天，國語放最後一關');
+for (const x of ['u6-02', 'u7-01', 'u7-02']) M27.find((y) => y.id === 'mei-4a-math-' + x).first = D27 - 1000;
+ok(plan('妹妹', M27, D27).list.every((x) => x.done) && plan('妹妹', M27, D27).next.id === 'mei-4a-math-u8-03', '寫完了：全部打勾，還想寫的下一關也有');
+ok(['姐姐', '妹妹'].every((k) => T.plan.tips[k].length), '兩個小孩都有小提醒');
+ok(Object.entries(R.plan.kids).every(([k, v]) => v.fixFirst.levels.length && v.fixFirst.levels.every((id) => meta(id)?.kid === k && st(id) === 'in')), 'fixFirst 寫的都是範圍內、自己的關卡');
+ok(R.plan.kids['姐姐'].remindDone === true && R.plan.kids['妹妹'].remindDone === false, '全對的提醒只開姐姐');
 
 // 今天也要補 1 關（2026-12-25）
 const D25 = tw(2026, 12, 25, 15);
@@ -137,6 +155,17 @@ ok(after({}).id === 'mei-4a-en-u4-04' && after({}).state === 'tried' && after({ 
 ok(fix(fl, tw(2027, 1, 8))?.id && fix(fl, tw(2027, 1, 12)) === null && fix(fl, tw(2026, 12, 13)) === null && fix(fl, D25, '爸爸') === null, '1/7 以後照樣補；考試當天、還沒開始鎖、沒寫範圍：不顯示');
 ok(['title', 'level', 'tip', 'go', 'good', 'perfect', 'tried', 'other'].every((k) => T.fix[k]) && T.fix.tips.every((x) => x.text && x.levels.length && x.levels.every((id) => meta(id) && st(id) === 'in')), 'exam.fix 文字都有，小提醒寫的都是範圍內的關卡');
 ok(fixTip('mei-4a-math-unit-05', T.fix.tips, T.fix.other).includes('餘數') && fixTip('mei-4a-sci-u4-01', T.fix.tips, T.fix.other) === T.fix.other, '小提醒：有寫的用自己的，沒寫的用共用的');
+
+// 指定先補的順序、提醒時建議哪一關（2026-12-26）
+const L = (id, rank, avg, last, extra = {}) => F(id, rank, avg, { before: { rank, avg, last }, ...extra });
+const jl = [L('jie-6a-en-u3-01', 'weak', 0.25, tw(2026, 12, 25, 14)), L('jie-6a-math-u7-03', 'weak', 0.43, tw(2026, 12, 26, 19)), L('jie-6a-soc-u3-05', 'learning', 0.79, tw(2026, 12, 25, 11))];
+ok(fix(jl, D27, '姐姐').id === 'jie-6a-math-u7-03' && fix(jl, tw(2026, 12, 26, 22), '姐姐').id === 'jie-6a-en-u3-01', '12/27 起照指定的順序補；之前照原本規則');
+jl[1].before.last = D27;
+ok(fix(jl, tw(2026, 12, 28, 9), '姐姐').id === 'jie-6a-en-u3-01', '補過一次就換下一個');
+const next = (list, skip = '') => weakNext({ kid: '姐姐', items: list, now: tw(2026, 12, 28, 9), rules: R, skip });
+ok(next(jl).id === 'jie-6a-en-u3-01' && next(jl, 'jie-6a-en-u3-01').id === 'jie-6a-math-u7-03', '建議：今天要補的那一關；正要寫的不建議自己');
+jl[0].today = 1;
+ok(next(jl).id === 'jie-6a-math-u7-03' && weakNext({ kid: '姐姐', items: [], rules: R }) === null, '今天補過了：換別的不熟的；沒有就 null');
 
 // 日程表（2026-12-24）
 const S = (kid, day, rules = R) => examSchedule(kid, day, rules);

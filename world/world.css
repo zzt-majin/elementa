@@ -1479,6 +1479,17 @@ body.test-mode .hot-on .putaway-btn.low, body.test-mode.hot-on .putaway-btn.low 
 .cal-dialog .exam-plan p { margin: 4px 0; }
 .exam-plan-now { font-weight: 700; }
 .exam-plan-go, .exam-fix-go { margin-top: 6px; min-height: 44px; }
+/* 今天的清單、小提醒（2026-12-26） */
+.exam-plan-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.exam-plan-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; box-sizing: border-box; padding: 6px 12px; border: 2px solid #f2b84b; border-radius: 12px; background: #fff; color: #5b3d12; font: 700 17px/1.35 "Noto Sans TC", sans-serif; text-align: left; }
+button.exam-plan-item { cursor: pointer; }
+button.exam-plan-item:hover { background: #ffedc2; }
+.exam-plan-list .done .exam-plan-item { border-color: #57b98a; background: #ebf8f1; color: #1f5a3e; }
+.exam-plan-mark { flex: none; font-size: 15px; }
+.exam-plan-list .more .exam-plan-item { border-color: #e07a5f; background: #fff1ec; color: #7a2e1a; }
+.exam-plan-where { font-size: 15px; }
+.exam-tips { border-color: #c9b3ea; background: #f8f3ff; color: #45306b; }
+.exam-tips ul { margin: 6px 0 0; padding-left: 22px; text-align: left; line-height: 1.6; }
 /* 今天也要補 1 關（2026-12-25） */
 .exam-fix { border-color: #7bb661; background: #f2f9ec; color: #2f4d1f; }
 .exam-mock { border-color: #5b8fd6; background: #eef5ff; color: #1f3d66; }

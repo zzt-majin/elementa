@@ -106,6 +106,16 @@ export function restKind({ today = 0, after = 0, rank = 'none', perfect = false 
   return perfect ? 'perfect' : 'cards';
 }
 
+/**
+ * 這一關是不是「已經全對了，不用再寫」（2026-12-26 家長要的提醒）：最後一次全對，而且已經熟練；或今天才剛全對過。
+ * 該複習了（14 天沒寫）的不算，要讓小孩複習。list 是這一關的作答（舊到新），m 是 masteryOf 的結果，dayStart 是今天一早。
+ */
+export function alreadyPerfect({ list = [], m = null, dayStart = Infinity } = {}) {
+  const last = list[list.length - 1];
+  if (!last || !(last.total > 0) || last.score < last.total || !m || m.stale) return false;
+  return rankIndex(m.rank) >= rankIndex('good') || last.at >= dayStart;
+}
+
 /** 這個等級寫「不熟」或「該複習了」：做這一關會多給歐巴幣 */
 export const needsBonus = (m) => !!m && (m.rank === 'weak' || m.stale);
 

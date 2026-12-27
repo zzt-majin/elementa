@@ -38,7 +38,7 @@ import { ensureZhuyinFont, appendRubyText, buildZhuyinKeypad, buildPunctBar } fr
  *   「離開」「回到島上」呼叫 battle.onBack()。文字在 battle.text（confirm、leave、needAnswer）。
  */
 export function createQuizUI(root, {
-  text, settings, onResult, onClose, onOpenChange, onQuiet, refresh, ruleNote, speaker, prepare, remakeRetry,
+  text, settings, onResult, onClose, onOpenChange, onQuiet, refresh, ruleNote, speaker, prepare, already, remakeRetry,
   retryBonus, parentPin, pendingStore, kidOf, onPendingChange, useCloudParent, verifyParent, drafts,
 }) {
   const T = text.quiz;
@@ -472,22 +472,26 @@ export function createQuizUI(root, {
    * 剛跳出來的半秒按了沒有用，連點兩下也不會直接交卷。時間照樣走，時間到卡片會跟著收掉。
    */
   function ask(kind, body, run) {
-    root.querySelector('.quiz-ask')?.remove();
     const A = T.ask || {};
+    askCard({ title: A[kind + 'Title'], body, keep: A.keep, go: A[kind + 'Go'] }, null, run);
+  }
+  /** 卡片本身：大按鈕 keep（onKeep，沒給就只是關掉）、小按鈕 go（run） */
+  function askCard(c, onKeep, run) {
+    root.querySelector('.quiz-ask')?.remove();
     const from = document.activeElement;
     const back = el('div', 'quiz-ask');
     const box = el('section', 'quiz-ask-card');
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-modal', 'true');
-    box.setAttribute('aria-label', A[kind + 'Title'] || '');
+    box.setAttribute('aria-label', c.title || '');
     const openedAt = Date.now();
     const close = () => { back.remove(); if (from?.isConnected) from.focus({ preventScroll: true }); };
     const guarded = (fn) => () => { if (Date.now() - openedAt >= 500) fn(); };
-    const keep = button(A.keep || '', 'btn quiz-ask-keep', guarded(close));
-    const go = button(A[kind + 'Go'] || '', 'btn ghost quiz-ask-go', guarded(() => { back.remove(); run(); }));
+    const keep = button(c.keep || '', 'btn quiz-ask-keep', guarded(() => { close(); onKeep?.(); }));
+    const go = button(c.go || '', 'btn ghost quiz-ask-go', guarded(() => { back.remove(); run(); }));
     const row = el('div', 'quiz-ask-row');
     row.append(keep, go);
-    box.append(el('h3', '', A[kind + 'Title'] || ''), el('p', '', body || ''), row);
+    box.append(el('h3', '', c.title || ''), el('p', '', c.body || ''), row);
     back.append(box);
     back.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
@@ -910,20 +914,24 @@ export function createQuizUI(root, {
       actionBtns.push(retryBtn);
     }
     const againBtn = B || mock ? null : // 模擬考一天 1 次
-       button(T.again, 'btn ghost', (ev) => {
+       button(T.again, 'btn ghost', () => {
+      const n = already?.(level); // 已經全對了：先提醒去補不熟的（2026-12-26）
+      if (n) askCard({ title: n.title, body: n.body, keep: n.ok, go: n.cancel }, () => { hide(); n.go(); }, again); else again();
+    });
+    const again = () => {
       let lv = level;
       try { lv = refresh ? refresh(level) || level : level; } catch (err) { console.error(err); }
       const p = prepare ? prepare(lv) : { level: lv };
       if (p?.block) {
         // 今天這一關寫滿了：按鈕變灰，寫「今天這個題型練習夠了…」
         againBlocked = true;
-        ev.currentTarget.disabled = true;
+        againBtn.disabled = true;
         const targetBox = footerEl || card;
         if (!targetBox.querySelector('.again-full')) targetBox.append(el('p', 'lock again-full', text.repeat?.full || ''));
         return;
       }
       start(p?.level || lv);
-    });
+    };
     const backBtn = button(B ? B.backLabel || T.back : backLabel || T.back, 'btn ghost', () => { hide(); if (B) B.onBack?.(); else onClose?.(); });
     if (B) {
       // 錯題小怪打輸：看懂錯題以後「再挑戰一次」（換新題目）

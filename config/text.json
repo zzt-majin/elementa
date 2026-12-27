@@ -350,13 +350,23 @@
     "afterBody": "考完了！灰色的關卡都打開了，可以想玩什麼就玩什麼囉！",
     "afterOk": "太好了！",
     "plan": {
-      "_說明": "倒數卡上的今天計畫（2026-12-23，engine/exam.js 的 examPlan、config/exam.json 的 plan）。{target} 今天要寫幾關、{done} 今天寫了幾關、{label} 現在輪到哪一科、{left} 這一段還有幾關沒寫過、{side} 要穿插的科目、{todo} 還沒熟練的關數。",
-      "title": "✏️ 今天要寫 {target} 關新關卡",
-      "count": "已經寫了 {done} 關",
-      "now": "現在輪到：{label}（還有 {left} 關沒寫過）",
-      "side": "今天也選 1 關{side}的新關卡來寫喔！",
-      "go": "去寫{subject} →",
-      "doneTitle": "🎉 今天的 {target} 關寫完了，好棒！",
+      "_說明": "倒數卡上的今天計畫（2026-12-23，engine/exam.js 的 examPlan、config/exam.json 的 plan）。{target} 今天要寫幾關、{done} 今天寫了幾關、{label} 現在輪到哪一科、{left} 這一段還有幾關沒寫過、{todo} 還沒熟練的關數。list 是每一關的名字（{subject} 科目、{level} 關卡名稱），done、again、tomorrow 是練過以後的標記（熟練了、還沒熟練再練 1 遍、今天練滿 2 遍明天再補），go 的 {n} 是第幾關，next 告訴小孩寫完去哪裡看下一關。tips 是每個小孩自己的小提醒（這個檔是公開的，不要寫分數）。",
+      "title": "✏️ 今天至少要先練這 {target} 關新關卡",
+      "count": "已經練了 {done} 關",
+      "list": "{subject}　{level}",
+      "done": "✓ 熟練了",
+      "again": "再練 1 遍 →",
+      "tomorrow": "✓ 明天再補",
+      "go": "開始練第 {n} 關 →",
+      "goMore": "再多寫 1 關 →",
+      "next": "每一關至少練習 1 遍。沒有全對，就先看學習卡，再練第 2 遍！",
+      "where": "練完按「📅 期末考」小牌子，就會看到下一關。",
+      "tipsTitle": "💡 給{kid}的小提醒",
+      "tips": {
+        "姐姐": ["全對的關卡不用再寫，把時間留給還不熟的關卡。", "第 2 遍還沒全對沒關係，明天再練，會記得更牢。", "英語單字先唸 3 次、拼 1 次，再開始寫。"],
+        "妹妹": ["慢慢看題目，想清楚再選，不要急著按。", "閱讀題先把文章看完，找到答案在哪一句，再選。", "第 2 遍還沒全對沒關係，明天再練，會記得更牢。"]
+      },
+      "doneTitle": "🎉 今天的 {target} 關都練過了，好棒！",
       "doneNow": "還想寫的話，接下來是：{label}（還有 {left} 關沒寫過）",
       "allTitle": "🎉 範圍裡的關卡全部寫過了！",
       "reviewTitle": "🔁 考前複習時間，不用寫新關卡",
@@ -365,7 +375,7 @@
     },
     "fix": {
       "_說明": "倒數卡上的「今天也要補 1 關」（2026-12-25 家長 ok，engine/exam.js 的 examFix）。{level} 關卡名稱、{subject} 科目。good 補好了、perfect 今天全對但平均還不到熟練、tried 今天補過了還沒熟練。tips 是每一關的小提醒：levels 寫關卡代號（或開頭），從上面往下找第一個對到的；都沒有就用 other。這個檔是公開的，不要寫分數。",
-      "title": "🌱 今天也要補 1 關：",
+      "title": "🌱 今天先補這 1 關：",
       "level": "{subject}　{level}",
       "tip": "💡 {tip}",
       "go": "去補這一關 →",
@@ -374,6 +384,10 @@
       "tried": "👍 今天補過了！先看學習卡，明天再挑戰。",
       "other": "先看學習卡，再慢慢寫，不用急！",
       "tips": [
+        { "levels": ["jie-6a-math-u7-03"], "text": "先把單位換成一樣！圖上變實際用乘法，實際變圖上用除法。" },
+        { "levels": ["jie-6a-en-u3-01"], "text": "先看學習卡，每個單字唸 3 次、拼 1 次，再來寫。" },
+        { "levels": ["mei-4a-math-u6-03"], "text": "一樣多的東西，分給越少人，每個人分到越多！" },
+        { "levels": ["mei-4a-zh-l10-04"], "text": "先把整篇看完，再回去找答案在哪一句。" },
         { "levels": ["jie-6a-en-u4-02"], "text": "1st、2nd、3rd 很特別，11、12、13 都加 th 喔！" },
         { "levels": ["jie-6a-zh-l07-01", "jie-6a-zh-l08-01", "jie-6a-zh-l09-01", "jie-6a-zh-l10-01", "jie-6a-zh-l11-01", "jie-6a-zh-l12-01", "jie-6a-zh-r712-01"], "text": "先看整個詞的意思，再選讀音。" },
         { "levels": ["jie-6a-soc-u3-03"], "text": "先想一想：這是「為什麼要設」，還是「設了以後的改變」？" },
@@ -1058,6 +1072,15 @@
       "perfectTitle": "👏 這次全對，好棒！",
       "perfectBody": "明天再寫一次，就更熟了。",
       "allKnown": "全部都會了！明天再來挑戰這一關。"
+    },
+    "already": {
+      "_說明": "要再寫已經全對的關時先跳出來（2026-12-26 家長要的，engine/mastery.js 的 alreadyPerfect，哪個小孩要跳看 config/exam.json 的 remindDone）。{name} 這一關、{subject} 和 {level} 是建議去寫的關；body 是去補不熟的，bodyNew 是沒有不熟的關時改去寫新關卡。",
+      "title": "這一關你已經全對了！",
+      "body": "你應該要補做你還不熟的題目：{subject}「{level}」。",
+      "bodyNew": "把時間留給還沒寫過的關卡吧：{subject}「{level}」。",
+      "ok": "去補這一關 →",
+      "okNew": "去寫新關卡 →",
+      "cancel": "還是要寫原本這一關"
     }
   },
   "mastery": {
