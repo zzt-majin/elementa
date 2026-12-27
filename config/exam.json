@@ -31,26 +31,29 @@
       "姐姐": {
         "perDay": 5,
         "remindDone": true,
-        "fixFirst": { "from": "2026-12-27", "levels": ["jie-6a-math-u7-03", "jie-6a-en-u3-01", "jie-6a-soc-u3-05", "jie-6a-sci-u3-06"] },
+        "fixFirst": { "from": "2026-12-28", "levels": ["jie-6a-en-u3-01", "jie-6a-sci-u4-01", "jie-6a-soc-u3-05", "jie-6a-sci-u3-06", "jie-6a-en-u4-02", "jie-6a-zh-l10-01", "jie-6a-math-u7-03"] },
         "steps": [
           { "subject": "數學", "label": "數學" },
-          { "subject": "自然", "label": "自然第四單元", "levels": ["jie-6a-sci-u4"] },
+          { "subject": "自然", "label": "自然" },
           { "subject": "社會", "label": "社會第三、四單元", "levels": ["jie-6a-soc-u3", "jie-6a-soc-u4"] },
           { "subject": "國語", "label": "國語第 10～12 課", "levels": ["jie-6a-zh-l10", "jie-6a-zh-l11", "jie-6a-zh-l12"] },
-          { "subject": "英語", "label": "英語 Unit 3", "levels": ["jie-6a-en-u3"] }
-        ]
+          { "subject": "英語", "label": "英語 Unit 3", "levels": ["jie-6a-en-u3"] },
+          { "subject": "英語", "label": "英語 Unit 4", "levels": ["jie-6a-en-u4"] },
+          { "subject": "英語", "label": "英語 Review 2", "levels": ["jie-6a-en-r2"] }
+        ],
+        "side": { "subject": "英語", "every": 1 }
       },
       "妹妹": {
         "perDay": 4,
-        "fixFirst": { "from": "2026-12-27", "levels": ["mei-4a-en-u4-04", "mei-4a-math-u6-03", "mei-4a-zh-l10-04", "mei-4a-math-unit-05", "mei-4a-math-u8-02"] },
+        "fixFirst": { "from": "2026-12-28", "levels": ["mei-4a-en-u4-04", "mei-4a-math-u6-03", "mei-4a-zh-l10-04", "mei-4a-math-unit-05", "mei-4a-math-u8-02", "mei-4a-math-u6-01", "mei-4a-zh-r712-03"] },
         "steps": [
           { "subject": "數學", "label": "數學" },
           { "subject": "社會", "label": "社會" },
+          { "subject": "自然", "label": "自然" },
           { "subject": "英語", "label": "英語 Unit 4", "levels": ["mei-4a-en-u4"] },
-          { "subject": "英語", "label": "英語 Review 2", "levels": ["mei-4a-en-r2"] },
-          { "subject": "自然", "label": "自然第四單元", "levels": ["mei-4a-sci-u4"] }
+          { "subject": "英語", "label": "英語 Review 2", "levels": ["mei-4a-en-r2"] }
         ],
-        "side": { "subject": "國語", "every": 3 }
+        "side": { "subject": "英語", "every": 1 }
       }
     }
   },
