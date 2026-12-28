@@ -105,7 +105,7 @@ async function verifySuite(suite, label, expectCardCount) {
 }
 
 const meiMat = await verifySuite(meiLevels, '妹妹四上社會', 104);
-const jieMat = await verifySuite(jieLevels, '姐姐六上社會', 121);
+const jieMat = await verifySuite(jieLevels, '姐姐六上社會', 123);
 
 // 3. 學習卡預設一開始就打開
 const cardConf = cardSettings(JSON.parse(await readText('config/cards.json')));

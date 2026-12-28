@@ -31,7 +31,7 @@
       "姐姐": {
         "perDay": 5,
         "remindDone": true,
-        "fixFirst": { "from": "2026-12-29", "levels": ["jie-6a-sci-u4-01", "jie-6a-soc-u3-05", "jie-6a-en-u3-01", "jie-6a-en-u4-02", "jie-6a-zh-l10-01", "jie-6a-sci-u3-06", "jie-6a-soc-u3-03", "jie-6a-zh-l07-01", "jie-6a-zh-l08-01"] },
+        "fixFirst": { "from": "2026-12-29", "levels": ["jie-6a-soc-u3-05", "jie-6a-sci-u4-01", "jie-6a-en-u3-01", "jie-6a-en-u4-02", "jie-6a-zh-l10-01", "jie-6a-sci-u3-06", "jie-6a-soc-u3-03", "jie-6a-zh-l07-01", "jie-6a-zh-l08-01"] },
         "steps": [
           { "subject": "數學", "label": "數學" },
           { "subject": "自然", "label": "自然" },
