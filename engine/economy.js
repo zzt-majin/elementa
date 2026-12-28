@@ -759,6 +759,7 @@ export function walletStatement({
       diffLabel: String(b.diffLabel || ''),
       bet: Math.floor(Number(b.bet)) || 0,
       payout: Math.floor(Number(b.payout)) || 0,
+      ...(b.meters ? { meters: Math.floor(Number(b.meters)) || 0 } : {}), // 雲端快跑
       at: Number(b.at) || 0,
       coins: Math.floor(Number(b.coins)) || 0,
       gems: { ...obj(b.gems) },

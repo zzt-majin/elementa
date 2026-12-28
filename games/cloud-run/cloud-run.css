@@ -1,0 +1,49 @@
+/* games/cloud-run/cloud-run.css — 雲端快跑（大廳、視窗、成績卡和大老二共用 games/big-two/bigtwo.css） */
+#game.cr-see { background: none; overflow: hidden; }
+body.cr-on #hud { visibility: hidden; }
+.cr-stage { position: fixed; inset: 0; z-index: 30; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; }
+.cr-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left)); }
+.cr-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.cr-pill { padding: 5px 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.94); color: #43293a; font-size: 18px; line-height: 1.5; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 2px 8px rgba(60, 30, 60, 0.16); }
+.cr-star { color: #8a5a00; }
+.cr-item { background: #e2f6ff; color: #0f4c75; }
+.cr-top .btn { min-height: 44px; font-size: 16px; }
+.cr-bar { height: 12px; margin: 10px 14px 0; border-radius: 9px; background: rgba(255, 255, 255, 0.72); overflow: hidden; }
+.cr-bar i { display: block; height: 100%; width: 0; border-radius: 9px; background: var(--main, #ff7fa8); }
+.cr-big { position: absolute; left: 0; right: 0; top: 30%; margin: 0; text-align: center; font: 700 clamp(90px, 22vmin, 170px)/1 "LXGW WenKai TC", serif; color: #d3487c; -webkit-text-stroke: 14px #fff; paint-order: stroke fill; pointer-events: none; }
+.cr-tip { position: absolute; left: 50%; top: 17%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); margin: 0; padding: 10px 22px; border-radius: 999px; background: rgba(67, 41, 58, 0.9); color: #fff; font-weight: 700; font-size: clamp(18px, 2.6vmin, 24px); text-align: center; pointer-events: none; }
+.cr-stage.done .cr-top .btn, .cr-stage.done .cr-item { visibility: hidden; }
+.cr-stage .b2-modal-back { position: absolute; inset: 0; }
+.cr-ask { max-width: 560px; width: 100%; text-align: center; }
+.cr-ask .prompt { font-size: 22px; line-height: 1.6; margin: 6px 0 14px; white-space: pre-line; }
+.cr-opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cr-opts .opt { min-height: 60px; font-size: 20px; overflow-wrap: anywhere; }
+.cr-opts .opt.right { border-color: #1c8757; background: #dff5e9; font-weight: 700; opacity: 1; }
+.cr-opts .opt.wrong { border-color: #d3243b; background: #ffe4e8; opacity: 1; }
+.cr-foot { min-height: 56px; margin-top: 12px; }
+.cr-foot p { margin: 0 0 10px; font-size: 19px; }
+.cr-foot b { color: #1c8757; font-size: 22px; }
+.cr-ok { color: #1c8757; font-weight: 700; }
+.b2-shell.cr-clear { background: rgba(60, 35, 70, 0.28); }
+.cr-end { width: min(560px, 100%); }
+.cr-nums { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 26px; margin: 8px 0 12px; font-size: 34px; color: #43293a; }
+.cr-fresh { margin: 0; font-size: 22px; font-weight: 700; color: #b45309; }
+.cr-how { text-align: left; background: #fff9ec; border: 2px solid #f5d37a; border-radius: 16px; padding: 12px 16px; margin: 14px 0 0; color: #3b2a30; }
+.cr-how h2 { margin: 0 0 8px; font-size: 20px; }
+.cr-keys { width: 100%; border-collapse: collapse; font-size: 16px; }
+.cr-keys th, .cr-keys td { text-align: left; padding: 7px 6px; border-bottom: 1px solid #f0dcab; }
+.cr-keys th { color: #8a5a00; }
+.cr-obs { list-style: none; margin: 12px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 8px; }
+.cr-obs li { display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 12px; padding: 8px 12px; font-size: 15px; line-height: 1.45; }
+.cr-obs b, .cr-obs b + span { display: block; }
+.cr-ico { font-size: 28px; line-height: 1; }
+.cr-how .b2-rules-list { margin: 0; font-size: 16px; line-height: 1.7; }
+.b2-diff-desc.cr-desc { font-size: 14px; opacity: 0.9; }
+.cr-best { font-size: 14px; font-weight: 700; color: #1f6b47; }
+.b2-modal-card > .b2-rec-list + .cr-recs, .b2-modal-card > .b2-empty + .cr-recs { margin-top: 22px; }
+.cr-tops { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+@media (max-width: 560px) {
+  .cr-pill { font-size: 16px; padding: 4px 11px; }
+  .cr-ask .prompt { font-size: 20px; }
+}
+@media (max-height: 460px) { .cr-big { top: 34%; } .cr-tip { top: 24%; } .cr-foot { min-height: 30px; } .cr-opts { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

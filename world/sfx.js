@@ -2,12 +2,12 @@
 // 工具與遊戲世界音效（2026-12-03 家長需求）：斧頭砍樹（chop／fell）、鏟子挖石頭（dig）、
 // 魔法任意門傳送（portal）、大老二出牌（card）、PASS（pass）、獲勝（win）、失敗（lose）、
 // 喝販賣機飲料的喇叭祝賀聲（fanfare）和煙火（firework）（2026-12-05）、
-// 人體大砲發射（cannon）（2026-12-23）、聖誕老人笑「Ho Ho Ho」（hoho）（2026-12-25）、羊年小天使「咩咩咩」（baa）（2026-12-27）、十二生肖守護神的叫聲（zodiac-rat…，world/zodiac-sfx.js）、放遊戲籌碼（chip）（2026-12-28）。
+// 人體大砲發射（cannon）（2026-12-23）、聖誕老人笑「Ho Ho Ho」（hoho）（2026-12-25）、羊年小天使「咩咩咩」（baa）（2026-12-27）、十二生肖守護神的叫聲（zodiac-rat…，world/zodiac-sfx.js）、放遊戲籌碼（chip）、雲端快跑的撿星星（star）、跳（hop）、滑（whoosh）、撞到（bump）、拿道具（bubble）、泡泡破掉（pop）（2026-12-28）。
 // 使用瀏覽器內建 Web Audio API 即時合成，不需要音檔、沒有版權問題；跟隨右上角靜音開關。
 
 import { ZODIAC_CALLS, zodiacCall } from './zodiac-sfx.js';
 
-export const SFX_TYPES = ['chop', 'fell', 'dig', 'portal', 'card', 'pass', 'win', 'lose', 'fanfare', 'firework', 'cannon', 'hoho', 'baa', 'chip', ...ZODIAC_CALLS.map((k) => 'zodiac-' + k)];
+export const SFX_TYPES = ['chop', 'fell', 'dig', 'portal', 'card', 'pass', 'win', 'lose', 'fanfare', 'firework', 'cannon', 'hoho', 'baa', 'chip', 'star', 'hop', 'whoosh', 'bump', 'bubble', 'pop', ...ZODIAC_CALLS.map((k) => 'zodiac-' + k)];
 
 /**
  * volume：0～1（config/toys.json 的 harvest.sound.volume）；muted：回傳現在是否靜音。
@@ -235,6 +235,55 @@ export function createToolSfx({ volume = 0.55, muted = () => false } = {}) {
     });
     return 0.2;
   }
+
+  // 雲端快跑：一個音，從 f0 滑到 f1
+  function tone(out0, t, f0, f1, dur, vol, type = 'sine') {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f0, t);
+    osc.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.8);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g).connect(out0);
+    osc.start(t);
+    osc.stop(t + dur + 0.03);
+  }
+  // 撿星星：叮叮（連續撿會越來越高，隔久了從頭）
+  let starAt = 0;
+  let starN = 0;
+  function playStar(out0, t) {
+    starN = t - starAt < 0.7 ? Math.min(7, starN + 1) : 0;
+    starAt = t;
+    const f = 1046.5 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16][starN] / 12);
+    tone(out0, t, f, f, 0.16, 0.2, 'triangle');
+    tone(out0, t + 0.05, f * 1.5, f * 1.5, 0.2, 0.13, 'triangle');
+    return 0.3;
+  }
+  function playHop(out0, t) { tone(out0, t, 330, 700, 0.2, 0.3); return 0.25; }
+  function playWhoosh(out0, t) {
+    const n = ctx.createBufferSource();
+    n.buffer = noiseBuf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 0.9;
+    bp.frequency.setValueAtTime(500, t);
+    bp.frequency.exponentialRampToValueAtTime(1700, t + 0.16);
+    bp.frequency.exponentialRampToValueAtTime(600, t + 0.45);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.4, t + 0.1);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.48);
+    n.connect(bp).connect(g).connect(out0);
+    n.start(t, Math.random() * 0.4);
+    n.stop(t + 0.5);
+    return 0.5;
+  }
+  // 撞到：軟軟的「咚」，不嚇人
+  function playBump(out0, t) { tone(out0, t, 210, 85, 0.24, 0.55, 'triangle'); tone(out0, t + 0.09, 520, 300, 0.16, 0.12); return 0.3; }
+  function playBubble(out0, t) { [523, 784, 1175].forEach((f, i) => tone(out0, t + i * 0.07, f, f * 1.12, 0.18, 0.22)); return 0.35; }
+  function playPop(out0, t) { tone(out0, t, 900, 240, 0.09, 0.4); tone(out0, t + 0.07, 640, 1200, 0.12, 0.16); return 0.22; }
 
   // PASS：柔和短短兩音滑落
   function playPass(out0, t) {
@@ -511,7 +560,7 @@ export function createToolSfx({ volume = 0.55, muted = () => false } = {}) {
     return 1.85;
   }
 
-  const SOUNDS = { chop: playChop, fell: playFell, dig: playDig, portal: playPortal, card: playCard, pass: playPass, win: playWin, lose: playLose, fanfare: playFanfare, firework: playFirework, cannon: playCannon, hoho: playHoho, baa: playBaa, chip: playChip };
+  const SOUNDS = { chop: playChop, fell: playFell, dig: playDig, portal: playPortal, card: playCard, pass: playPass, win: playWin, lose: playLose, fanfare: playFanfare, firework: playFirework, cannon: playCannon, hoho: playHoho, baa: playBaa, chip: playChip, star: playStar, hop: playHop, whoosh: playWhoosh, bump: playBump, bubble: playBubble, pop: playPop };
   for (const k of ZODIAC_CALLS) SOUNDS['zodiac-' + k] = (out, t) => zodiacCall(k, ctx, out, t, noiseBuf);
 
   return {

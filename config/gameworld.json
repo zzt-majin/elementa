@@ -70,6 +70,22 @@
       "pace": { "think": 900, "show": 1500, "flip": 500, "fast": 0.4 }
     }
   },
+  "cloudRun": {
+    "_說明": "雲端快跑（跑酷，2026-12-28 家長決定）。from 是哪一天開放（以前可以看規則；測試模式不管日期）；weekendMax 每個週末幾局（和撲克牌分開算）；perMeters 跑幾公尺得 1 枚歐巴幣，跑到終點最多，所以一局最多 10 枚；practice 前面幾公尺是練習，撞到沒關係；revives 一局可以答題接著跑幾次；safe 答對以後保護幾秒；magnet 磁鐵幾秒；itemEvery 大約幾公尺出現一個道具。levels：goal 終點幾公尺、speed 一開始和最後每秒跑幾公尺、beat 兩排障礙中間隔幾秒（最少、最多）、full 三條路都有東西的機會（一開始、最後）、double 同一排有兩個障礙的機會。改了要跑 tests/cloudrun.test.mjs，會檢查每一條路都過得去。",
+    "from": "2027-01-16",
+    "weekendMax": 5,
+    "perMeters": 100,
+    "practice": 60,
+    "revives": 1,
+    "safe": 2,
+    "magnet": 8,
+    "itemEvery": 150,
+    "levels": {
+      "easy": { "goal": 600, "speed": [7, 10], "beat": [1.7, 2.3], "full": [0, 0], "double": 0.15, "desc": "跑得慢，障礙比較少，適合第一次玩" },
+      "medium": { "goal": 800, "speed": [8, 14], "beat": [1.15, 1.6], "full": [0.1, 0.25], "double": 0.5, "desc": "快一點，障礙會連續來" },
+      "hard": { "goal": 1000, "speed": [10, 18], "beat": [0.95, 1.3], "full": [0.3, 0.5], "double": 0.75, "desc": "很快，跳完馬上就要滑" }
+    }
+  },
   "bigTwo": {
     "_說明": "大老二撲克牌規則：每個週末（星期六加星期日）最多玩 weekendMax 局（所有撲克牌合起來算），那一週（星期一到星期日）每新熟練 1 關多 perGood 局；下注範圍 minBet～maxBet，每 betStep 為一單位；difficulties 是三種電腦程度的賠率（贏了領回 bet × mult，例如下注 100：初級得 150、中級得 200、高級得 300）。",
     "weekendMax": 10,

@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { smoothMat, shadeHex, mixHex, latheGeo, torusGeo, textTexture } from './buildings.js';
 import { mergeStatic } from './merge.js';
+import { makeRunBooth } from './cloudrun3d.js';
 
 const TOP = 0.9;
 
@@ -1817,8 +1818,8 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
   carousel.group.position.set(-12.2, TOP, -9.0);
   g.add(carousel.group);
 
-  // 6. 兩座預留給未來遊戲的「？」攤位
-  const boothL = mergeStatic(makeMysteryBooth('gw-soon', '#85d4f5'));
+  // 6. 左邊：雲端快跑的起點亭（2026-12-28）；右邊：預留給未來遊戲的「？」攤位
+  const boothL = makeRunBooth('gw-run', labels.runSign || '');
   boothL.position.set(-9.4, TOP, 3.2);
   boothL.rotation.y = 0.65;
   g.add(boothL);
@@ -1846,7 +1847,7 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
     { x: 0, z: -2.5, r: 4.5 },        // 巴洛克大老二撲克牌館
     { x: 11.8, z: -10.2, r: 3.7 },    // 摩天輪
     { x: -12.2, z: -9.0, r: 3.6 },    // 旋轉木馬
-    { x: -9.4, z: 3.2, r: 1.55 },     // 神秘攤位左
+    { x: -9.4, z: 3.2, r: 1.55 },     // 雲端快跑起點亭
     { x: 9.4, z: 3.2, r: 1.55 },      // 神秘攤位右
     { x: -5.6, z: 9.8, r: 1.15 },     // 遊戲成績牌
     { x: 0, z: 15.2, r: 1.5 },        // 回歸任意門
@@ -1864,7 +1865,7 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
     { kind: 'gw-carousel', id: 'gw-carousel', x: -10.2, z: -5.0, face: -2.5, reach: 2.8 },
     { kind: 'gw-ferris', id: 'gw-ferris', x: 9.6, z: -6.4, face: 2.6, reach: 2.9 },
     { kind: 'gw-records', id: 'gw-records', x: -4.5, z: 10.6, face: -1.1, reach: 2.1 },
-    { kind: 'gw-soon', id: 'gw-soon-l', x: -7.7, z: 4.4, face: -0.9, reach: 2.0 },
+    { kind: 'gw-run', id: 'gw-run', x: -7.7, z: 4.4, face: -0.9, reach: 2.0 },
     { kind: 'gw-soon', id: 'gw-soon-r', x: 7.7, z: 4.4, face: 0.9, reach: 2.0 },
     { kind: 'gw-return', id: 'gw-return', x: 0, z: 13.0, face: 0, reach: 2.4 },
   ];

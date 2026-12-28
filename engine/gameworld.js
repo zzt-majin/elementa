@@ -9,9 +9,11 @@
 //   - 撿紅點（2026-12-28）：kind 'place'，key 'gw-rd-YYYYMMDD-<局次>-<難度>-<win|lose>-b<下注>-s<分數>'，局數和大老二合起來算
 //   - 德州撲克（2026-12-28）：kind 'place'，key 'gw-th-…-b<下注>-s<剩下的遊戲籌碼>'，其他和撿紅點一樣
 //   - 抓鬼牌（2026-12-28）：kind 'place'，key 'gw-om-YYYYMMDD-<局次>-<難度>-<win|back|lose>-b<下注>-s<第幾名>'，back 是第 2、3 名退回下注（coins 0）
+//   - 雲端快跑（2026-12-28）：kind 'place'，key 'gw-cr-…'，自己算局數，見 engine/cloudrun.js
 //     （因為 kind 'place' 在 NOT_MONEY 裡，不會被舊花費誤算；由 gameWorldWalletAdjust 統一轉成歐巴幣收入 bonus 或輸掉 spend）
 import { guardianRules } from './guardians.js';
 import { holdemRules } from './holdem.js';
+import { cloudRunRules, runBonuses, runWeek } from './cloudrun.js';
 import { effectiveBuilds } from './build.js';
 import { localDay } from './economy.js';
 import { dayOf as tzDay } from './exam.js';
@@ -109,6 +111,7 @@ export function gameWorldRules(raw = {}) {
       grassR: num(r.park?.grassR, 21.8, 10, 55),
       beachWalk: num(r.park?.beachWalk, 0.94, 0.8, 0.99),
     },
+    run: cloudRunRules(r.cloudRun), // 雲端快跑（2026-12-28）
     cards,
     bigTwo: {
       weekendMax: Math.round(num(b.weekendMax, 10, 0, 100)),
@@ -391,6 +394,14 @@ export function bigTwoWeekStatus(builds, { day, goods = 0, rules } = {}) {
   return { today: day, open, played, base, goods, extra, max, left: open ? Math.max(0, max - played) : 0, nextRound };
 }
 
+/** 雲端快跑開放了沒（考完才開放，和撲克牌一樣） */
+export const cloudRunOpen = (day, rules) => !rules.run.from || String(day) >= rules.run.from;
+/** 這個週末的雲端快跑：和撲克牌分開算 */
+export function cloudRunWeek(builds, { day, rules }) {
+  const { from, to } = weekOf(day);
+  return runWeek(builds, { day, open: openStateOf(day, rules).open, inWeek: (x) => x >= from && x <= to && rules.open.weekdays.includes(weekdayOf(x)), rules: rules.run });
+}
+
 /** 退還以前花的開通費：從 gw-unlock 那一筆算，當時花多少退多少；沒花過就沒有 */
 export function unlockRefund(builds, rules) {
   const r = rules || gameWorldRules({});
@@ -401,13 +412,13 @@ export function unlockRefund(builds, rules) {
 
 /**
  * 算出遊戲世界對歐巴幣錢包與收支明細的影響：
- * - bonuses：大老二獲勝的淨賺歐巴幣（正數）、退還的開通費（2026-12-27）
+ * - bonuses：大老二獲勝的淨賺歐巴幣（正數）、退還的開通費（2026-12-27）、雲端快跑（2026-12-28）
  * - spends：大老二輸掉的下注歐巴幣（正數花費）
  * （首次解鎖 gw-unlock 與每日門票 gw-day-* 本身是 kind:'item'，已經在一般 spends 裡計算）
  */
 export function gameWorldWalletAdjust(builds, rules) {
   const r = rules || gameWorldRules({});
-  const bonuses = unlockRefund(builds, r);
+  const bonuses = [...unlockRefund(builds, r), ...runBonuses(builds, r.run)];
   const spends = [];
   for (const b of effectiveBuilds(builds)) {
     const rec = parseCardRecord(b, r);
