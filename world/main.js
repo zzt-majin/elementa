@@ -108,7 +108,7 @@ import { createParentPin, createPendingStore } from '../engine/chinese.js';
 import { ensureZhuyinFont } from './zhuyin.js';
 import {
   gameWorldRules, entryStateOf, canAffordCost, unlockRecord, dailyEntryRecord,
-  bigTwoResultRecord, redDotsResultRecord, cardGameOpen, bigTwoWeekStatus, weekGoods, openStateOf, gameWorldRecords, gameWorldWalletAdjust, isGameWorldUnlocked,
+  bigTwoResultRecord, scoreResultRecord, cardGameOpen, bigTwoWeekStatus, weekGoods, openStateOf, gameWorldRecords, gameWorldWalletAdjust, isGameWorldUnlocked,
 } from '../engine/gameworld.js';
 import { makeMagicPortal, buildGameWorldPark } from './gameworld-3d.js';
 import { createGuardianView } from './guardians.js'; // 十二生肖守護神（2026-12-28）
@@ -119,6 +119,7 @@ import { createBigTwoUI, buildRecordsNodes, buildWeekNode } from '../games/big-t
 import { createCardGameUI } from '../games/poker/kit.js';
 import { createPokerRoom } from '../games/poker/room-ui.js';
 import { createRedDotsTable } from '../games/poker/reddots-ui.js';
+import { createHoldemTable } from '../games/poker/holdem-ui.js';
 import { createBoardBook } from '../engine/board.js';
 import { createBoardUI } from './board-ui.js';
 import { createSecretTrigger, createMemoryStorage, createMemoryBookStorage, buildTestModeBuilds, applyTestWallet, applyTestMaterials } from '../engine/test-mode.js';
@@ -2596,8 +2597,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     portalGroup.add(gwPortal.group);
   }
 
-  /** 一局撲克牌的紀錄（大老二記剩幾張、撿紅點記分數） */
-  function cardRecord(game, opt) { return (game === 'reddots' ? redDotsResultRecord : bigTwoResultRecord)(opt); }
+  /** 一局撲克牌的紀錄（大老二記剩幾張、撿紅點記分數、德州撲克記剩下的遊戲籌碼） */
+  function cardRecord(game, opt) { return !game || game === 'bigtwo' ? bigTwoResultRecord(opt) : scoreResultRecord({ ...opt, game }); }
   function cardNameOf(game) { return GW().cards?.names?.[game || 'bigtwo'] || ''; }
 
   /** 若上次玩撲克牌中途關閉／重整網頁，自動結算為認輸（防逃跑洗牌） */
@@ -2682,15 +2683,15 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     onClose() {},
   };
   const cardOpen = (id) => testMode || cardGameOpen(id, gwDay(), gwConf);
-  const redDotsUI = createCardGameUI(gameRoot, {
+  const cardUI = (id, makeTable) => createCardGameUI(gameRoot, {
     ...cardOpts,
-    id: 'reddots',
-    makeTable: createRedDotsTable,
-    getState: () => ({ ...cardOpts.getState(), open: cardOpen('reddots') }),
+    id,
+    makeTable,
+    getState: () => ({ ...cardOpts.getState(), open: cardOpen(id) }),
   });
   const pokerRoom = createPokerRoom(gameRoot, {
     text,
-    games: { bigtwo: createBigTwoUI(gameRoot, cardOpts), reddots: redDotsUI },
+    games: { bigtwo: createBigTwoUI(gameRoot, cardOpts), reddots: cardUI('reddots', createRedDotsTable), holdem: cardUI('holdem', createHoldemTable) },
     isOpenGame: cardOpen,
     fromOf: (id) => gwConf.cards[id]?.from || '',
     getState: cardOpts.getState,

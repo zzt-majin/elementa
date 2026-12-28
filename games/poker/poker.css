@@ -1,4 +1,4 @@
-/* games/poker/poker.css — Poker Room 選單和撿紅點的牌桌（其他樣子和大老二共用 games/big-two/bigtwo.css） */
+/* games/poker/poker.css — Poker Room 選單、撿紅點和德州撲克的牌桌（其他樣子和大老二共用 games/big-two/bigtwo.css） */
 .pk-note { margin: 0 0 12px; font-size: 16px; line-height: 1.6; }
 .pk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 14px; }
 .pk-game {
@@ -113,3 +113,130 @@
 }
 /* 測試模式：最下面有一條黑色的列，牌桌往上讓開 */
 body.test-mode .b2-shell { padding-bottom: 66px; }
+
+/* 德州撲克（v5.67.0） */
+.th-table { display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; gap: 12px; padding: 16px 26px; border-radius: 70px; min-height: 340px; }
+.th-seats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: min(720px, 100%); }
+.th-seat {
+  display: grid; justify-items: center; align-content: start; gap: 3px; padding: 8px 6px; border-radius: 18px; text-align: center;
+  background: rgba(255, 253, 248, 0.95); border: 3px solid transparent; color: var(--ink, #4a3343);
+}
+.th-seat.turn { border-color: #ffd166; box-shadow: 0 0 0 4px rgba(255, 209, 102, 0.5); }
+.th-seat.won { border-color: #f5b31a; background: #fff5d6; }
+.th-seat.gone { background: rgba(255, 253, 248, 0.72); }
+.th-name { font-size: 16px; font-weight: 700; white-space: nowrap; }
+.th-chips { font-size: 14px; font-weight: 700; }
+.th-mini { display: flex; gap: 4px; height: 46px; align-items: center; }
+.th-back { width: 30px; height: 42px; border-width: 2px; border-radius: 6px; box-shadow: 0 1px 4px rgba(40, 25, 35, 0.3); }
+.th-said { min-height: 24px; padding: 1px 10px; border-radius: 999px; font-size: 14px; font-weight: 700; line-height: 22px; }
+.th-said.blind { background: #efe7ff; color: #5b3f9a; }
+.th-said.fold { background: #ece5e8; color: #5d4c55; }
+.th-said.check { background: #e3f2fc; color: #1f5f8b; }
+.th-said.call { background: #e1f6ea; color: #156e43; }
+.th-said.raise, .th-said.all { background: #ffe3b8; color: #8a4300; }
+.th-center { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+.th-info { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; color: #fff; font-size: 16px; font-weight: 700; }
+.th-board { display: flex; justify-content: center; gap: 8px; }
+.th-card { margin: 0; width: 62px; height: 86px; cursor: default; justify-content: center; align-items: center; gap: 3px; padding: 0; line-height: 1; }
+.th-card b { font-size: 25px; font-weight: 800; }
+.th-card i { font-style: normal; font-size: 25px; }
+.th-card.hot { border-color: #f5b31a; box-shadow: 0 0 0 3px #ffd166; }
+.th-card.off { opacity: 0.45; }
+.th-card.tiny { width: 32px; height: 44px; border-radius: 7px; gap: 0; }
+.th-card.tiny b, .th-card.tiny i { font-size: 16px; }
+.th-empty { width: 62px; height: 86px; border-radius: 12px; border: 2px dashed rgba(255, 255, 255, 0.55); }
+.th-event { min-height: 38px; padding: 6px 18px; border-radius: 19px; background: rgba(255, 255, 255, 0.94); color: var(--ink, #4a3343); font-size: 16px; font-weight: 700; line-height: 26px; text-align: center; }
+.th-event.mine { background: #ffd166; color: #5c3800; }
+.th-event.end { background: #fff5d6; color: #7a4a00; }
+.th-me { display: flex; gap: 14px; align-items: center; }
+.th-hole { display: flex; gap: 7px; flex: 0 0 auto; padding: 3px; }
+.th-side { flex: 1 1 auto; min-width: 0; display: grid; gap: 4px; }
+.th-mine { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 26px; }
+.th-mine b { font-size: 18px; color: var(--deep, #d94f7c); }
+.th-kind { font-size: 18px; font-weight: 700; color: #156e43; }
+.th-tip { font-size: 16px; line-height: 1.45; min-height: 23px; }
+.th-ctrl { display: flex; justify-content: space-between; gap: 10px; }
+.th-tools, .th-acts { display: flex; gap: 8px; }
+.th-ctrl .btn { min-height: 48px; white-space: nowrap; }
+.th-acts .btn { min-width: 128px; font-size: 17px; }
+.th-ctrl .btn.ghost { border: 2px solid var(--soft, #ffd3e0); }
+.th-ctrl .th-call { background: #23855a; box-shadow: 0 3px 0 #17603f; }
+
+@media (max-width: 680px) {
+  .b2-stage:has(.th-table) { height: auto; }
+  .b2-stage:has(.th-table) .b2-pills { flex-wrap: nowrap; gap: 4px; }
+  .b2-stage:has(.th-table) .b2-pill { padding: 5px 8px; font-size: 12.5px; white-space: nowrap; letter-spacing: -0.3px; }
+  .b2-stage:has(.th-table) .b2-top-btns { margin-left: auto; }
+  .th-table { flex: 0 0 auto; padding: 10px 6px; border-radius: 28px; min-height: 0; gap: 8px; }
+  .th-seats { gap: 5px; }
+  .th-seat { padding: 6px 2px; border-radius: 14px; }
+  .th-name { font-size: 14px; letter-spacing: -0.3px; }
+  .th-chips { font-size: 13px; }
+  .th-said { padding: 1px 6px; font-size: 13px; }
+  .th-seat .th-said { min-height: 40px; line-height: 19px; display: grid; place-items: center; border-radius: 12px; }
+  .th-board { gap: 6px; }
+  .th-board .th-card, .th-empty { width: 54px; height: 76px; }
+  .th-event { min-height: 42px; display: grid; place-items: center; padding: 4px 12px; font-size: 15px; line-height: 1.5; }
+  .th-dock { padding: 10px; }
+  .th-me { gap: 10px; align-items: flex-start; }
+  .th-hole .th-card { width: 54px; height: 78px; }
+  .th-mine b { font-size: 16px; }
+  .th-kind { font-size: 16px; }
+  .th-tip { font-size: 15px; }
+  .th-side { min-height: 104px; align-content: start; }
+  .th-ctrl { flex-direction: column; gap: 8px; }
+  .th-tools .btn { flex: 1 1 0; }
+  .th-acts { display: grid; grid-template-columns: 0.7fr 1fr 1.15fr; gap: 6px; }
+  .th-acts .btn { min-width: 0; padding: 6px 4px; font-size: 15px; }
+  .th-acts .btn:only-child { grid-column: 1 / -1; }
+}
+/* 比較矮的手機（瀏覽器的網址列也會佔位子）：縮小一點，不用捲就按得到 */
+@media (max-width: 680px) and (max-height: 720px) {
+  .b2-shell:has(.th-table) { padding: 6px; }
+  .b2-stage:has(.th-table) { gap: 5px; }
+  .b2-stage:has(.th-table) .b2-pills { display: none; }
+  .th-table { padding: 6px; gap: 5px; }
+  .th-seat { padding: 3px 2px; gap: 1px; }
+  .th-seat .th-said { min-height: 38px; }
+  .th-center { gap: 6px; }
+  .th-board .th-card, .th-empty { width: 46px; height: 62px; }
+  .th-board .th-card b, .th-board .th-card i { font-size: 21px; }
+  .th-dock { padding: 7px 8px; gap: 5px; }
+  .th-hole .th-card { width: 46px; height: 66px; }
+  .th-ctrl { gap: 5px; }
+  .th-ctrl .btn { min-height: 44px; padding-block: 4px; }
+}
+/* 手機橫拿：左邊牌桌、右邊自己的牌 */
+@media (max-height: 480px) and (min-width: 560px) {
+  .b2-shell:has(.th-table) { padding: 6px; }
+  .b2-stage:has(.th-table) { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 290px; gap: 6px; height: 100%; }
+  .b2-stage:has(.th-table) .b2-topbar { grid-column: 1 / -1; flex-wrap: nowrap; }
+  .th-table { min-height: 0; padding: 5px 8px; gap: 5px; border-radius: 20px; border-width: 5px; justify-content: space-between; }
+  .th-seats { gap: 5px; }
+  .th-seat { padding: 3px 4px; gap: 0; border-radius: 12px; }
+  .th-name, .th-chips { font-size: 13px; line-height: 1.35; }
+  .th-mini { height: 36px; }
+  .th-back { width: 23px; height: 32px; }
+  .th-card.tiny { width: 28px; height: 34px; }
+  .th-card.tiny b, .th-card.tiny i { font-size: 14px; }
+  .th-seat .th-said { min-height: 20px; line-height: 18px; font-size: 12px; padding: 0 6px; }
+  .th-center { gap: 5px; }
+  .th-info { font-size: 13px; }
+  .th-board { gap: 5px; }
+  .th-board .th-card, .th-empty { width: 42px; height: 56px; border-radius: 9px; }
+  .th-board .th-card b, .th-board .th-card i { font-size: 19px; }
+  .th-event { min-height: 30px; font-size: 13px; line-height: 1.35; padding: 3px 10px; }
+  .th-dock { padding: 7px 8px; gap: 5px; justify-content: space-between; border-radius: 16px; }
+  .th-me { gap: 8px; align-items: flex-start; }
+  .th-hole { gap: 5px; }
+  .th-hole .th-card { width: 42px; height: 60px; }
+  .th-hole .th-card b, .th-hole .th-card i { font-size: 20px; }
+  .th-mine b { font-size: 15px; }
+  .th-kind { font-size: 15px; }
+  .th-tip { font-size: 14px; min-height: 80px; }
+  .th-ctrl { flex-direction: column; gap: 5px; }
+  .th-tools .btn { flex: 1 1 0; }
+  .th-acts { display: grid; grid-template-columns: 0.75fr 1fr 1.2fr; gap: 5px; }
+  .th-ctrl .btn { min-width: 0; min-height: 42px; padding: 4px; font-size: 14px; }
+  .th-acts .btn:only-child { grid-column: 1 / -1; }
+}

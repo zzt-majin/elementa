@@ -7,8 +7,10 @@
 //   - 每日門票：kind 'item'，key 'gw-day-YYYYMMDD'，coins 50，gems { math:5, english:5 }（同一天同小孩自動去重，每天只扣一次）
 //   - 大老二對戰紀錄：kind 'place'，key 'gw-b2-YYYYMMDD-<局次>-<難度>-<win|lose>-b<下注>-r<剩餘張數>'
 //   - 撿紅點（2026-12-28）：kind 'place'，key 'gw-rd-YYYYMMDD-<局次>-<難度>-<win|lose>-b<下注>-s<分數>'，局數和大老二合起來算
+//   - 德州撲克（2026-12-28）：kind 'place'，key 'gw-th-…-b<下注>-s<剩下的遊戲籌碼>'，其他和撿紅點一樣
 //     （因為 kind 'place' 在 NOT_MONEY 裡，不會被舊花費誤算；由 gameWorldWalletAdjust 統一轉成歐巴幣收入 bonus 或輸掉 spend）
 import { guardianRules } from './guardians.js';
+import { holdemRules } from './holdem.js';
 import { effectiveBuilds } from './build.js';
 import { localDay } from './economy.js';
 import { dayOf as tzDay } from './exam.js';
@@ -18,9 +20,10 @@ export const GW_UNLOCK_KEY = 'gw-unlock';
 export const GW_DAY_PREFIX = 'gw-day-';
 export const GW_B2_PREFIX = 'gw-b2-';
 export const GW_RD_PREFIX = 'gw-rd-';
+export const GW_TH_PREFIX = 'gw-th-';
 
 /** 後來加的撲克牌代號（大老二是 'bigtwo'，另外寫） */
-export const CARD_GAMES = ['reddots'];
+export const CARD_GAMES = ['reddots', 'holdem'];
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
@@ -74,6 +77,7 @@ export function gameWorldRules(raw = {}) {
       pace: { think: num(pace.think, 700, 0, 5000), show: num(pace.show, 1200, 0, 8000), flip: num(pace.flip, 800, 0, 5000), fast: num(pace.fast, 0.5, 0.1, 1) },
     };
   }
+  cards.holdem.play = holdemRules(r.cards?.holdem?.play);
   const minBet = Math.round(num(b.minBet, 100, 10, 10000));
   const betStep = Math.round(num(b.betStep, 100, 10, 5000));
   const maxBet = Math.max(minBet, Math.round(num(b.maxBet, 500, minBet, 50000)));
@@ -253,36 +257,49 @@ export function cardGameOpen(id, day, rules) {
   return !c || !c.from || day >= c.from;
 }
 
-/** 產生一局撿紅點的建設紀錄（和大老二一樣是 kind 'place'） */
-export function redDotsResultRecord({ id, at, day, round, diff, won, bet, score = 0, rules }) {
+/** 結束時記一個數字的牌：prefix 是紀錄代號開頭，max 是數字的上限（撿紅點記分數、德州撲克記剩下的遊戲籌碼） */
+const SCORE_GAMES = {
+  reddots: { prefix: GW_RD_PREFIX, max: 240 },
+  holdem: { prefix: GW_TH_PREFIX, max: 39996 },
+};
+
+/** 產生一局的建設紀錄（和大老二一樣是 kind 'place'） */
+export function scoreResultRecord({ game, id, at, day, round, diff, won, bet, score = 0, rules }) {
   const r = rules || gameWorldRules({});
+  const G = SCORE_GAMES[game];
   const c8 = compactDay(day);
-  if (!/^[\w-]{1,40}$/.test(String(id || '')) || c8.length !== 8) return null;
+  if (!G || !/^[\w-]{1,40}$/.test(String(id || '')) || c8.length !== 8) return null;
   const p = bigTwoPayout(bet, diff, r);
-  const pts = Math.max(0, Math.min(240, Math.floor(Number(score)) || 0));
-  const key = `${GW_RD_PREFIX}${c8}-${Math.max(1, Math.floor(Number(round)) || 1)}-${p.diff}-${won ? 'win' : 'lose'}-b${p.bet}-s${pts}`;
+  const pts = Math.max(0, Math.min(G.max, Math.floor(Number(score)) || 0));
+  const key = `${G.prefix}${c8}-${Math.max(1, Math.floor(Number(round)) || 1)}-${p.diff}-${won ? 'win' : 'lose'}-b${p.bet}-s${pts}`;
   return { id, at, kind: 'place', key, coins: won ? p.netGain : p.bet, gems: {} };
 }
+export const redDotsResultRecord = (opt) => scoreResultRecord({ ...opt, game: 'reddots' });
 
-const RD_RE = /^gw-rd-(\d{8})-(\d+)-(easy|medium|hard)-(win|lose)-b(\d+)-s(\d+)$/;
+/** 從紀錄代號看是哪一種牌；其他的當成大老二 */
+export const cardGameOfKey = (key) => CARD_GAMES.find((id) => String(key || '').startsWith(SCORE_GAMES[id].prefix)) || 'bigtwo';
 
-/** 解析一筆撿紅點紀錄；不是就回傳 null */
-export function parseRedDotsRecord(b, rules) {
-  const m = b && b.kind === 'place' && typeof b.key === 'string' ? RD_RE.exec(b.key) : null;
+const SCORE_RE = /^(\d{8})-(\d+)-(easy|medium|hard)-(win|lose)-b(\d+)-s(\d+)$/;
+
+/** 解析一筆「記一個數字」的紀錄；不是就回傳 null */
+export function parseScoreRecord(b, rules) {
+  if (!b || b.kind !== 'place' || typeof b.key !== 'string') return null;
+  const game = CARD_GAMES.find((id) => b.key.startsWith(SCORE_GAMES[id].prefix));
+  const m = game ? SCORE_RE.exec(b.key.slice(SCORE_GAMES[game].prefix.length)) : null;
   if (!m) return null;
   const d = (rules || gameWorldRules({})).bigTwo.difficulties[m[3]];
   const bet = Math.max(1, Number(m[5]) || 0);
   const won = m[4] === 'win';
   const netGain = won ? (Math.floor(Number(b.coins)) || Math.round(bet * (d.mult - 1))) : 0;
   return {
-    id: b.id, at: Number(b.at) || 0, day: formatDay(m[1]), round: Number(m[2]) || 1, game: 'reddots',
+    id: b.id, at: Number(b.at) || 0, day: formatDay(m[1]), round: Number(m[2]) || 1, game,
     diff: m[3], diffLabel: d.label, diffIcon: d.icon, won, bet, payout: won ? bet + netGain : 0, netGain,
     score: Number(m[6]) || 0, delta: won ? netGain : -bet, key: b.key,
   };
 }
 
 /** 解析任何一種撲克牌的紀錄 */
-export const parseCardRecord = (b, rules) => parseBigTwoRecord(b, rules) || parseRedDotsRecord(b, rules);
+export const parseCardRecord = (b, rules) => parseBigTwoRecord(b, rules) || parseScoreRecord(b, rules);
 
 /** 讀取這個小孩的所有遊戲世界對戰成績（最新在前）與統計摘要 */
 export function gameWorldRecords(builds, rules) {

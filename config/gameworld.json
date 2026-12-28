@@ -53,6 +53,13 @@
       "from": "2027-01-16",
       "desc": { "easy": "常常漏看可以撿的牌，適合第一次玩", "medium": "會先撿分數高的牌", "hard": "會記哪些牌出過了，不會白白送分" },
       "pace": { "think": 700, "show": 1200, "flip": 800, "fast": 0.5 }
+    },
+    "holdem": {
+      "_說明": "德州撲克（2026-12-28）。play：chips 每人一開始有幾個遊戲籌碼（不是歐巴幣）、hands 一局打幾手牌、small 和 big 是兩個人先放的底注、raise 是第 1～4 輪加碼一次加多少、raises 是一輪最多加碼幾次。改了要一起改 text.json 的 gameWorld.cards.holdem 規則文字（tests/holdem.test.mjs 會檢查）。pace 的 flip 是翻桌上的牌以前停多久、show 是攤牌以前停多久。",
+      "from": "2027-01-16",
+      "desc": { "easy": "很少加碼，牌不好也常常跟著玩，適合第一次玩", "medium": "會看牌的大小，決定要不要跟", "hard": "會算機會，偶爾假裝牌很好" },
+      "play": { "chips": 1000, "hands": 8, "small": 20, "big": 40, "raise": [40, 40, 80, 80], "raises": 3 },
+      "pace": { "think": 900, "show": 900, "flip": 900, "fast": 0.4 }
     }
   },
   "bigTwo": {

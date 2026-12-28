@@ -3,6 +3,7 @@
 // 小視窗借用日曆的 calendar.dialog（Esc、焦點、背景遮罩一致）；所有文字從 config/text.json 的 walletLog 來。
 // 資料由 engine/economy.js 的 walletStatement 算好，這裡只負責排版顯示，一律使用 textContent。
 import { isMixId } from '../engine/economy.js';
+import { cardGameOfKey } from '../engine/gameworld.js';
 
 const el = (tag, cls, content) => {
   const e = document.createElement(tag);
@@ -156,7 +157,7 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
       if (row.kind === 'pet') return row.name ? fill(t.pet || '買寵物・{name}', { name: row.name }) : (t.petNoName || '買寵物');
       if (row.kind === 'gwLose') {
         return fill(t.gwLose || '{game}挑戰失敗（{diff}・下注 {bet}）', {
-          game: cardGameName(String(row.key || '').startsWith('gw-rd-') ? 'reddots' : 'bigtwo'),
+          game: cardGameName(cardGameOfKey(row.key)),
           diff: row.name || '',
           bet: row.coins || 0,
         });
