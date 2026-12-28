@@ -351,6 +351,8 @@
     "afterTitle": "{name}辛苦了！",
     "afterBody": "考完了！灰色的關卡都打開了，可以想玩什麼就玩什麼囉！",
     "afterOk": "太好了！",
+    "going": "馬上帶你過去！",
+    "busy": "先玩完這個，再按「📅 期末考」喔！",
     "plan": {
       "_說明": "倒數卡上的今天計畫（2026-12-23，engine/exam.js 的 examPlan、config/exam.json 的 plan）。{target} 今天要寫幾關、{done} 今天寫了幾關、{label} 現在輪到哪一科、{left} 這一段還有幾關沒寫過、{todo} 還沒熟練的關數。list 是每一關的名字（{subject} 科目、{level} 關卡名稱），done、again、tomorrow 是練過以後的標記（熟練了、還沒熟練再練 1 遍、今天練滿 2 遍明天再補），go 的 {n} 是第幾關，next 告訴小孩寫完去哪裡看下一關。tips 是每個小孩自己的小提醒（這個檔是公開的，不要寫分數）。",
       "title": "✏️ 今天至少要先練這 {target} 關新關卡",

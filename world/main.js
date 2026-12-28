@@ -490,7 +490,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const now = Date.now();
     const items = kidLevels().map((l) => ({ subject: l.meta.subject, rank: mOf(l, byLevel, now).rank }));
     const p = subjectProgress(subjects.islands.map((i) => ({ code: i.code, subject: i.subject })), items);
-    return { ...p, ranks: { names: MT().names || {}, icons: MT().icons || {} }, onPick: (code) => setTimeout(() => { if (kid && !calendar.isOpen()) openBuilding(code, 'tower'); }, 450) };
+    return { ...p, ranks: { names: MT().names || {}, icons: MT().icons || {} }, onPick: (code) => examGo(kid, () => openBuilding(code, 'tower'), true) }; // 後面還有卡片要跳就等它關掉再過去（2026-12-28）
   }
   /** 日曆按「每日登入」（2026-12-10）：今天還沒領就跳領獎視窗；領過了打開累計天數＋學習進度 */
   function openLoginInfo() {
@@ -4213,8 +4213,13 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /**
    * 倒數卡按了「去寫」「去補這一關」：後面可能還有公告、每日登入、祝賀要跳，等它們都關掉再帶小孩過去（2026-12-25；以前一有公告就不會過去）。
    * 換小孩、自己打開別的畫面、等超過 3 分鐘就算了。
+   * 2026-12-28 小孩說按了沒反應：按的時候測驗塔（或商店）的面板本來就開著，以前會當成「自己打開別的畫面」而放棄。
+   * 現在先把舊的面板關掉再等，並且馬上寫「馬上帶你過去！」（quiet：不寫，領獎時才不會蓋掉「拿到幾枚」）。
    */
-  function examGo(who, go) {
+  function examGo(who, go, quiet = false) {
+    if (hud.isOpen() && !hud.introOpen()) backToAll();
+    if (craft?.active()) craft.cancel(); // 正在蓋東西、調整位置：先收起來
+    if (!quiet && EX().going) hud.flash(EX().going, 2500);
     let clear = 0;
     let left = 600;
     const tick = () => {
@@ -4252,7 +4257,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   examChip.type = 'button';
   examChip.className = 'exam-chip';
   examChip.hidden = true;
-  examChip.addEventListener('click', () => { if (!examOpenNow) checkExam(true); });
+  examChip.addEventListener('click', () => { if (!examOpenNow && !checkExam(true) && EX().busy) hud.flash(EX().busy, 3000); }); // 現在不能打開（例如正在玩設施）：說為什麼，不要沒反應
   hudRoot.append(examChip);
   function syncExamChip() {
     const ph = examNow();

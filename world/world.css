@@ -1485,6 +1485,7 @@ body.test-mode .hot-on .putaway-btn.low, body.test-mode.hot-on .putaway-btn.low 
 .exam-plan-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
 .exam-plan-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; box-sizing: border-box; padding: 6px 12px; border: 2px solid #f2b84b; border-radius: 12px; background: #fff; color: #5b3d12; font: 700 17px/1.35 "Noto Sans TC", sans-serif; text-align: left; }
 button.exam-plan-item { cursor: pointer; }
+.exam-plan-list li span.exam-plan-item { border-color: transparent; } /* 今天練完、不用再按的：沒有框，才不會看起來像按鈕（2026-12-28） */
 button.exam-plan-item:hover { background: #ffedc2; }
 .exam-plan-list .done .exam-plan-item { border-color: #57b98a; background: #ebf8f1; color: #1f5a3e; }
 .exam-plan-mark { flex: none; font-size: 15px; }
