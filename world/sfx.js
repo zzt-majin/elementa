@@ -2,10 +2,12 @@
 // 工具與遊戲世界音效（2026-12-03 家長需求）：斧頭砍樹（chop／fell）、鏟子挖石頭（dig）、
 // 魔法任意門傳送（portal）、大老二出牌（card）、PASS（pass）、獲勝（win）、失敗（lose）、
 // 喝販賣機飲料的喇叭祝賀聲（fanfare）和煙火（firework）（2026-12-05）、
-// 人體大砲發射（cannon）（2026-12-23）、聖誕老人笑「Ho Ho Ho」（hoho）（2026-12-25）、羊年小天使「咩咩咩」（baa）（2026-12-27）。
+// 人體大砲發射（cannon）（2026-12-23）、聖誕老人笑「Ho Ho Ho」（hoho）（2026-12-25）、羊年小天使「咩咩咩」（baa）（2026-12-27）、十二生肖守護神的叫聲（zodiac-rat…，world/zodiac-sfx.js）（2026-12-28）。
 // 使用瀏覽器內建 Web Audio API 即時合成，不需要音檔、沒有版權問題；跟隨右上角靜音開關。
 
-export const SFX_TYPES = ['chop', 'fell', 'dig', 'portal', 'card', 'pass', 'win', 'lose', 'fanfare', 'firework', 'cannon', 'hoho', 'baa'];
+import { ZODIAC_CALLS, zodiacCall } from './zodiac-sfx.js';
+
+export const SFX_TYPES = ['chop', 'fell', 'dig', 'portal', 'card', 'pass', 'win', 'lose', 'fanfare', 'firework', 'cannon', 'hoho', 'baa', ...ZODIAC_CALLS.map((k) => 'zodiac-' + k)];
 
 /**
  * volume：0～1（config/toys.json 的 harvest.sound.volume）；muted：回傳現在是否靜音。
@@ -492,6 +494,7 @@ export function createToolSfx({ volume = 0.55, muted = () => false } = {}) {
   }
 
   const SOUNDS = { chop: playChop, fell: playFell, dig: playDig, portal: playPortal, card: playCard, pass: playPass, win: playWin, lose: playLose, fanfare: playFanfare, firework: playFirework, cannon: playCannon, hoho: playHoho, baa: playBaa };
+  for (const k of ZODIAC_CALLS) SOUNDS['zodiac-' + k] = (out, t) => zodiacCall(k, ctx, out, t, noiseBuf);
 
   return {
     play(kind, { delay = 0, level = 1 } = {}) {

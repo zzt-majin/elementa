@@ -5,6 +5,7 @@
 // 全部以 three.js 原生幾何與 CanvasTexture 繪製，零外部素材，安全相容 fake-three。
 import * as THREE from 'three';
 import { smoothMat, shadeHex, mixHex, latheGeo, torusGeo, textTexture } from './buildings.js';
+import { mergeStatic } from './merge.js';
 
 const TOP = 0.9;
 
@@ -408,9 +409,17 @@ export function makeMagicPortal(colors = {}, { labelText = '遊戲世界', label
 
   g.traverse((o) => { o.userData.gwAction = tag; });
 
+  const at = new THREE.Vector3();
+  // 牌子收起來時（鏡頭就在門旁邊），牌子和透明點擊區也點不到，不然點地上會突然回家；看得到的門照樣能點
+  for (const o of [sign, hit]) {
+    const touch = o.raycast;
+    o.raycast = function (...a) { if (sign.visible) touch?.apply(this, a); };
+  }
   return {
     group: g,
     setSign,
+    /** 鏡頭太靠近招牌會蓋住半個畫面（2026-12-28）：near 公尺內先收起來 */
+    signFor(cam, near = 7) { sign.visible = sign.getWorldPosition(at).distanceTo(cam) > near; },
     update(t) {
       portalDisk.rotation.z = -t * 0.85;
       gem.rotation.y = t * 1.4;
@@ -1565,7 +1574,7 @@ function makeCloudPuff(scale = 1, tint = '#ffffff') {
     g.add(m);
   }
   g.scale.setScalar(scale);
-  return g;
+  return mergeStatic(g); // 一朵雲一次畫完（57 朵）
 }
 
 /** 圍繞空中遊樂園的兩層浮動雲朵（內圈護邊雲＋外圈與下層空中雲海） */
@@ -1793,7 +1802,8 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
   g.add(returnPortal.group);
 
   // 4. 中央主建築：巴洛克古典「Poker Room」
-  const pavilion = makeBigTwoPavilion(colors, labels.pokerSign || 'Poker Room');
+  // mergeStatic：不會動的小零件合成幾個（2026-12-28 加了守護神，省下來給牠們用）；gwAction 寫在最外層，照樣點得到
+  const pavilion = mergeStatic(makeBigTwoPavilion(colors, labels.pokerSign || 'Poker Room'));
   pavilion.position.set(0, TOP, -2.5);
   g.add(pavilion);
 
@@ -1808,18 +1818,18 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
   g.add(carousel.group);
 
   // 6. 兩座預留給未來遊戲的「？」攤位
-  const boothL = makeMysteryBooth('gw-soon', '#85d4f5');
+  const boothL = mergeStatic(makeMysteryBooth('gw-soon', '#85d4f5'));
   boothL.position.set(-9.4, TOP, 3.2);
   boothL.rotation.y = 0.65;
   g.add(boothL);
 
-  const boothR = makeMysteryBooth('gw-soon', '#ffb7ce');
+  const boothR = mergeStatic(makeMysteryBooth('gw-soon', '#ffb7ce'));
   boothR.position.set(9.4, TOP, 3.2);
   boothR.rotation.y = -0.65;
   g.add(boothR);
 
   // 7. 遊戲成績公告牌
-  const recStand = makeRecordsStand(labels.recordsLabel || '遊戲成績');
+  const recStand = mergeStatic(makeRecordsStand(labels.recordsLabel || '遊戲成績'));
   recStand.position.set(-5.6, TOP, 9.8);
   recStand.rotation.y = 0.45;
   g.add(recStand);
@@ -1842,7 +1852,7 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
     { x: 0, z: 15.2, r: 1.5 },        // 回歸任意門
   ];
   lampSpots.forEach(([lx, lz]) => {
-    const lamp = makeSkyLamp();
+    const lamp = mergeStatic(makeSkyLamp());
     lamp.position.set(lx, TOP, lz);
     g.add(lamp);
     obstacles.push({ x: lx, z: lz, r: 0.48 });
@@ -1872,6 +1882,7 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
     area,
     rides: { carousel, ferris },
     spawn: { x: 0, z: 10.8, heading: Math.PI },
+    signFor: (cam) => returnPortal.signFor(cam),
     update(t, dt = 1 / 60) {
       returnPortal.update(t);
       ferris.update(t, dt);

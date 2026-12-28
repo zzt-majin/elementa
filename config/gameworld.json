@@ -31,6 +31,22 @@
     "grassR": 21.8,
     "beachWalk": 0.94
   },
+  "guardians": {
+    "_說明": "十二生肖守護神在遊樂園散步、坐雲飛一圈（2026-12-28 家長要的）。on 改 false 就全部不出現；list 是哪幾隻；scale 是大小（1 差不多和小公主一樣高）；home 是最常待的廣場（share 是待在那裡的機會）；walk.rest 走到了休息幾秒；greet：小公主走到 near 公尺內會停下來揮手、叫一聲，走遠 leave 公尺再回來、過 again 秒才會再叫，gap 是兩隻叫聲中間至少隔幾秒，level 是音量；fly：同時最多 max 隻在天上，每 every 秒換一隻起飛，path 是飛行路線 [x, 高度, z]（頭尾相接，要避開牌館、摩天輪、旋轉木馬，tests/guardians.test.mjs 會檢查）。",
+    "on": true,
+    "list": ["rat", "ox", "tiger", "rabbit", "dragon", "snake", "horse", "sheep", "monkey", "rooster", "dog", "pig"],
+    "scale": 0.62,
+    "home": { "x": 0, "z": 6, "r": 11, "share": 0.75 },
+    "walk": { "speed": 0.95, "turn": 3.2, "body": 0.5, "rest": [1.2, 4], "door": 1.7 },
+    "greet": { "near": 2.3, "leave": 3.6, "time": 3.4, "again": 12, "gap": 2.2, "level": 0.7 },
+    "fly": {
+      "max": 2,
+      "every": [6, 14],
+      "speed": 3.4,
+      "rise": 2.6,
+      "path": [[0, 5, 8.5], [-9, 4.6, 8.5], [-18, 5.4, 1], [-20.5, 6.6, -10], [-10, 8, -19.5], [2, 9, -21], [15, 9.6, -22], [25, 8.6, -14], [21, 6.4, 1], [9, 4.8, 8.5]]
+    }
+  },
   "bigTwo": {
     "_說明": "大老二撲克牌規則：每個週末（星期六加星期日）最多玩 weekendMax 局，那一週（星期一到星期日）每新熟練 1 關多 perGood 局；下注範圍 minBet～maxBet，每 betStep 為一單位；difficulties 是三種電腦程度的賠率（贏了領回 bet × mult，例如下注 100：初級得 150、中級得 200、高級得 300）。",
     "weekendMax": 10,

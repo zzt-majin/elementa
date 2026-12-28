@@ -7,6 +7,7 @@
 //   - 每日門票：kind 'item'，key 'gw-day-YYYYMMDD'，coins 50，gems { math:5, english:5 }（同一天同小孩自動去重，每天只扣一次）
 //   - 大老二對戰紀錄：kind 'place'，key 'gw-b2-YYYYMMDD-<局次>-<難度>-<win|lose>-b<下注>-r<剩餘張數>'
 //     （因為 kind 'place' 在 NOT_MONEY 裡，不會被舊花費誤算；由 gameWorldWalletAdjust 統一轉成歐巴幣收入 bonus 或輸掉 spend）
+import { guardianRules } from './guardians.js';
 import { effectiveBuilds } from './build.js';
 import { localDay } from './economy.js';
 import { dayOf as tzDay } from './exam.js';
@@ -77,6 +78,7 @@ export function gameWorldRules(raw = {}) {
       reach: num(r.portal?.reach, 2.8, 1, 8),
       offsetFromEdge: num(r.portal?.offsetFromEdge, 2.2, 0.5, 8),
     },
+    guardians: guardianRules(r.guardians), // 十二生肖守護神（2026-12-28）
     park: {
       radius: num(r.park?.radius, 25.5, 12, 60),
       grassR: num(r.park?.grassR, 21.8, 10, 55),
