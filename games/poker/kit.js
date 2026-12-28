@@ -23,7 +23,8 @@ export function button(cls, label, onClick, disabled = false) {
 /**
  * id：牌的代號（config/gameworld.json 的 cards、text.json 的 gameWorld.cards 都用它）
  * makeTable(api)：回傳 { start(difficulty), node(), score(), result(), stop() }
- *   api：{ render, finish(won), later(fn, ms), sfx, opponents, text（這種牌的文字）, conf（這種牌的設定） }
+ *   finish 的 result：true 或 'win' 是贏、'back' 是退回下注（抓鬼牌第 2、3 名）、其他是輸
+ *   api：{ render, finish(result), later(fn, ms), sfx, opponents, text（這種牌的文字）, conf（這種牌的設定） }
  * getState()：{ coins, today（bigTwoWeekStatus）, recordsData, open（這種牌開放了沒） }
  */
 export function createCardGameUI(root, { id, rules, text = {}, timeZone, getState, onMatchStart, onMatchEnd, onMenu, onClose, onOpenChange, sfx = null, makeTable }) {
@@ -43,10 +44,11 @@ export function createCardGameUI(root, { id, rules, text = {}, timeZone, getStat
   let last = null;
   let timer = null;
 
+  const payoutOf = (amt, diff) => bigTwoPayout(amt, diff, rules, id);
   const stopTimer = () => { clearTimeout(timer); timer = null; };
   const table = makeTable({
     render: () => render(),
-    finish: (won) => finish(won),
+    finish: (result) => finish(result),
     /** 等一下再做；離開、結束時自動取消。看規則的時候也先停住 */
     later(fn, ms) {
       stopTimer();
@@ -96,13 +98,15 @@ export function createCardGameUI(root, { id, rules, text = {}, timeZone, getStat
     render();
   }
 
-  function finish(won, forfeit = false) {
+  function finish(result, forfeit = false) {
     if (screen !== 'play') return;
     stopTimer();
-    const p = bigTwoPayout(bet, difficulty, rules);
-    onMatchEnd?.({ game: id, bet: p.bet, diff: p.diff, round, won, score: table.score() });
-    sfx?.play?.(won ? 'win' : 'lose');
-    last = { ...p, won, forfeit, node: forfeit ? null : table.result(), score: table.score() };
+    const won = result === true || result === 'win';
+    const back = result === 'back';
+    const p = payoutOf(bet, difficulty);
+    onMatchEnd?.({ game: id, bet: p.bet, diff: p.diff, round, won, back, score: table.score() });
+    sfx?.play?.(won ? 'win' : back ? 'card' : 'lose');
+    last = { ...p, won, back, forfeit, node: forfeit ? null : table.result(), score: table.score() };
     table.stop();
     screen = 'end';
     modal = '';
@@ -133,7 +137,7 @@ export function createCardGameUI(root, { id, rules, text = {}, timeZone, getStat
       b.setAttribute('aria-pressed', String(difficulty === key));
       b.append(
         el('span', 'b2-diff-name', `${d.icon} ${d.label}`),
-        el('span', 'b2-diff-rate', fill(C.rate, { bet: 100, payout: bigTwoPayout(100, key, rules).payout })),
+        el('span', 'b2-diff-rate', fill(C.rate, { bet: 100, payout: payoutOf(100, key).payout })),
         el('span', 'b2-diff-desc', conf.desc[key]),
       );
       grid.append(b);
@@ -147,9 +151,9 @@ export function createCardGameUI(root, { id, rules, text = {}, timeZone, getStat
       b.setAttribute('aria-pressed', String(bet === amt));
       row.append(b);
     }
-    const p = bigTwoPayout(bet, difficulty, rules);
+    const p = payoutOf(bet, difficulty);
     const warn = !st.open ? T.locked : st.today.left <= 0 ? (st.today.open ? GW.bigTwoLimit : W.over) : st.coins < cfg.minBet ? fill(GW.bigTwoNoCoins, { min: cfg.minBet }) : '';
-    bs.append(el('h2', '', C.pickBet), row, el('p', 'b2-bet-preview' + (warn ? ' warn' : ''), warn || fill(C.preview, { bet: p.bet, payout: p.payout, net: p.netGain })));
+    bs.append(el('h2', '', C.pickBet), row, el('p', 'b2-bet-preview' + (warn ? ' warn' : ''), warn || fill(T.preview || C.preview, { bet: p.bet, payout: p.payout, net: p.netGain })));
     wrap.append(ds, bs);
 
     const acts = el('div', 'b2-lobby-actions');
@@ -166,7 +170,7 @@ export function createCardGameUI(root, { id, rules, text = {}, timeZone, getStat
 
   function playNode() {
     const d = cfg.difficulties[difficulty];
-    const p = bigTwoPayout(bet, difficulty, rules);
+    const p = payoutOf(bet, difficulty);
     const wrap = el('div', 'b2-stage');
     const top = el('header', 'b2-topbar');
     const pills = el('div', 'b2-pills');
@@ -185,12 +189,12 @@ export function createCardGameUI(root, { id, rules, text = {}, timeZone, getStat
   function endNode(st) {
     const card = el('div', 'b2-end');
     card.append(
-      el('div', 'b2-end-emoji', last.won ? '🏆' : '🃏'),
-      el('h1', 'b2-end-title', last.won ? T.win : last.forfeit ? C.forfeit : T.lose),
+      el('div', 'b2-end-emoji', last.won ? '🏆' : last.back ? '😊' : '🃏'),
+      el('h1', 'b2-end-title', last.won ? T.win : last.forfeit ? C.forfeit : last.back ? T.back : T.lose),
     );
     if (last.node) card.append(last.node);
     card.append(
-      el('p', 'b2-end-money ' + (last.won ? 'win' : 'lose'), fill(last.won ? C.moneyWin : C.moneyLose, { bet: last.bet, payout: last.payout, net: last.netGain })),
+      el('p', 'b2-end-money ' + (last.won ? 'win' : last.back ? 'back' : 'lose'), fill(last.won ? C.moneyWin : last.back ? C.moneyBack : C.moneyLose, { bet: last.bet, payout: last.payout, net: last.netGain })),
       el('p', 'b2-end-bal', fill(W.quota, { left: st.today.left, played: st.today.played, max: st.today.max, coins: st.coins })),
     );
     const acts = el('div', 'b2-lobby-actions');

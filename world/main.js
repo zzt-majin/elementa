@@ -120,6 +120,7 @@ import { createCardGameUI } from '../games/poker/kit.js';
 import { createPokerRoom } from '../games/poker/room-ui.js';
 import { createRedDotsTable } from '../games/poker/reddots-ui.js';
 import { createHoldemTable } from '../games/poker/holdem-ui.js';
+import { createOldMaidTable } from '../games/poker/oldmaid-ui.js';
 import { createBoardBook } from '../engine/board.js';
 import { createBoardUI } from './board-ui.js';
 import { createSecretTrigger, createMemoryStorage, createMemoryBookStorage, buildTestModeBuilds, applyTestWallet, applyTestMaterials } from '../engine/test-mode.js';
@@ -2597,7 +2598,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     portalGroup.add(gwPortal.group);
   }
 
-  /** 一局撲克牌的紀錄（大老二記剩幾張、撿紅點記分數、德州撲克記剩下的遊戲籌碼） */
+  /** 一局撲克牌的紀錄（大老二記剩幾張、撿紅點記分數、德州撲克記剩下的遊戲籌碼、抓鬼牌記第幾名） */
   function cardRecord(game, opt) { return !game || game === 'bigtwo' ? bigTwoResultRecord(opt) : scoreResultRecord({ ...opt, game }); }
   function cardNameOf(game) { return GW().cards?.names?.[game || 'bigtwo'] || ''; }
 
@@ -2654,7 +2655,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       const day = todayKey() || new Date().toISOString().slice(0, 10);
       store.set('gw.active.' + kid, JSON.stringify({ game, day, bet, diff, round, at: Date.now() }));
     },
-    onMatchEnd({ game, bet, diff, round, won, remaining, score }) {
+    onMatchEnd({ game, bet, diff, round, won, back, remaining, score }) {
       if (!kid) return { coins: 0, today: gwWeek() };
       let day = gwDay();
       try { day = JSON.parse(store.get('gw.active.' + kid) || '{}').day || day; } catch { /* 用今天 */ } // 半夜 12 點還在打：算開始那一天的
@@ -2666,6 +2667,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         round,
         diff,
         won,
+        back,
         bet,
         remaining,
         score,
@@ -2673,7 +2675,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       });
       if (rec && builds.add(kid, rec)) {
         const dLabel = gwConf.bigTwo.difficulties[diff]?.label || diff;
-        try { hooks.onBuild?.(kid, { ...rec, name: `${cardNameOf(game)}（${dLabel}・${won ? '勝' : '負'}）` }); } catch (err) { console.error(err); }
+        try { hooks.onBuild?.(kid, { ...rec, name: `${cardNameOf(game)}（${dLabel}・${won ? '勝' : back ? '退回' : '負'}）` }); } catch (err) { console.error(err); }
       }
       showWallet();
       return { coins: walletOf(kid).coins, today: gwWeek() };
@@ -2691,7 +2693,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   });
   const pokerRoom = createPokerRoom(gameRoot, {
     text,
-    games: { bigtwo: createBigTwoUI(gameRoot, cardOpts), reddots: cardUI('reddots', createRedDotsTable), holdem: cardUI('holdem', createHoldemTable) },
+    games: { bigtwo: createBigTwoUI(gameRoot, cardOpts), reddots: cardUI('reddots', createRedDotsTable), holdem: cardUI('holdem', createHoldemTable), oldmaid: cardUI('oldmaid', createOldMaidTable) },
     isOpenGame: cardOpen,
     fromOf: (id) => gwConf.cards[id]?.from || '',
     getState: cardOpts.getState,

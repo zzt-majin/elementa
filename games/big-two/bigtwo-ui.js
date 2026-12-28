@@ -66,7 +66,7 @@ export function buildRecordsNodes({ recordsData, text = {}, timeZone = 'Asia/Tai
   const stats = el('div', 'b2-stats');
   stats.append(
     statTile(T.statTotal || '總場數', String(summary.total) + ' 局'),
-    statTile(T.statWins || '勝／負', `${summary.wins} 勝 ${summary.losses} 負`),
+    statTile(T.statWins || '勝／負', `${summary.wins} 勝 ${summary.losses} 負` + (summary.backs ? ` ${fill(T.cards?.backCount, { n: summary.backs })}` : '')),
     statTile(T.statRate || '勝率', `${summary.winRate}%`),
     statTile(T.statNet || '累計淨盈虧', (summary.netCoins >= 0 ? '+' : '') + summary.netCoins + ' 歐巴幣'),
   );
@@ -77,15 +77,15 @@ export function buildRecordsNodes({ recordsData, text = {}, timeZone = 'Asia/Tai
   } else {
     const list = el('ul', 'b2-rec-list');
     for (const r of records) {
-      const li = el('li', 'b2-rec-row ' + (r.won ? 'win' : 'lose'));
+      const li = el('li', 'b2-rec-row ' + (r.won ? 'win' : r.back ? 'back' : 'lose'));
       const left = el('div', 'b2-rec-main');
       const head = el('div', 'b2-rec-head');
       head.append(
         el('span', 'b2-rec-game', `🃏 ${T.cards?.names?.[r.game] || '大老二'}・${r.diffIcon} ${r.diffLabel}`),
-        el('span', 'b2-rec-badge ' + (r.won ? 'win' : 'lose'), r.won ? '🏆 勝' : '💪 負'),
+        el('span', 'b2-rec-badge ' + (r.won ? 'win' : r.back ? 'back' : 'lose'), r.won ? '🏆 勝' : r.back ? T.cards?.backBadge : '💪 負'),
       );
       const sub = el('div', 'b2-rec-sub');
-      const scoreTxt = r.score !== undefined ? fill(T.cards?.[r.game]?.recScore, { n: r.score }) : r.won ? '率先清空手牌！' : `剩餘 ${r.remaining} 張`;
+      const scoreTxt = r.score !== undefined ? fill((!r.score && T.cards?.[r.game]?.recLeft) || T.cards?.[r.game]?.recScore, { n: r.score }) : r.won ? '率先清空手牌！' : `剩餘 ${r.remaining} 張`;
       sub.textContent = `${formatRecordTime(r.at, timeZone)} ・ 第 ${r.round} 局 ・ ${scoreTxt}`;
       left.append(head, sub);
 
@@ -95,6 +95,8 @@ export function buildRecordsNodes({ recordsData, text = {}, timeZone = 'Asia/Tai
           el('b', 'pos', `+${r.netGain} 歐巴幣`),
           el('span', '', `下注 ${r.bet} → 得 ${r.payout}`),
         );
+      } else if (r.back) {
+        right.append(el('b', '', T.cards?.backMoney), el('span', '', `下注 ${r.bet}`));
       } else {
         right.append(
           el('b', 'neg', `-${r.bet} 歐巴幣`),

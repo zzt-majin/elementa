@@ -100,17 +100,17 @@ const at = Date.parse('2027-01-16T12:00:00+08:00');
 const win = redDotsResultRecord({ id: 'r1', at, day: '2027-01-16', round: 2, diff: 'hard', won: true, bet: 300, score: 88, rules: R });
 const lose = redDotsResultRecord({ id: 'r2', at: at + 9, day: '2027-01-17', round: 1, diff: 'easy', won: false, bet: 100, score: 0, rules: R });
 const big = bigTwoResultRecord({ id: 'b1', at: at - 9, day: '2027-01-16', round: 1, diff: 'medium', won: true, bet: 100, rules: R });
-same([win.key, win.coins, win.kind], ['gw-rd-20270116-2-hard-win-b300-s88', 600, 'place'], '紀錄代號');
+same([win.key, win.coins, win.kind], ['gw-rd-20270116-2-hard-win-b300-s88', 450, 'place'], '紀錄代號');
 ok([win, lose].every((x) => /^[a-z0-9-]{1,60}$/.test(x.key)), '後台收得下（不用換 Apps Script）');
 const p = parseCardRecord(win, R);
-same([p.game, p.score, p.netGain, p.payout, p.delta], ['reddots', 88, 600, 900, 600], '讀回來一樣');
+same([p.game, p.score, p.netGain, p.payout, p.delta], ['reddots', 88, 450, 750, 450], '讀回來一樣');
 const builds = [win, lose, big];
-same([gameWorldRecords(builds, R).summary.total, gameWorldRecords(builds, R).summary.netCoins], [3, 600], '成績和大老二放在一起');
+same([gameWorldRecords(builds, R).summary.total, gameWorldRecords(builds, R).summary.netCoins], [3, 450], '成績和大老二放在一起');
 const st = bigTwoWeekStatus(builds, { day: '2027-01-16', goods: 1, rules: R });
 same([st.played, st.max, st.left, st.nextRound], [3, 11, 8, 3], '每一種牌合起來算局數');
 const adj = gameWorldWalletAdjust(builds, R);
 const stmt = walletStatement({ history: [], spends: adj.spends, extraBonuses: adj.bonuses, rules: economyRules(json('economy.json')), now: at + 99 });
-same(stmt.wallet.coins, 600, '收支明細算得對');
+same(stmt.wallet.coins, 450, '收支明細算得對');
 ok(stmt.rows.some((x) => x.game === 'reddots' && x.type === 'gwWin') && stmt.rows.some((x) => x.kind === 'gwLose' && x.key.startsWith('gw-rd-')), '明細分得出是哪一種牌');
 
 // ---- 文字 ----

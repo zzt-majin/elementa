@@ -8,6 +8,7 @@
 //   - 大老二對戰紀錄：kind 'place'，key 'gw-b2-YYYYMMDD-<局次>-<難度>-<win|lose>-b<下注>-r<剩餘張數>'
 //   - 撿紅點（2026-12-28）：kind 'place'，key 'gw-rd-YYYYMMDD-<局次>-<難度>-<win|lose>-b<下注>-s<分數>'，局數和大老二合起來算
 //   - 德州撲克（2026-12-28）：kind 'place'，key 'gw-th-…-b<下注>-s<剩下的遊戲籌碼>'，其他和撿紅點一樣
+//   - 抓鬼牌（2026-12-28）：kind 'place'，key 'gw-om-YYYYMMDD-<局次>-<難度>-<win|back|lose>-b<下注>-s<第幾名>'，back 是第 2、3 名退回下注（coins 0）
 //     （因為 kind 'place' 在 NOT_MONEY 裡，不會被舊花費誤算；由 gameWorldWalletAdjust 統一轉成歐巴幣收入 bonus 或輸掉 spend）
 import { guardianRules } from './guardians.js';
 import { holdemRules } from './holdem.js';
@@ -21,9 +22,10 @@ export const GW_DAY_PREFIX = 'gw-day-';
 export const GW_B2_PREFIX = 'gw-b2-';
 export const GW_RD_PREFIX = 'gw-rd-';
 export const GW_TH_PREFIX = 'gw-th-';
+export const GW_OM_PREFIX = 'gw-om-';
 
 /** 後來加的撲克牌代號（大老二是 'bigtwo'，另外寫） */
-export const CARD_GAMES = ['reddots', 'holdem'];
+export const CARD_GAMES = ['reddots', 'holdem', 'oldmaid'];
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
@@ -66,12 +68,15 @@ export function gameWorldRules(raw = {}) {
       desc: typeof src.desc === 'string' ? src.desc : defs[key].desc,
     };
   }
-  // 後來加的撲克牌（2026-12-28）：哪一天開放、每一種難度的說明；下注、賠率、局數、對手和大老二共用
+  // 後來加的撲克牌（2026-12-28）：哪一天開放、每一種難度的說明；下注、局數、對手和大老二共用，賠率寫了 mult 就用自己的
   const cards = {};
   for (const id of CARD_GAMES) {
     const src = isObj(r.cards?.[id]) ? r.cards[id] : {};
     const pace = isObj(src.pace) ? src.pace : {};
+    const mult = {};
+    for (const key of Object.keys(difficulties)) mult[key] = num(src.mult?.[key], difficulties[key].mult, 1.1, 10);
     cards[id] = {
+      mult,
       from: DAY.test(src.from) ? src.from : '',
       desc: { easy: String(src.desc?.easy || ''), medium: String(src.desc?.medium || ''), hard: String(src.desc?.hard || '') },
       pace: { think: num(pace.think, 700, 0, 5000), show: num(pace.show, 1200, 0, 8000), flip: num(pace.flip, 800, 0, 5000), fast: num(pace.fast, 0.5, 0.1, 1) },
@@ -185,14 +190,15 @@ export function dailyEntryRecord({ id, at, day, rules }) {
   return { id, at, kind: 'item', key, coins: r.dailyEntry.coins, gems: { ...r.dailyEntry.gems } };
 }
 
-/** 算大老二下注與獲勝獎金（payout = 領回總額、netGain = 淨賺歐巴幣） */
-export function bigTwoPayout(bet, diff, rules) {
+/** 算撲克牌下注與獲勝獎金（payout = 領回總額、netGain = 淨賺歐巴幣）；game 是哪一種牌，不寫就是大老二 */
+export function bigTwoPayout(bet, diff, rules, game = 'bigtwo') {
   const r = rules || gameWorldRules({});
   const d = r.bigTwo.difficulties[diff] || r.bigTwo.difficulties[r.bigTwo.defaultDifficulty];
   const b = Math.max(r.bigTwo.minBet, Math.min(r.bigTwo.maxBet, Math.round(Number(bet) / r.bigTwo.betStep) * r.bigTwo.betStep || r.bigTwo.minBet));
-  const payout = Math.round(b * d.mult);
+  const mult = r.cards[game]?.mult[d.key] ?? d.mult;
+  const payout = Math.round(b * mult);
   const netGain = Math.max(0, payout - b);
-  return { bet: b, diff: d.key, mult: d.mult, payout, netGain };
+  return { bet: b, diff: d.key, mult, payout, netGain };
 }
 
 /**
@@ -257,29 +263,30 @@ export function cardGameOpen(id, day, rules) {
   return !c || !c.from || day >= c.from;
 }
 
-/** 結束時記一個數字的牌：prefix 是紀錄代號開頭，max 是數字的上限（撿紅點記分數、德州撲克記剩下的遊戲籌碼） */
+/** 結束時記一個數字的牌：prefix 是紀錄代號開頭，max 是數字的上限（撿紅點記分數、德州撲克記剩下的遊戲籌碼、抓鬼牌記第幾名，中途離開是 0） */
 const SCORE_GAMES = {
   reddots: { prefix: GW_RD_PREFIX, max: 240 },
   holdem: { prefix: GW_TH_PREFIX, max: 39996 },
+  oldmaid: { prefix: GW_OM_PREFIX, max: 4 },
 };
 
-/** 產生一局的建設紀錄（和大老二一樣是 kind 'place'） */
-export function scoreResultRecord({ game, id, at, day, round, diff, won, bet, score = 0, rules }) {
+/** 產生一局的建設紀錄（和大老二一樣是 kind 'place'）；back 是不輸不贏、退回下注 */
+export function scoreResultRecord({ game, id, at, day, round, diff, won, back = false, bet, score = 0, rules }) {
   const r = rules || gameWorldRules({});
   const G = SCORE_GAMES[game];
   const c8 = compactDay(day);
   if (!G || !/^[\w-]{1,40}$/.test(String(id || '')) || c8.length !== 8) return null;
-  const p = bigTwoPayout(bet, diff, r);
+  const p = bigTwoPayout(bet, diff, r, game);
   const pts = Math.max(0, Math.min(G.max, Math.floor(Number(score)) || 0));
-  const key = `${G.prefix}${c8}-${Math.max(1, Math.floor(Number(round)) || 1)}-${p.diff}-${won ? 'win' : 'lose'}-b${p.bet}-s${pts}`;
-  return { id, at, kind: 'place', key, coins: won ? p.netGain : p.bet, gems: {} };
+  const key = `${G.prefix}${c8}-${Math.max(1, Math.floor(Number(round)) || 1)}-${p.diff}-${won ? 'win' : back ? 'back' : 'lose'}-b${p.bet}-s${pts}`;
+  return { id, at, kind: 'place', key, coins: won ? p.netGain : back ? 0 : p.bet, gems: {} };
 }
 export const redDotsResultRecord = (opt) => scoreResultRecord({ ...opt, game: 'reddots' });
 
 /** 從紀錄代號看是哪一種牌；其他的當成大老二 */
 export const cardGameOfKey = (key) => CARD_GAMES.find((id) => String(key || '').startsWith(SCORE_GAMES[id].prefix)) || 'bigtwo';
 
-const SCORE_RE = /^(\d{8})-(\d+)-(easy|medium|hard)-(win|lose)-b(\d+)-s(\d+)$/;
+const SCORE_RE = /^(\d{8})-(\d+)-(easy|medium|hard)-(win|back|lose)-b(\d+)-s(\d+)$/;
 
 /** 解析一筆「記一個數字」的紀錄；不是就回傳 null */
 export function parseScoreRecord(b, rules) {
@@ -287,14 +294,16 @@ export function parseScoreRecord(b, rules) {
   const game = CARD_GAMES.find((id) => b.key.startsWith(SCORE_GAMES[id].prefix));
   const m = game ? SCORE_RE.exec(b.key.slice(SCORE_GAMES[game].prefix.length)) : null;
   if (!m) return null;
-  const d = (rules || gameWorldRules({})).bigTwo.difficulties[m[3]];
+  const r = rules || gameWorldRules({});
+  const d = r.bigTwo.difficulties[m[3]];
   const bet = Math.max(1, Number(m[5]) || 0);
   const won = m[4] === 'win';
-  const netGain = won ? (Math.floor(Number(b.coins)) || Math.round(bet * (d.mult - 1))) : 0;
+  const back = m[4] === 'back';
+  const netGain = won ? (Math.floor(Number(b.coins)) || Math.round(bet * (r.cards[game].mult[m[3]] - 1))) : 0;
   return {
     id: b.id, at: Number(b.at) || 0, day: formatDay(m[1]), round: Number(m[2]) || 1, game,
-    diff: m[3], diffLabel: d.label, diffIcon: d.icon, won, bet, payout: won ? bet + netGain : 0, netGain,
-    score: Number(m[6]) || 0, delta: won ? netGain : -bet, key: b.key,
+    diff: m[3], diffLabel: d.label, diffIcon: d.icon, won, back, bet, payout: won ? bet + netGain : back ? bet : 0, netGain,
+    score: Number(m[6]) || 0, delta: won ? netGain : back ? 0 : -bet, key: b.key,
   };
 }
 
@@ -312,7 +321,8 @@ export function gameWorldRecords(builds, rules) {
   list.sort((a, b) => b.at - a.at || b.round - a.round);
   const total = list.length;
   const wins = list.filter((x) => x.won).length;
-  const losses = total - wins;
+  const backs = list.filter((x) => x.back).length; // 抓鬼牌第 2、3 名：退回下注，不算輸
+  const losses = total - wins - backs;
   const netCoins = list.reduce((s, x) => s + x.delta, 0);
   return {
     records: list,
@@ -320,6 +330,7 @@ export function gameWorldRecords(builds, rules) {
       total,
       wins,
       losses,
+      backs,
       winRate: total ? Math.round((wins / total) * 100) : 0,
       netCoins,
     },
@@ -400,7 +411,7 @@ export function gameWorldWalletAdjust(builds, rules) {
   const spends = [];
   for (const b of effectiveBuilds(builds)) {
     const rec = parseCardRecord(b, r);
-    if (!rec) continue;
+    if (!rec || rec.back) continue;
     if (rec.won) {
       bonuses.push({
         id: rec.id,

@@ -1,4 +1,4 @@
-/* games/poker/poker.css — Poker Room 選單、撿紅點和德州撲克的牌桌（其他樣子和大老二共用 games/big-two/bigtwo.css） */
+/* games/poker/poker.css — Poker Room 選單、撿紅點、德州撲克和抓鬼牌的牌桌（其他樣子和大老二共用 games/big-two/bigtwo.css） */
 .pk-note { margin: 0 0 12px; font-size: 16px; line-height: 1.6; }
 .pk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 14px; }
 .pk-game {
@@ -239,4 +239,74 @@ body.test-mode .b2-shell { padding-bottom: 66px; }
   .th-acts { display: grid; grid-template-columns: 0.75fr 1fr 1.2fr; gap: 5px; }
   .th-ctrl .btn { min-width: 0; min-height: 42px; padding: 4px; font-size: 14px; }
   .th-acts .btn:only-child { grid-column: 1 / -1; }
+}
+
+/* 抓鬼牌（v5.68.0）：版面和德州撲克共用 th- 的樣子 */
+.om-mini { justify-content: center; max-width: 100%; }
+.om-mini .th-back { width: 22px; height: 32px; margin-left: -13px; flex: 0 0 auto; }
+.om-mini .th-back:first-child { margin-left: 0; }
+.om-star { font-size: 28px; line-height: 1; }
+.om-center { min-height: 190px; justify-content: center; }
+.om-fan { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 8px; padding-top: 16px; min-height: 104px; }
+.om-back { display: block; width: 54px; height: 78px; padding: 0; margin: 0; flex: 0 0 auto; transition: transform 0.14s ease; }
+.om-back.up { transform: translateY(-14px); box-shadow: 0 0 0 3px #ffd166, 3px 3px 0 rgba(255, 255, 255, 0.55); }
+.om-back.pick { cursor: pointer; }
+.om-back.pick:hover, .om-back.pick:focus-visible { border-color: #ffd166; box-shadow: 0 0 0 4px #ffd166; }
+.om-point { font-size: 46px; line-height: 1; align-self: center; }
+.om-cards { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 104px; }
+.om-ghost { background: #efe7ff; border-color: #b79ce8; color: #5b3f9a; flex-direction: column; }
+.om-ghost b { font-size: 16px; }
+.om-ghost i { font-size: 30px; }
+.om-head { display: flex; align-items: center; gap: 6px 14px; }
+.om-head > b { font-size: 18px; color: var(--deep, #d94f7c); white-space: nowrap; }
+.om-tip { font-size: 16px; line-height: 1.45; }
+.om-hand { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 14px 7px; min-height: 104px; padding-top: 14px; }
+button.th-card { cursor: pointer; font-family: "Noto Sans TC", sans-serif; }
+.om-hand .th-card.sel { transform: translateY(-12px); }
+
+@media (max-width: 680px) {
+  .om-center { min-height: 214px; }
+  .om-fan { gap: 14px 6px; }
+  .om-back { width: 44px; height: 64px; }
+  .om-mini .th-back { width: 18px; height: 27px; margin-left: -12px; }
+  .om-head { flex-direction: column; align-items: flex-start; }
+  .om-head > b { font-size: 16px; }
+  .om-tip { font-size: 15px; min-height: 44px; }
+  .om-hand { gap: 13px 5px; }
+  .om-hand .th-card { width: 45px; height: 62px; }
+  .om-hand .th-card b, .om-hand .th-card i { font-size: 20px; }
+  .om-hand .om-ghost b { font-size: 13px; }
+  .om-dock .th-ctrl { flex-direction: row; gap: 6px; }
+  .om-dock .th-tools { flex: 1 1 0; gap: 6px; }
+  .om-dock .th-tools .btn { padding: 6px 4px; font-size: 15px; }
+  .om-dock .th-acts { flex: 0 0 34%; }
+}
+@media (max-width: 680px) and (max-height: 720px) {
+  .om-center { min-height: 176px; }
+  .om-fan { gap: 12px 5px; padding-top: 12px; }
+  .om-back { width: 38px; height: 54px; }
+  .om-back.up { transform: translateY(-10px); }
+  .om-cards { min-height: 78px; }
+  .om-hand { gap: 10px 5px; }
+  .om-hand .th-card { width: 42px; height: 54px; }
+  .om-hand { padding-top: 12px; min-height: 76px; }
+}
+@media (max-height: 480px) and (min-width: 560px) {
+  .om-mini { height: 26px; }
+  .om-star { font-size: 20px; }
+  .om-mini .th-back { width: 16px; height: 23px; margin-left: -10px; }
+  .om-center { min-height: 0; flex: 1 1 auto; }
+  .om-fan { min-height: 0; padding-top: 10px; gap: 10px 5px; }
+  .om-back { width: 42px; height: 56px; }
+  .om-back.up { transform: translateY(-9px); }
+  .om-cards { min-height: 64px; }
+  .om-cards .th-card { width: 42px; height: 56px; }
+  .om-head { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .om-head > b { font-size: 15px; }
+  .om-tip { font-size: 14px; line-height: 1.35; min-height: 38px; }
+  .om-hand { gap: 9px 4px; padding-top: 9px; min-height: 0; flex: 1 1 auto; align-content: center; }
+  .om-hand .th-card { width: 42px; height: 44px; border-radius: 9px; }
+  .om-hand .th-card b, .om-hand .th-card i { font-size: 17px; }
+  .om-hand .om-ghost b { display: none; }
+  .om-hand .th-card.sel { transform: translateY(-8px); }
 }
