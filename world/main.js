@@ -108,7 +108,7 @@ import { createParentPin, createPendingStore } from '../engine/chinese.js';
 import { ensureZhuyinFont } from './zhuyin.js';
 import {
   gameWorldRules, entryStateOf, canAffordCost, unlockRecord, dailyEntryRecord,
-  bigTwoResultRecord, bigTwoWeekStatus, weekGoods, openStateOf, gameWorldRecords, gameWorldWalletAdjust, isGameWorldUnlocked,
+  bigTwoResultRecord, redDotsResultRecord, cardGameOpen, bigTwoWeekStatus, weekGoods, openStateOf, gameWorldRecords, gameWorldWalletAdjust, isGameWorldUnlocked,
 } from '../engine/gameworld.js';
 import { makeMagicPortal, buildGameWorldPark } from './gameworld-3d.js';
 import { createGuardianView } from './guardians.js'; // 十二生肖守護神（2026-12-28）
@@ -116,6 +116,9 @@ import { createSkyBirds } from './sky-birds.js';
 import { createSanta } from './santa.js';
 import { santaRules, santaWho, santaLevels, santaExtra, giftsLeft, openGift, giftRecord as santaRecord, santaBonuses, giftSpot } from '../engine/santa.js';
 import { createBigTwoUI, buildRecordsNodes, buildWeekNode } from '../games/big-two/bigtwo-ui.js';
+import { createCardGameUI } from '../games/poker/kit.js';
+import { createPokerRoom } from '../games/poker/room-ui.js';
+import { createRedDotsTable } from '../games/poker/reddots-ui.js';
 import { createBoardBook } from '../engine/board.js';
 import { createBoardUI } from './board-ui.js';
 import { createSecretTrigger, createMemoryStorage, createMemoryBookStorage, buildTestModeBuilds, applyTestWallet, applyTestMaterials } from '../engine/test-mode.js';
@@ -2570,7 +2573,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     gwLook = t;
     const sign = gwDay() + '|' + testMode;
     if (!inGameWorld) { if (gwPortal && sign !== gwSign) drawPortal(); return; }
-    if (gwOpen().open || paused || bigTwoUI.isOpen || playMode?.active() || hud.isOpen() || calendar.isOpen() || hudRoot.querySelector('.intro-back')) return;
+    if (gwOpen().open || paused || pokerRoom.isOpen || playMode?.active() || hud.isOpen() || calendar.isOpen() || hudRoot.querySelector('.intro-back')) return;
     exitGameWorld();
     hud.flash(GW().weekend?.leave || '', 6000);
   }
@@ -2593,7 +2596,11 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     portalGroup.add(gwPortal.group);
   }
 
-  /** 若上次玩大老二中途關閉／重整網頁，自動結算為認輸（防逃跑洗牌） */
+  /** 一局撲克牌的紀錄（大老二記剩幾張、撿紅點記分數） */
+  function cardRecord(game, opt) { return (game === 'reddots' ? redDotsResultRecord : bigTwoResultRecord)(opt); }
+  function cardNameOf(game) { return GW().cards?.names?.[game || 'bigtwo'] || ''; }
+
+  /** 若上次玩撲克牌中途關閉／重整網頁，自動結算為認輸（防逃跑洗牌） */
   function settleAbandonedMatch(k) {
     if (!k) return;
     const raw = store.get('gw.active.' + k);
@@ -2602,7 +2609,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     try {
       const m = JSON.parse(raw);
       if (!m || !m.day || !m.bet) return;
-      const rec = bigTwoResultRecord({
+      const rec = cardRecord(m.game, {
         id: newEntryId(m.at || Date.now()),
         at: m.at || Date.now(),
         day: m.day,
@@ -2614,7 +2621,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         rules: gwConf,
       });
       if (rec && builds.add(k, rec)) {
-        try { hooks.onBuild?.(k, { ...rec, name: '大老二中途離開' }); } catch (err) { console.error(err); }
+        try { hooks.onBuild?.(k, { ...rec, name: cardNameOf(m.game) + '中途離開' }); } catch (err) { console.error(err); }
       }
     } catch { /* 略過損壞資料 */ }
   }
@@ -2626,7 +2633,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     calendar.dialog([node], GW().recordsTitle || '🏆 遊戲世界成績紀錄', { closeLabel: GW().close || '關閉' });
   }
 
-  const bigTwoUI = createBigTwoUI(gameRoot, {
+  // Poker Room：每一種牌共用的設定（2026-12-28 加選單和撿紅點）
+  const cardOpts = {
     rules: gwConf,
     text,
     timeZone: calTz,
@@ -2640,17 +2648,17 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         recordsData: gameWorldRecords(list, gwConf),
       };
     },
-    onMatchStart({ bet, diff, round }) {
+    onMatchStart({ game, bet, diff, round }) {
       if (!kid) return;
       const day = todayKey() || new Date().toISOString().slice(0, 10);
-      store.set('gw.active.' + kid, JSON.stringify({ day, bet, diff, round, at: Date.now() }));
+      store.set('gw.active.' + kid, JSON.stringify({ game, day, bet, diff, round, at: Date.now() }));
     },
-    onMatchEnd({ bet, diff, round, won, remaining }) {
+    onMatchEnd({ game, bet, diff, round, won, remaining, score }) {
       if (!kid) return { coins: 0, today: gwWeek() };
       let day = gwDay();
       try { day = JSON.parse(store.get('gw.active.' + kid) || '{}').day || day; } catch { /* 用今天 */ } // 半夜 12 點還在打：算開始那一天的
       store.set('gw.active.' + kid, '');
-      const rec = bigTwoResultRecord({
+      const rec = cardRecord(game, {
         id: newEntryId(),
         at: Date.now(),
         day,
@@ -2659,17 +2667,34 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         won,
         bet,
         remaining,
+        score,
         rules: gwConf,
       });
       if (rec && builds.add(kid, rec)) {
         const dLabel = gwConf.bigTwo.difficulties[diff]?.label || diff;
-        try { hooks.onBuild?.(kid, { ...rec, name: `大老二（${dLabel}・${won ? '勝' : '負'}）` }); } catch (err) { console.error(err); }
+        try { hooks.onBuild?.(kid, { ...rec, name: `${cardNameOf(game)}（${dLabel}・${won ? '勝' : '負'}）` }); } catch (err) { console.error(err); }
       }
       showWallet();
       return { coins: walletOf(kid).coins, today: gwWeek() };
     },
     onOpenChange(open) { paused = open; },
+    onMenu() { pokerRoom.open(); },
     onClose() {},
+  };
+  const cardOpen = (id) => testMode || cardGameOpen(id, gwDay(), gwConf);
+  const redDotsUI = createCardGameUI(gameRoot, {
+    ...cardOpts,
+    id: 'reddots',
+    makeTable: createRedDotsTable,
+    getState: () => ({ ...cardOpts.getState(), open: cardOpen('reddots') }),
+  });
+  const pokerRoom = createPokerRoom(gameRoot, {
+    text,
+    games: { bigtwo: createBigTwoUI(gameRoot, cardOpts), reddots: redDotsUI },
+    isOpenGame: cardOpen,
+    fromOf: (id) => gwConf.cards[id]?.from || '',
+    getState: cardOpts.getState,
+    onOpenChange: cardOpts.onOpenChange,
   });
 
   let guardians = null; // 十二生肖守護神：第一次進遊戲世界才做
@@ -2726,7 +2751,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function exitGameWorld() {
     if (!inGameWorld) return;
     playMode?.abort();
-    if (bigTwoUI.isOpen) bigTwoUI.close();
+    if (pokerRoom.isOpen) pokerRoom.close();
     inGameWorld = false;
     pendingHarvest = null;
     hud.close();
@@ -5051,7 +5076,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (quiz?.open) quiz.close();
     if (cardsUI?.isOpen) cardsUI.close();
     if (raceUI?.isOpen) raceUI.close();
-    if (bigTwoUI?.isOpen) bigTwoUI.close();
+    if (pokerRoom?.isOpen) pokerRoom.close();
     if (craft?.active()) craft.cancel();
     playMode?.abort();
     if (boardUI?.isOpen()) boardUI.close();
@@ -5175,7 +5200,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     walker.stop();
     if (door.kind === 'bridge') openBridge(door.key);
     else if (door.kind === 'gw-portal' || door.kind === 'road') openGameWorldPortal();
-    else if (door.kind === 'gw-bigtwo') { playMode?.abort(); bigTwoUI.open(); }
+    else if (door.kind === 'gw-bigtwo') { playMode?.abort(); pokerRoom.open(); }
     else if (door.kind === 'gw-carousel' || door.kind === 'gw-ferris') { if (playMode.start(door)) { door = null; hud.setEnter(null); } }
     else if (door.kind === 'gw-records') openGameWorldRecords();
     else if (door.kind === 'gw-soon') hud.flash(GW().soonFlash || '🎁 神秘新遊戲籌備中，敬請期待喔！', 3200);
@@ -5272,7 +5297,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const w = hitAt(e);
     if (w && w.gwAction) {
       if (w.gwAction === 'gw-portal') { openGameWorldPortal(); return; }
-      if (w.gwAction === 'gw-bigtwo') { playMode?.abort(); bigTwoUI.open(); return; }
+      if (w.gwAction === 'gw-bigtwo') { playMode?.abort(); pokerRoom.open(); return; }
       if (w.gwAction === 'gw-carousel' || w.gwAction === 'gw-ferris') { startParkRideByKind(w.gwAction); return; }
       if (w.gwAction === 'gw-records') { openGameWorldRecords(); return; }
       if (w.gwAction === 'gw-soon') { hud.flash(GW().soonFlash || '🎁 神秘新遊戲籌備中，敬請期待喔！', 3200); return; }
@@ -5329,7 +5354,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (!w) return;
     if (w.gwAction) {
       if (w.gwAction === 'gw-portal') { openGameWorldPortal(); return; }
-      if (w.gwAction === 'gw-bigtwo') { bigTwoUI.open(); return; }
+      if (w.gwAction === 'gw-bigtwo') { pokerRoom.open(); return; }
       if (w.gwAction === 'gw-carousel' || w.gwAction === 'gw-ferris') { setMode('walk'); startParkRideByKind(w.gwAction); return; }
       if (w.gwAction === 'gw-records') { openGameWorldRecords(); return; }
       if (w.gwAction === 'gw-soon') { hud.flash(GW().soonFlash || '🎁 神秘新遊戲籌備中，敬請期待喔！', 3200); return; }
@@ -5785,7 +5810,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     wallet: (k = kid) => walletOf(k),
     refresh() {
       if (testMode) return;
-      if (quizRoot.hidden === false || cardsUI?.isOpen || raceUI?.isOpen || bigTwoUI?.isOpen || salonUI?.isOpen) return; // 作答、看卡、玩牌、換造型中不動
+      if (quizRoot.hidden === false || cardsUI?.isOpen || raceUI?.isOpen || pokerRoom?.isOpen || salonUI?.isOpen) return; // 作答、看卡、玩牌、換造型中不動
       if (lastBuilding) openBuilding(lastBuilding.code, lastBuilding.kind, lastBuilding.visit);
     },
   };
@@ -5890,7 +5915,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function updateReady() {
     const f = document.activeElement;
     if (testMode || growing || harvesting || loginOpen || (f && /^(INPUT|TEXTAREA)$/.test(f.tagName) && f.value)) return false;
-    if (paused || hud.isOpen() || calendar.isOpen() || boardUI?.isOpen() || salonUI?.isOpen || bigTwoUI?.isOpen) return false;
+    if (paused || hud.isOpen() || calendar.isOpen() || boardUI?.isOpen() || salonUI?.isOpen || pokerRoom?.isOpen) return false;
     if (santa?.greeting() || santa?.busy()) return false; // 聖誕老人正在打招呼、發禮物
     return !started || eyeAllowed();
   }
@@ -6065,7 +6090,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
 
   return {
-    ...api, openIsland, openBuilding, backToAll, setMode, resetView, mode: () => mode, quiz, cards: cardsUI, race: raceUI, bigTwo: bigTwoUI, boardUI, openBoard, openGameWorldPortal, enterGameWorld, exitGameWorld, openGameWorldRecords, enterTestMode, exitTestMode, testMode: () => testMode, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
+    ...api, openIsland, openBuilding, backToAll, setMode, resetView, mode: () => mode, quiz, cards: cardsUI, race: raceUI, pokerRoom, boardUI, openBoard, openGameWorldPortal, enterGameWorld, exitGameWorld, openGameWorldRecords, enterTestMode, exitTestMode, testMode: () => testMode, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
     /** 檢查用（自動測試讀小公主在哪、走得到哪些島）；網站本身不用 */
     debug: { guardians: () => guardians, weather, startCabin, enterRoom, roomMode, eye: () => ({ want: eyeWant, now: eyeNow }), toggleEye, monsters: () => monView.debug(), arrows: () => monArrowView?.debug() || [], ride: () => ({ on: riding(), active: rideActive, boost: walker.boost, y: princessModel.group.position.y, board: skateView.group.visible }), rideOn, rideOff, battle: () => (lastMonLv ? lastMonLv.questions.map((q) => (q.type === '選擇' ? { pick: q.options.findIndex((o) => o.correct) } : { ans: (q.answers || [])[0] ?? '' , tiles: Array.isArray(q.tiles) })) : null), monsterList, startMonster, refreshMonsters: () => { monRefreshAt = 0; }, focusNow, news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory, openLoginInfo, progressNow,
       footprints: () => footprints.count(), wheelTracks: () => wheelTracks?.count() || 0, walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,

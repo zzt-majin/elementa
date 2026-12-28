@@ -11,7 +11,7 @@
 | `engine/` | 純計算規則與 6 科出題模組（不含 DOM、不含題目與個資） |
 | `world/` | `three.js` 3D 場景、HUD、測驗／學習屋／造型室／留言板介面 |
 | `avatar/` | 平滑立體小公主、臉部與服裝（12 類×20 款）、寵物、海邊女神、OBB 走路碰撞 |
-| `games/` | `quiz-race`（60 秒搶答賽）、`big-two`（台灣四人標準大老二） |
+| `games/` | `quiz-race`（60 秒搶答賽）、`big-two`（台灣四人標準大老二）、`poker`（Poker Room 選單、撲克牌共用外框、撿紅點） |
 | `content/` | `levels/`（98 關 `.md`）、`words/`（15 份教材檔）、`calendar/`、`updates.md` |
 | `assets/` | 原創自繪 SVG 圖卡與模擬地圖（皆附 `LICENSE.md`） |
 | `config/` | 所有數值、文案、主題、科目、造型與後台設定 JSON |

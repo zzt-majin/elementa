@@ -81,11 +81,11 @@ export function buildRecordsNodes({ recordsData, text = {}, timeZone = 'Asia/Tai
       const left = el('div', 'b2-rec-main');
       const head = el('div', 'b2-rec-head');
       head.append(
-        el('span', 'b2-rec-game', `🃏 大老二・${r.diffIcon} ${r.diffLabel}`),
+        el('span', 'b2-rec-game', `🃏 ${T.cards?.names?.[r.game] || '大老二'}・${r.diffIcon} ${r.diffLabel}`),
         el('span', 'b2-rec-badge ' + (r.won ? 'win' : 'lose'), r.won ? '🏆 勝' : '💪 負'),
       );
       const sub = el('div', 'b2-rec-sub');
-      const scoreTxt = r.won ? '率先清空手牌！' : `剩餘 ${r.remaining} 張`;
+      const scoreTxt = r.score !== undefined ? fill(T.cards?.[r.game]?.recScore, { n: r.score }) : r.won ? '率先清空手牌！' : `剩餘 ${r.remaining} 張`;
       sub.textContent = `${formatRecordTime(r.at, timeZone)} ・ 第 ${r.round} 局 ・ ${scoreTxt}`;
       left.append(head, sub);
 
@@ -142,11 +142,12 @@ export function buildWeekNode(st, text = {}) {
  * getState()：回傳 { coins, today: bigTwoWeekStatus()（這個週末）, recordsData }
  * onMatchStart({ bet, diff, round })：開始發牌時呼叫（記下進行中狀態防重整逃跑）
  * onMatchEnd({ bet, diff, round, won, remaining })：對戰結束（或中途認輸）時呼叫並回傳最新 coins 與 today
+ * onMenu()：回到 Poker Room 選單換一種牌（可選，2026-12-28）
  * onClose()：回到 3D 遊樂園
  * onOpenChange(open)：通知主場景暫停／恢復
  * sfx：world/sfx.js 的 toolSfx（可選）
  */
-export function createBigTwoUI(root, { rules, text = {}, timeZone = 'Asia/Taipei', getState, onMatchStart, onMatchEnd, onClose, onOpenChange, sfx = null }) {
+export function createBigTwoUI(root, { rules, text = {}, timeZone = 'Asia/Taipei', getState, onMatchStart, onMatchEnd, onMenu, onClose, onOpenChange, sfx = null }) {
   const cfg = rules.bigTwo;
   const T = text.gameWorld || {};
   const W = T.weekend || {};
@@ -199,6 +200,15 @@ export function createBigTwoUI(root, { rules, text = {}, timeZone = 'Asia/Taipei
   function closeToPark() {
     setOpen(false);
     onClose?.();
+  }
+
+  /** 「換一種牌」：回 Poker Room 選單 */
+  function menuButton() {
+    if (!onMenu) return [];
+    const b = el('button', 'btn ghost', T.cards?.menuBack);
+    b.type = 'button';
+    b.addEventListener('click', () => { setOpen(false); onMenu(); });
+    return [b];
   }
 
   function startMatch() {
@@ -482,7 +492,7 @@ export function createBigTwoUI(root, { rules, text = {}, timeZone = 'Asia/Taipei
     const backBtn = el('button', 'btn ghost', '返回遊樂園');
     backBtn.type = 'button';
     backBtn.addEventListener('click', closeToPark);
-    acts.append(go, rulesBtn, recBtn, backBtn);
+    acts.append(go, rulesBtn, recBtn, ...menuButton(), backBtn);
     wrap.append(acts);
     return wrap;
   }
@@ -651,7 +661,7 @@ export function createBigTwoUI(root, { rules, text = {}, timeZone = 'Asia/Taipei
     const backBtn = el('button', 'btn ghost', '返回遊樂園');
     backBtn.type = 'button';
     backBtn.addEventListener('click', closeToPark);
-    acts.append(again, recBtn, backBtn);
+    acts.append(again, recBtn, ...menuButton(), backBtn);
     card.append(acts);
     return card;
   }

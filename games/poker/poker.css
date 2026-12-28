@@ -1,0 +1,115 @@
+/* games/poker/poker.css — Poker Room 選單和撿紅點的牌桌（其他樣子和大老二共用 games/big-two/bigtwo.css） */
+.pk-note { margin: 0 0 12px; font-size: 16px; line-height: 1.6; }
+.pk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 14px; }
+.pk-game {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 16px 14px; border-radius: 20px; background: #fff; border: 2px solid var(--soft, #ffd3e0);
+}
+.pk-game h2 { margin: 0; font: 700 24px/1.2 "LXGW WenKai TC", serif; color: var(--deep, #d94f7c); }
+.pk-game p { margin: 0; font-size: 15px; line-height: 1.55; }
+.pk-game .btn { margin-top: auto; min-width: 150px; min-height: 46px; }
+.pk-game.locked .pk-fan { opacity: 0.45; }
+.pk-game .pk-lock { font-weight: 700; padding: 6px 14px; border-radius: 999px; background: #fff3d6; color: #8a5a00; }
+.pk-fan { display: flex; height: 74px; align-items: flex-end; }
+.pk-fan span {
+  width: 46px; height: 64px; margin: 0; border-radius: 8px; background: #fff; border: 2px solid #e3d6dc;
+  display: grid; place-items: center; font: 700 17px "Noto Sans TC", sans-serif; color: #2b2430; box-shadow: 0 3px 8px rgba(40, 25, 35, 0.16);
+}
+.pk-fan span.red { color: #d62839; }
+.pk-fan span:first-child { transform: rotate(-9deg); }
+.pk-fan span:last-child { transform: rotate(9deg); }
+
+.rd-card { justify-content: flex-start; }
+.rd-pts {
+  position: absolute; right: 3px; bottom: 3px; padding: 1px 5px; border-radius: 8px;
+  background: #ffe9b0; color: #7a4a00; font-size: 13px; font-weight: 700; line-height: 1.35; white-space: nowrap;
+}
+.rd-card .b2-c-corner b { font-size: 22px; }
+.rd-card .b2-c-corner i { font-size: 20px; }
+.rd-card.mini .b2-c-corner b { font-size: 19px; }
+.rd-card.mini .b2-c-corner i { font-size: 17px; }
+.rd-card.hot { cursor: pointer; border-color: #f5b31a; box-shadow: 0 0 0 4px #ffd166; transform: translateY(-5px); }
+.rd-card.fresh { border-color: #7cc4f2; box-shadow: 0 0 0 3px #a9dbf8; }
+.rd-table { min-height: 330px; }
+.rd-center { width: min(600px, 100%); padding-top: 46px; }
+.rd-event {
+  display: flex; align-items: center; justify-content: center; gap: 12px; width: min(430px, 100%); min-height: 92px; padding: 5px 14px;
+  border-radius: 18px; background: rgba(255, 255, 255, 0.94); color: var(--ink, #4a3343);
+}
+.rd-event-cards { display: flex; align-items: center; gap: 4px; }
+.rd-event-cards i { font-style: normal; font-weight: 700; }
+.rd-event-text { font-size: 16px; font-weight: 700; line-height: 1.4; }
+.rd-event-text.good { color: #187a4a; }
+.rd-mid { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.rd-board { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; min-height: 86px; align-items: center; }
+.rd-pile { display: flex; flex-direction: column; align-items: center; gap: 4px; color: #fff; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.rd-back {
+  width: 50px; height: 70px; border-radius: 9px; border: 3px solid #fff;
+  background: repeating-linear-gradient(45deg, #d96a93 0 6px, #e78aad 6px 12px); box-shadow: 3px 3px 0 rgba(255, 255, 255, 0.55);
+}
+.rd-me { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rd-me > b { font-size: 18px; color: var(--deep, #d94f7c); white-space: nowrap; }
+.rd-me .b2-tip { display: grid; place-items: center; flex: 1 1 200px; min-height: 40px; font-size: 15px; border-radius: 14px; }
+.rd-hand { min-height: 116px; }
+.rd-hand .b2-card { margin-left: 8px; }
+.rd-hand .b2-card:first-child { margin-left: 0; }
+.rd-result { list-style: none; margin: 12px auto; padding: 0; width: min(420px, 100%); display: grid; gap: 6px; }
+.rd-result li { display: grid; grid-template-columns: 74px 1fr auto; align-items: center; text-align: left; padding: 8px 16px; border-radius: 14px; background: #fff; border: 2px solid var(--soft, #ffd3e0); font-size: 17px; }
+.rd-result li.me { background: #fff5d6; border-color: #f5b31a; }
+
+@media (max-width: 680px) {
+  .rd-table { padding: 62px 8px 12px; min-height: 300px; }
+  .rd-table .b2-opp { flex-direction: column; gap: 0; padding: 4px 6px; text-align: center; width: 31%; }
+  .rd-table .b2-opp.top { left: 50%; }
+  .rd-table .b2-opp-av { display: none; }
+  .rd-table .b2-opp-name { font-size: 14px; }
+  .rd-table .b2-opp-cards { font-size: 13px; }
+  .rd-center { padding-top: 0; }
+  .rd-me .b2-tip { min-height: 62px; }
+  .rd-event { gap: 8px; padding: 5px 8px; }
+  .rd-event-text { font-size: 15px; text-align: left; }
+  .rd-mid { gap: 10px; }
+  .rd-board { gap: 6px; }
+  .rd-card.mini { width: 46px; height: 66px; }
+  .rd-back { width: 40px; height: 56px; }
+  .rd-hand { padding: 18px 0 4px; min-height: 98px; }
+  .rd-hand .b2-card { margin-left: 5px; width: 50px; }
+}
+/* 手機橫拿：左邊牌桌、右邊手牌 */
+@media (max-height: 480px) and (min-width: 560px) {
+  .b2-shell:has(.rd-table) { padding: 6px; }
+  .b2-stage:has(.rd-table) { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 306px; gap: 6px; height: 100%; }
+  .b2-stage:has(.rd-table) .b2-topbar { grid-column: 1 / -1; flex-wrap: nowrap; }
+  .rd-table { min-height: 0; border-radius: 22px; border-width: 5px; padding: 46px 6px 6px; }
+  .rd-table .b2-opp { top: 4px; padding: 2px 6px; width: 32%; flex-direction: column; gap: 0; transform: none; text-align: center; }
+  .rd-table .b2-opp.left { left: 4px; }
+  .rd-table .b2-opp.right { right: 4px; }
+  .rd-table .b2-opp.top { left: 34%; }
+  .rd-table .b2-opp-av { display: none; }
+  .rd-table .b2-opp-name, .rd-table .b2-opp-cards { font-size: 13px; line-height: 1.35; }
+  .rd-center { padding-top: 0; gap: 5px; }
+  .rd-event { min-height: 60px; padding: 2px 8px; gap: 8px; }
+  .rd-event-text { font-size: 14px; }
+  .rd-card .b2-c-corner { flex-direction: row; align-items: center; gap: 1px; }
+  .rd-card.mini { width: 38px; height: 54px; padding: 2px 3px; }
+  .rd-card.mini .b2-c-corner b { font-size: 16px; }
+  .rd-card.mini .b2-c-corner i { font-size: 14px; }
+  .rd-card.mini .rd-pts { font-size: 12px; padding: 0 3px; right: 1px; bottom: 1px; }
+  .rd-mid { gap: 8px; }
+  .rd-board { min-height: 56px; gap: 5px; }
+  .rd-pile { font-size: 12px; }
+  .rd-back { width: 30px; height: 42px; }
+  .b2-stage:has(.rd-table) .b2-dock { padding: 6px 8px; gap: 4px; justify-content: space-between; border-radius: 16px; }
+  .rd-me { gap: 4px; }
+  .rd-me > b { font-size: 16px; }
+  .rd-me .b2-tip { flex-basis: 100%; min-height: 48px; font-size: 14px; padding: 3px 8px; }
+  .rd-hand { min-height: 0; padding: 16px 0 2px; }
+  .rd-hand .b2-card { width: 44px; height: 66px; margin-left: 4px; padding: 3px 4px; }
+  .rd-hand .b2-c-corner b, .rd-hand .b2-c-corner i { font-size: 17px; }
+  .rd-hand .b2-card.sel { transform: translateY(-12px); }
+  .b2-stage:has(.rd-table) .b2-ctrl { flex-wrap: nowrap; gap: 5px; }
+  .b2-stage:has(.rd-table) .b2-ctrl .btn { min-width: 0; min-height: 42px; padding: 6px 9px; font-size: 14px; white-space: nowrap; }
+  .b2-stage:has(.rd-table) .b2-play-acts { flex-wrap: nowrap; gap: 5px; }
+}
+/* 測試模式：最下面有一條黑色的列，牌桌往上讓開 */
+body.test-mode .b2-shell { padding-bottom: 66px; }

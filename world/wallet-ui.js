@@ -63,6 +63,7 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
     const isl = (subjects.islands || []).find((x) => x.code === code);
     return isl ? (isl.name || isl.subject || code) : (code || '');
   };
+  const cardGameName = (id) => text.gameWorld?.cards?.names?.[id || 'bigtwo'] || '大老二'; // 哪一種撲克牌（2026-12-28）
   const levelName = (id) => {
     const list = typeof levels === 'function' ? levels() : levels;
     const lv = (Array.isArray(list) ? list : []).find((x) => x.meta?.id === id);
@@ -118,7 +119,8 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
     if (row.type === 'login') return fill(t.login || '每日登入第 {n} 天', { n: row.n });
     if (row.type === 'milestone') return fill(t.milestone || '累計登入 {days} 天成就', { days: row.days });
     if (row.type === 'gwWin') {
-      return fill(t.gwWin || '大老二獲勝（{diff}・下注 {bet} → 獎金 {payout}）', {
+      return fill(t.gwWin || '{game}獲勝（{diff}・下注 {bet} → 獎金 {payout}）', {
+        game: cardGameName(row.game),
         diff: row.diffLabel || '',
         bet: row.bet || 0,
         payout: row.payout || 0,
@@ -153,7 +155,8 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
       if (row.kind === 'road') return t.road || '蓋公路';
       if (row.kind === 'pet') return row.name ? fill(t.pet || '買寵物・{name}', { name: row.name }) : (t.petNoName || '買寵物');
       if (row.kind === 'gwLose') {
-        return fill(t.gwLose || '大老二挑戰失敗（{diff}・下注 {bet}）', {
+        return fill(t.gwLose || '{game}挑戰失敗（{diff}・下注 {bet}）', {
+          game: cardGameName(String(row.key || '').startsWith('gw-rd-') ? 'reddots' : 'bigtwo'),
           diff: row.name || '',
           bet: row.coins || 0,
         });

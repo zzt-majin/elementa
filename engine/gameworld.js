@@ -6,6 +6,7 @@
 //   - 首次解鎖：kind 'item'，key 'gw-unlock'，2026-12-27 起免費（以前是 coins 100，gems { math:5, english:5, chinese:5 }，已退還）
 //   - 每日門票：kind 'item'，key 'gw-day-YYYYMMDD'，coins 50，gems { math:5, english:5 }（同一天同小孩自動去重，每天只扣一次）
 //   - 大老二對戰紀錄：kind 'place'，key 'gw-b2-YYYYMMDD-<局次>-<難度>-<win|lose>-b<下注>-r<剩餘張數>'
+//   - 撿紅點（2026-12-28）：kind 'place'，key 'gw-rd-YYYYMMDD-<局次>-<難度>-<win|lose>-b<下注>-s<分數>'，局數和大老二合起來算
 //     （因為 kind 'place' 在 NOT_MONEY 裡，不會被舊花費誤算；由 gameWorldWalletAdjust 統一轉成歐巴幣收入 bonus 或輸掉 spend）
 import { guardianRules } from './guardians.js';
 import { effectiveBuilds } from './build.js';
@@ -16,6 +17,10 @@ import { masteryOf, rankIndex } from './mastery.js';
 export const GW_UNLOCK_KEY = 'gw-unlock';
 export const GW_DAY_PREFIX = 'gw-day-';
 export const GW_B2_PREFIX = 'gw-b2-';
+export const GW_RD_PREFIX = 'gw-rd-';
+
+/** 後來加的撲克牌代號（大老二是 'bigtwo'，另外寫） */
+export const CARD_GAMES = ['reddots'];
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
@@ -58,6 +63,17 @@ export function gameWorldRules(raw = {}) {
       desc: typeof src.desc === 'string' ? src.desc : defs[key].desc,
     };
   }
+  // 後來加的撲克牌（2026-12-28）：哪一天開放、每一種難度的說明；下注、賠率、局數、對手和大老二共用
+  const cards = {};
+  for (const id of CARD_GAMES) {
+    const src = isObj(r.cards?.[id]) ? r.cards[id] : {};
+    const pace = isObj(src.pace) ? src.pace : {};
+    cards[id] = {
+      from: DAY.test(src.from) ? src.from : '',
+      desc: { easy: String(src.desc?.easy || ''), medium: String(src.desc?.medium || ''), hard: String(src.desc?.hard || '') },
+      pace: { think: num(pace.think, 700, 0, 5000), show: num(pace.show, 1200, 0, 8000), flip: num(pace.flip, 800, 0, 5000), fast: num(pace.fast, 0.5, 0.1, 1) },
+    };
+  }
   const minBet = Math.round(num(b.minBet, 100, 10, 10000));
   const betStep = Math.round(num(b.betStep, 100, 10, 5000));
   const maxBet = Math.max(minBet, Math.round(num(b.maxBet, 500, minBet, 50000)));
@@ -84,6 +100,7 @@ export function gameWorldRules(raw = {}) {
       grassR: num(r.park?.grassR, 21.8, 10, 55),
       beachWalk: num(r.park?.beachWalk, 0.94, 0.8, 0.99),
     },
+    cards,
     bigTwo: {
       weekendMax: Math.round(num(b.weekendMax, 10, 0, 100)),
       perGood: Math.round(num(b.perGood, 1, 0, 20)),
@@ -230,12 +247,49 @@ export function parseBigTwoRecord(b, rules) {
   };
 }
 
+/** 這一種牌開放了沒：設定檔的 from 那一天起（大老二一直都開） */
+export function cardGameOpen(id, day, rules) {
+  const c = (rules || gameWorldRules({})).cards[id];
+  return !c || !c.from || day >= c.from;
+}
+
+/** 產生一局撿紅點的建設紀錄（和大老二一樣是 kind 'place'） */
+export function redDotsResultRecord({ id, at, day, round, diff, won, bet, score = 0, rules }) {
+  const r = rules || gameWorldRules({});
+  const c8 = compactDay(day);
+  if (!/^[\w-]{1,40}$/.test(String(id || '')) || c8.length !== 8) return null;
+  const p = bigTwoPayout(bet, diff, r);
+  const pts = Math.max(0, Math.min(240, Math.floor(Number(score)) || 0));
+  const key = `${GW_RD_PREFIX}${c8}-${Math.max(1, Math.floor(Number(round)) || 1)}-${p.diff}-${won ? 'win' : 'lose'}-b${p.bet}-s${pts}`;
+  return { id, at, kind: 'place', key, coins: won ? p.netGain : p.bet, gems: {} };
+}
+
+const RD_RE = /^gw-rd-(\d{8})-(\d+)-(easy|medium|hard)-(win|lose)-b(\d+)-s(\d+)$/;
+
+/** 解析一筆撿紅點紀錄；不是就回傳 null */
+export function parseRedDotsRecord(b, rules) {
+  const m = b && b.kind === 'place' && typeof b.key === 'string' ? RD_RE.exec(b.key) : null;
+  if (!m) return null;
+  const d = (rules || gameWorldRules({})).bigTwo.difficulties[m[3]];
+  const bet = Math.max(1, Number(m[5]) || 0);
+  const won = m[4] === 'win';
+  const netGain = won ? (Math.floor(Number(b.coins)) || Math.round(bet * (d.mult - 1))) : 0;
+  return {
+    id: b.id, at: Number(b.at) || 0, day: formatDay(m[1]), round: Number(m[2]) || 1, game: 'reddots',
+    diff: m[3], diffLabel: d.label, diffIcon: d.icon, won, bet, payout: won ? bet + netGain : 0, netGain,
+    score: Number(m[6]) || 0, delta: won ? netGain : -bet, key: b.key,
+  };
+}
+
+/** 解析任何一種撲克牌的紀錄 */
+export const parseCardRecord = (b, rules) => parseBigTwoRecord(b, rules) || parseRedDotsRecord(b, rules);
+
 /** 讀取這個小孩的所有遊戲世界對戰成績（最新在前）與統計摘要 */
 export function gameWorldRecords(builds, rules) {
   const r = rules || gameWorldRules({});
   const list = [];
   for (const b of effectiveBuilds(builds)) {
-    const rec = parseBigTwoRecord(b, r);
+    const rec = parseCardRecord(b, r);
     if (rec) list.push(rec);
   }
   list.sort((a, b) => b.at - a.at || b.round - a.round);
@@ -293,7 +347,7 @@ export function weekGoods(levels, { day, rules, timeZone = 'Asia/Taipei' }) {
 }
 
 /**
- * 這個週末的大老二：玩了幾局、還能玩幾局（跨裝置統計）。goods 是 weekGoods 的結果。
+ * 這個週末的撲克牌：玩了幾局、還能玩幾局（跨裝置統計，每一種牌合起來算，2026-12-28 家長決定）。goods 是 weekGoods 的結果。
  * 只算這一週裡開放日（星期六、日）玩的；nextRound 是今天的第幾局（紀錄代號用）
  */
 export function bigTwoWeekStatus(builds, { day, goods = 0, rules } = {}) {
@@ -328,7 +382,7 @@ export function gameWorldWalletAdjust(builds, rules) {
   const bonuses = unlockRefund(builds, r);
   const spends = [];
   for (const b of effectiveBuilds(builds)) {
-    const rec = parseBigTwoRecord(b, r);
+    const rec = parseCardRecord(b, r);
     if (!rec) continue;
     if (rec.won) {
       bonuses.push({
@@ -347,6 +401,7 @@ export function gameWorldWalletAdjust(builds, rules) {
         id: rec.id,
         at: rec.at,
         kind: 'gwLose',
+        game: rec.game,
         key: rec.key,
         name: rec.diffLabel,
         bet: rec.bet,
