@@ -1,0 +1,32 @@
+/* games/pinball/pinball.css — 守護神彈珠台（大廳、視窗、成績卡用 games/big-two/bigtwo.css，玩的時候共用 games/cloud-run/cloud-run.css） */
+.pb-stage { -webkit-touch-callout: none; }
+.pb-stage .cr-top { min-height: 78px; }
+body.pb-on .test-mode-bar { display: none; } /* 測試模式的底部列會蓋住擋板 */
+.pb-stage .cr-top .btn { flex: none; white-space: nowrap; }
+.pb-score { font-size: 24px; color: #7a2950; min-width: 7.2em; text-align: center; }
+.pb-twice { background: #ffe14d; color: #7a1f4a; }
+.pb-air { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.pb-pt { position: absolute; font-size: 20px; color: #fff; -webkit-text-stroke: 5px #6b2f8f; paint-order: stroke fill; opacity: 0; transform: translate(-50%, -50%); white-space: nowrap; }
+.pb-pt.big { font-size: 32px; color: #ffe45c; }
+.pb-pt.go { animation: pb-up 0.8s ease-out; }
+@keyframes pb-up { 0% { opacity: 1; transform: translate(-50%, -30%) scale(0.7); } 25% { opacity: 1; transform: translate(-50%, -90%) scale(1.1); } 100% { opacity: 0; transform: translate(-50%, -190%) scale(1); } }
+.pb-stage .cr-tip { top: auto; left: 10px; bottom: max(10px, env(safe-area-inset-bottom)); transform: none; width: auto; max-width: calc(100% - 182px); min-height: 74px; display: flex; align-items: center; padding: 8px 16px; border-radius: 20px; text-align: left; font-size: clamp(16px, 2.4vmin, 22px); line-height: 1.45; }
+.pb-stage .cr-tip[hidden] { display: none; }
+.pb-launch { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); width: 148px; height: 74px; padding: 0; border: 4px solid #fff; border-radius: 24px; background: #ff9cbb; color: #fff; overflow: hidden; visibility: hidden; touch-action: none; user-select: none; -webkit-user-select: none; box-shadow: 0 5px 0 #c23a66, 0 10px 22px rgba(80, 30, 80, 0.3); cursor: pointer; }
+.pb-launch.on { visibility: visible; }
+.pb-launch i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: #e02f5f; }
+.pb-launch span { position: relative; font: 700 24px/1.2 "Noto Sans TC", sans-serif; text-shadow: 0 2px 4px rgba(110, 20, 60, 0.75); }
+/* 橫的螢幕：分數放左邊、按鈕放右邊，中間整個給台子 */
+.pb-stage.wide .cr-top { position: absolute; inset: 0; pointer-events: none; }
+.pb-stage.wide .cr-top .btn { pointer-events: auto; }
+.pb-stage.wide .cr-pills { flex-direction: column; align-items: flex-start; }
+.pb-stage.wide .cr-tip { bottom: max(20px, env(safe-area-inset-bottom)); left: max(14px, env(safe-area-inset-left)); max-width: min(27vw, 340px); }
+.pb-stage.wide .pb-launch { width: 170px; height: 110px; bottom: max(20px, env(safe-area-inset-bottom)); right: max(16px, env(safe-area-inset-right)); }
+@media (max-width: 560px) { .pb-score { font-size: 20px; } }
+@media (max-height: 499px) {
+  .pb-score { font-size: 17px; min-width: 0; }
+  .pb-stage.wide .cr-pill { font-size: 15px; padding: 4px 11px; }
+  .pb-stage.wide .pb-score { font-size: 19px; }
+  .pb-stage.wide .cr-tip { max-width: 23vw; font-size: 15px; padding: 8px 12px; }
+  .pb-stage.wide .pb-launch { width: 124px; height: 92px; }
+}

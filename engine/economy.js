@@ -760,6 +760,7 @@ export function walletStatement({
       bet: Math.floor(Number(b.bet)) || 0,
       payout: Math.floor(Number(b.payout)) || 0,
       ...(b.meters ? { meters: Math.floor(Number(b.meters)) || 0 } : {}), // 雲端快跑
+      ...(b.score ? { score: Math.floor(Number(b.score)) || 0 } : {}), // 守護神彈珠台
       at: Number(b.at) || 0,
       coins: Math.floor(Number(b.coins)) || 0,
       gems: { ...obj(b.gems) },

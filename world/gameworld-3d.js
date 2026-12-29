@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { smoothMat, shadeHex, mixHex, latheGeo, torusGeo, textTexture } from './buildings.js';
 import { mergeStatic } from './merge.js';
 import { makeRunBooth } from './cloudrun3d.js';
+import { makePinBooth } from './pinball3d.js';
 
 const TOP = 0.9;
 
@@ -1392,42 +1393,6 @@ function makeCarousel() {
   };
 }
 
-/** 預留給未來遊戲的可愛「？」神秘攤位 */
-function makeMysteryBooth(tag, accent) {
-  const g = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.25, 1.6), smoothMat('#fff4e4', { roughness: 0.7 }));
-  base.position.y = 0.62;
-  base.castShadow = true;
-  g.add(base);
-
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.35, 1.66), smoothMat(accent, { roughness: 0.55 }));
-  stripe.position.y = 0.95;
-  g.add(stripe);
-
-  for (const x of [-1.05, 1.05]) {
-    for (const z of [-0.65, 0.65]) {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.35, 6), smoothMat('#d9a86c'));
-      p.position.set(x, 1.85, z);
-      g.add(p);
-    }
-  }
-  const awning = new THREE.Mesh(new THREE.ConeGeometry(1.9, 0.85, 4), smoothMat(accent, { roughness: 0.5 }));
-  awning.position.y = 2.85;
-  awning.rotation.y = Math.PI / 4;
-  awning.castShadow = true;
-  g.add(awning);
-
-  const tex = textTexture('？', { fg: '#7a4b00', bg: '#fff3c4', w: 256, h: 160, size: 110, round: true, border: '#f5b829' });
-  const sign = new THREE.Sprite(new THREE.SpriteMaterial({ toneMapped: false, map: tex, depthWrite: false }));
-  sign.scale.set(1.6, 1.0, 1);
-  sign.position.set(0, 3.8, 0);
-  sign.renderOrder = 9;
-  g.add(sign);
-
-  g.traverse((o) => { o.userData.gwAction = tag; });
-  return g;
-}
-
 /** 遊樂園裡的「🏆 遊戲成績」告示牌（2026-12-03 修正：木柱收於牌背後方，完全不遮擋文字） */
 function makeRecordsStand(labelText = '遊戲成績') {
   const g = new THREE.Group();
@@ -1818,13 +1783,13 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
   carousel.group.position.set(-12.2, TOP, -9.0);
   g.add(carousel.group);
 
-  // 6. 左邊：雲端快跑的起點亭（2026-12-28）；右邊：預留給未來遊戲的「？」攤位
+  // 6. 左邊：雲端快跑的起點亭（2026-12-28）；右邊：守護神彈珠台（2026-12-28）
   const boothL = makeRunBooth('gw-run', labels.runSign || '');
   boothL.position.set(-9.4, TOP, 3.2);
   boothL.rotation.y = 0.65;
   g.add(boothL);
 
-  const boothR = mergeStatic(makeMysteryBooth('gw-soon', '#ffb7ce'));
+  const boothR = makePinBooth('gw-pin', labels.pinSign || '');
   boothR.position.set(9.4, TOP, 3.2);
   boothR.rotation.y = -0.65;
   g.add(boothR);
@@ -1848,7 +1813,7 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
     { x: 11.8, z: -10.2, r: 3.7 },    // 摩天輪
     { x: -12.2, z: -9.0, r: 3.6 },    // 旋轉木馬
     { x: -9.4, z: 3.2, r: 1.55 },     // 雲端快跑起點亭
-    { x: 9.4, z: 3.2, r: 1.55 },      // 神秘攤位右
+    { x: 9.4, z: 3.2, r: 1.55 },      // 守護神彈珠台
     { x: -5.6, z: 9.8, r: 1.15 },     // 遊戲成績牌
     { x: 0, z: 15.2, r: 1.5 },        // 回歸任意門
   ];
@@ -1866,7 +1831,7 @@ export function buildGameWorldPark(colors = {}, cfg = {}, labels = {}) {
     { kind: 'gw-ferris', id: 'gw-ferris', x: 9.6, z: -6.4, face: 2.6, reach: 2.9 },
     { kind: 'gw-records', id: 'gw-records', x: -4.5, z: 10.6, face: -1.1, reach: 2.1 },
     { kind: 'gw-run', id: 'gw-run', x: -7.7, z: 4.4, face: -0.9, reach: 2.0 },
-    { kind: 'gw-soon', id: 'gw-soon-r', x: 7.7, z: 4.4, face: 0.9, reach: 2.0 },
+    { kind: 'gw-pin', id: 'gw-pin', x: 7.7, z: 4.4, face: 0.9, reach: 2.0 },
     { kind: 'gw-return', id: 'gw-return', x: 0, z: 13.0, face: 0, reach: 2.4 },
   ];
 

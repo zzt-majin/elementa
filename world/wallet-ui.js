@@ -128,6 +128,7 @@ export function createWalletUI({ dialog, text = {}, econ, levels = [], subjects 
       });
     }
     if (row.type === 'gwRun') return fill(t.gwRun, { m: row.meters || 0 }); // 雲端快跑（2026-12-28）
+    if (row.type === 'gwPin') return fill(t.gwPin, { n: Number(row.score || 0).toLocaleString('en-US') }); // 守護神彈珠台（2026-12-28）
     if (row.type === 'gwRefund') return t.gwRefund || '退還遊戲世界的開通費'; // 2026-12-27
     if (row.type === 'diveChest') return t.diveChest || '潛水時打開海上的寶箱';
     if (row.type === 'santaGift') return t.santaGift || '打開聖誕老人的禮物'; // 2026-12-24

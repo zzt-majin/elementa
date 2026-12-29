@@ -108,7 +108,7 @@ import { createParentPin, createPendingStore } from '../engine/chinese.js';
 import { ensureZhuyinFont } from './zhuyin.js';
 import {
   gameWorldRules, entryStateOf, canAffordCost, unlockRecord, dailyEntryRecord,
-  bigTwoResultRecord, scoreResultRecord, cardGameOpen, cloudRunOpen, cloudRunWeek, bigTwoWeekStatus, weekGoods, openStateOf, gameWorldRecords, gameWorldWalletAdjust, isGameWorldUnlocked,
+  bigTwoResultRecord, scoreResultRecord, cardGameOpen, cloudRunOpen, cloudRunWeek, pinballOpen, pinballWeek, bigTwoWeekStatus, weekGoods, openStateOf, gameWorldRecords, gameWorldWalletAdjust, isGameWorldUnlocked,
 } from '../engine/gameworld.js';
 import { makeMagicPortal, buildGameWorldPark } from './gameworld-3d.js';
 import { createGuardianView } from './guardians.js'; // 十二生肖守護神（2026-12-28）
@@ -121,6 +121,9 @@ import { createPokerRoom } from '../games/poker/room-ui.js';
 import { createCloudRunUI, runRecordsNode } from '../games/cloud-run/cloudrun-ui.js'; // 雲端快跑（2026-12-28）
 import { createRunScene } from '../games/cloud-run/scene.js';
 import { runRecord, runRecords } from '../engine/cloudrun.js';
+import { createPinballUI, pinRecordsNode } from '../games/pinball/pinball-ui.js'; // 守護神彈珠台（2026-12-28）
+import { createPinScene } from '../games/pinball/scene.js';
+import { pinRecord, pinRecords } from '../engine/pinball.js';
 import { createRedDotsTable } from '../games/poker/reddots-ui.js';
 import { createHoldemTable } from '../games/poker/holdem-ui.js';
 import { createOldMaidTable } from '../games/poker/oldmaid-ui.js';
@@ -2578,7 +2581,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     gwLook = t;
     const sign = gwDay() + '|' + testMode;
     if (!inGameWorld) { if (gwPortal && sign !== gwSign) drawPortal(); return; }
-    if (gwOpen().open || paused || pokerRoom.isOpen || cloudRun.isOpen || playMode?.active() || hud.isOpen() || calendar.isOpen() || hudRoot.querySelector('.intro-back')) return;
+    if (gwOpen().open || paused || pokerRoom.isOpen || cloudRun.isOpen || pinball.isOpen || playMode?.active() || hud.isOpen() || calendar.isOpen() || hudRoot.querySelector('.intro-back')) return;
     exitGameWorld();
     hud.flash(GW().weekend?.leave || '', 6000);
   }
@@ -2609,6 +2612,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function settleAbandonedMatch(k) {
     if (!k) return;
     settleAbandonedRun(k);
+    settleAbandonedPin(k);
     const raw = store.get('gw.active.' + k);
     if (!raw) return;
     store.set('gw.active.' + k, '');
@@ -2649,11 +2653,29 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     try { hooks.onBuild?.(k, { ...rec, name: fill(T.recName, { level: String(T.levels?.[opt.level] || '').replace(/^\S+\s/, ''), n: opt.meters }) }); } catch (err) { console.error(err); }
   }
 
+  /** 彈珠台玩到一半重新整理：算玩了 1 局、0 枚 */
+  function settleAbandonedPin(k) {
+    const raw = store.get('gw.pin.' + k);
+    if (!raw) return;
+    store.set('gw.pin.' + k, '');
+    try {
+      const m = JSON.parse(raw);
+      addPin(k, { id: newEntryId(m.at || Date.now()), at: m.at || Date.now(), day: m.day, round: m.round, level: m.level, score: 0 });
+    } catch { /* 略過損壞資料 */ }
+  }
+  function addPin(k, opt) {
+    const rec = pinRecord({ ...opt, rules: gwConf.pin });
+    if (!rec || !builds.add(k, rec)) return;
+    const T = GW().pin || {};
+    try { hooks.onBuild?.(k, { ...rec, name: fill(T.recName, { level: String(T.levels?.[opt.level] || '').replace(/^\S+\s/, ''), n: opt.score }) }); } catch (err) { console.error(err); }
+  }
+
   function openGameWorldRecords() {
     if (!kid || !calendar.dialog) return;
     const data = gameWorldRecords(builds.effective(kid), gwConf);
     const node = buildRecordsNodes({ recordsData: data, text, timeZone: calTz });
     node.append(runRecordsNode(runRecords(builds.effective(kid), gwConf.run), gwConf.run, text)); // 雲端快跑
+    node.append(pinRecordsNode(pinRecords(builds.effective(kid)), gwConf.pin, text)); // 彈珠台
     calendar.dialog([node], GW().recordsTitle || '🏆 遊戲世界成績紀錄', { closeLabel: GW().close || '關閉' });
   }
 
@@ -2723,12 +2745,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   });
 
   // 雲端快跑（2026-12-28 家長 ok；規則 engine/cloudrun.js、畫面 games/cloud-run/）
-  /** 撞到時的 1 題：從小孩不熟的題型裡挑短的選擇題；五科都輪得到 */
+  /** 撞到時（彈珠台是最後一顆球掉了）的 1 題：從小孩不熟的題型裡挑短的選擇題；五科都輪得到 */
   function runQuestion() {
     if (!kid) return null;
     const history = ledger.history(kid).map(cleanEntry).filter(Boolean);
     const rng = createRng(newSeed());
-    const short = (q) => q && q.type === '選擇' && !q.noRace && !q.speechOnly && !q.image && q.text.length <= 70 && q.options?.length >= 2 && q.options.length <= 4 && q.options.every((o) => o.text && o.text.length <= 16) && q.options.some((o) => o.correct);
+    const short = (q) => q && q.type === '選擇' && !q.noRace && !q.speechOnly && !q.image && !q.text.includes('🔊') && q.text.length <= 70 && q.options?.length >= 2 && q.options.length <= 4 && q.options.every((o) => o.text && o.text.length <= 16) && q.options.some((o) => o.correct);
     const defs = subjects.islands.map((def) => ({ def, weak: skillStatus(history, { rules: skillR, island: def.code }).weak.map((w) => w.code) }));
     const order = [...rng.shuffle(defs.filter((x) => x.weak.length)), ...rng.shuffle(defs.filter((x) => !x.weak.length))];
     for (const { def, weak } of order) {
@@ -2766,6 +2788,31 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     onOpenChange(open) { paused = open; },
   });
 
+  // 守護神彈珠台（2026-12-28 家長 ok；規則和物理 engine/pinball.js、畫面 games/pinball/）
+  const pinball = createPinballUI(gameRoot, {
+    rules: gwConf.pin,
+    text,
+    touch,
+    sfx: toolSfx,
+    question: runQuestion,
+    makeScene: () => createPinScene({ renderer: view.renderer, canvas, text: GW().pin || {}, environment: () => view.scene.environment }),
+    getState() {
+      const list = kid ? builds.effective(kid) : [];
+      const st = pinballWeek(list, { day: gwDay(), rules: gwConf });
+      return { today: testMode ? { ...st, open: true, left: st.max } : st, open: testMode || pinballOpen(gwDay(), gwConf), from: gwConf.pin.from, records: pinRecords(list) };
+    },
+    onStart({ level, round }) { if (kid) store.set('gw.pin.' + kid, JSON.stringify({ day: gwDay(), level, round, at: Date.now() })); },
+    onEnd(res) {
+      if (!kid) return;
+      let day = gwDay();
+      try { day = JSON.parse(store.get('gw.pin.' + kid) || '{}').day || day; } catch { /* 用今天 */ } // 半夜 12 點還在玩：算開始那一天的
+      store.set('gw.pin.' + kid, '');
+      addPin(kid, { ...res, id: newEntryId(), at: Date.now(), day });
+      showWallet();
+    },
+    onOpenChange(open) { paused = open; },
+  });
+
   let guardians = null; // 十二生肖守護神：第一次進遊戲世界才做
   function enterGameWorld() {
     if (craft?.active()) craft.cancel();
@@ -2784,6 +2831,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         returnPortalSub: GW().returnPortalSub || '穿過任意門回家',
         recordsLabel: '遊戲成績',
         runSign: GW().run?.sign,
+        pinSign: GW().pin?.boothSign,
       });
       parkGroup.add(parkView.group);
       if (gwConf.guardians.on && gwConf.guardians.list.length) {
@@ -2823,6 +2871,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     playMode?.abort();
     if (pokerRoom.isOpen) pokerRoom.close();
     if (cloudRun.isOpen) cloudRun.close();
+    if (pinball.isOpen) pinball.close();
     inGameWorld = false;
     pendingHarvest = null;
     hud.close();
@@ -5154,6 +5203,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (raceUI?.isOpen) raceUI.close();
     if (pokerRoom?.isOpen) pokerRoom.close();
     if (cloudRun?.isOpen) cloudRun.close();
+    if (pinball?.isOpen) pinball.close();
     if (craft?.active()) craft.cancel();
     playMode?.abort();
     if (boardUI?.isOpen()) boardUI.close();
@@ -5273,6 +5323,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     return false;
   }
   function openCloudRun() { if (paused) return; playMode?.abort(); cloudRun.open(); }
+  function openPinball() { if (paused) return; playMode?.abort(); pinball.open(); }
   function enterDoor() {
     if (mode !== 'walk' || !door || hud.isOpen() || paused) return;
     walker.stop();
@@ -5282,7 +5333,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     else if (door.kind === 'gw-carousel' || door.kind === 'gw-ferris') { if (playMode.start(door)) { door = null; hud.setEnter(null); } }
     else if (door.kind === 'gw-records') openGameWorldRecords();
     else if (door.kind === 'gw-run') openCloudRun();
-    else if (door.kind === 'gw-soon') hud.flash(GW().soonFlash || '🎁 神秘新遊戲籌備中，敬請期待喔！', 3200);
+    else if (door.kind === 'gw-pin') openPinball();
     else if (door.kind === 'gw-return') exitGameWorld();
     else if (door.kind === 'chest') openChest(door.item);
     else if (door.kind === 'chop' || door.kind === 'dig') harvestOne(door.target);
@@ -5380,7 +5431,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       if (w.gwAction === 'gw-run') { openCloudRun(); return; }
       if (w.gwAction === 'gw-carousel' || w.gwAction === 'gw-ferris') { startParkRideByKind(w.gwAction); return; }
       if (w.gwAction === 'gw-records') { openGameWorldRecords(); return; }
-      if (w.gwAction === 'gw-soon') { hud.flash(GW().soonFlash || '🎁 神秘新遊戲籌備中，敬請期待喔！', 3200); return; }
+      if (w.gwAction === 'gw-pin') { openPinball(); return; }
       if (w.gwAction === 'gw-return') { exitGameWorld(); return; }
     }
     if (w && w.bridge) {
@@ -5438,7 +5489,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       if (w.gwAction === 'gw-run') { openCloudRun(); return; }
       if (w.gwAction === 'gw-carousel' || w.gwAction === 'gw-ferris') { setMode('walk'); startParkRideByKind(w.gwAction); return; }
       if (w.gwAction === 'gw-records') { openGameWorldRecords(); return; }
-      if (w.gwAction === 'gw-soon') { hud.flash(GW().soonFlash || '🎁 神秘新遊戲籌備中，敬請期待喔！', 3200); return; }
+      if (w.gwAction === 'gw-pin') { openPinball(); return; }
       if (w.gwAction === 'gw-return') { exitGameWorld(); return; }
     }
     if (inGameWorld) return;
@@ -5891,7 +5942,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     wallet: (k = kid) => walletOf(k),
     refresh() {
       if (testMode) return;
-      if (quizRoot.hidden === false || cardsUI?.isOpen || raceUI?.isOpen || pokerRoom?.isOpen || cloudRun?.isOpen || salonUI?.isOpen) return; // 作答、看卡、玩牌、換造型中不動
+      if (quizRoot.hidden === false || cardsUI?.isOpen || raceUI?.isOpen || pokerRoom?.isOpen || cloudRun?.isOpen || pinball?.isOpen || salonUI?.isOpen) return; // 作答、看卡、玩牌、換造型中不動
       if (lastBuilding) openBuilding(lastBuilding.code, lastBuilding.kind, lastBuilding.visit);
     },
   };
@@ -5904,6 +5955,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   view.renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.1);
     if (cloudRun.drawing) { try { cloudRun.frame(dt); } catch (err) { console.error(err); cloudRun.close(); } return; } // 雲端快跑：自己的場景
+    if (pinball.drawing) { try { pinball.frame(dt); } catch (err) { console.error(err); pinball.close(); } return; } // 彈珠台：自己的場景
     if (paused) return;
     const t = clock.elapsedTime;
     for (const g of islandsGroup.children) {
@@ -5918,7 +5970,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (inGameWorld) {
       parkView?.update(t, dt);
       parkView?.signFor(view.camera.position);
-      if (warmAt <= t) { warmAt = t + 0.25; if (cloudRunOpen(gwDay(), gwConf) || testMode) { if (!cloudRun.warm()) warmAt = Infinity; } else warmAt = t + 30; } // 雲端快跑的守護神，有空一隻一隻先做
+      if (warmAt <= t) { warmAt = t + 0.25; if (cloudRunOpen(gwDay(), gwConf) || testMode) { if (!cloudRun.warm() && !pinball.warm()) warmAt = Infinity; } else warmAt = t + 30; } // 雲端快跑和彈珠台的守護神，有空一隻一隻先做
       guardians?.update(dt, t, mode === 'walk' && !playMode?.active() ? walker : null);
       monView.group.visible = false; // 遊戲世界裡沒有錯題小怪
     } else if (inRoom) {
@@ -5999,7 +6051,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function updateReady() {
     const f = document.activeElement;
     if (testMode || growing || harvesting || loginOpen || (f && /^(INPUT|TEXTAREA)$/.test(f.tagName) && f.value)) return false;
-    if (paused || hud.isOpen() || calendar.isOpen() || boardUI?.isOpen() || salonUI?.isOpen || pokerRoom?.isOpen || cloudRun?.isOpen) return false;
+    if (paused || hud.isOpen() || calendar.isOpen() || boardUI?.isOpen() || salonUI?.isOpen || pokerRoom?.isOpen || cloudRun?.isOpen || pinball?.isOpen) return false;
     if (santa?.greeting() || santa?.busy()) return false; // 聖誕老人正在打招呼、發禮物
     return !started || eyeAllowed();
   }
@@ -6140,8 +6192,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         label = GW().doorRecords || '🏆 查看遊戲成績';
       } else if (want?.kind === 'gw-run') {
         label = testMode || cloudRunOpen(gwDay(), gwConf) ? GW().doorRun : GW().doorRunSoon;
-      } else if (want?.kind === 'gw-soon') {
-        label = GW().doorSoon || '❓ 查看神秘攤位';
+      } else if (want?.kind === 'gw-pin') {
+        label = testMode || pinballOpen(gwDay(), gwConf) ? GW().doorPin : GW().doorPinSoon;
       } else if (want?.kind === 'gw-return') {
         label = GW().doorReturn || '🏠 穿過任意門返回故事島';
       } else if (want?.kind === 'chest') {
@@ -6176,7 +6228,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
 
   return {
-    ...api, openIsland, openBuilding, backToAll, setMode, resetView, mode: () => mode, quiz, cards: cardsUI, race: raceUI, pokerRoom, cloudRun, boardUI, openBoard, openGameWorldPortal, enterGameWorld, exitGameWorld, openGameWorldRecords, enterTestMode, exitTestMode, testMode: () => testMode, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
+    ...api, openIsland, openBuilding, backToAll, setMode, resetView, mode: () => mode, quiz, cards: cardsUI, race: raceUI, pokerRoom, cloudRun, pinball, boardUI, openBoard, openGameWorldPortal, enterGameWorld, exitGameWorld, openGameWorldRecords, enterTestMode, exitTestMode, testMode: () => testMode, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
     /** 檢查用（自動測試讀小公主在哪、走得到哪些島）；網站本身不用 */
     debug: { guardians: () => guardians, weather, startCabin, enterRoom, roomMode, eye: () => ({ want: eyeWant, now: eyeNow }), toggleEye, monsters: () => monView.debug(), arrows: () => monArrowView?.debug() || [], ride: () => ({ on: riding(), active: rideActive, boost: walker.boost, y: princessModel.group.position.y, board: skateView.group.visible }), rideOn, rideOff, battle: () => (lastMonLv ? lastMonLv.questions.map((q) => (q.type === '選擇' ? { pick: q.options.findIndex((o) => o.correct) } : { ans: (q.answers || [])[0] ?? '' , tiles: Array.isArray(q.tiles) })) : null), monsterList, startMonster, refreshMonsters: () => { monRefreshAt = 0; }, focusNow, news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory, openLoginInfo, progressNow,
       footprints: () => footprints.count(), wheelTracks: () => wheelTracks?.count() || 0, walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,

@@ -86,6 +86,21 @@
       "hard": { "goal": 1000, "speed": [10, 18], "beat": [0.95, 1.3], "full": [0.3, 0.5], "double": 0.75, "desc": "很快，跳完馬上就要滑" }
     }
   },
+  "pinball": {
+    "_說明": "守護神彈珠台（2026-12-28 家長決定）。from 是哪一天開放（以前可以看規則；測試模式不管日期）；weekendMax 每個週末幾局（和撲克牌、雲端快跑分開算）；balls 一局幾顆球；revives 最後一顆球掉了可以答題多 1 顆球幾次；double 十二生肖全亮以後 2 倍幾秒；stuck 球幾秒沒動就自動彈開。score 是撞到什麼加幾分：bumper 守護神彈跳台、small 小豬那個小的、sling 三角彈簧、lane 一條星星道、lanes 三條都亮、spin 摩天輪轉一圈、ramp 彩虹滑道、card 一張撲克牌、cards 五張全倒、zodiac 點亮一隻、hole 星星洞。levels：max 一局最多幾枚歐巴幣、per 幾分得 1 枚、gravity 球滾多快、flipper 擋板多長（1.2～1.6）、save 剛發射幾秒內掉下去會還球、guard 左右兩邊的守門員（ball 每顆球各 1 次、game 一局各 1 次、off 沒有）。改了要跑 tests/pinball.test.mjs。",
+    "from": "2027-01-16",
+    "weekendMax": 5,
+    "balls": 3,
+    "revives": 1,
+    "double": 30,
+    "stuck": 5,
+    "score": { "bumper": 100, "small": 200, "sling": 20, "lane": 100, "lanes": 1000, "spin": 50, "ramp": 1000, "card": 200, "cards": 2000, "zodiac": 100, "hole": 500 },
+    "levels": {
+      "easy": { "max": 6, "per": 12000, "gravity": 9.5, "flipper": 1.54, "save": 15, "guard": "ball", "desc": "球滾得慢，擋板比較長，適合第一次玩" },
+      "medium": { "max": 8, "per": 8000, "gravity": 12, "flipper": 1.46, "save": 10, "guard": "ball", "desc": "球快一點，擋板短一點" },
+      "hard": { "max": 10, "per": 3200, "gravity": 14.5, "flipper": 1.38, "save": 5, "guard": "game", "desc": "球很快，擋板最短，守門員整局只幫 1 次" }
+    }
+  },
   "bigTwo": {
     "_說明": "大老二撲克牌規則：每個週末（星期六加星期日）最多玩 weekendMax 局（所有撲克牌合起來算），那一週（星期一到星期日）每新熟練 1 關多 perGood 局；下注範圍 minBet～maxBet，每 betStep 為一單位；difficulties 是三種電腦程度的賠率（贏了領回 bet × mult，例如下注 100：初級得 150、中級得 200、高級得 300）。",
     "weekendMax": 10,
