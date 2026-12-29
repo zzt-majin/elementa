@@ -205,6 +205,19 @@ test('姐姐第 6～8 單元 10 關：讀得到、題型都有、重點卡、整
   assert.deepEqual([...used].sort(), Object.keys(MATH_G6_FINAL_TYPES).sort(), '17 種題型都有關卡在用');
 });
 
+test('比例尺「1：( )」：寫 50000 或 1:50000 都對，數字錯就不對（2026-12-29）', () => {
+  const seen = {};
+  for (let s = 1; s <= 400; s++) for (const type of ['g6-scale-calc', 'g6-scale-form']) {
+    const q = generateQuestion(type, createRng(s), { ...cfg });
+    if (q.type !== '填答' || !/1：\(　\)/.test(q.text)) continue;
+    const n = q.answers[0];
+    seen[type] = (seen[type] || 0) + 1;
+    for (const good of [n, '1:' + n, '1：' + n, '1 : ' + n]) assert.ok(isCorrect(q, good), good + ' 要算對：' + q.text);
+    for (const bad of [n + '0', '1:' + n + '0', '1/' + n, n + ':1']) assert.ok(!isCorrect(q, bad), bad + ' 不能算對：' + q.text);
+  }
+  assert.ok(seen['g6-scale-calc'] > 20 && seen['g6-scale-form'] > 20, '兩種題型都有試到');
+});
+
 const exam = JSON.parse(await readFile(root + 'config/exam.json', 'utf8'));
 test('期末考範圍：10 關的代號開頭都在 exam.json 姐姐數學裡', () => {
   const pre = exam.kids.姐姐.數學.levels;

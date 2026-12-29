@@ -31,7 +31,7 @@
       "姐姐": {
         "perDay": 5,
         "remindDone": true,
-        "fixFirst": { "from": "2026-12-29", "levels": ["jie-6a-soc-u3-05", "jie-6a-sci-u4-01", "jie-6a-en-u3-01", "jie-6a-en-u4-02", "jie-6a-zh-l10-01", "jie-6a-sci-u3-06", "jie-6a-soc-u3-03", "jie-6a-zh-l07-01", "jie-6a-zh-l08-01"] },
+        "fixFirst": { "from": "2026-12-29", "levels": ["jie-6a-soc-u3-05", "jie-6a-sci-u4-01", "jie-6a-en-u4-02", "jie-6a-en-u3-01", "jie-6a-zh-l10-01", "jie-6a-zh-l08-01", "jie-6a-sci-u3-06", "jie-6a-soc-u3-03", "jie-6a-zh-l09-03", "jie-6a-en-u3-02", "jie-6a-zh-l08-03", "jie-6a-zh-l10-02", "jie-6a-zh-l07-04", "jie-6a-zh-l08-05"] },
         "steps": [
           { "subject": "數學", "label": "數學" },
           { "subject": "自然", "label": "自然" },
@@ -45,7 +45,7 @@
       },
       "妹妹": {
         "perDay": 4,
-        "fixFirst": { "from": "2026-12-29", "levels": ["mei-4a-math-u6-03", "mei-4a-zh-l10-04", "mei-4a-en-u4-04", "mei-4a-math-u8-02", "mei-4a-math-unit-05", "mei-4a-soc-u3-01", "mei-4a-en-u4-01", "mei-4a-math-u6-01", "mei-4a-zh-r712-03"] },
+        "fixFirst": { "from": "2026-12-29", "levels": ["mei-4a-math-u6-03", "mei-4a-en-u4-04", "mei-4a-zh-l10-04", "mei-4a-math-u8-02", "mei-4a-en-u4-01", "mei-4a-math-unit-05", "mei-4a-soc-u3-01", "mei-4a-en-u3-06", "mei-4a-math-u6-01", "mei-4a-en-r2-02", "mei-4a-en-u3-04", "mei-4a-zh-r712-03", "mei-4a-sci-u3-03", "mei-4a-math-u9-03"] },
         "steps": [
           { "subject": "數學", "label": "數學" },
           { "subject": "社會", "label": "社會" },
