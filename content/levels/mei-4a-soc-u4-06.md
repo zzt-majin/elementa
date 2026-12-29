@@ -6,7 +6,7 @@ subject: 社會
 source: 單元練習
 unit: 第四單元 家鄉的作息、節慶與節日
 unitOrder: 4
-name: 期末綜合素養挑戰
+name: 第三、四單元總複習
 why: 3 篇短文連答、看懂五月月曆找母親節和休息日，第三、四單元一起複習
 minutes: 7
 order: 6
