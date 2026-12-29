@@ -13,7 +13,7 @@ import { ensureZhuyinFont, appendRubyText } from './zhuyin.js';
  * open(level, { leave, allKnown })：從成績畫面來的（2026-12-25）可以換「回到…」按鈕、全部都會了的字；不給就用平常的。
  * onOpenChange(open)：畫面打開或關上時呼叫（3D 場景可以趁這時暫停）。
  */
-export function createCardsUI(root, { text, settings, onClose, onOpenChange, speaker }) {
+export function createCardsUI(root, { text, settings, onClose, onOpenChange, speaker, zoom }) {
   const T = text.cards;
   const fill = (s, vals) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => String(vals[k] ?? ''));
   let level = null;
@@ -41,6 +41,7 @@ export function createCardsUI(root, { text, settings, onClose, onOpenChange, spe
   function show(nodes) {
     const wrap = el('div', 'cards-wrap');
     wrap.append(...nodes);
+    if (zoom) wrap.querySelector('.quiz-bar')?.after(zoom.row()); // 放大按鈕（2026-12-28）
     root.replaceChildren(wrap);
     if (root.hidden) {
       root.hidden = false;

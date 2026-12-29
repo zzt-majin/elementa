@@ -131,6 +131,7 @@ import { createBoardBook } from '../engine/board.js';
 import { createBoardUI } from './board-ui.js';
 import { createSecretTrigger, createMemoryStorage, createMemoryBookStorage, buildTestModeBuilds, applyTestWallet, applyTestMaterials } from '../engine/test-mode.js';
 import { salonRules, currentStyle, salonState, salonRecord, sameStyle } from '../engine/salon.js';
+import { createReadZoom } from './read-zoom.js'; // 放大按鈕（2026-12-28）
 import { createSalonUI } from './salon-ui.js';
 import { createCostumePreviewer } from './costume-preview.js';
 import { costumeList, startedCostumes, ownedCostumes, wornCostume, costumeRecord } from '../engine/costume.js';
@@ -270,7 +271,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }) : { isOpen: () => false, close() {}, setDiary() {}, setLogin() {}, dialog: null, celebrate(m, done) { done?.(); }, today: () => null };
   // 版本更新公告（content/updates.md）和每日登入領獎的小視窗（world/news.js）
   const newsConf = newsRules(updatesConfig);
-  const news = calendar.dialog ? createNews({ dialog: calendar.dialog, text }) : null;
+  const readZoom = createReadZoom({ config: quizConfig.zoom, text, store });
+  const news = calendar.dialog ? createNews({ dialog: calendar.dialog, text, zoom: readZoom }) : null;
   let newsList = [];
   let newsReady = false;
 
@@ -723,6 +725,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   const quiz = createQuizUI(quizRoot, {
     text,
+    zoom: readZoom,
     settings,
     parentPin,
     pendingStore: pendingReviews,
@@ -781,6 +784,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   // 學習屋：開放時機照試算表「設定」（hooks.settingsOf），沒有就照 config/cards.json
   const cardsUI = cardsRoot ? createCardsUI(cardsRoot, {
     text,
+    zoom: readZoom,
     settings: cardConf,
     speaker,
     onOpenChange: overlayChange,

@@ -1,5 +1,7 @@
 {
   "_說明": "測驗塔的計時、交卷與交卷後錯題檢視規則。要調整秒數改這裡，不用改程式。reviewWrongSeconds：有錯題時每張錯題卡需先閱讀幾秒才能點「我看懂了」（0 = 不倒數）；requireWrongReview：是否要求看完全部錯題並打勾才解鎖下方按鈕。",
+  "_zoom說明": "作答、看答案、學習卡、期末考卡片的「🔍＋」「🔍－」有哪幾段（百分比，2026-12-28 家長決定）。只記在那台裝置。",
+  "zoom": { "steps": [100, 115, 130, 150] },
   "minutesPerQuestion": 1,
   "retrySecondsPerQuestion": 60,
   "lowTimeSeconds": 60,

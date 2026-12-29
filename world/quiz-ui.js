@@ -39,7 +39,7 @@ import { ensureZhuyinFont, appendRubyText, buildZhuyinKeypad, buildPunctBar } fr
  */
 export function createQuizUI(root, {
   text, settings, onResult, onClose, onOpenChange, onQuiet, refresh, ruleNote, speaker, prepare, already, remakeRetry,
-  retryBonus, parentPin, pendingStore, kidOf, onPendingChange, useCloudParent, verifyParent, drafts,
+  retryBonus, parentPin, pendingStore, kidOf, onPendingChange, useCloudParent, verifyParent, drafts, zoom,
 }) {
   const T = text.quiz;
   const ZH = text.chinese || {};
@@ -72,6 +72,7 @@ export function createQuizUI(root, {
   function show(nodes, { quiet = false } = {}) {
     root.replaceChildren(el('div', 'quiz-wrap'));
     root.firstChild.append(...nodes);
+    if (zoom) root.querySelector('.quiz-bar')?.after(zoom.row()); // 放大按鈕（2026-12-28）
     if (root.hidden) { root.hidden = false; onOpenChange?.(true); }
     onQuiet?.(quiet);
   }

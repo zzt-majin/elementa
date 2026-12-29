@@ -28,7 +28,7 @@ const dateText = (v) => v.m + '/' + v.d;
  * dialog：calendar.dialog；text：{ news: {...}, dailyLogin: {...} }。
  * 回傳 { latest(v, onDone, onHistory), history(list, page, onDone), login(status, coin, onClaim) }
  */
-export function createNews({ dialog, text = {} }) {
+export function createNews({ dialog, text = {}, zoom = null }) {
   const N = () => text.news || {};
   const L = () => text.dailyLogin || {};
 
@@ -322,6 +322,7 @@ export function createNews({ dialog, text = {} }) {
     const nodes = [el('p', 'exam-kicker', v.kicker), el('h2', 'exam-big', v.big)];
     if (v.bigNote) nodes.push(el('p', 'exam-big exam-big-note', v.bigNote)); // 2026-12-17：和「還有 N 天」一樣大
     if (v.dates) nodes.push(el('p', 'exam-dates', v.dates));
+    if (zoom) nodes.push(zoom.row()); // 放大按鈕（2026-12-28）
     if (v.schedule?.length) nodes.push(scheduleBox(v));
     if (v.mock) nodes.push(mockBox(v.mock, (code) => { picked = code; pickedLevel = 'mock'; document.querySelector('.cal-dialog.exam-card .exam-close')?.click(); }));
     if (v.fix) nodes.push(fixBox(v.fix, (code, id) => { picked = code; pickedLevel = id; document.querySelector('.cal-dialog.exam-card .exam-close')?.click(); }));
