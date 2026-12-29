@@ -302,7 +302,20 @@ export function createNews({ dialog, text = {}, zoom = null }) {
   /** 今天也要補 1 關（2026-12-25）：關卡名稱、小提醒、「去補這一關」；補過了就只寫一句話 */
   function fixBox(f, onGo) {
     const box = el('section', 'exam-plan exam-fix' + (f.finished ? ' done' : ''));
-    box.append(el('b', 'exam-plan-title', f.title), el('p', 'exam-plan-now', f.level), el('p', 'exam-fix-tip', f.line));
+    box.append(el('b', 'exam-plan-title', f.title));
+    if (f.list) { // 一天補好幾關（2026-12-29）：每一關一行，下面寫小提醒
+      const ol = el('ol', 'exam-plan-list');
+      for (const x of f.list) {
+        const li = el('li', x.done ? 'done' : '');
+        const b = el(x.done ? 'span' : 'button', 'exam-plan-item');
+        b.append(el('span', '', x.text), el('span', 'exam-plan-mark', x.note));
+        if (!x.done) { b.type = 'button'; b.setAttribute('aria-label', x.text); b.addEventListener('click', () => onGo(x.code, x.id)); }
+        li.append(b);
+        if (x.tip) li.append(el('p', 'exam-fix-tip', x.tip));
+        ol.append(li);
+      }
+      box.append(ol, el('p', 'exam-plan-where', f.line));
+    } else box.append(el('p', 'exam-plan-now', f.level), el('p', 'exam-fix-tip', f.line));
     if (f.go && f.code) {
       const b = el('button', 'btn exam-fix-go', f.go);
       b.type = 'button';
@@ -330,7 +343,7 @@ export function createNews({ dialog, text = {}, zoom = null }) {
     if (v.plan?.tips?.length) nodes.push(tipsBox(v.plan));
     if (v.rows.length) {
       const box = el('div', 'login-prog exam-prog');
-      const order = ['master', 'good', 'learning', 'weak', 'none'];
+      const order = ['master', 'good', 'old', 'learning', 'weak', 'none'].filter((k) => k !== 'old' || v.rows.some((r) => r.counts.old)); // old：本來熟練、太久沒寫（2026-12-29），沒有就不寫
       for (const r of v.rows) {
         const row = el('div', 'login-prog-row exam-row');
         const b = el('button', 'login-prog-sub', r.subject);
@@ -349,6 +362,7 @@ export function createNews({ dialog, text = {}, zoom = null }) {
             bar.append(seg);
           }
           mid.append(bar);
+          if (r.counts.old) mid.append(el('span', 'exam-old', fill(v.oldText, { n: r.counts.old })));
         }
         row.append(b, mid, el('span', 'login-prog-num', r.total ? fill(v.rowText, { good: r.good, total: r.total }) : v.prep));
         box.append(row);

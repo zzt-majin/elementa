@@ -1,6 +1,6 @@
 // tests/exam.test.mjs：期末考倒數和範圍（engine/exam.js、config/exam.json，2026-12-14）
 import { readFileSync } from 'node:fs';
-import { examRules, examPhase, dayOf, scopeOf, idInScope, levelExamState, examSubjects, examProgress, datesText, afterKey, examPlan, examSchedule, examFix, fixTip, weakNext, examMock, mockReport, mockCount, points } from '../engine/exam.js';
+import { examRules, examPhase, dayOf, scopeOf, idInScope, levelExamState, examSubjects, examProgress, datesText, afterKey, examPlan, examSchedule, examFix, examFixes, fixTip, weakNext, examMock, mockReport, mockCount, points } from '../engine/exam.js';
 
 let pass = 0;
 function ok(cond, msg) { if (!cond) { console.error('失敗：' + msg); process.exit(1); } pass++; }
@@ -171,6 +171,28 @@ const next = (list, skip = '') => weakNext({ kid: '姐姐', items: list, now: tw
 ok(next(jl).id === 'jie-6a-en-u3-01' && next(jl, 'jie-6a-en-u3-01').id === 'jie-6a-math-u7-03', '建議：今天要補的那一關；正要寫的不建議自己');
 jl[0].today = 1;
 ok(next(jl).id === 'jie-6a-math-u7-03' && weakNext({ kid: '姐姐', items: [], rules: R }) === null, '今天補過了：換別的不熟的；沒有就 null');
+
+// 一天補好幾關、太久沒寫分開算（2026-12-29）
+const D = R.plan.kids;
+ok(Object.entries(D).every(([k, v]) => Object.keys(v.fixDays).length === 6 && Object.entries(v.fixDays).every(([d, ids]) => d > R.lockFrom && d <= R.plan.until && ids.every((id) => meta(id)?.kid === k && st(id) === 'in'))), 'fixDays 寫的都是範圍內、自己的關卡，日期在考前');
+const many = (list, now, kid = '妹妹') => examFixes({ kid, items: list, now, rules: R }).map((x) => x.id.replace(/^(jie-6a|mei-4a)-/, '') + ':' + x.state).join();
+const O = tw(2026, 12, 28);
+const ml = [L('mei-4a-math-u6-03', 'weak', 0.43, O), L('mei-4a-math-u8-02', 'weak', 0.6, O), L('mei-4a-en-u4-01', 'learning', 0.88, O), L('mei-4a-en-u4-04', 'weak', 0.46, O), L('mei-4a-math-u9-03', 'learning', 0.83, O), L('mei-4a-zh-l10-05', 'weak', 0.3, O)];
+const N1 = tw(2027, 1, 1, 10);
+ok(many(ml, N1) === 'math-u6-03:todo,math-u8-02:todo,en-u4-01:todo', '1/1 補 3 關，照那天的清單');
+ok(many(ml, tw(2026, 12, 30, 10)) === 'math-u6-03:todo' && many(ml, tw(2027, 1, 4, 10)).split(',').length === 1, '沒寫 fixDays 的日子、1/4：補 1 關');
+ok(many([{ ...ml[0], today: 1, rank: 'good' }, { ...ml[1], today: 1 }, ...ml.slice(2)], N1) === 'math-u6-03:good,math-u8-02:tried,en-u4-01:todo', '補過的還是同樣 3 關，打勾');
+ok(many([L('mei-4a-math-u6-03', 'good', 1, O), ...ml.slice(1)], N1) === 'math-u8-02:todo,en-u4-01:todo,en-u4-04:todo', '已經熟練的換成 fixFirst 還沒補過的，還是 3 關');
+ok(many([L('mei-4a-math-u6-03', 'weak', 0.4, tw(2026, 12, 30)), ml[5]], N1) === 'math-u6-03:todo,zh-l10-05:todo', '不夠 3 關就有幾關補幾關；12/30 補過、還不熟的可以再補');
+ok(many(ml, tw(2027, 1, 12)) === '' && examFix({ kid: '妹妹', items: ml, now: N1, rules: R }).id === 'mei-4a-math-u6-03' && examFix({ kid: '妹妹', items: [], now: N1, rules: R }) === null, '考試當天沒有；examFix 是第一關');
+ok(weakNext({ kid: '妹妹', items: [{ ...ml[0], today: 1 }, ...ml.slice(1)], now: N1, rules: R }).id === 'mei-4a-math-u8-02', '提醒時建議今天還沒補的下一關');
+ok(JSON.stringify(examRules({ ...cfg, plan: { ...cfg.plan, kids: { 妹妹: { ...cfg.plan.kids['妹妹'], fixDays: { '2027-13-01': ['a'], '2027-01-01': 'x', '2027-01-02': [] } } } } }).plan.kids['妹妹'].fixDays) === '{}', 'fixDays 亂填就丟掉');
+const oldJ = pool('姐姐').filter((x) => st(x.id) === 'in').map((x, i) => ({ ...x, first: O, rank: i < 5 ? 'learning' : 'good', old: i < 3 }));
+const po = plan('姐姐', oldJ, tw(2027, 1, 8));
+ok(po.mode === 'review' && po.todo === 2 && po.old === 3 && plan('姐姐', oldJ, tw(2027, 1, 6)).old === 3, '太久沒寫的 3 關不算在還沒熟練的 2 關裡');
+const ro = examProgress('姐姐', isl, oldJ, R);
+ok(ro.reduce((n, r) => n + r.counts.old, 0) === 3 && ro.reduce((n, r) => n + r.counts.learning, 0) === 2 && ro.every((r) => r.good === r.counts.good + r.counts.master && Object.values(r.counts).reduce((x, y) => x + y, 0) === r.total), '進度條：太久沒寫另外一段，熟練的關數算法不變');
+ok(['titleMany', 'doneMany', 'lineMany', 'goMany', 'markGood', 'markDone'].every((k) => T.fix[k]) && T.plan.old && T.oldText && T.oldIcon, '新的文字都有');
 
 // 日程表（2026-12-24）
 const S = (kid, day, rules = R) => examSchedule(kid, day, rules);

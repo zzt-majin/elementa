@@ -76,7 +76,7 @@ import { whereOf, whereName } from '../engine/where.js';
 import { createMonsterArrows } from './monster-arrows-ui.js';
 import { arrowRules, arrowMarks } from '../engine/monster-arrows.js';
 import { homeRules, homeShare, newUnlocks, unlockRecord as homeUnlockRecord, nextGoal, unlockList, hasCabin, furnitureRecord, furniturePlaceRecord, roomLayout, furnRect } from '../engine/home.js'; // 蓋房子（2026-12-16）
-import { examRules, examPhase, levelExamState, scopeOf, examSubjects, examProgress, examPlan, examSchedule, datesText, afterKey, examFix, fixTip, weakNext, examMock, mockReport, mockCount, points, idInScope } from '../engine/exam.js'; // 期末考倒數（2026-12-14）
+import { examRules, examPhase, levelExamState, scopeOf, examSubjects, examProgress, examPlan, examSchedule, datesText, afterKey, examFixes, fixTip, weakNext, examMock, mockReport, mockCount, points, idInScope } from '../engine/exam.js'; // 期末考倒數（2026-12-14）
 import { skateRules, trackRules, isBoard, rideBoost, currentBoard, boardState, boardRecord, hasRidden, firstRideRecord, createSkateState, skatePose } from '../engine/skateboard.js';
 import { createSkateboard } from './skateboard3d.js';
 import { hotbarRules, loadBar, assignSlot, slotOf, pressSlot, barView, wheelList, slotLabel } from '../engine/hotbar.js';
@@ -3970,9 +3970,12 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const byLevel = entriesByLevel();
     return levels.filter((l) => l.meta.kid === kid && l.questions.length).map((l) => {
       const at = (byLevel.get(l.meta.id) || []).map((e) => e.at).filter((t) => t > 0 && t <= now);
-      return { subject: l.meta.subject, id: l.meta.id, rank: mOf(l, byLevel, now).rank, first: at.length ? Math.min(...at) : 0 };
+      const m = mOf(l, byLevel, now);
+      return { subject: l.meta.subject, id: l.meta.id, rank: m.rank, old: oldGood(m), first: at.length ? Math.min(...at) : 0 };
     });
   }
+  /** 本來熟練，太久沒寫才降級（不是不會）：倒數卡分開寫（2026-12-29） */
+  function oldGood(m) { return !!m.stale && !['good', 'master'].includes(m.rank); }
   function examPlanView() {
     const now = Date.now();
     const items = examPlanItems(now);
@@ -3980,7 +3983,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const T = EX().plan;
     if (!p || !T) return null;
     const tips = { tipsTitle: fill(T.tipsTitle, { kid }), tips: T.tips?.[kid] || [] };
-    if (p.mode !== 'new') return { title: p.mode === 'all' ? T.allTitle : T.reviewTitle, line: p.todo ? fill(T.todo, p) : T.todoNone, ...tips };
+    if (p.mode !== 'new') return { title: p.mode === 'all' ? T.allTitle : T.reviewTitle, line: p.todo ? fill(T.todo, p) : T.todoNone, where: p.old ? fill(T.old, p) : '', ...tips };
     const done = p.done >= p.target;
     const codeOf = (subject) => subjects.islands.find((i) => i.subject === subject)?.code || '';
     return {
@@ -4018,15 +4021,36 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const T = EX().fix;
     if (!T) return null;
     const now = Date.now();
-    const p = examFix({ kid, now, rules: examR, items: examFixItems(now) });
+    const all = examFixes({ kid, now, rules: examR, items: examFixItems(now) });
+    const p = all[0];
     if (!p) return null;
+    const codeOf = (subject) => subjects.islands.find((i) => i.subject === subject)?.code || '';
     const l = levels.find((x) => x.meta.id === p.id);
+    if (all.length > 1) { // 一天補好幾關（2026-12-29，config/exam.json 的 fixDays）：和「今天要寫幾關」一樣列出來，按一下就開始
+      const next = all.find((x) => x.state === 'todo');
+      return {
+        title: fill(next ? T.titleMany : T.doneMany, { n: all.length }),
+        list: all.map((x) => ({
+          text: fill(T.level, { subject: x.subject, level: levels.find((y) => y.meta.id === x.id).meta.name }),
+          tip: x.state === 'todo' ? fill(T.tip, { tip: fixTip(x.id, T.tips, T.other) }) : '',
+          note: x.state === 'todo' ? '→' : x.state === 'good' ? T.markGood : T.markDone,
+          id: x.id,
+          code: codeOf(x.subject),
+          done: x.state !== 'todo',
+        })),
+        line: T.lineMany,
+        go: next ? fill(T.goMany, { k: all.indexOf(next) + 1 }) : '',
+        code: next ? codeOf(next.subject) : '',
+        id: next?.id || '',
+        finished: !next,
+      };
+    }
     return {
       title: T.title,
       level: fill(T.level, { subject: p.subject, level: l.meta.name }),
       line: p.state === 'todo' ? fill(T.tip, { tip: fixTip(p.id, T.tips, T.other) }) : T[p.state],
       go: p.state === 'todo' ? T.go : '',
-      code: subjects.islands.find((i) => i.subject === p.subject)?.code || '',
+      code: codeOf(p.subject),
       id: p.id,
       finished: p.state !== 'todo',
     };
@@ -4127,7 +4151,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (!kid) return [];
     const byLevel = entriesByLevel();
     const now = Date.now();
-    const items = levels.filter((l) => l.meta.kid === kid && l.questions.length).map((l) => ({ subject: l.meta.subject, id: l.meta.id, rank: mOf(l, byLevel, now).rank }));
+    const items = levels.filter((l) => l.meta.kid === kid && l.questions.length).map((l) => { const m = mOf(l, byLevel, now); return { subject: l.meta.subject, id: l.meta.id, rank: m.rank, old: oldGood(m) }; });
     return examProgress(kid, subjects.islands.map((i) => ({ code: i.code, subject: i.subject })), items, examR);
   }
   // ---------- 蓋房子（2026-12-16 家長 ok；規則 engine/home.js、設定 config/home.json、說明 docs/蓋房子.md） ----------
@@ -4254,8 +4278,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       fix: ph.phase === 'after' ? null : (() => { try { return examFixView(); } catch (err) { console.error(err); return null; } })(), // 今天也要補 1 關（2026-12-25）
       mock: ph.phase === 'after' ? null : (() => { try { return examMockView(); } catch (err) { console.error(err); return null; } })(), // 期末模擬考（2026-12-25）
       rows: ph.phase === 'after' ? [] : rows,
-      ranks: { names: MT().names || {}, icons: MT().icons || {} },
+      ranks: { names: { ...MT().names, old: MT().stale || '' }, icons: { ...MT().icons, old: T.oldIcon || '' } },
       rowText: T.rowText || '',
+      oldText: T.oldText || '',
       prep: T.preparing || '',
       goLabel: T.go || '',
       close: ph.phase === 'after' ? T.afterOk : T.later,

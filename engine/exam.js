@@ -4,7 +4,7 @@
 //   進故事島前跳「期末考倒數」：還有幾天、考試日期、每一科的範圍和複習進度。
 //   lockFrom 那天起到最後一天考完：有寫範圍的科目，範圍外的測驗塔關卡變灰、不能寫；沒寫範圍的科目（例如數學還不知道）全部照常。
 //   倒數卡上的「今天要寫幾關」（2026-12-23）：examPlan，順序和關數在 config/exam.json 的 plan。
-//   倒數卡上的「今天也要補 1 關」（2026-12-25）：examFix，小提醒在 config/text.json 的 exam.fix。
+//   倒數卡上的「今天也要補 1 關」（2026-12-25）：examFixes（一天可以好幾關，2026-12-29）、examFix（第一關），小提醒在 config/text.json 的 exam.fix。
 //   倒數卡上的「期末模擬考」（2026-12-25）：examMock、mockReport，日期、題數、時間在 config/exam.json 的 mock。
 //   學習卡不鎖。考完的隔天起自動恢復，跳一次「期末考辛苦了！」（afterDays 天內、每個小孩一次）。
 
@@ -52,7 +52,7 @@ export function examRules(raw = {}) {
   };
 }
 
-/** config/exam.json 的 plan → { until, kids: { 小孩: { perDay, steps: [{ subject, label, levels }], side, remindDone, fixFirst: { from, levels } } } }；沒寫或亂填 = 沒有計畫 */
+/** config/exam.json 的 plan → { until, kids: { 小孩: { perDay, steps: [{ subject, label, levels }], side, remindDone, fixFirst: { from, levels }, fixDays: { 日期: [關卡代號] } } } }；沒寫或亂填 = 沒有計畫 */
 function planRules(raw, scopes) {
   const r = isObj(raw) ? raw : {};
   const kids = {};
@@ -68,7 +68,8 @@ function planRules(raw, scopes) {
     const every = Math.round(num(v.side?.every, 0, 1, 30));
     kids[kid] = { perDay, steps, side: every && sc[v.side.subject] ? { subject: v.side.subject, every } : null,
       remindDone: v.remindDone === true,
-      fixFirst: { from: goodDay(v.fixFirst?.from) ? v.fixFirst.from : '', levels: (Array.isArray(v.fixFirst?.levels) ? v.fixFirst.levels : []).map(String) } };
+      fixFirst: { from: goodDay(v.fixFirst?.from) ? v.fixFirst.from : '', levels: (Array.isArray(v.fixFirst?.levels) ? v.fixFirst.levels : []).map(String) },
+      fixDays: Object.fromEntries(Object.entries(isObj(v.fixDays) ? v.fixDays : {}).filter(([d, a]) => goodDay(d) && Array.isArray(a) && a.length).map(([d, a]) => [d, [...new Set(a.map(String))]])) };
   }
   return { until: r.until, kids };
 }
@@ -154,14 +155,15 @@ export function examSubjects(kid, subjects = [], rules = examRules({})) {
 /**
  * 倒數卡每一科的複習進度：items = [{ subject, id, rank }]（範圍內的關卡和熟練度）。
  * 回傳 rows：[{ code, subject, label, counts, total, good }]；還沒有關卡的科目 total 0（畫面寫「準備中」）。
+ * items 有 old: true（本來熟練，太久沒寫才降級）的算在 counts.old，不算練習中（2026-12-29）；good 還是只算現在熟練的（蓋房子、潛水衣也用）。
  */
 export function examProgress(kid, subjects = [], items = [], rules = examRules({})) {
   const RANKS = ['master', 'good', 'learning', 'weak', 'none'];
   return examSubjects(kid, subjects, rules).map((s) => {
     const sc = scopeOf(kid, s.subject, rules);
     const mine = (Array.isArray(items) ? items : []).filter((x) => x && x.subject === s.subject && idInScope(x.id, sc.levels));
-    const counts = { master: 0, good: 0, learning: 0, weak: 0, none: 0 };
-    for (const x of mine) counts[RANKS.includes(x.rank) ? x.rank : 'none'] += 1;
+    const counts = { master: 0, good: 0, old: 0, learning: 0, weak: 0, none: 0 };
+    for (const x of mine) counts[x.old ? 'old' : RANKS.includes(x.rank) ? x.rank : 'none'] += 1;
     return { ...s, counts, total: mine.length, good: counts.master + counts.good };
   });
 }
@@ -198,12 +200,12 @@ export const afterKey = (rules) => 'exam-after.' + (rules?.id || 'exam');
 
 /**
  * 倒數卡上的「今天要寫幾關」（2026-12-23 家長 ok）。
- * items：[{ subject, id, rank, first }]，first 是第一次寫這一關的時間（毫秒），沒寫過是 0。
+ * items：[{ subject, id, rank, first, old }]，first 是第一次寫這一關的時間（毫秒），沒寫過是 0；old 是本來熟練、太久沒寫才降級。
  * 回傳 null（沒有計畫、還沒開始鎖、考完了）或：
  *   { mode: 'new', target 今天要寫幾關, done 今天寫了幾關新的, left 範圍內還有幾關沒寫過,
  *     now: { subject, label, left }（現在輪到哪一段）, side: 今天要穿插的科目或 '' }
- *   { mode: 'all', todo }：新關卡全部寫過了，todo 是還沒熟練的關數
- *   { mode: 'review', todo }：過了 until，只複習
+ *   { mode: 'all', todo, old }：新關卡全部寫過了，todo 是還沒熟練的關數，old 是太久沒寫、該複習的關數（不算在 todo）
+ *   { mode: 'review', todo, old }：過了 until，只複習
  * 「新關卡」＝以前沒寫過的關；同一關今天寫兩次只算 1 關。剩下的關數不夠時，target 跟著變少。
  */
 export function examPlan({ kid, items = [], now = Date.now(), rules = examRules({}), timeZone = 'Asia/Taipei' } = {}) {
@@ -212,11 +214,13 @@ export function examPlan({ kid, items = [], now = Date.now(), rules = examRules(
   if (!p || !ph.lock) return null;
   const mine = (Array.isArray(items) ? items : []).filter((x) => x && idInScope(x.id, scopeOf(kid, x.subject, rules)?.levels || []));
   if (!mine.length) return null;
-  const todo = mine.filter((x) => x.rank !== 'good' && x.rank !== 'master').length;
-  if (ph.phase !== 'before' || ph.today > rules.plan.until) return { mode: 'review', todo };
+  const notYet = mine.filter((x) => x.rank !== 'good' && x.rank !== 'master');
+  const old = notYet.filter((x) => x.old).length;
+  const todo = notYet.length - old;
+  if (ph.phase !== 'before' || ph.today > rules.plan.until) return { mode: 'review', todo, old };
   const fresh = mine.filter((x) => !(x.first > 0));
   const done = mine.filter((x) => x.first > 0 && dayOf(x.first, timeZone) === ph.today).length;
-  if (!fresh.length) return { mode: 'all', todo, done };
+  if (!fresh.length) return { mode: 'all', todo, old, done };
   let cur = null;
   for (const s of p.steps) {
     const left = fresh.filter((x) => x.subject === s.subject && idInScope(x.id, s.levels)).length;
@@ -248,28 +252,36 @@ function planQueue(fresh, p, subjects) {
 }
 
 /**
- * 倒數卡上的「今天也要補 1 關」（2026-12-25 家長 ok）：寫過但還沒熟練的關，每天挑 1 關。
+ * 倒數卡上的「今天也要補 1 關」（2026-12-25 家長 ok）：寫過但還沒熟練的關，每天挑 1 關；plan 的 fixDays 有寫的日子照那天的清單，寫幾關就補幾關（2026-12-29）。
  * items：[{ subject, id, before: { rank, avg, last }（今天一早的熟練度）, rank（現在的熟練度）, today: 今天寫了幾次, perfect: 今天最後一次全對 }]
  * 用今天一早的熟練度挑，所以整天都是同一關；今天才第一次寫的關不挑，明天再補。
  * 順序：不熟 → 練習中；平均低的先；一樣就很久沒寫的先。
- * 回傳 null（還沒開始鎖、已經開始考、沒有要補的）或 { id, subject, state }；
+ * 清單裡已經熟練的關跳過，用後面的順序補滿關數：fixFirst 還沒補過的 → 不熟的。
+ * 回傳 []（還沒開始鎖、已經開始考、沒有要補的）或 [{ id, subject, state }]；
  * state：todo 還沒補、good 補好了（熟練）、perfect 今天全對但平均還不到熟練、tried 今天補過了
  */
-export function examFix({ kid, items = [], now = Date.now(), rules = examRules({}), timeZone = 'Asia/Taipei' } = {}) {
+export function examFixes({ kid, items = [], now = Date.now(), rules = examRules({}), timeZone = 'Asia/Taipei' } = {}) {
   const ph = examPhase(now, rules, timeZone);
-  if (ph.phase !== 'before' || !ph.lock) return null;
+  if (ph.phase !== 'before' || !ph.lock) return [];
   const ORDER = { weak: 0, learning: 1 };
   const list = (Array.isArray(items) ? items : [])
     .filter((x) => x && x.before && x.before.rank in ORDER && idInScope(x.id, scopeOf(kid, x.subject, rules)?.levels || []))
     .sort((a, b) => ORDER[a.before.rank] - ORDER[b.before.rank] || a.before.avg - b.before.avg || a.before.last - b.before.last || (a.id < b.id ? -1 : 1));
   // 指定先補的（2026-12-26，plan 的 fixFirst）：from 那天以後還沒補過的照順序先來；今天才補的整天都是同一關
   const F = rules.plan?.kids?.[kid]?.fixFirst;
-  const first = F?.from && ph.today >= F.from ? F.levels.map((id) => list.find((x) => x.id === id)).find((x) => x && dayOf(x.before.last, timeZone) < F.from) : null;
-  const pick = first || list[0];
-  if (!pick) return null;
-  const state = !(pick.today > 0) ? 'todo' : pick.rank === 'good' || pick.rank === 'master' ? 'good' : pick.perfect ? 'perfect' : 'tried';
-  return { id: pick.id, subject: pick.subject, state };
+  const byId = (ids) => ids.map((id) => list.find((x) => x.id === id)).filter(Boolean);
+  const first = F?.from && ph.today >= F.from ? byId(F.levels).filter((x) => dayOf(x.before.last, timeZone) < F.from) : [];
+  const day = rules.plan?.kids?.[kid]?.fixDays?.[ph.today] || [];
+  const picks = [...new Set([...byId(day), ...first, ...list])].slice(0, day.length || 1);
+  return picks.map((x) => ({
+    id: x.id,
+    subject: x.subject,
+    state: !(x.today > 0) ? 'todo' : x.rank === 'good' || x.rank === 'master' ? 'good' : x.perfect ? 'perfect' : 'tried',
+  }));
 }
+
+/** 今天要補的第一關；沒有就 null */
+export const examFix = (opt) => examFixes(opt)[0] || null;
 
 /** 這一科的模擬考出幾題 */
 export const mockCount = (subject, rules) => rules.mock.counts[subject] || rules.mock.count;
@@ -331,8 +343,8 @@ export function mockReport(items = [], order = []) {
  * items 和 examFix 一樣；skip 是正要寫的那一關。沒有就回傳 null。
  */
 export function weakNext({ kid, items = [], now = Date.now(), rules = examRules({}), skip = '', timeZone = 'Asia/Taipei' } = {}) {
-  const f = examFix({ kid, items, now, rules, timeZone });
-  if (f && f.state === 'todo' && f.id !== skip) return { id: f.id, subject: f.subject };
+  const f = examFixes({ kid, items, now, rules, timeZone }).find((x) => x.state === 'todo' && x.id !== skip);
+  if (f) return { id: f.id, subject: f.subject };
   const ph = examPhase(now, rules, timeZone);
   if (!ph.lock) return null;
   const x = (Array.isArray(items) ? items : [])

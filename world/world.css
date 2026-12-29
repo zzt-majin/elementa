@@ -683,6 +683,7 @@ body.test-mode #hud:has(.craftbar:not([hidden]), .playbar:not([hidden])) .hint {
 .login-prog-seg { display: block; height: 100%; }
 .login-prog-seg.master { background: #f5b82e; }
 .login-prog-seg.good { background: #2f9e6a; }
+.login-prog-seg.old { background: #7fb3e6; } /* 太久沒寫，該複習了（2026-12-29，只有期末考倒數卡） */
 .login-prog-seg.learning { background: #8fd3a8; }
 .login-prog-seg.weak { background: #f08a8a; }
 .login-prog-seg.none { background: #d8d2c6; }
@@ -1510,6 +1511,7 @@ button.exam-plan-item:hover { background: #ffedc2; }
 .exam-row .login-prog-num { white-space: nowrap; font-size: 13px; }
 .exam-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .exam-scope { font-size: 13px; color: #555; }
+.exam-old { font-size: 13px; color: #2b5f94; }
 .exam-body { margin: 10px 0 4px; padding: 8px 10px; border-radius: 12px; background: var(--ex-bg); color: #444; }
 .exam-chip { --ex: #4a90d9; --ex-bg: #eef5fd; position: absolute; z-index: 5; min-height: 40px; padding: 6px 14px; border: 2px solid var(--ex); border-radius: 999px; background: #fff; color: var(--ex); font: 700 15px "Noto Sans TC", sans-serif; box-shadow: 0 3px 8px rgba(0, 0, 0, .15); cursor: pointer; }
 .exam-chip[data-level="urgent"], .exam-chip[data-level="today"] { background: var(--ex); color: #fff; }

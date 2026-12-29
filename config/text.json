@@ -355,6 +355,8 @@
     "scheduleWhen": { "past": "考完了", "today": "今天", "tomorrow": "明天" },
     "lockHint": "灰色的關卡要等{name}考完才能玩喔！先把範圍裡的關卡練熟吧！",
     "rowText": "熟練 {good}／{total} 關",
+    "oldIcon": "🔁",
+    "oldText": "🔁 好久沒寫 {n} 關，複習一下",
     "preparing": "準備中",
     "go": "去{subject}的測驗塔",
     "later": "等一下再複習",
@@ -385,11 +387,18 @@
       "allTitle": "🎉 範圍裡的關卡全部寫過了！",
       "reviewTitle": "🔁 考前複習時間，不用寫新關卡",
       "todo": "還有 {todo} 關還沒熟練，先練「不熟」和「練習中」的關卡吧！",
-      "todoNone": "每一關都熟練了，太厲害了！"
+      "todoNone": "每一關都熟練了，太厲害了！",
+      "old": "🔁 有 {old} 關你本來就會，只是好久沒寫了。有空再寫一遍就好！"
     },
     "fix": {
       "_說明": "倒數卡上的「今天也要補 1 關」（2026-12-25 家長 ok，engine/exam.js 的 examFix）。{level} 關卡名稱、{subject} 科目。good 補好了、perfect 今天全對但平均還不到熟練、tried 今天補過了還沒熟練。tips 是每一關的小提醒：levels 寫關卡代號（或開頭），從上面往下找第一個對到的；都沒有就用 other。這個檔是公開的，不要寫分數。",
       "title": "🌱 今天先補這 1 關：",
+      "titleMany": "🌱 今天先補這 {n} 關：",
+      "doneMany": "🎉 今天要補的 {n} 關都補過了，好棒！",
+      "lineMany": "每一關寫 1 遍就好。沒有全對，先看學習卡，過幾天再挑戰！",
+      "goMany": "去補第 {k} 關 →",
+      "markGood": "✓ 補好了",
+      "markDone": "✓ 補過了",
       "level": "{subject}　{level}",
       "tip": "💡 {tip}",
       "go": "去補這一關 →",
