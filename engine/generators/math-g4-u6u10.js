@@ -188,7 +188,21 @@ const divUnit = {
 
   /** 商的大小：比大小（被除數一樣、除數一樣、消 0）、哪一個算式的商不一樣 */
   'g4-div-compare'(rng) {
-    const v = rng.int(0, 3);
+    const v = rng.pick([0, 1, 2, 3, 4, 4]);
+    if (v === 4) {
+      // 2026-12-31 妹妹考卷：7200 ÷ 60 和 72 ÷ 6（一個消 2 個 0、一個消 1 個 0）以為商一樣
+      const y = rng.int(2, 9), k = rng.int(11, 24);
+      if (y * k > 99 || (y * k) % 10 === 0) retry();
+      const same = rng.chance(0.4);
+      const X = y * k * 100, Y = same ? y * 100 : y * 10;
+      const left = ex(X, '÷', Y), rightE = ex(y * k, '÷', y);
+      const right = signText(X / Y - k);
+      return pick(
+        '比大小：' + left + ' ○ ' + rightE + '，○ 裡要填什麼？',
+        fixed(SIGN_OPTS, right),
+        '先數一數消掉幾個 0：被除數消掉 2 個，除數消掉 ' + (same ? 2 : 1) + ' 個，' + (same ? '一樣多，商不變。' : '不一樣多，商就不一樣！') + left + ' ＝ ' + (X / Y) + '，' + rightE + ' ＝ ' + k + '，所以填' + right + '。'
+      );
+    }
     const cmpFrac = (a, b, c, d) => Math.sign(a * d - c * b); // a/b 和 c/d 比
     if (v === 0) {
       const d = rng.int(12, 90), qa = rng.int(20, 150), qb = qa + rng.pick([-3, -2, -1, 1, 2, 3]);
@@ -537,6 +551,9 @@ const parenUnit = {
     if (v === 0) {
       const noParen = left ? ex(a, op1, b) + ' ' + op2 + ' ' + c : c + ' ' + op2 + ' ' + ex(a, op1, b);
       const wrongs = [noParen];
+      // 2026-12-31 妹妹作業：先算 108 ÷ 12 ＝ 9、再算 126 ÷ 9，寫成 108 ÷ 12 ÷ 9，把 126 弄丟了
+      const lost = left ? NaN : OPS[op2](M, M);
+      if (!left && lost !== V) wrongs.push(par(a, op1, b) + ' ' + op2 + ' ' + M);
       const mis = left ? { e: a + ' ' + op1 + ' ' + par(b, op2, c), v: OPS[op1](a, OPS[op2](b, c)) } : { e: par(c, op2, a) + ' ' + op1 + ' ' + b, v: OPS[op1](OPS[op2](c, a), b) };
       if (mis.v !== V) wrongs.push(mis.e);
       if (op2 === '－' || op2 === '÷') {
@@ -646,13 +663,27 @@ const MENU = [['漢堡', 60, 95], ['薯條', 20, 45], ['冰淇淋', 25, 55], ['�
 const PAREN_WHY = '先算的部分要加括號。';
 /** 兩步驟應用題：{ s 題目, e 正確併式, wrongs, v 答案, u 單位, why } */
 function twoStepProblem(rng) {
-  const t = rng.int(0, 13);
+  const t = rng.int(0, 15);
   const [X, Y] = rng.shuffle(MENU).slice(0, 2).map(([n, lo, hi]) => ({ n, p: rng.int(lo, hi) }));
   if (X.p === Y.p) retry();
   const menu = '價目表：' + X.n + ' ' + X.p + ' 元、' + Y.n + ' ' + Y.p + ' 元。';
   const x = X.p, y = Y.p;
   let r;
-  if (t === 0) {
+  if (t === 14) {
+    // 2026-12-31 妹妹作業：問「幾片」，卻拿價錢來算（題目給了用不到的數）
+    const [thing, u] = rng.pick([['口罩', '片'], ['貼紙', '張'], ['色紙', '張'], ['餅乾', '片']]);
+    const per = rng.pick([20, 24, 25, 30, 36]), n = rng.int(3, 9), k = rng.int(2, 6), price = rng.int(11, 29) * 10;
+    if ((per * n) % k || n === k) retry();
+    r = { s: '1 盒' + thing + '有 ' + per + ' ' + u + '，賣 ' + price + ' 元。姐姐買了 ' + n + ' 盒，平分給 ' + k + ' 個人，每人分到幾' + u + '？', e: par(per, '×', n) + ' ÷ ' + k, v: per * n / k, u,
+      wrongs: [par(price, '×', n) + ' ÷ ' + k, ex(per, '×', n) + ' ÷ ' + k, par(price, '÷', per) + ' × ' + n], why: '問的是「幾' + u + '」，要用一盒有幾' + u + '來算；' + price + ' 元用不到！先算 ' + n + ' 盒一共有幾' + u + '。' };
+  } else if (t === 15) {
+    // 先算 1 盒多少錢，再算可以買幾盒：除數那一步要加括號
+    const [thing, u] = rng.pick([['巧克力', '盒'], ['果凍', '袋'], ['口罩', '盒'], ['毛巾', '條']]);
+    const one = rng.int(4, 30) * 5, m = rng.int(2, 6), n = rng.int(3, 12);
+    if (m === n) retry();
+    r = { s: thing + ' ' + m + ' ' + u + '賣 ' + (one * m) + ' 元。小安買' + thing + '一共花了 ' + (one * n) + ' 元，他買了幾' + u + '？', e: (one * n) + ' ÷ ' + par(one * m, '÷', m), v: n, u,
+      wrongs: [ex(one * n, '÷', one * m) + ' ÷ ' + m, par(one * n, '÷', m) + ' ÷ ' + one * m, par(one * m, '÷', m) + ' × ' + one * n], why: '先算 1 ' + u + '多少錢，要加括號：' + par(one * m, '÷', m) + ' ＝ ' + one + '，再看 ' + (one * n) + ' 元裡有幾個 ' + one + ' 元。' };
+  } else if (t === 0) {
     const n = rng.int(2, 5);
     r = { s: menu + '買 ' + n + ' 個' + X.n + '和 1 份' + Y.n + '，一共要幾元？', e: par(x, '×', n) + ' ＋ ' + y, v: x * n + y, u: '元',
       wrongs: [ex(x, '×', n) + ' ＋ ' + y, x + ' × ' + par(n, '＋', y), par(x, '＋', y) + ' × ' + n], why: '先算 ' + n + ' 個' + X.n + '多少錢，再加上' + Y.n + '。' };
@@ -785,7 +816,16 @@ const decUnit = {
 
   /** 比大小、分數和小數、跨過整數的數列、□ 裡最大填多少 */
   'g4-dec-compare'(rng) {
-    const v = rng.int(0, 3);
+    const v = rng.pick([0, 1, 2, 3, 4]);
+    if (v === 4) {
+      // 2026-12-31 妹妹考卷：71 公分和 1.7 公尺沒有寫（單位不一樣，要先換成一樣）
+      const m = rng.int(1, 9), t = rng.int(1, 9);
+      const b = m * 100 + t * 10;
+      const a = rng.pick([t * 10 + m, b, m * 10 + t, b + rng.int(1, 9), b - rng.int(1, 9)]);
+      const right = signText(a - b);
+      return pick('比大小：' + a + ' 公分 ○ ' + dec(b) + ' 公尺，○ 裡要填什麼？', fixed(SIGN_OPTS, right),
+        '單位不一樣，先換成一樣的再比：1 公尺 ＝ 100 公分，' + dec(b) + ' 公尺 ＝ ' + b + ' 公分。' + a + ' 和 ' + b + ' 比，所以填' + right + '。');
+    }
     if (v === 0) {
       const w = rng.int(0, 5);
       let a, b, sa, sb;
@@ -982,10 +1022,24 @@ function pickAsk(rng, st, asks) {
   return a;
 }
 
+/** 自己畫長條圖最容易漏掉的地方：標題沒寫、縱軸的數寫錯（2026-12-31 妹妹考卷） */
+function barFinish(rng) {
+  const t = rng.pick(['校園小鳥命名票選', '班級旅行地點票選', '圖書館各月借書數量', '運動會各班得分', '園遊會攤位收入']);
+  if (rng.chance(0.5)) return pick(
+    '小晴把「' + t + '統計表」畫成長條圖，數字和長條都畫好了，只剩下面的「(　　) 長條圖」沒寫。(　　) 裡要填什麼？',
+    choice(rng, t, ['得票數', '統計表', '省略符號']),
+    '長條圖一定要有標題，別人才知道這張圖在統計什麼。照統計表的名字寫「' + t + '」就對了。畫完檢查 4 件事：標題、橫軸、縱軸、單位！', { noRace: true });
+  const step = rng.pick([10, 20, 25, 50, 100]);
+  const end = 1000;
+  const list = [4, 3, 2, 1].map((n) => end - n * step);
+  return fill('畫長條圖時，縱軸由下往上寫 ' + list.join('、') + '，再往上一格要寫多少？', [String(end)], '',
+    '每一格多 ' + step + '：' + (end - step) + ' ＋ ' + step + ' ＝ ' + end + '。要進位到千位，數一數有 4 個數字，不要少寫一個 0。', { noRace: true });
+}
+
 const chartUnit = {
   /** 長條圖：讀數值、每小格代表多少、相差、合計、最多最少、雙色長條、省略符號（高 2 倍不是 2 倍）、選每小格代表多少、被咖啡滴到的統計表 */
   'g4-bar-chart'(rng, cfg) {
-    if (rng.chance(0.15)) return rng.chance(0.5) ? barStepChoice(rng) : spillTable(rng);
+    if (rng.chance(0.25)) return rng.pick([barStepChoice, spillTable, barFinish])(rng);
     const st = sharedChart(cfg, 'bar', makeBar, rng);
     const c = st.c, th = c.th, u = th.unit;
     const image = barImage(c);

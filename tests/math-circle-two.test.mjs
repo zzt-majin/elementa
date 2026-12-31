@@ -58,7 +58,7 @@ for (const lv of newLevels) {
   ok(cards.length >= 6, `${lv.meta.id} 學習卡共 ${cards.length} 張`);
   ok(cards.every((c) => c.front && c.answer && c.tip && c.speech && c.lang === 'zh'), `${lv.meta.id} 學習卡欄位完整且啟用中文朗讀`);
 }
-ok(totalCards === 32, `5 關數學重點避雷學習卡共 32 張（實得 ${totalCards} 張）`);
+ok(totalCards === 34, `5 關數學重點避雷學習卡共 34 張（實得 ${totalCards} 張）`);
 
 // 2. 圓周長與反求直徑獨立精準數學重算（各 100 題）
 const rng = createRng(20261204);
@@ -139,6 +139,23 @@ for (let i = 0; i < 100; i++) {
   if (Math.abs(Number(q.answers[0]) - expect) > 1e-6) saveOk = false;
 }
 ok(saveOk, 'two-save-orig 100 題打折便宜金額反求原價重算 100% 一致');
+
+// 3-2. 2026-12-31 照姐姐考卷加的兩種：從題目文字重算，四個選項每一個都算一次
+const pv = (s) => { const m = s.match(/^(\d+)又(\d+)\/(\d+)$/); if (m) return Number(m[1]) + Number(m[2]) / Number(m[3]); const f = s.split('/'); return f.length === 2 ? f[0] / f[1] : Number(s); };
+const evalExpr = (s) => Function('"use strict";return (' + s.replace(/(\d+)又(\d+)\/(\d+)/g, '($1+$2/$3)').replace(/(^|[^+\d])(\d+)\/(\d+)/g, '$1($2/$3)').replace(/(\d+)%/g, '($1/100)').replace(/÷/g, '/').replace(/×/g, '*').replace(/－/g, '-').replace(/＋/g, '+') + ')')();
+let restOk = true, exprOk = true, exprKinds = new Set();
+for (let i = 0; i < 400; i++) {
+  const q = generateQuestion('two-part-rest-diff', rng, mathCfg);
+  const [t, p] = q.text.match(/\d+/g).map(Number);
+  if (Math.abs(Number(q.answers[0]) - (t - 2 * t * p / 100)) > 1e-9) restOk = false;
+  const e = generateQuestion('two-diff-expr', rng, mathCfg);
+  let want;
+  if (e.text.includes('%')) { const [T2, p2] = e.text.match(/\d+/g).map(Number); want = T2 - 2 * T2 * p2 / 100; exprKinds.add('pct'); }
+  else { const m = e.text.match(/的 (\S+) 倍，.*?少 (\d+) /); const k = pv(m[1]); want = Number(m[2]) / Math.abs(k - 1); exprKinds.add(k > 1 ? 'gt' : 'lt'); }
+  for (const o of e.options) if ((Math.abs(evalExpr(o.text) - want) < 1e-6) !== !!o.correct) exprOk = false;
+}
+ok(restOk, 'two-part-rest-diff 400 題重算一致');
+ok(exprOk && exprKinds.size === 3, 'two-diff-expr 400 題只有正確選項算得出答案，三種情況都有');
 
 // 4. 綜合練習涵蓋新單元 6 與單元 5
 const mixUnits = [

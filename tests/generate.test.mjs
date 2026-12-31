@@ -80,6 +80,7 @@ const RECHECK = {
     const d = rA.n * rB.d >= rB.n * rA.d ? sub(rA, rB) : sub(rB, rA);
     return mul(val(p), d);
   },
+  'two-part-rest-diff': (q, [T, p]) => mul(F(Number(T)), F(100 - 2 * Number(p), 100)),
   'two-part-diff': (q, [T, p]) => mul(F(Number(T)), F(Math.abs(2 * Number(p) - 100), 100)),
 };
 

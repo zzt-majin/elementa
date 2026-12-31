@@ -153,6 +153,10 @@ for (const type of Object.keys(MATH_G6_FINAL_TYPES)) {
         if ((m = t.match(/第 (\d+) 個，從後面數過來他排第 (\d+) 個/))) assert.equal(num(ans), +m[1] + +m[2] - 1, t);
       }
       if (type === 'g6-pattern') {
+        if ((m = t.match(/編號 (\d+) 號在第幾組/))) {
+          const at = [...t.matchAll(/第 (\d) 組：(\d+)、(\d+)……/g)].find((g) => (m[1] - g[2]) % (g[3] - g[2]) === 0);
+          assert.equal(q.options.find((o) => o.correct).text, '第 ' + at[1] + ' 組', t);
+        }
         if ((m = t.match(/每邊排 (\d+) 顆，一共/))) assert.equal(num(ans), 4 * m[1] - 4, t);
         if ((m = t.match(/排 (\d+) 個相連的正方形要幾根火柴/))) assert.equal(num(ans), 3 * m[1] + 1, t);
         if ((m = t.match(/排 (\d+) 個相連的正六邊形要幾根吸管/))) assert.equal(num(ans), 5 * m[1] + 1, t);

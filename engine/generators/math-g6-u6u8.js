@@ -675,7 +675,7 @@ const solveUnit = {
 
   /** 圖形和數的規律 */
   'g6-pattern'(rng, cfg) {
-    const v = variant(rng, cfg, 7, [7]);
+    const v = variant(rng, cfg, 8, [7, 8]);
     const n = rng.int(5, 20);
     const lin = (name, a, d, unitWord, how) => {
       const s = [1, 2, 3].map((k) => a + d * (k - 1));
@@ -705,6 +705,20 @@ const solveUnit = {
       const a = rng.int(10, 30), d = rng.int(1, 4), m = rng.int(8, 25);
       return fill('音樂廳的座位，第 1 排有 ' + a + ' 個，之後每一排都比前一排多 ' + d + ' 個。第 ' + m + ' 排有幾個座位？', [a + d * (m - 1)], '個',
         '第 ' + m + ' 排比第 1 排多了 ' + (m - 1) + ' 次：' + a + ' ＋ ' + d + ' × ' + (m - 1) + ' ＝ ' + (a + d * (m - 1)) + ' 個。不是 × ' + m + '！');
+    }
+    if (v === 8) {
+      // 2026-12-31 姐姐作業：33 ÷ 5 ＝ 6…3，直接寫第 3 組，沒有回去看表（3 號其實在第 4 組）
+      const g = rng.pick([4, 5]);
+      const first = rng.shuffle([...Array(g)].map((_, k) => k + 1));
+      const n2 = rng.int(g * 4 + 1, g * 9);
+      const r = n2 % g;
+      const at = first.indexOf(r || g) + 1;
+      if (at === (r || g)) retry();
+      const rows = first.map((x, k) => '第 ' + (k + 1) + ' 組：' + x + '、' + (x + g) + '……').join('\n');
+      const others = [...Array(g)].map((_, k) => k + 1).filter((x) => x !== (r || g));
+      return pick('營隊照編號的規律分成 ' + g + ' 組：\n' + rows + '\n編號 ' + n2 + ' 號在第幾組？',
+        choice(rng, '第 ' + at + ' 組', ['第 ' + (r || g) + ' 組', ...rng.shuffle(others).map((x) => '第 ' + x + ' 組')]),
+        n2 + ' ÷ ' + g + ' ＝ ' + Math.floor(n2 / g) + (r ? ' … ' + r + '，餘數是 ' + r + '，表示和 ' + r + ' 號同一組' : '，剛好除完，表示和 ' + g + ' 號同一組') + '。' + '餘數不是組別！要回去看 ' + (r || g) + ' 號在哪裡：在第 ' + at + ' 組。');
     }
     const kind = rng.int(0, 2);
     const m = rng.int(5, 7);

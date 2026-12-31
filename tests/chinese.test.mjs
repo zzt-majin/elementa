@@ -443,7 +443,7 @@ test('教材資料防呆：改錯字含錯字、寫國字含空格、造句範�
 // ---------- 6. 第 7～12 課總複習（2026-12-17，家長 ok 方案 B：每人 3 關，跨課題目寫在 *-zh-r712.md） ----------
 const REVIEW = [
   { bank: 'mei-4a-zh-r712', kid: '妹妹', types: ['zh-poly-choose', 'zh-usage-choose', 'zh-similar-choose', 'zh-typo-choose', 'zh-word-choose', 'zh-synant-choose', 'zh-reading-choose'] },
-  { bank: 'jie-6a-zh-r712', kid: '姐姐', types: ['zh-poly-choose', 'zh-usage-choose', 'zh-similar-choose', 'zh-typo-choose', 'zh-word-choose', 'zh-synant-choose', 'zh-reading-choose'] },
+  { bank: 'jie-6a-zh-r712', kid: '姐姐', pieces: 7, types: ['zh-poly-choose', 'zh-usage-choose', 'zh-similar-choose', 'zh-typo-choose', 'zh-word-choose', 'zh-synant-choose', 'zh-reading-choose'] },
 ];
 const REVIEW_TARGETS = { 'zh-poly-choose': 40, 'zh-usage-choose': 20, 'zh-similar-choose': 40, 'zh-typo-choose': 30, 'zh-word-choose': 50, 'zh-synant-choose': 30, 'zh-reading-choose': 30 };
 for (const R of REVIEW) {
@@ -495,7 +495,7 @@ for (const R of REVIEW) {
     for (const it of sectionItems(bank, 'words')) assert.ok(it.cols[1] && it.cols[2] && it.opts.cat && it.opts.ctx, `語詞「${it.cols[0]}」缺注音、釋義或情境句`);
     const byTitle = new Map();
     for (const r of sectionItems(bank, 'reading')) byTitle.set(r.cols[0], (byTitle.get(r.cols[0]) || 0) + 1);
-    assert.equal(byTitle.size, 6, '期末模擬閱讀要 6 篇');
+    assert.equal(byTitle.size, R.pieces || 6, '期末模擬閱讀篇數');
     for (const [t, n] of byTitle) assert.equal(n, 5, `〈${t}〉要 5 題`);
   });
 

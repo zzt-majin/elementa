@@ -283,7 +283,7 @@ for (const type of FINAL) {
       }
       if (type === 'g4-dec-compare') {
         let m;
-        const side = (s) => (s.includes('個 0.01') ? +s.match(/(\d+) 個/)[1] : H(s));
+        const side = (s) => (s.includes('個 0.01') ? +s.match(/(\d+) 個/)[1] : s.includes('公分') ? parseInt(s, 10) : H(s.replace(' 公尺', '')));
         if ((m = t.match(/^比大小：(.+?) ○ (.+?)，/))) {
           const d = Math.sign(side(m[1]) - side(m[2]));
           assert.equal(ans, d > 0 ? '大於（＞）' : d < 0 ? '小於（＜）' : '等於（＝）', t);
@@ -313,6 +313,10 @@ for (const type of FINAL) {
         else if ((m = t.match(/跳了 ([\d.]+) 公尺，弟弟比哥哥多跳 (\d+) 公分/))) assert.equal(H(ans), H(m[1]) + +m[2], t);
         else if ((m = t.match(/家到書店 ([\d.]+) 公里、書店到公園 ([\d.]+) 公里；乙路線：家到郵局 ([\d.]+) 公里、郵局到公園 ([\d.]+) 公里/))) assert.equal(H(ans), Math.abs(H(m[1]) + H(m[2]) - H(m[3]) - H(m[4])), t);
         else { m = t.match(/到學校是 ([\d.]+) 公里/); assert.equal(H(ans), 2 * H(m[1]), t); }
+      }
+      if (type === 'g4-bar-chart' && t.includes('縱軸由下往上寫')) {
+        const v = t.match(/寫 ([\d、]+)，/)[1].split('、').map(Number);
+        assert.equal(num(ans), v[3] + (v[3] - v[2]), t);
       }
       if (type === 'g4-bar-chart' && q.image) {
         const g = readSvg(q.image);
