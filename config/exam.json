@@ -30,15 +30,16 @@
     "kids": {
       "姐姐": {
         "perDay": 5,
+        "moreDays": { "2027-01-01": 6, "2027-01-02": 6, "2027-01-03": 6 },
         "remindDone": true,
         "fixFirst": { "from": "2026-12-29", "levels": ["jie-6a-soc-u3-05", "jie-6a-sci-u4-01", "jie-6a-en-u4-02", "jie-6a-en-u3-01", "jie-6a-zh-l10-01", "jie-6a-zh-l08-01", "jie-6a-sci-u3-06", "jie-6a-soc-u3-03", "jie-6a-zh-l09-03", "jie-6a-en-u3-02", "jie-6a-zh-l08-03", "jie-6a-zh-l10-02", "jie-6a-zh-l07-04", "jie-6a-zh-l08-05"] },
         "fixDays": {
           "2027-01-01": ["jie-6a-en-u3-01", "jie-6a-soc-u3-05", "jie-6a-zh-l10-01"],
-          "2027-01-02": ["jie-6a-en-u4-02", "jie-6a-zh-l08-01", "jie-6a-sci-u3-06"],
+          "2027-01-02": ["jie-6a-en-u3-04", "jie-6a-en-u4-02", "jie-6a-zh-l08-01"],
           "2027-01-03": ["jie-6a-soc-u3-03", "jie-6a-en-u3-01", "jie-6a-zh-l09-03"],
           "2027-01-04": ["jie-6a-zh-l10-01"],
           "2027-01-05": ["jie-6a-soc-u3-05", "jie-6a-en-u3-02", "jie-6a-zh-l08-03"],
-          "2027-01-06": ["jie-6a-en-u4-02", "jie-6a-soc-u3-03", "jie-6a-zh-l09-03"]
+          "2027-01-06": ["jie-6a-en-u4-02", "jie-6a-en-u3-04", "jie-6a-zh-l09-03"]
         },
         "steps": [
           { "subject": "數學", "label": "數學" },
@@ -53,14 +54,15 @@
       },
       "妹妹": {
         "perDay": 4,
+        "moreDays": { "2027-01-01": 5, "2027-01-02": 5, "2027-01-03": 5 },
         "fixFirst": { "from": "2026-12-29", "levels": ["mei-4a-math-u6-03", "mei-4a-en-u4-04", "mei-4a-zh-l10-04", "mei-4a-math-u8-02", "mei-4a-en-u4-01", "mei-4a-math-unit-05", "mei-4a-soc-u3-01", "mei-4a-en-u3-06", "mei-4a-math-u6-01", "mei-4a-en-r2-02", "mei-4a-en-u3-04", "mei-4a-zh-r712-03", "mei-4a-sci-u3-03", "mei-4a-math-u9-03"] },
         "fixDays": {
-          "2027-01-01": ["mei-4a-math-u6-03", "mei-4a-math-u8-02", "mei-4a-en-u4-01"],
-          "2027-01-02": ["mei-4a-math-unit-05", "mei-4a-soc-u3-01", "mei-4a-en-u3-06"],
-          "2027-01-03": ["mei-4a-math-u6-01", "mei-4a-en-u4-04", "mei-4a-zh-l10-04"],
-          "2027-01-04": ["mei-4a-en-r2-02"],
-          "2027-01-05": ["mei-4a-math-u6-03", "mei-4a-math-u8-02", "mei-4a-math-unit-05"],
-          "2027-01-06": ["mei-4a-math-u6-01", "mei-4a-en-u3-04", "mei-4a-zh-r712-03"]
+          "2027-01-01": ["mei-4a-en-u4-03", "mei-4a-soc-u3-04", "mei-4a-math-u8-02"],
+          "2027-01-02": ["mei-4a-en-u4-04", "mei-4a-soc-u3-02", "mei-4a-math-unit-05"],
+          "2027-01-03": ["mei-4a-en-u4-03", "mei-4a-math-u6-01", "mei-4a-soc-u3-01"],
+          "2027-01-04": ["mei-4a-en-u4-01"],
+          "2027-01-05": ["mei-4a-en-u4-04", "mei-4a-math-u6-03", "mei-4a-math-u8-02"],
+          "2027-01-06": ["mei-4a-en-u4-03", "mei-4a-zh-l10-04", "mei-4a-math-u6-01"]
         },
         "steps": [
           { "subject": "數學", "label": "數學" },

@@ -93,6 +93,8 @@ subject: 英語
 - What's their favorite subject? | 他們最喜歡的科目是什麼？ | 回答：Their favorite subject is PE.（兩個人以上用 their）
 - I like math the best. | 我最喜歡數學。 | ＝ My favorite subject is math.（the best ＝ 最）
 - I have PE class on Tuesday. | 我星期二有體育課。 | on + 星期：在星期幾。
+- Do you have PE class on Tuesday? | 你星期二有體育課嗎？ | 有：Yes, I do.　沒有：No, I don't.（Do 問，就用 do 回答）
+- Is it Monday today? | 今天是星期一嗎？ | 是：Yes, it is.　不是：No, it isn't.（Is 問，才用 is 回答。不要和 Do you have …? 搞混！）
 - I → my、you → your、he → his、she → her、we → our、they → their | 是誰的 | 主詞（誰）和「誰的」要配好，例如 She likes art. → Her favorite subject is art.
 
 ## long-u 長母音 u：唸 /u/ 或 /ju/（英文 | 中文 | spell=u_e／ue／ui）

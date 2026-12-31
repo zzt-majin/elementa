@@ -437,7 +437,7 @@ const meiU4Cfg = { ...enCfg, bank: meiU4 };
 const meiR2Cfg = { ...enCfg, bank: meiR2 };
 test('妹妹 Unit 4、Review 2 教材檔解析', () => {
   eq(meiU4.meta.id, 'mei-4a-en-u4');
-  for (const [k, n] of [['subjects', 8], ['people', 17], ['possess', 6], ['days', 7], ['patterns', 8], ['make', 7], ['sentences', 8], ['long-u', 19], ['short-u', 14], ['passages', 7], ['reading', 21]]) {
+  for (const [k, n] of [['subjects', 8], ['people', 17], ['possess', 6], ['days', 7], ['patterns', 8], ['make', 7], ['sentences', 10], ['long-u', 19], ['short-u', 14], ['passages', 7], ['reading', 21]]) {
     eq(meiU4.sections[k]?.items.length, n, 'U4 ' + k);
   }
   eq(meiR2.meta.id, 'mei-4a-en-r2');
@@ -539,7 +539,7 @@ test('Unit 4 點字卡與學習卡', () => {
     eq(englishCredit(q, joinTiles(used)).credit, 1);
   }
   const u4c = bankCards(meiU4, 'subjects, possess, long-u, short-u, sentences, extras', enCfg);
-  eq(u4c.length, 8 + 6 + 19 + 14 + 8 + 23);
+  eq(u4c.length, 8 + 6 + 19 + 14 + 10 + 23);
   ok(u4c[0].image.endsWith('subj-art.svg'), u4c[0].image);
   ok(u4c.every((x) => x.front && x.answer && x.speech), '每張都有正反面與朗讀');
   const r2c = bankCards(meiR2, 'vowel-o, vowel-u, vowel-triples', enCfg);

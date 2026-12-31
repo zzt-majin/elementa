@@ -52,7 +52,7 @@ export function examRules(raw = {}) {
   };
 }
 
-/** config/exam.json 的 plan → { until, kids: { 小孩: { perDay, steps: [{ subject, label, levels }], side, remindDone, fixFirst: { from, levels }, fixDays: { 日期: [關卡代號] } } } }；沒寫或亂填 = 沒有計畫 */
+/** config/exam.json 的 plan → { until, kids: { 小孩: { perDay, moreDays: { 日期: 那天改寫幾關 }, steps: [{ subject, label, levels }], side, remindDone, fixFirst: { from, levels }, fixDays: { 日期: [關卡代號] } } } }；沒寫或亂填 = 沒有計畫 */
 function planRules(raw, scopes) {
   const r = isObj(raw) ? raw : {};
   const kids = {};
@@ -66,7 +66,8 @@ function planRules(raw, scopes) {
       return { subject: s.subject, label: String(s.label || s.subject), levels: own.length ? own : sc[s.subject].levels };
     });
     const every = Math.round(num(v.side?.every, 0, 1, 30));
-    kids[kid] = { perDay, steps, side: every && sc[v.side.subject] ? { subject: v.side.subject, every } : null,
+    const moreDays = Object.fromEntries(Object.entries(isObj(v.moreDays) ? v.moreDays : {}).filter(([d, n]) => goodDay(d) && Number.isInteger(n) && n >= 1 && n <= 30));
+    kids[kid] = { perDay, moreDays, steps, side: every && sc[v.side.subject] ? { subject: v.side.subject, every } : null,
       remindDone: v.remindDone === true,
       fixFirst: { from: goodDay(v.fixFirst?.from) ? v.fixFirst.from : '', levels: (Array.isArray(v.fixFirst?.levels) ? v.fixFirst.levels : []).map(String) },
       fixDays: Object.fromEntries(Object.entries(isObj(v.fixDays) ? v.fixDays : {}).filter(([d, a]) => goodDay(d) && Array.isArray(a) && a.length).map(([d, a]) => [d, [...new Set(a.map(String))]])) };
@@ -235,7 +236,7 @@ export function examPlan({ kid, items = [], now = Date.now(), rules = examRules(
     const last = Math.max(0, ...mine.filter((x) => x.subject === p.side.subject).map((x) => x.first || 0));
     if (!last || dayNum(ph.today) - dayNum(dayOf(last, timeZone)) >= p.side.every) side = p.side.subject;
   }
-  const target = Math.min(p.perDay, done + fresh.length);
+  const target = Math.min(p.moreDays[ph.today] || p.perDay, done + fresh.length);
   // 今天的清單（2026-12-26）：寫過的照時間排前面，後面照計畫的順序補到 target；要穿插的科目放最後一個
   const queue = planQueue(fresh, p, Object.keys(rules.kids[kid]));
   const todoList = queue.slice(0, Math.max(0, target - done));
