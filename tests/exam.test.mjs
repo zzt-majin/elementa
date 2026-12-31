@@ -1,6 +1,6 @@
 // tests/exam.test.mjs：期末考倒數和範圍（engine/exam.js、config/exam.json，2026-12-14）
 import { readFileSync } from 'node:fs';
-import { examRules, examPhase, dayOf, scopeOf, idInScope, levelExamState, examSubjects, examProgress, datesText, afterKey, examPlan, examSchedule, examFix, examFixes, fixTip, weakNext, examMock, mockReport, mockCount, points } from '../engine/exam.js';
+import { examRules, examPhase, dayOf, scopeOf, idInScope, levelExamState, examSubjects, examProgress, datesText, afterKey, examPlan, examSchedule, examFix, examFixes, fixTip, weakNext, examMock, mockReport, mockCount, points, myPlan } from '../engine/exam.js';
 
 let pass = 0;
 function ok(cond, msg) { if (!cond) { console.error('失敗：' + msg); process.exit(1); } pass++; }
@@ -174,7 +174,7 @@ ok(next(jl).id === 'jie-6a-math-u7-03' && weakNext({ kid: '姐姐', items: [], r
 
 // 一天補好幾關、太久沒寫分開算（2026-12-29）
 const D = R.plan.kids;
-ok(Object.entries(D).every(([k, v]) => Object.keys(v.fixDays).length === 6 && Object.entries(v.fixDays).every(([d, ids]) => d > R.lockFrom && d <= R.plan.until && ids.every((id) => meta(id)?.kid === k && st(id) === 'in'))), 'fixDays 寫的都是範圍內、自己的關卡，日期在考前');
+ok(Object.entries(D).every(([k, v]) => Object.keys(v.fixDays).length >= 6 && Object.entries(v.fixDays).every(([d, ids]) => d > R.lockFrom && d < R.dates[0] && ids.every((id) => meta(id)?.kid === k && st(id) === 'in'))), 'fixDays 寫的都是範圍內、自己的關卡，日期在考前');
 // 規則用固定的清單測，之後家長換 fixDays 不用改這裡
 const RF = { ...R, plan: { ...R.plan, kids: { ...D, 妹妹: { ...D['妹妹'], fixDays: { '2027-01-01': ['mei-4a-math-u6-03', 'mei-4a-math-u8-02', 'mei-4a-en-u4-01'] } } } } };
 const many = (list, now, kid = '妹妹') => examFixes({ kid, items: list, now, rules: RF }).map((x) => x.id.replace(/^(jie-6a|mei-4a)-/, '') + ':' + x.state).join();
@@ -189,6 +189,16 @@ ok(many([L('mei-4a-math-u6-03', 'weak', 0.4, tw(2026, 12, 30)), ml[5]], N1) === 
 ok(many(ml, tw(2027, 1, 12)) === '' && examFix({ kid: '妹妹', items: ml, now: N1, rules: RF }).id === 'mei-4a-math-u6-03' && examFix({ kid: '妹妹', items: [], now: N1, rules: R }) === null, '考試當天沒有；examFix 是第一關');
 ok(weakNext({ kid: '妹妹', items: [{ ...ml[0], today: 1 }, ...ml.slice(1)], now: N1, rules: RF }).id === 'mei-4a-math-u8-02', '提醒時建議今天還沒補的下一關');
 ok(JSON.stringify(examRules({ ...cfg, plan: { ...cfg.plan, kids: { 妹妹: { ...cfg.plan.kids['妹妹'], fixDays: { '2027-13-01': ['a'], '2027-01-01': 'x', '2027-01-02': [] } } } } }).plan.kids['妹妹'].fixDays) === '{}', 'fixDays 亂填就丟掉');
+// 配合小孩自己的進度表（2026-12-31）：指定的關熟練了也留著、倒數卡寫今天的計畫
+const RK = { ...RF, plan: { ...RF.plan, kids: { ...RF.plan.kids, 妹妹: { ...RF.plan.kids['妹妹'], fixKeep: true } } } };
+const kl = [L('mei-4a-math-u6-03', 'good', 1, O), L('mei-4a-math-u8-02', 'none', 0, 0), ...ml.slice(2)];
+const keep = (list, now = N1) => examFixes({ kid: '妹妹', items: list, now, rules: RK });
+ok(keep(kl).map((x) => x.id + x.known).join() === 'mei-4a-math-u6-03true,mei-4a-en-u4-01false,mei-4a-en-u4-04false', 'fixKeep：熟練的留著，沒寫過的還是換別的');
+ok(keep([{ ...kl[0], today: 1 }, ...kl.slice(1)])[0].state === 'good' && keep(kl, tw(2027, 1, 7, 10)).every((x) => !x.known), '熟練的寫過就打勾；沒指定的日子不會跑出熟練的關');
+ok(weakNext({ kid: '妹妹', items: kl, now: N1, rules: RK }).id === 'mei-4a-en-u4-01', '提醒去補不熟的：不建議本來就熟練的');
+ok(D['姐姐'].fixKeep === true && D['妹妹'].fixKeep === false && Object.entries(D['姐姐'].fixDays).map(([d, a]) => +d.slice(8) + ':' + a.length).join() === '1:3,2:3,3:3,4:2,5:3,6:3,7:2,8:1,9:1,10:1', '只有姐姐照自己的進度表：每天先補幾關');
+ok(Object.keys(D['姐姐'].myDays).length === 12 && myPlan('姐姐', '2027-01-01', R).includes('數學') && myPlan('姐姐', '2027-01-12', R).includes('社會') && myPlan('姐姐', '2026-12-31', R) === '' && myPlan('妹妹', '2027-01-01', R) === '' && myPlan('爸爸', '2027-01-01', R) === '', '你的計畫：姐姐 1/1～1/12 每天都有，妹妹沒有');
+ok(JSON.stringify(examRules({ ...cfg, plan: { ...cfg.plan, kids: { 妹妹: { ...cfg.plan.kids['妹妹'], myDays: { '2027-13-01': 'x', '2027-01-01': 5, '2027-01-02': ' ' } } } } }).plan.kids['妹妹'].myDays) === '{}' && T.mineTitle && T.fix.known, 'myDays 亂填就丟掉；文字都有');
 // 某幾天多寫幾關（2026-12-31）
 for (const [k, more, usual] of [['姐姐', 6, 5], ['妹妹', 5, 4]]) {
   const t = (d) => plan(k, pool(k), d).target;
@@ -220,16 +230,16 @@ ok(!two.schedule['2027-02-30'] && S('姐姐', '2026-12-24', examRules({ ...cfg, 
 const ids = Object.fromEntries(R.mock.days.map((d) => [d.subject, 'x-' + d.subject]));
 const H = (s, d, h, score, total, kind = 'level') => ({ level: ids[s], at: tw(2027, 1, d, h), score, total, kind });
 const mock = (now, history = [], extra = {}) => examMock({ kid: '姐姐', ids, history, now, rules: R, ...extra });
-ok(R.mock.minutes === 40 && mockCount('數學', R) === 25 && mockCount('國語', R) === 35 && R.mock.days.map((d) => d.subject).join() === '數學,社會,國語,英語,自然', '模擬考：40 分鐘、數學 25 題、其他 35 題、五天五科');
+ok(R.mock.minutes === 40 && mockCount('數學', R) === 25 && mockCount('國語', R) === 35 && R.mock.days.map((d) => d.subject).join() === '數學,國語,社會,英語,自然', '模擬考：40 分鐘、數學 25 題、其他 35 題、五天五科');
 ok(R.mock.days.every((d) => d.date > R.plan.until && d.date < R.dates[0]) && ['姐姐', '妹妹'].every((k) => Object.keys(R.kids[k]).sort().join() === R.mock.days.map((d) => d.subject).sort().join()), '日期在寫完新關卡以後、考試以前；每一科都考得到');
 ok(mock(tw(2027, 1, 6, 23)) === null && mock(tw(2027, 1, 12)) === null && mock(tw(2027, 1, 7), [], { kid: '爸爸' }) === null, '1/6 還沒有、考試當天沒有、沒寫範圍的人沒有');
 let mk = mock(tw(2027, 1, 7));
 ok(mk.next.subject === '數學' && mk.rows.map((r) => r.open).join() === 'true,false,false,false,false', '1/7：今天數學，之後的還不能考');
 mk = mock(tw(2027, 1, 9));
-ok(mk.next.subject === '國語' && mk.rows.filter((r) => r.open).length === 3, '1/9：先考今天的國語，沒考的數學、社會可以補');
-mk = mock(tw(2027, 1, 9, 20), [H('國語', 9, 18, 30, 35)]);
-ok(mk.next.subject === '數學' && mk.rows[2].doneToday && !mk.rows[2].open && mk.rows[2].best === 86, '國語今天考過：不能再考、寫 86 分，換補數學');
-mk = mock(tw(2027, 1, 10), [H('數學', 7, 18, 20, 25), H('數學', 8, 18, 23, 25), H('數學', 8, 19, 25, 25, 'retry'), H('社會', 8, 18, 35, 35), H('國語', 9, 18, 30, 35), H('英語', 10, 9, 30, 35)]);
+ok(mk.next.subject === '社會' && mk.rows.filter((r) => r.open).length === 3, '1/9：先考今天的社會，沒考的數學、國語可以補');
+mk = mock(tw(2027, 1, 9, 20), [H('社會', 9, 18, 30, 35)]);
+ok(mk.next.subject === '數學' && mk.rows[2].doneToday && !mk.rows[2].open && mk.rows[2].best === 86, '社會今天考過：不能再考、寫 86 分，換補數學');
+mk = mock(tw(2027, 1, 10), [H('數學', 7, 18, 20, 25), H('數學', 8, 18, 23, 25), H('數學', 8, 19, 25, 25, 'retry'), H('國語', 8, 18, 35, 35), H('社會', 9, 18, 30, 35), H('英語', 10, 9, 30, 35)]);
 ok(mk.next === null && mk.rows[0].best === 92 && mk.rows[0].open && !mk.rows[3].open, '到今天的都考了：沒有下一科；最高分不算錯題重練；隔天可以再考一次');
 ok(mock(tw(2026, 12, 25), [], { preview: true }).rows.every((r) => r.open), '測試模式：日期還沒到也可以試寫');
 ok(examMock({ kid: '姐姐', ids: { 數學: 'x' }, now: tw(2027, 1, 8), rules: R }).rows.length === 1 && examRules({ dates: ['2027-01-12'], mock: { days: { 'x': '數學' }, count: 'a' } }).mock.days.length === 0, '沒有題目的科目不列；亂填不會壞');

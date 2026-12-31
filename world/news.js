@@ -352,6 +352,11 @@ export function createNews({ dialog, text = {}, zoom = null }) {
     if (v.dates) nodes.push(el('p', 'exam-dates', v.dates));
     if (zoom) nodes.push(zoom.row()); // 放大按鈕（2026-12-28）
     if (v.schedule?.length) nodes.push(scheduleBox(v));
+    if (v.mine) { // 小孩自己的複習進度表，今天寫什麼（2026-12-31）
+      const box = el('section', 'exam-plan exam-mine');
+      box.append(el('b', 'exam-plan-title', v.mineTitle), el('p', 'exam-plan-now', v.mine));
+      nodes.push(box);
+    }
     if (v.mock) nodes.push(mockBox(v.mock, (code) => { picked = code; pickedLevel = 'mock'; document.querySelector('.cal-dialog.exam-card .exam-close')?.click(); }));
     if (v.fix) nodes.push(fixBox(v.fix, (code, id) => { picked = code; pickedLevel = id; document.querySelector('.cal-dialog.exam-card .exam-close')?.click(); }));
     if (v.plan) nodes.push(planBox(v.plan, (code, id) => { picked = code; pickedLevel = id || ''; document.querySelector('.cal-dialog.exam-card .exam-close')?.click(); }));

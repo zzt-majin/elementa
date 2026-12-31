@@ -1505,6 +1505,8 @@ button.exam-plan-item:hover { background: #ffedc2; }
 .exam-mock-note { font-size: 15px; }
 .exam-mock-go { min-height: 44px; }
 .exam-mock.done { border-color: #57b98a; background: #ebf8f1; color: #1f5a3e; }
+.exam-mine { border-color: #7a9fd6; background: #eef4fd; color: #1f3f6e; } /* 你的計畫（2026-12-31） */
+.exam-mine .exam-plan-now { font-size: 18px; }
 .exam-fix.done { border-color: #57b98a; background: #ebf8f1; color: #1f5a3e; }
 .exam-prog { text-align: left; margin-top: 10px; }
 .login-prog-row.exam-row { grid-template-columns: 62px minmax(0, 1fr) auto; align-items: center; }

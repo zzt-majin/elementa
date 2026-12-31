@@ -76,7 +76,7 @@ import { whereOf, whereName } from '../engine/where.js';
 import { createMonsterArrows } from './monster-arrows-ui.js';
 import { arrowRules, arrowMarks } from '../engine/monster-arrows.js';
 import { homeRules, homeShare, newUnlocks, unlockRecord as homeUnlockRecord, nextGoal, unlockList, hasCabin, furnitureRecord, furniturePlaceRecord, roomLayout, furnRect } from '../engine/home.js'; // 蓋房子（2026-12-16）
-import { examRules, examPhase, levelExamState, scopeOf, examSubjects, examProgress, examPlan, examSchedule, datesText, afterKey, examFixes, fixTip, weakNext, examMock, mockReport, mockCount, points, idInScope } from '../engine/exam.js'; // 期末考倒數（2026-12-14）
+import { examRules, examPhase, levelExamState, scopeOf, examSubjects, examProgress, examPlan, examSchedule, datesText, afterKey, examFixes, fixTip, weakNext, examMock, mockReport, mockCount, points, idInScope, myPlan } from '../engine/exam.js'; // 期末考倒數（2026-12-14）
 import { skateRules, trackRules, isBoard, rideBoost, currentBoard, boardState, boardRecord, hasRidden, firstRideRecord, createSkateState, skatePose } from '../engine/skateboard.js';
 import { createSkateboard } from './skateboard3d.js';
 import { hotbarRules, loadBar, assignSlot, slotOf, pressSlot, barView, wheelList, slotLabel } from '../engine/hotbar.js';
@@ -3778,7 +3778,9 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     try {
       const byLevel = entriesByLevel();
       if (!alreadyPerfect({ list: byLevel.get(id) || [], m: mOf(src, byLevel), dayStart: dayStart() })) return null;
-      const weak = weakNext({ kid, items: examFixItems(), rules: examR, skip: id });
+      const fixItems = examFixItems();
+      if (examFixes({ kid, items: fixItems, rules: examR }).some((x) => x.id === id && x.state === 'todo')) return null; // 今天的計畫指定要寫的：熟練了也讓她寫（2026-12-31）
+      const weak = weakNext({ kid, items: fixItems, rules: examR, skip: id });
       const plan = weak ? null : examPlan({ kid, items: examPlanItems(), rules: examR });
       const to = weak || plan?.next;
       const dst = to && levels.find((x) => x.meta.id === to.id);
@@ -4032,7 +4034,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         title: fill(next ? T.titleMany : T.doneMany, { n: all.length }),
         list: all.map((x) => ({
           text: fill(T.level, { subject: x.subject, level: levels.find((y) => y.meta.id === x.id).meta.name }),
-          tip: x.state === 'todo' ? fill(T.tip, { tip: fixTip(x.id, T.tips, T.other) }) : '',
+          tip: x.state === 'todo' ? fill(T.tip, { tip: fixTip(x.id, T.tips, x.known ? T.known : T.other) }) : '',
           note: x.state === 'todo' ? '→' : x.state === 'good' ? T.markGood : T.markDone,
           id: x.id,
           code: codeOf(x.subject),
@@ -4048,7 +4050,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     return {
       title: T.title,
       level: fill(T.level, { subject: p.subject, level: l.meta.name }),
-      line: p.state === 'todo' ? fill(T.tip, { tip: fixTip(p.id, T.tips, T.other) }) : T[p.state],
+      line: p.state === 'todo' ? fill(T.tip, { tip: fixTip(p.id, T.tips, p.known ? T.known : T.other) }) : T[p.state],
       go: p.state === 'todo' ? T.go : '',
       code: codeOf(p.subject),
       id: p.id,
@@ -4273,6 +4275,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
         subjects: d.subjects,
         tag: (T.scheduleWhen || {})[d.when] || '',
       })),
+      mine: myPlan(kid, ph.today, examR), // 小孩自己的複習進度表（2026-12-31）
+      mineTitle: T.mineTitle || '',
       body: ph.phase === 'after' ? fill(T.afterBody, vals) : ph.lock ? fill(T.lockHint, vals) : '',
       plan: ph.phase === 'after' ? null : (() => { try { return examPlanView(); } catch (err) { console.error(err); return null; } })(), // 今天要寫幾關（2026-12-23）
       fix: ph.phase === 'after' ? null : (() => { try { return examFixView(); } catch (err) { console.error(err); return null; } })(), // 今天也要補 1 關（2026-12-25）
