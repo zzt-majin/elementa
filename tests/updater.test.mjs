@@ -1,7 +1,7 @@
 // 網站有新版自己更新（2026-12-23，engine/updater.js）
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { updaterRules, parseVersion, versionIn, isNewer, importsIn, stylesIn, refreshAll, nextTry } from '../engine/updater.js';
+import { updaterRules, parseVersion, versionIn, isNewer, importsIn, stylesIn, refreshAll, nextTry, updateMode, whyLoaded, pageMark, addLoadLog, readLoadLog } from '../engine/updater.js';
 import { VERSION } from '../engine/version.js';
 
 const root = new URL('../', import.meta.url);
@@ -25,7 +25,7 @@ await test('比版號：看數字，不是看字', () => {
   for (const bad of ['', null, '<html>', 'v5.x']) assert.equal(isNewer(bad, 'v5.29.0'), false);
 });
 await test('設定亂寫不會壞', () => {
-  assert.deepEqual(updaterRules(undefined), { on: true, everyMin: 10, backMin: 1, noticeSec: 4, maxTries: 2 });
+  assert.deepEqual(updaterRules(undefined), { on: true, everyMin: 10, backMin: 1, noticeSec: 4, maxTries: 2, awayMin: 5, logMax: 20 });
   assert.equal(updaterRules({ auto: { everyMin: 0 } }).everyMin, 1);
   assert.equal(updaterRules({ auto: { everyMin: 'x', on: false } }).on, false);
   assert.ok(updaterRules(JSON.parse(file('config/updates.json'))).on);
@@ -62,6 +62,31 @@ await test('有一個檔失敗：丟出錯誤，而且版號檔沒有被換掉',
   const read = onDisk(order);
   await assert.rejects(refreshAll({ page: PAGE, versionUrl: VER, read: (u) => (u.endsWith('/camera.js') ? Promise.reject(new Error('503')) : read(u)) }), /503/);
   assert.ok(!order.includes(VER));
+});
+await test('走路走到一半不會自己換，只放按鈕；還沒出發、離開很久回來才自己換', () => {
+  const R = updaterRules({});
+  assert.equal(updateMode({ ready: true, started: true, awayMs: 0 }, R), 'button');
+  assert.equal(updateMode({ ready: true, started: true, awayMs: 4 * 60000 }, R), 'button');
+  assert.equal(updateMode({ ready: true, started: true, awayMs: 5 * 60000 }, R), 'swap');
+  assert.equal(updateMode({ ready: true, started: false }, R), 'swap');
+  for (const started of [true, false]) assert.equal(updateMode({ ready: false, started, awayMs: 9e9 }, R), ''); // 寫測驗時什麼都不做
+});
+await test('重新整理的原因分得出來', () => {
+  const m = (x) => pageMark({ from: 0, at: 600000, version: 'v5.73.2', ...x });
+  assert.equal(whyLoaded(null, 'navigate'), '');
+  assert.equal(whyLoaded('亂寫', 'reload'), '');
+  assert.equal(whyLoaded(m({ end: 'update' }), 'reload'), 'update');
+  assert.equal(whyLoaded(m({ end: 'bye' }), 'reload'), 'reload');
+  assert.equal(whyLoaded(m({ end: 'bye' }), 'navigate'), '');
+  assert.equal(whyLoaded(m({}), 'reload'), 'killed');
+  assert.equal(whyLoaded(m({ hidden: true }), 'reload'), 'sleep');
+  let log = '壞掉';
+  for (let i = 0; i < 5; i++) log = addLoadLog(log, { at: i, why: 'killed', prev: m({}) }, 3);
+  assert.deepEqual(readLoadLog(log).map((x) => x.at), [4, 3, 2]);
+  assert.deepEqual(readLoadLog(log)[0], { at: 4, why: 'killed', v: 'v5.73.2', min: 10 });
+  const T = JSON.parse(file('config/text.json')).updater;
+  assert.ok(T.button && T.busy && T.fail);
+  for (const w of ['update', 'reload', 'killed', 'sleep']) assert.ok(T.log.why[w]);
 });
 await test('提示的文字在 text.json', () => assert.ok(JSON.parse(file('config/text.json')).updater.notice));
 

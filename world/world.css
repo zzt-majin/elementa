@@ -1603,6 +1603,16 @@ button.exam-plan-item:hover { background: #ffedc2; }
 .where-tag[hidden], .where-pin[hidden] { display: none; }
 #hud:has(.login-card:not([hidden])) :is(.where-tag, .where-pin) { visibility: hidden; }
 
+/* 有新版本的按鈕（2026-12-29，world/updater.js）：在「📍 哪座島」下面，小天使的按鈕再往下讓 */
+.update-btn { position: absolute; top: 124px; left: calc(var(--cal-w, 0px) + 48px); z-index: 6; min-height: 40px; padding: 7px 16px; border: 0; border-radius: 999px; background: #6b4fc4; color: #fff; font: inherit; font-weight: 800; font-size: 16px; white-space: nowrap; box-shadow: 0 3px 0 #4b349a, 0 6px 16px rgba(40, 25, 60, .2); cursor: pointer; }
+.update-btn[hidden] { display: none; }
+.update-btn:disabled { opacity: .85; cursor: default; }
+/* 重新整理的紀錄：「更新公告」最下面，給爸媽看 */
+.load-log { margin: 4px 0 0; font-size: 14px; color: #6d5a66; text-align: left; }
+.load-log summary { cursor: pointer; padding: 8px 0; }
+.load-log ul { margin: 0; padding-left: 20px; line-height: 1.6; }
+.load-log li.killed { color: #b3261e; font-weight: 700; }
+
 /* 會發禮物的聖誕老人（2026-12-24，world/santa.js） */
 .santa-bar { position: absolute; top: 80px; left: calc(var(--cal-w, 0px) + 48px); z-index: 6; display: flex; gap: 8px; align-items: center; white-space: nowrap; pointer-events: none; }
 .santa-bar[hidden], .santa-bar [hidden], .santa-banner[hidden], .santa-got[hidden] { display: none; }
@@ -1641,6 +1651,15 @@ body.santa-hello #hud > :not(.santa-back) { visibility: hidden; }
 }
 @media (max-width: 640px) { .santa-look, .santa-left { font-size: 14px; padding: 5px 12px; } .santa-banner { font-size: 24px; padding: 8px 20px; } .santa-got { font-size: 22px; } .santa-back { padding-bottom: 12px; } .santa-gain { padding: 8px 12px 10px; } .santa-gain-head b { font-size: 18px; } .santa-gain-gift { font-size: 16px; } .santa-gain ul { font-size: 15px; } .santa-card .santa-gain-note { font-size: 15px; } .santa-back.reading .notice-actions { flex-wrap: nowrap; } .santa-card .santa-turn, .santa-back.reading .santa-card .intro-ok { min-width: 0; flex: 1; padding-left: 8px; padding-right: 8px; font-size: 19px; } }
 @media (max-height: 520px) { .santa-card { max-height: 74%; padding: 10px 18px 12px; gap: 5px; } .santa-card h2 { font-size: 22px; } .santa-card .intro-lead { font-size: 15px; line-height: 1.4; } }
+
+#hud:has(.update-btn:not([hidden])) .santa-bar { top: 172px; }
+@media (max-width: 900px), (max-height: 520px) {
+  .update-btn { top: calc(var(--hud-top, 68px) + 48px); }
+  #hud.phone .update-btn { left: 10px; font-size: 15px; padding: 5px 14px; }
+  #hud:has(.update-btn:not([hidden])) .santa-bar { top: calc(var(--hud-top, 68px) + 96px); }
+  #hud:has(:is(.drink-timer, .dive-o2, .visit-tag, .cabin-bar):not([hidden])) .update-btn { top: calc(var(--hud-top, 68px) + 96px); }
+  #hud:has(.update-btn:not([hidden])):has(:is(.drink-timer, .dive-o2, .visit-tag, .cabin-bar):not([hidden])) .santa-bar { top: calc(var(--hud-top, 68px) + 144px); }
+}
 
 /* 特殊服裝（2026-12-24）：造型室「🎁 特殊服裝」的卡片、聖誕禮物開到服裝的大卡片 */
 .salon-card.costume-card { position: relative; }

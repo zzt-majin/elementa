@@ -12,7 +12,7 @@ import { decorSeen } from '../engine/bake.js';
 import { grassShare } from '../engine/look.js';
 import { weatherRules } from '../engine/weather.js'; // 天氣和日夜（2026-12-22）
 import { createWeather } from './weather.js';
-import { setUpdateHost } from './updater.js'; // 有新版自己更新（2026-12-23）
+import { setUpdateHost, loadLog } from './updater.js'; // 有新版自己更新（2026-12-23）
 import { createControls } from './controls.js';
 import { makePrincess } from '../avatar/princess.js';
 import { createWalker, screenToGround, nearestDoor, surfaceAt, groundAt as groundUnder, resolve as resolveWalk, seaAhead } from '../avatar/walk.js';
@@ -562,7 +562,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 歷史更新清單（日曆的「更新公告」、公告視窗的「以前的更新」） */
   function openHistory(onDone = () => {}) {
     if (!news) return;
-    news.history(newsList, (all) => historyPage(newsList, newsConf, all), onDone);
+    news.history(newsList, (all) => historyPage(newsList, newsConf, all), onDone, { text: text.updater?.log, list: loadLog() });
   }
   // 點選上方歐巴幣數字打開收支明細視窗（2026-12-01；2026-12-03 補上木材與石材明細）
   const walletUI = calendar.dialog ? createWalletUI({
@@ -1771,7 +1771,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const monShort = Object.fromEntries((monstersConfig?.species || []).map((s) => [s.code, String(s.short || '')]));
   const monTipKey = () => 'monTip.' + kid;
   const monTipOn = () => store.get(monTipKey()) !== 'off';
-  const AVOID_SEL = '#calendar, header.top > *, .santa-bar > *, .where-tag, #enter, #throw, #ring, #putaway, .hotbar, .exam-chip';
+  const AVOID_SEL = '#calendar, header.top > *, .santa-bar > *, .where-tag, .update-btn, #enter, #throw, #ring, #putaway, .hotbar, .exam-chip';
   let monAvoid = [];
   let monAvoidAt = 0;
   function monAvoidBoxes(now) {
@@ -6084,7 +6084,22 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (santa?.greeting() || santa?.busy()) return false; // 聖誕老人正在打招呼、發禮物
     return !started || eyeAllowed();
   }
-  setUpdateHost({ ready: updateReady, say: (sec) => hud.flash(text.updater?.notice || '', sec * 1000 + 3000) });
+  /** 「✨ 有新版本，按我換上」（2026-12-29）：走路時不自己重新整理，放按鈕讓小孩自己按 */
+  const updateBtn = document.createElement('button');
+  updateBtn.type = 'button';
+  updateBtn.className = 'update-btn';
+  updateBtn.hidden = true;
+  hudRoot.append(updateBtn);
+  let updateGo = null;
+  updateBtn.addEventListener('click', () => { updateBtn.blur(); updateGo?.(); });
+  function updateButton(state, go) {
+    if (go) updateGo = go;
+    updateBtn.hidden = !state;
+    updateBtn.disabled = state === 'busy';
+    const t = (state === 'busy' ? text.updater?.busy : text.updater?.button) || '';
+    if (updateBtn.textContent !== t) updateBtn.textContent = t;
+  }
+  setUpdateHost({ started: () => started, button: updateButton, fail: () => hud.flash(text.updater?.fail || '', 4000), ready: updateReady, say: (sec) => hud.flash(text.updater?.notice || '', sec * 1000 + 3000) });
 
   // ---------- 小公主在哪座島（2026-12-27 家長 ok；engine/where.js、world/where-tag.js）----------
   const whereTag = createWhereTag({ root: hudRoot, text: text.where });

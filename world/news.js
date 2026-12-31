@@ -22,6 +22,20 @@ function itemList(v) {
   }
   return ul;
 }
+/** 給爸媽看的重新整理紀錄（2026-12-29，engine/updater.js 的 readLoadLog）：平常摺起來 */
+function loadLogBox({ text: T, list = [] }) {
+  const box = el('details', 'load-log');
+  box.append(el('summary', '', T.title || ''));
+  if (!list.length) { box.append(el('p', '', T.empty || '')); return box; }
+  const ul = el('ul', '');
+  const two = (n) => String(n).padStart(2, '0');
+  for (const x of list) {
+    const d = new Date(x.at);
+    ul.append(el('li', x.why, fill(T.line, { date: `${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`, why: T.why?.[x.why] || x.why, min: x.min, v: x.v })));
+  }
+  box.append(ul);
+  return box;
+}
 const dateText = (v) => v.m + '/' + v.d;
 
 /**
@@ -51,7 +65,7 @@ export function createNews({ dialog, text = {}, zoom = null }) {
    * 歷史更新：摺疊清單，最新的在最上面。每一版一行「11/30 遊樂設施開放了！」，點了才展開（第一版一開始就展開）。
    * page(all)：engine/news.js 的 historyPage；最後「看更早的」再列出全部。
    */
-  function history(list, page, onDone) {
+  function history(list, page, onDone, log = null) {
     const T = N();
     const box = el('div', 'news-list');
     const row = (v, open) => {
@@ -85,6 +99,7 @@ export function createNews({ dialog, text = {}, zoom = null }) {
       });
       nodes.push(older);
     }
+    if (log?.text) nodes.push(loadLogBox(log));
     dialog(nodes, T.historyTitle || '', { cls: 'news news-history', closeLabel: T.close || T.ok, closeCls: 'btn news-ok', onClose: onDone });
     // 焦點放在最新那一版（不然會捲到最下面的「關閉」，看不到標題）
     const head = box.querySelector('.news-ver-head');

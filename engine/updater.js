@@ -16,6 +16,8 @@ export function updaterRules(conf) {
     backMin: num(a.backMin, 1, 0, 60),
     noticeSec: num(a.noticeSec, 4, 0, 30),
     maxTries: Math.round(num(a.maxTries, 2, 1, 5)),
+    awayMin: num(a.awayMin, 5, 1, 1440),
+    logMax: Math.round(num(a.logMax, 20, 1, 100)),
   };
 }
 
@@ -89,4 +91,45 @@ export function nextTry(saved, to, maxTries) {
   try { s = JSON.parse(saved); } catch { /* 沒記過 */ }
   const n = s?.to === to ? Number(s.n) || 0 : 0;
   return n >= maxTries ? '' : JSON.stringify({ to, n: n + 1 });
+}
+
+// ---------- 什麼時候換、為什麼重新整理（2026-12-29 家長 ok：走路走到一半不可以自己重新整理）----------
+
+/**
+ * 有新版時，現在怎麼做：'swap' 自己換、'button' 放按鈕讓小孩自己按、'' 先不動。
+ * ready：現在重新整理不會打斷小孩；started：按過「出發」；awayMs：離開分頁多久才回來（回來以後一碰畫面就變回 0）。
+ */
+export function updateMode({ ready, started, awayMs = 0 }, rules) {
+  if (!ready) return '';
+  if (!started) return 'swap';
+  return awayMs >= rules.awayMin * 60000 ? 'swap' : 'button';
+}
+
+const json = (s) => { try { return JSON.parse(s); } catch { return null; } };
+
+/**
+ * 這次打開網頁是怎麼來的？prev：這個分頁上一次留下的字（分頁關掉就沒有了）。
+ *   'update' 網站自己換新版；'reload' 有人重新整理（按鈕、往下拉、F5）；
+ *   'killed' 玩到一半網頁突然不見，不是網站做的（常常是記憶體不夠）；'sleep' 放在背景被瀏覽器收掉（正常）；'' 第一次打開或從別頁回來。
+ */
+export function whyLoaded(prev, navType = '') {
+  const p = json(prev);
+  if (!p || !Number.isFinite(p.from)) return '';
+  if (p.end === 'update') return 'update';
+  if (p.end === 'bye') return navType === 'reload' ? 'reload' : '';
+  return p.hidden ? 'sleep' : 'killed';
+}
+/** 這個分頁現在的樣子；at 是最後一次還活著的時間 */
+export function pageMark({ from, at, version, hidden = false, end = '' }) {
+  return JSON.stringify({ from, at, v: version, hidden, end });
+}
+/** 加一筆紀錄 { at, why, v, min }，最新的在最前面，只留 max 筆；min：上一次開著幾分鐘 */
+export function addLoadLog(saved, { at, why, prev }, max) {
+  const p = json(prev) || {};
+  const min = Math.max(0, Math.round((Number(p.at) - Number(p.from)) / 60000)) || 0;
+  return JSON.stringify([{ at, why, v: String(p.v || ''), min }, ...readLoadLog(saved)].slice(0, max));
+}
+export function readLoadLog(saved) {
+  const list = json(saved);
+  return Array.isArray(list) ? list.filter((x) => x && Number.isFinite(x.at) && typeof x.why === 'string') : [];
 }
