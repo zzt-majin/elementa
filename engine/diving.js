@@ -9,6 +9,8 @@
 //     認領那一天也算（領了馬上可以玩）。只有在水裡才扣。
 //     紀錄：建設本 kind 'place'、key 'dive-o2-YYYYMMDD-<base36時間>'、gems { s: 用掉幾秒 }（place 不算錢；水裡每 saveEvery 秒記一筆，上岸再記剩下的）。
 //     「有上線的那一天」＝建設本有 login-YYYYMMDD／login-wait-YYYYMMDD，或有用氧氣的紀錄，再加上今天（正在玩）。
+//   先練習再潛水（2027-01-01 家長）：每天（台灣時間）先通過 practice.levels 關才能下水。答對 practice.pass 以上算通過，
+//     同一關只算 1 次；看作答紀錄算（practiceToday），不另外記。
 //   寶箱：海上隨機浮出（最多 chest.max 個），碰到就打開，一半機率歐巴幣、一半寶石（五種平均），數量 chest.min～chest.max 之間。
 //     紀錄：kind 'place'、key 'dive-box-<base36時間>'、coins 或 gems 是拿到的數量 → diveBonuses() 轉成錢包的收入。
 //   日記：第一次潛水 kind 'place'、key 'play-diving'；第一次開寶箱看第一筆 dive-box-。
@@ -37,8 +39,9 @@ const DEFAULT_SUIT = Object.freeze({ name: '海洋藍', suit: '#1e6fd9', stripe:
 export const DIVE_DEFAULTS = Object.freeze({
   share: 0.5, perDay: 180, cap: 900, warnAt: 30, saveEvery: 30, swim: 1.2,
   shoreIn: 0.95, edge: 1.35, enterOut: 7, landOut: 3.5, deepOut: 8, swimY: -1.05, resetAt: 0,
+  practice: Object.freeze({ levels: 3, pass: 0.7 }),
   rescue: Object.freeze({ rise: 0.7, lift: 0.9, carry: 2.2, down: 0.7 }),
-  chest: Object.freeze({ max: 3, every: Object.freeze([25, 40]), near: Object.freeze([8, 22]), min: 5, most: 15, gemShare: 0.5, touch: 1.8, firstAfter: 6 }),
+  chest: Object.freeze({ max: 3, every: Object.freeze([25, 40]), near: Object.freeze([8, 22]), min: 5, most: 15, gemShare: 0.5, touch: 1.8, firstAfter: 6, show: 5 }),
 });
 
 const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
@@ -72,6 +75,7 @@ export function diveRules(raw = {}) {
     deepOut: num(r.deepOut, D.deepOut, 0.5, 40),
     resetAt: Date.parse(r.resetAt) || D.resetAt, // 這個時間以前用掉的氧氣都不算（2027-01-01 手機游不出去，還給小孩）
     swimY: num(r.swimY, D.swimY, -3, 0),
+    practice: { levels: int(r.practice?.levels, D.practice.levels, 0, 20), pass: num(r.practice?.pass, D.practice.pass, 0, 1) }, // levels 0 = 不用先練習
     rescue: (() => {
       const q = isObj(r.rescue) ? r.rescue : {};
       const Q = D.rescue;
@@ -86,6 +90,7 @@ export function diveRules(raw = {}) {
       gemShare: num(c.gemShare, C.gemShare, 0, 1),
       touch: num(c.touch, C.touch, 0.3, 10),
       firstAfter: num(c.firstAfter, C.firstAfter, 0, 600),
+      show: num(c.show, C.show, 1, 30), // 「你得到什麼」的卡片顯示幾秒
     },
     palettes: (() => {
       const list = (Array.isArray(r.palettes) ? r.palettes : [])
@@ -165,6 +170,23 @@ export function o2Status({ builds = [], rules = diveRules(), now = Date.now(), t
     left = Math.max(0, left - (used.get(d) || 0));
   }
   return { ...out, left, full: left >= rules.cap, todayUsed: used.get(today) || 0 };
+}
+
+/**
+ * 今天通過幾關了（2027-01-01 家長：先練習再潛水）。history 是作答紀錄 [{ level, at, score, total, kind }]，
+ * 只算測驗（kind 'level'，錯題重練、搶答賽、小怪不算），同一關只算 1 次。
+ * 回傳 { need, done, left（還差幾關）, ok（可以下水） }
+ */
+export function practiceToday({ history = [], rules = diveRules(), now = Date.now(), timeZone = 'Asia/Taipei' } = {}) {
+  const P = rules.practice;
+  const today = dayOf(now, timeZone);
+  const passed = new Set();
+  for (const e of Array.isArray(history) ? history : []) {
+    if (!e || e.kind !== 'level' || !(e.total > 0) || !(e.at <= now) || e.score / e.total < P.pass - 1e-9) continue;
+    if (dayOf(e.at, timeZone) === today) passed.add(e.level);
+  }
+  const left = Math.max(0, P.levels - passed.size);
+  return { need: P.levels, done: passed.size, left, ok: left === 0 };
 }
 
 /** 氧氣顯示成「2:05」 */

@@ -94,11 +94,11 @@ const write = (list, pre, at, rank = 'good') => { for (const x of list) if (idIn
 const plan = (kid, list, now = D23, rules = R) => examPlan({ kid, items: list, now, rules });
 let J = pool('姐姐');
 let p1 = plan('姐姐', J);
-ok(p1.mode === 'new' && p1.target === 5 && p1.done === 0 && p1.now.subject === '數學' && p1.now.left === 19 && p1.side === '英語', '姐姐：每天 5 關，先數學 19 關，每天穿插 1 關英語');
+ok(p1.mode === 'new' && p1.target === 5 && p1.done === 0 && p1.now.subject === '數學' && p1.now.left === 20 && p1.side === '英語', '姐姐：每天 5 關，先數學 20 關，每天穿插 1 關英語');
 J.filter((x) => x.subject === '數學' && st(x.id) === 'in').slice(0, 2).forEach((x) => { x.first = D23 - 3600000; x.rank = 'weak'; });
 J.find((x) => x.id === 'jie-6a-math-unit-01').first = D23 - 1000; // 範圍外不算
 p1 = plan('姐姐', J);
-ok(p1.done === 2 && p1.now.left === 17, '今天寫了 2 關新的；不熟也算寫過；範圍外不算');
+ok(p1.done === 2 && p1.now.left === 18, '今天寫了 2 關新的；不熟也算寫過；範圍外不算');
 ok(plan('姐姐', J, tw(2026, 12, 24, 0) + 1000).done === 0, '台灣時間過了半夜，重新算');
 const old = tw(2026, 12, 20);
 for (const x of J) if (x.subject === '數學' && !x.first) { x.first = old; x.rank = 'good'; }
@@ -130,7 +130,7 @@ ok(['title', 'count', 'list', 'done', 'again', 'tomorrow', 'go', 'goMore', 'next
 const names = (p) => p.list.map((x) => (x.done ? '*' : '') + x.id.replace(/^(jie-6a|mei-4a)-/, '')).join();
 const D27 = tw(2026, 12, 27, 9);
 const some = (kid, wrote) => pool(kid).map((x) => (wrote.some((w) => idInScope(x.id, [w])) ? { ...x, first: tw(2026, 12, 26), rank: 'good' } : x));
-const J27 = some('姐姐', ['jie-6a-math-unit', 'jie-6a-math-u6', 'jie-6a-math-u7', 'jie-6a-sci-u3', 'jie-6a-soc-u3-01', 'jie-6a-soc-u3-02', 'jie-6a-soc-u3-03', 'jie-6a-soc-u3-04', 'jie-6a-soc-u3-05']);
+const J27 = some('姐姐', ['jie-6a-math-unit', 'jie-6a-math-u5', 'jie-6a-math-u6', 'jie-6a-math-u7', 'jie-6a-sci-u3', 'jie-6a-soc-u3-01', 'jie-6a-soc-u3-02', 'jie-6a-soc-u3-03', 'jie-6a-soc-u3-04', 'jie-6a-soc-u3-05']);
 ok(names(plan('姐姐', J27, D27)) === 'math-u8-01,math-u8-02,math-u8-03,math-u8-04,en-u3-01', '姐姐的清單照計畫排：' + names(plan('姐姐', J27, D27)));
 const M27 = some('妹妹', ['mei-4a-math-unit-05', 'mei-4a-math-u6-03', 'mei-4a-math-u8-01', 'mei-4a-math-u8-02', 'mei-4a-math-u9', 'mei-4a-math-u10', 'mei-4a-zh-l07-01']);
 ok(names(plan('妹妹', M27, D27)) === 'math-u6-01,math-u6-02,math-u7-01,en-u4-01', '妹妹的清單：先補跳過的除法和三角形，最後 1 關英語');
@@ -196,7 +196,7 @@ const keep = (list, now = N1) => examFixes({ kid: '妹妹', items: list, now, ru
 ok(keep(kl).map((x) => x.id + x.known).join() === 'mei-4a-math-u6-03true,mei-4a-en-u4-01false,mei-4a-en-u4-04false', 'fixKeep：熟練的留著，沒寫過的還是換別的');
 ok(keep([{ ...kl[0], today: 1 }, ...kl.slice(1)])[0].state === 'good' && keep(kl, tw(2027, 1, 7, 10)).every((x) => !x.known), '熟練的寫過就打勾；沒指定的日子不會跑出熟練的關');
 ok(weakNext({ kid: '妹妹', items: kl, now: N1, rules: RK }).id === 'mei-4a-en-u4-01', '提醒去補不熟的：不建議本來就熟練的');
-ok(D['姐姐'].fixKeep === true && D['妹妹'].fixKeep === false && Object.entries(D['姐姐'].fixDays).map(([d, a]) => +d.slice(8) + ':' + a.length).join() === '1:3,2:3,3:3,4:2,5:3,6:3,7:2,8:1,9:1,10:1', '只有姐姐照自己的進度表：每天先補幾關');
+ok(D['姐姐'].fixKeep === true && D['妹妹'].fixKeep === false && Object.entries(D['姐姐'].fixDays).map(([d, a]) => +d.slice(8) + ':' + a.length).join() === '1:3,2:4,3:4,4:3,5:4,6:4,7:2,8:1,9:1,10:1', '只有姐姐照自己的進度表：每天先補幾關');
 ok(Object.keys(D['姐姐'].myDays).length === 12 && myPlan('姐姐', '2027-01-01', R).includes('數學') && myPlan('姐姐', '2027-01-12', R).includes('社會') && myPlan('姐姐', '2026-12-31', R) === '' && myPlan('妹妹', '2027-01-01', R) === '' && myPlan('爸爸', '2027-01-01', R) === '', '你的計畫：姐姐 1/1～1/12 每天都有，妹妹沒有');
 ok(JSON.stringify(examRules({ ...cfg, plan: { ...cfg.plan, kids: { 妹妹: { ...cfg.plan.kids['妹妹'], myDays: { '2027-13-01': 'x', '2027-01-01': 5, '2027-01-02': ' ' } } } } }).plan.kids['妹妹'].myDays) === '{}' && T.mineTitle && T.fix.known, 'myDays 亂填就丟掉；文字都有');
 // 某幾天多寫幾關（2026-12-31）

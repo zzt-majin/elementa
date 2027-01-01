@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
   diveRules, suitState, claimRecord, hasSuit, o2Record, o2Status, clockText, rollChest, boxRecord, diveBonuses,
-  diveFirsts, firstDiveRecord, createO2Clock, createChestTimer, chestSpot, touchedChest, swimSpeed, DIVE_CODE,
+  diveFirsts, firstDiveRecord, practiceToday, createO2Clock, createChestTimer, chestSpot, touchedChest, swimSpeed, DIVE_CODE,
   seaBounds, shoreHit, landSpot, waterSpot, nearestShore, insideSea, swimHeight, rescuePhase, createSwimState, swimPose,
 } from '../engine/diving.js';
 import { computeWallet, economyRules, walletStatement } from '../engine/economy.js';
@@ -45,6 +45,22 @@ test('認領門檻：期末考範圍熟練＋精通佔所有科目合起來 50%'
   s = suitState([{ total: 10, good: 1 }], [claim('2026-12-18')], R);
   assert.equal(s.claimed, true); assert.equal(s.ready, false, '領過就不再跳，熟練度掉下來也不收回');
   assert.equal(suitState([], [], R).ready, false, '沒有範圍不能領');
+});
+
+test('先練習再潛水（2027-01-01）：今天通過 3 關不一樣的測驗才能下水', () => {
+  assert.deepEqual(R.practice, { levels: 3, pass: 0.7 });
+  const now = at('2027-01-02');
+  const e = (level, score, total = 10, over = {}) => ({ level, at: now - 1000, score, total, kind: 'level', ...over });
+  const p = (history) => practiceToday({ history, rules: R, now, timeZone: TZ });
+  assert.deepEqual(p([]), { need: 3, done: 0, left: 3, ok: false });
+  assert.equal(p([e('a', 7), e('a', 10), e('b', 5, 7)]).done, 2, '7 成算通過、同一關只算 1 次');
+  assert.equal(p([e('a', 6), e('b', 10, 10, { kind: 'retry' }), e('c', 10, 10, { kind: 'game' }), e('d', 0, 0)]).done, 0, '不到 7 成、錯題重練、搶答賽不算');
+  assert.equal(p([e('a', 10, 10, { at: Date.parse('2027-01-01T23:59:00+08:00') }), e('b', 10, 10, { at: Date.parse('2027-01-02T00:01:00+08:00') })]).done, 1, '半夜重新算');
+  assert.deepEqual(p(['a', 'b', 'c', 'd'].map((x) => e(x, 9))), { need: 3, done: 4, left: 0, ok: true });
+  assert.ok(practiceToday({ rules: diveRules({ practice: { levels: 0 } }), now }).ok, '寫 0 就不用先練習');
+  assert.deepEqual(diveRules({ practice: { levels: 'x', pass: 9 } }).practice, { levels: 3, pass: 0.7 }, '亂填用預設');
+  for (const k of ['practiceTitle', 'practice', 'practiceGo', 'practiceLater', 'practiceOk', 'practiceLine', 'practiceDone', 'chest', 'chestTitle', 'chestNote', 'unitCoins', 'unitGems', 'chestName', 'chestShort']) assert.ok(textJson.dive[k], k);
+  assert.ok(textJson.dive.rules[0].includes('{levels}'), '規則第 1 條先說要練習');
 });
 
 test('認領紀錄：不用錢、是道具、試算表收得下、不在商店賣', () => {
@@ -216,9 +232,9 @@ test('快捷列：潛水衣下水／上岸，潛水時不能用其他道具', ()
   assert.equal(v[1].held, true); assert.equal(v[0].held, false);
 });
 
-test('文字：氧氣規則 4 條寫給小孩看、女神的話', () => {
+test('文字：潛水規則 5 條寫給小孩看、女神的話', () => {
   const t = textJson.dive;
-  assert.equal(t.rules.length, 4);
+  assert.equal(t.rules.length, 5);
   assert.ok(t.rules.some((s) => s.includes('15 分鐘')));
   assert.equal(t.goddess, '氧氣瓶用完了，下次再來探險吧！');
   assert.ok(t.o2.includes('{time}'));

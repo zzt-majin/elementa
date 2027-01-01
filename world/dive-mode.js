@@ -4,7 +4,8 @@
 //   游泳：海上都能游（外圈有看不見的邊界、還沒蓋橋的島不能上去），游到自己走得到的島的沙灘自動上岸。
 //   氧氣：畫面上方「🫧 氧氣 2:35」＋氧氣條，最後 warnAt 秒變紅閃爍；每 saveEvery 秒記一筆用掉的氧氣（ctx.saveO2）。
 //   用完：海邊女神浮出來，雙手把小公主舉起來送回最近的沙灘，說「氧氣瓶用完了，下次再來探險吧！」，自動脫下潛水衣。
-//   寶箱：海上隨機浮出（最多 chest.max 個），碰到就打開（ctx.openChest 寫紀錄、回傳要跳的字）。
+//   寶箱：海上隨機浮出（最多 chest.max 個），碰到就打開（ctx.openChest 寫紀錄、回傳要寫什麼），上方跳出大卡片「你得到 12 顆鑽石！」（2027-01-01）。
+//     還沒打開的寶箱在哪裡：marks()，world/main.js 用小怪箭頭的畫法指引方向。
 // 小公主的位置還是用同一個 walker（點寵物、鏡頭都照舊），只是游泳時換成海上的範圍（seaArea）。
 import {
   shoreHit, landSpot, waterSpot, nearestShore, seaBounds, insideSea, swimHeight, rescuePhase, createSwimState, swimPose,
@@ -23,7 +24,7 @@ const lerp = (a, b, k) => a + (b - a) * k;
  * ctx = { scene, root（#hud）, rules（diveRules）, text()（text.json 的 dive）, walker, model（小公主）, gearColors（顏色物件或回傳顏色的函式）,
  *         goddess（toys.json 的 goddess）, body（小公主身體半徑）,
  *         lands()（走得到的島：walk.js 的 circle grounds）, islands()（所有的島，算外圈邊界、擋住還沒蓋橋的島）,
- *         o2Left()（現在剩幾秒）, saveO2(sec), openChest()（回傳要跳的字）, firstDive(), flash(text, ms), onChange(on), landY() }
+ *         o2Left()（現在剩幾秒）, saveO2(sec), openChest()（回傳 { text, color }，沒有就 null）, firstDive(), flash(text, ms), onChange(on), landY() }
  */
 export function createDiveMode(ctx) {
   const R = ctx.rules;
@@ -46,6 +47,28 @@ export function createDiveMode(ctx) {
   bar.append(barIn);
   box.append(label, bar);
   ctx.root.append(box);
+  // ---------- 寶箱拿到什麼（2027-01-01 小孩說打開了不知道拿到什麼） ----------
+  const got = document.createElement('div');
+  got.className = 'dive-got';
+  got.hidden = true;
+  got.setAttribute('role', 'status');
+  const gotTitle = document.createElement('span');
+  const gotText = document.createElement('b');
+  const gotNote = document.createElement('small');
+  got.append(gotTitle, gotText, gotNote);
+  ctx.root.append(got);
+  let gotLeft = 0;
+  function showGot(r) {
+    gotTitle.textContent = T().chestTitle || '';
+    gotText.textContent = r.text || '';
+    gotNote.textContent = T().chestNote || '';
+    got.style.setProperty('--c', r.color || '#ffc928');
+    got.hidden = true;
+    void got.offsetWidth; // 連續打開兩個：動畫重新開始
+    got.hidden = false;
+    gotLeft = R.chest.show;
+  }
+
   let shown = '';
   function showO2(left) {
     const txt = fill(T().o2, { time: clockText(left) });
@@ -84,6 +107,14 @@ export function createDiveMode(ctx) {
     const mine = new Set(lands.map((g) => g.island));
     const blocked = all.filter((g) => !mine.has(g.island)).map((g) => ({ x: g.cx, z: g.cz, r: g.r * ((g.shape && g.shape.max) || 1) + 1 }));
     seaArea = { grounds: [{ type: 'circle', cx: bounds.cx, cz: bounds.cz, r: bounds.r }], obstacles: blocked, doors: [] };
+  }
+
+  let chestNo = 0;
+  function addChest(x, z) {
+    const c = makeSeaChest(x, z);
+    c.key = 'dive-chest-' + (chestNo += 1);
+    ctx.scene.add(c.group);
+    chests.push(c);
   }
 
   /** 下水（main 已經確認站在沙灘邊）。回傳 true 表示下水了 */
@@ -127,6 +158,7 @@ export function createDiveMode(ctx) {
     box.hidden = true;
     for (const c of chests) ctx.scene.remove(c.group);
     chests = [];
+    if (how === 'quiet') { gotLeft = 0; got.hidden = true; } // 換小孩：不要留著上一個人的
     ctx.walker.boost = 1;
     if (how === 'land') ctx.flash(fill(T().landed, { time: clockText(clock ? clock.left : 0) }), 4000);
     clock = null;
@@ -245,21 +277,22 @@ export function createDiveMode(ctx) {
     if (timer.tick(dt, shut.length)) {
       const all = ctx.islands();
       const p = chestSpot({ x: w.x, z: w.z, others: chests, rules: R, isSea: (x, z) => insideSea(x, z, bounds, 3) && !shoreHit({ x, z }, all, R.deepOut) });
-      if (p) { const c = makeSeaChest(p.x, p.z); ctx.scene.add(c.group); chests.push(c); }
+      if (p) addChest(p.x, p.z);
     }
     const i = touchedChest(w.x, w.z, shut, R);
     if (i >= 0) {
       shut[i].open();
       for (let k = 0; k < 6; k++) bubbles.spawn(shut[i].x, -0.2, shut[i].z, 0.07);
-      let msg = '';
-      try { msg = ctx.openChest(); } catch (err) { console.error(err); }
-      if (msg) ctx.flash(msg, 3000);
+      let r = null;
+      try { r = ctx.openChest(); } catch (err) { console.error(err); }
+      if (r) showGot(r);
     }
   }
 
   /** 每一格都叫（不管有沒有在潛水）：寶箱、泡泡、女神沉下去 */
   function update(dt, t) {
     bubbles.update(dt, t);
+    if (gotLeft > 0) { gotLeft -= dt; if (gotLeft <= 0) got.hidden = true; }
     for (let i = chests.length - 1; i >= 0; i--) {
       if (!chests[i].update(dt, t)) { ctx.scene.remove(chests[i].group); chests.splice(i, 1); }
     }
@@ -281,6 +314,8 @@ export function createDiveMode(ctx) {
     step,
     update,
     left: () => o2Now,
+    /** 還沒打開的寶箱（畫箭頭用）：[{ key, x, y, z }]，y 是寶箱上面一點；女神送回去的時候沒有 */
+    marks: () => (on && !rescue ? chests.filter((c) => !c.opened).map((c) => ({ key: c.key, x: c.x, y: 1.7, z: c.z })) : []),
     /** 點畫面：游到那裡（點沙灘就游過去上岸）。手機、平板只能這樣游（2027-01-01） */
     swimTo(p) {
       if (!on || rescue || !p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return false;
@@ -298,6 +333,6 @@ export function createDiveMode(ctx) {
     debug: () => ({ on, rescue: rescue ? rescuePhase(rescue.t, R).phase : '', left: o2Now, chests: chests.map((c) => ({ x: c.x, z: c.z, opened: c.opened })), bounds: { ...bounds }, gear: gear.on, bubbles: bubbles.count(), goddess: goddess.group.visible, y: ctx.model.group.position.y, o2Text: shown, warn: box.classList.contains('warn'), boxShown: !box.hidden }),
     /** 檢查用：馬上用完氧氣、在旁邊放一個寶箱 */
     drain: () => { if (on && clock && !rescue) { const r = clock.tick(clock.left); if (r.save > 0) ctx.saveO2(r.save); } },
-    chestHere: () => { if (!on) return false; const w = ctx.walker; const c = makeSeaChest(w.x + Math.sin(w.heading) * 3, w.z + Math.cos(w.heading) * 3); ctx.scene.add(c.group); chests.push(c); return true; },
+    chestHere: () => { if (!on) return false; const w = ctx.walker; addChest(w.x + Math.sin(w.heading) * 3, w.z + Math.cos(w.heading) * 3); return true; },
   };
 }

@@ -26,7 +26,7 @@ import { clockText, msToNextMinute } from './clock.js';
 import { createCalendar } from './calendar.js';
 import { createPhoneUi } from './phone.js';
 import { milestones } from '../engine/diary.js';
-import { diveRules, suitState, claimRecord as diveClaimRecord, hasSuit, o2Status, o2Record, rollChest, boxRecord, diveBonuses, diveFirsts, firstDiveRecord, clockText as o2Clock, DIVE_CODE, suitColors, currentSuitColor, suitColorState, suitColorRecord } from '../engine/diving.js'; // 潛水衣（2026-12-17）
+import { diveRules, suitState, claimRecord as diveClaimRecord, hasSuit, o2Status, o2Record, rollChest, boxRecord, diveBonuses, diveFirsts, firstDiveRecord, clockText as o2Clock, practiceToday, DIVE_CODE, suitColors, currentSuitColor, suitColorState, suitColorRecord } from '../engine/diving.js'; // 潛水衣（2026-12-17）
 import { createDiveMode } from './dive-mode.js';
 import { petRules, ownedPets, petFees, feeSpends, shopState, petRecord, dailyFee, isHungry, pendingGift, giftRecord, petMax, slotState, slotRecord, recolorState, lookRecord, paletteSet, recolored, petPalettes, isDragon, breedFee } from '../engine/pets.js';
 import { loginRules, loginSummary, loginRecord, loginKey, nextReward, loginStatus, waitRecord, waitKey } from '../engine/login.js';
@@ -920,7 +920,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function petAreaWith(p, pa) {
     const extra = [{ x: walker.x, z: walker.z, r: Number(av.body) || 0.35, soft: true }];
     for (const q of petViews.values()) if (q !== p && q.placed && q.model.group.visible && !q.dragon?.flight) extra.push({ x: q.walker.x, z: q.walker.z, r: petBody(q.look) * 0.8, soft: true });
-    return { ...pa, obstacles: (pa.obstacles || []).concat(extra) };
+    return { ...pa, obstacles: extra.concat(pa.obstacles || []) }; // 建築、樹放後面：最後才推，小公主擠過來也不會把寵物推進牆裡（2027-01-01）
   }
   /** 搖鈴後跑過來的寵物：跑到小公主旁邊、坐一下、再回去亂跑（回傳 true 表示這一格已經處理了） */
   function stepGather(p, dt, pa, hungryNow) {
@@ -1111,6 +1111,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   }
   /** 每一格：狗狗亂跑（肚子餓就坐著）、留腳印；正在追飛盤、咬回來的（busy）照 world/frisbee.js 給的目標走 */
   function stepPets(dt, t) {
+    // 小木屋房間裡（2027-01-01）：寵物留在島上，不能進屋。房間蓋在數學島同一個位置，以前這裡照樣讓牠們走、又變成看得見，看起來像穿牆進來
+    if (offIsland()) { for (const p of petViews.values()) p.model.group.visible = false; return; }
     let i = 0;
     // 海洋寵物有沒有力氣（木材石材是負的就沒力氣）：每 2 秒算一次就好
     if (performance.now() >= seaTiredAt) {
@@ -1537,14 +1539,15 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     openChest: () => {
       const roll = rollChest(Math.random, diveR, gemCodes());
       const now = Date.now();
-      if (!diveSave(boxRecord({ id: newEntryId(now), at: now, coins: roll.coins, gems: roll.gems }), DV().diaryBox || '')) return '';
+      if (!diveSave(boxRecord({ id: newEntryId(now), at: now, coins: roll.coins, gems: roll.gems }), DV().diaryBox || '')) return null;
       showWallet();
       toolSfx.play('fanfare');
       const g = Object.keys(roll.gems)[0];
       const n = roll.coins || roll.gems[g] || 0;
       const what = roll.coins ? (DV().coins || econ.currencyName || '') : (econ.gems[g]?.name || g);
-      setTimeout(checkCelebrate, 1500); // 第一次開寶箱：寫進日記
-      return fill(DV().chest, { n, what });
+      const unit = (roll.coins ? DV().unitCoins : DV().unitGems) || '';
+      setTimeout(checkCelebrate, diveR.chest.show * 1000 + 300); // 第一次開寶箱：寫進日記（等「你得到什麼」的卡片看完再跳）
+      return { text: fill(DV().chest, { n, unit, what }), color: roll.coins ? '' : econ.gems[g]?.color || '' };
     },
     firstDive: () => {
       const list = builds.effective(kid);
@@ -1573,7 +1576,23 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     if (diving() || !kid || offIsland() || !hasSuit(builds.effective(kid))) return false;
     if (playMode?.active() || vendFx.drinking() || harvesting || craft?.active()) return false;
     if (!onBeach()) { hud.flash(DV().needShore || '', 3500); return false; }
+    if (!testMode && o2Now() > 0) { // 先練習再潛水（2027-01-01 家長）：今天通過 3 關才能下水；氧氣空了就照舊說明天再來
+      const pr = practiceNow();
+      if (!pr.ok) { askPractice(pr); return false; }
+    }
     return diveMode.start();
+  }
+  /** 倒數卡、裝備：「今天通過 1／3 關，再通過 2 關就能去潛水」 */
+  function practiceLine() { const pr = practiceNow(); return fill(pr.ok ? DV().practiceDone : DV().practiceLine, practiceVals(pr)); }
+  const practiceNow = () => practiceToday({ history: kid ? ledger.history(kid) : [], rules: diveR, now: Date.now(), timeZone: calTz });
+  const practiceVals = (pr = null) => ({ levels: diveR.practice.levels, tenth: Math.round(diveR.practice.pass * 100) / 10, done: pr?.done, left: pr?.left });
+  /** 規則（領潛水衣的祝賀卡、裝備都用） */
+  const diveRuleLines = () => (DV().rules || []).map((s) => fill(s, practiceVals()));
+  /** 還沒通過 3 關：跳提醒，按「看看要練哪一關」打開期末考倒數卡（考完以後只寫說明） */
+  function askPractice(pr) {
+    walker.stop();
+    const go = !examChip.hidden;
+    hud.showNotice({ title: DV().practiceTitle, tag: '', body: fill(DV().practice, practiceVals(pr)), ok: go ? DV().practiceGo : DV().practiceOk, cancel: go ? DV().practiceLater : '' }, () => { if (go) examChip.click(); });
   }
   function diveUp() {
     if (!diving() || diveMode.rescuing()) return false;
@@ -1728,7 +1747,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       riding: riding(),
       onRide: () => { toggleRide(); backToAll(); },
       // 潛水衣（2026-12-17）：「🤿 下水」「🏖️ 上岸」、氧氣還剩多少、規則 4 條
-      dive: kid && hasSuit(builds.effective(kid)) ? { on: diving(), o2: fill(DV().o2, { time: o2Clock(o2Now()) }) + (o2Now() >= diveR.cap ? '（' + (DV().o2Full || '') + '）' : ''), go: DV().go, up: DV().up, rulesTitle: DV().rulesTitle, rules: DV().rules || [], onDive: () => { backToAll(); toggleDive(); } } : null,
+      dive: kid && hasSuit(builds.effective(kid)) ? { on: diving(), o2: fill(DV().o2, { time: o2Clock(o2Now()) }) + (o2Now() >= diveR.cap ? '（' + (DV().o2Full || '') + '）' : ''), go: DV().go, up: DV().up, rulesTitle: DV().rulesTitle, rules: diveRuleLines(), practice: diveR.practice.levels && !testMode ? practiceLine() : '', onDive: () => { backToAll(); toggleDive(); } } : null,
       onUse: (code) => useItem(code),
       onPutAway: () => putAway(),
       // 2026-12-15 改善方案 C：「🧭 小怪提示 開／關」，只記在這台裝置
@@ -1772,7 +1791,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const monShort = Object.fromEntries((monstersConfig?.species || []).map((s) => [s.code, String(s.short || '')]));
   const monTipKey = () => 'monTip.' + kid;
   const monTipOn = () => store.get(monTipKey()) !== 'off';
-  const AVOID_SEL = '#calendar, header.top > *, .santa-bar > *, .where-tag, .update-btn, #enter, #throw, #ring, #putaway, .hotbar, .exam-chip';
+  const AVOID_SEL = '#calendar, header.top > *, .santa-bar > *, .where-tag, .update-btn, .dive-o2, .dive-got, #enter, #throw, #ring, #putaway, .hotbar, .exam-chip';
   let monAvoid = [];
   let monAvoidAt = 0;
   function monAvoidBoxes(now) {
@@ -1792,19 +1811,30 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function stepMonArrows() {
     if (!monArrowView) return;
     if (!kid || offIsland() || onVisit || !canThrow() || !monsterOn() || !monTipOn()) { monArrowView.hide(); return; }
+    showArrows(monView.marks().map((mk) => ({ ...mk, short: monShort[mk.species] || '' })), MON().arrowLabel);
+  }
+  /** 潛水時：海上寶箱的箭頭（2027-01-01 小孩要的，畫法和小怪一樣） */
+  function stepChestArrows() {
+    if (!monArrowView) return;
+    const list = diveMode.marks();
+    if (!list.length || !canThrow()) { monArrowView.hide(); return; }
+    showArrows(list.map((c) => ({ ...c, name: DV().chestName || '', short: DV().chestShort || '', color: '#ffc928' })), MON().arrowLabel);
+  }
+  /** marks：[{ key, name, short, color, x, y, z }]（世界座標）→ 畫面上的箭頭 */
+  function showArrows(marks, label) {
     const cam = view.camera;
     cam.updateMatrixWorld();
     const w = hudRoot.clientWidth || window.innerWidth;
     const h = hudRoot.clientHeight || window.innerHeight;
     const p = playerPoint();
     const list = [];
-    for (const mk of monView.marks()) {
+    for (const mk of marks) {
       monArrowV.set(mk.x, mk.y, mk.z).applyMatrix4(cam.matrixWorldInverse);
       const front = monArrowV.z < 0;
       const dx = monArrowV.x;
       const dy = -monArrowV.y;
       monArrowV.set(mk.x, mk.y, mk.z).project(cam);
-      list.push({ ...mk, short: monShort[mk.species] || '', dist: Math.hypot(mk.x - p.x, mk.z - p.z), sx: (monArrowV.x + 1) / 2 * w, sy: (1 - monArrowV.y) / 2 * h, front, dx, dy });
+      list.push({ ...mk, dist: Math.hypot(mk.x - p.x, mk.z - p.z), sx: (monArrowV.x + 1) / 2 * w, sy: (1 - monArrowV.y) / 2 * h, front, dx, dy });
     }
     // 小公主周圍也要避開（頭頂到腳的方塊）
     const avoid = monAvoidBoxes(performance.now()).slice();
@@ -1812,7 +1842,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     const px = (monArrowV.x + 1) / 2 * w;
     const py = (1 - monArrowV.y) / 2 * h;
     if (monArrowV.z < 1 && princessModel.group.visible) avoid.push({ x: px - 60, y: py - 90, w: 120, h: 170 });
-    monArrowView.show(arrowMarks(list, { w, h, hot: hudRoot.classList.contains('hot-on'), rules: monArrowR, label: MON().arrowLabel, avoid }));
+    monArrowView.show(arrowMarks(list, { w, h, hot: hudRoot.classList.contains('hot-on'), rules: monArrowR, label, avoid }));
   }
   /** 按快捷列第 i 格（鍵盤數字或點格子） */
   function pressHot(i) {
@@ -4193,7 +4223,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function diveGoalLine(rows) {
     if (!kid) return '';
     const st = suitState(rows, builds.effective(kid), diveR);
-    if (st.claimed || !st.total) return '';
+    if (st.claimed) return diveR.practice.levels ? practiceLine() : '';
+    if (!st.total) return '';
     return st.ready ? (DV().examLineReady || '') : fill(DV().examLine, { pct: st.pct, need: st.need });
   }
   let diveClaimOpen = false;
@@ -4242,7 +4273,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     add('p', 'intro-lead', T.claimBody || '');
     add('h3', 'dive-rules-title', T.rulesTitle || '');
     const ul = add('ul', 'dive-rules');
-    for (const r of T.rules || []) { const li = document.createElement('li'); li.textContent = r; ul.append(li); }
+    for (const r of diveRuleLines()) { const li = document.createElement('li'); li.textContent = r; ul.append(li); }
     const row = add('div', 'notice-actions');
     const ok = document.createElement('button');
     ok.type = 'button';
@@ -6180,7 +6211,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       if (diving() && walker.moving > 0.2) markActive();
       syncThrow();
       syncPutAway();
-      monArrowView?.hide();
+      try { stepChestArrows(); } catch (err) { monArrowView?.hide(); if (!monArrowErr) { monArrowErr = true; console.error(err); } }
       if (door) { door = null; hud.setEnter(null); }
       return;
     }

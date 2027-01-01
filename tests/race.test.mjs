@@ -96,7 +96,7 @@ await test('buildPool：只收寫過的、有選擇題的關卡', () => {
   assert.deepEqual(pool.levels.map((l) => l.meta.id), ['jie-6a-math-unit-01', 'jie-6a-math-unit-03']);
   assert.equal(pool.sources.length, 4);
   assert.equal(buildPool(levels, () => null, 'afterQuiz').sources.length, 0);
-  assert.equal(buildPool(levels, () => null, 'always').levels.length, 17); // unit-01、03、06、14～17、19、22＋第 6～8 單元 8 關（u6-03、u8-03 全是看圖或填答）
+  assert.equal(buildPool(levels, () => null, 'always').levels.length, 18); // unit-01、03、06、14～17、19、22、兩量關係大考驗 u5-01＋第 6～8 單元 8 關（u6-03、u8-03 全是看圖或填答）
 });
 
 await test('抽題機：全部是合格的選擇題、每種題型都輪得到、一場裡不重複', () => {

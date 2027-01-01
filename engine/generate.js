@@ -273,6 +273,8 @@ export function materialize(level, { seed = newSeed(), cfg = {} } = {}) {
   const rng = createRng(seed);
   const c = levelCfg(level, cfg);
   const out = { ...level, seed, questions: buildQuestions(level.meta.make, rng, c) };
+  // 混合題的關卡（shuffle: true，2027-01-01）：題型每次換順序，小孩才要自己判斷用哪個方法
+  if (level.meta.shuffle === 'true' || level.meta.shuffle === true) out.questions = rng.shuffle(out.questions).map((q, i) => ({ ...q, no: String(i + 1) }));
   // 英語：學習卡從教材檔來（關卡檔 cards 欄位寫要哪幾段，例如 places, activities）
   if (c.bank && level.meta.cards) out.cards = bankCards(c.bank, level.meta.cards, c).map((x, i) => ({ ...x, no: String(i + 1) }));
   return out;

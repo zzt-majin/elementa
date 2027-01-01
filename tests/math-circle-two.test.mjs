@@ -24,7 +24,7 @@ const jieMath = levels.filter((l) => l.meta.kid === '姐姐' && l.meta.subject =
 const newIds = ['jie-6a-math-unit-19', 'jie-6a-math-unit-20', 'jie-6a-math-unit-21', 'jie-6a-math-unit-22', 'jie-6a-math-unit-23'];
 const newLevels = newIds.map((id) => jieMath.find((l) => l.meta.id === id)).filter(Boolean);
 ok(newLevels.length === 5, '成功載入姐姐六上數學新增 5 關（關 19～23）');
-ok(levelsFor(levels, { kid: '姐姐', subject: '數學' }).count === 33, '姐姐六上數學總關卡數為 33 關（2026-12-17 加第 6～8 單元 10 關）');
+ok(levelsFor(levels, { kid: '姐姐', subject: '數學' }).count === 34, '姐姐六上數學總關卡數為 34 關（2027-01-01 加兩量關係大考驗）');
 
 const { banks, errors: bankErrs } = await loadBanks(newLevels, 'content/words/', readText);
 ok(bankErrs.length === 0 && !!banks['jie-6a-math-ext'], '數學避雷重點卡教材檔 jie-6a-math-ext.md 載入零錯誤');
@@ -59,6 +59,27 @@ for (const lv of newLevels) {
   ok(cards.every((c) => c.front && c.answer && c.tip && c.speech && c.lang === 'zh'), `${lv.meta.id} 學習卡欄位完整且啟用中文朗讀`);
 }
 ok(totalCards === 34, `5 關數學重點避雷學習卡共 34 張（實得 ${totalCards} 張）`);
+
+// 兩量關係大考驗（2027-01-01）：10 題 10 種題型混在一起，每次順序不一樣，關名不透露方法
+{
+  const lv = jieMath.find((l) => l.meta.id === 'jie-6a-math-u5-01');
+  const { banks: b5 } = await loadBanks([lv], 'content/words/', readText);
+  const cfg = { ...JSON.parse(await readText('config/generators/math.json')), banks: b5 };
+  const types = lv.meta.make.split(',').map((s) => s.trim().split('*')[0]);
+  ok(types.length === 10 && new Set(types).size === 10 && types.every((t) => t.startsWith('two-')), '大考驗：10 種不同的兩量關係題型');
+  const first = new Set();
+  let good = true;
+  for (let s = 1; s <= 60; s++) {
+    const m = materialize(lv, { seed: s, cfg });
+    if (m.questions.length !== 10 || m.questions.some((q, i) => checkQuestion(q) || q.no !== String(i + 1))) good = false;
+    first.add(m.questions[0].type + m.questions[0].text.replace(/[\d./％%]+/g, '').slice(0, 12));
+  }
+  ok(good, '大考驗：60 次出題全部合格、題號照順序');
+  ok(first.size >= 6, `大考驗：第 1 題每次不一樣（${first.size} 種）`);
+  const a = materialize(lv, { seed: 9, cfg }); const b = materialize(lv, { seed: 9, cfg });
+  ok(a.questions.map((q) => q.text).join() === b.questions.map((q) => q.text).join(), '同一個 seed 出一樣的考卷（寫到一半重新整理可以接著寫）');
+  ok(buildCards(a, cardSettings({})).length === 6, '大考驗：4 步驟學習卡 6 張');
+}
 
 // 2. 圓周長與反求直徑獨立精準數學重算（各 100 題）
 const rng = createRng(20261204);

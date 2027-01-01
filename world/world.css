@@ -1590,6 +1590,14 @@ button.exam-plan-item:hover { background: #ffedc2; }
 @keyframes dive-blink { 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .dive-o2.warn { animation: none; } }
 .drink-timer:not([hidden]) ~ .dive-o2, .dive-o2:not([hidden]) ~ .drink-timer { top: calc(var(--hud-top, 68px) + 52px); }
+.dive-got { position: absolute; top: calc(var(--hud-top, 68px) + 76px); left: 50%; transform: translateX(-50%); z-index: 7; display: flex; flex-direction: column; align-items: center; gap: 2px; box-sizing: border-box; width: max-content; max-width: calc(100% - 32px); padding: 10px 22px 12px; border-radius: 20px; border: 4px solid var(--c, #ffc928); background: #fffdf5; color: #5a3d4f; text-align: center; box-shadow: 0 8px 20px rgba(20, 40, 60, .25); pointer-events: none; animation: dive-got .35s ease-out; }
+.dive-got[hidden] { display: none; }
+.dive-got span { font-weight: 800; font-size: 16px; }
+.dive-got b { font-size: 26px; line-height: 1.3; }
+.dive-got small { font-size: 14px; }
+@media (max-width: 640px) { .dive-got { max-width: 236px; padding: 8px 12px 10px; } .dive-got b { font-size: 21px; } }
+@keyframes dive-got { from { opacity: 0; transform: translateX(-50%) scale(.7); } }
+@media (prefers-reduced-motion: reduce) { .dive-got { animation: none; } }
 .dive-claim { text-align: left; }
 .dive-claim h2 { text-align: center; }
 .dive-pic { display: grid; place-items: center; margin: 0 auto 4px; }

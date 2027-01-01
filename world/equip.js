@@ -180,6 +180,7 @@ export function createEquip({ button, root, hud, text = {}, onOpen = () => {} })
         // 潛水衣（2026-12-17）：氧氣還剩多少、規則 4 條、「🤿 下水」／「🏖️ 上岸」
         const d = st.dive;
         box.append(el('p', 'equip-d-held dive-o2-line', d.o2));
+        if (d.practice) box.append(el('p', 'equip-d-held dive-o2-line', d.practice)); // 先練習再潛水（2027-01-01）
         box.append(el('b', 'dive-rules-title', d.rulesTitle || ''));
         const ul = el('ul', 'dive-rules');
         for (const r of d.rules) ul.append(el('li', '', r));
