@@ -19,12 +19,15 @@ const R = santaRules(json('config/santa.json'));
 const T = json('config/text.json');
 const KIDS = ['姐姐', '妹妹'];
 const FROM = Date.parse(L.find((c) => c.id === 6).from);
+const SEA_IDS = [8, 9, 10, 11, 12, 13]; // 海洋冒險隊（2027-01-01）
+const ALL = L.length;
+const SEA = Date.parse(L.find((c) => c.id === 8).from);
 const LAMB = Date.parse(L.find((c) => c.id === 7).from);
 
-test('七套、名字和編號不重複；壞掉的設定不收', () => {
-  assert.equal(L.length, 7);
-  assert.equal(new Set(L.map((c) => c.name)).size, 7);
-  assert.equal(new Set(L.map((c) => c.style)).size, 7);
+test('十三套、名字和編號不重複；壞掉的設定不收', () => {
+  assert.equal(L.length, 13);
+  assert.equal(new Set(L.map((c) => c.name)).size, ALL);
+  assert.equal(new Set(L.map((c) => c.style)).size, ALL);
   assert.deepEqual(costumeList({}), []);
   assert.equal(costumeList({ costumes: [{ id: 1, name: 'a' }, { id: 1, name: 'b' }, { id: 0, name: 'c' }, null, { id: 2 }] }).length, 1);
 });
@@ -42,26 +45,26 @@ test('每個禮物 30% 開到；全部都有了就不會再開到；其他禮物
   }
   assert.ok(Math.abs(hit / N - 0.3) < 0.012, String(hit / N));
 });
-test('一直開到七套都有：每次都是新的一套，不重複', () => {
+test('一直開到全部都有：每次都是新的一套，不重複', () => {
   for (const kid of KIDS) {
     const book = [];
     const got = [];
-    for (let k = 0; k < 3000 && got.length < 7; k++) {
+    for (let k = 0; k < 3000 && got.length < ALL; k++) {
       const have = ownedCostumes(book, kid, L);
-      const g = openGift({ kid, level: 'x-' + Math.floor(k / 10), i: k % 10, at: 5, R, gemKeys: ['math'], costumesLeft: 7 - have.length });
-      const rec = giftRecord({ id: 'g' + k, at: LAMB + k, level: 'x-' + Math.floor(k / 10), i: k % 10, ...g });
+      const g = openGift({ kid, level: 'x-' + Math.floor(k / 10), i: k % 10, at: 5, R, gemKeys: ['math'], costumesLeft: ALL - have.length });
+      const rec = giftRecord({ id: 'g' + k, at: SEA + k, level: 'x-' + Math.floor(k / 10), i: k % 10, ...g });
       assert.ok(cleanBuild(rec));
       book.push(rec);
       const now = ownedCostumes(book, kid, L);
       assert.equal(now.length, have.length + (g.costume ? 1 : 0));
       if (g.costume) { const id = now.find((x) => !have.includes(x)); assert.ok(!got.includes(id)); got.push(id); }
     }
-    assert.equal(got.length, 7);
-    assert.deepEqual(got, [7, 6, ...costumeOrder(kid, L)]);
-    assert.deepEqual([...got].sort(), [1, 2, 3, 4, 5, 6, 7]);
+    assert.equal(got.length, ALL);
+    assert.deepEqual(got, [...SEA_IDS, 7, 6, ...costumeOrder(kid, L)]);
+    assert.deepEqual([...got].sort((a, b) => a - b), L.map((c) => c.id));
     // 開到服裝的禮物也算打開過；收支明細不列
     assert.equal(giftsLeft([{ level: 'x-0' }], book, R).length, 0);
-    assert.equal(santaBonuses(book).length, book.length - 7);
+    assert.equal(santaBonuses(book).length, book.length - ALL);
     // 兩台裝置都開了同一個禮物：只算一套
     const c = book.find(isCostumeGift);
     assert.equal(ownedCostumes([c, { ...c, id: 'other', at: c.at + 9 }], kid, L).length, 1);
@@ -94,6 +97,23 @@ test('小羊天使裝：12/31 19:00 以後第一次開到服裝就是它，已�
 test('還沒開始的服裝不算、不給看：六套都有的人，12/31 以前打開禮物不會開到空的', () => {
   assert.deepEqual(startedCostumes(L, LAMB - 1).map((c) => c.id), [1, 2, 3, 4, 5, 6]);
   assert.equal(startedCostumes(L, LAMB).length, 7);
+  assert.equal(startedCostumes(L, SEA - 1).length, 7);
+  assert.equal(startedCostumes(L, SEA).length, ALL);
+});
+test('海洋冒險隊：開始以後先開到這 6 套、不重複，已經有的不會變，以前沒開到的排後面（2027-01-01）', () => {
+  const old = L.filter((c) => !SEA_IDS.includes(c.id));
+  for (const kid of KIDS) for (let had = 0; had <= 7; had++) {
+    const book = Array.from({ length: had }, (_, i) => giftRecord({ id: 'o' + i, at: LAMB + i, level: 'lv', i, coins: 0, gems: {} }));
+    const before = ownedCostumes(book, kid, old);
+    assert.equal(before.length, had);
+    assert.deepEqual(ownedCostumes(book, kid, L), before);
+    for (let i = 0; i < 6; i++) book.push(giftRecord({ id: 's' + i, at: SEA + i, level: 'lw', i, coins: 0, gems: {} }));
+    assert.deepEqual(ownedCostumes(book, kid, L), [...before, ...SEA_IDS]);
+    book.push(giftRecord({ id: 't', at: SEA + 9, level: 'lw', i: 9, coins: 0, gems: {} }));
+    const all = ownedCostumes(book, kid, L);
+    assert.equal(new Set(all).size, all.length);
+    if (had < 7) assert.ok(old.some((c) => c.id === all.at(-1)) && !before.includes(all.at(-1)));
+  }
 });
 const gift = (k) => giftRecord({ id: 'c' + k, at: 10 + k, level: 'lv', i: k, coins: 0, gems: {} });
 test('穿上、脫下不用錢，平常的造型留著', () => {

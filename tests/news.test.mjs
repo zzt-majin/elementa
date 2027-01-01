@@ -97,7 +97,7 @@ ok(list.every((v) => v.items.every((i) => !(i.head + i.text).includes('**'))), '
 const xm = parseUpdates('## 2026-12-25 聖誕\n到期：2026-12-25\n- 🎅 來了：發禮物\n');
 ok(xm[0].until === '2026-12-25' && xm[0].items.length === 1, '讀到「到期」，不會變成公告的一項');
 ok(newsToShow({ list: xm, today: '2026-12-25', rules }).show && !newsToShow({ list: xm, today: '2026-12-26', rules }).show, '到期那天還會跳，隔天就不跳');
-ok(list.filter((v) => v.until).length === 5 && list.filter((v) => v.until).every((v) => /聖誕|禮物|小天使/.test(v.title)), '真的公告檔：聖誕節的 4 則和小天使那 1 則有寫到期');
+ok(list.filter((v) => v.until).length === 6 && list.filter((v) => v.until).every((v) => /聖誕|禮物|小天使|海洋冒險隊/.test(v.title)), '真的公告檔：聖誕節的 4 則和小天使、海洋冒險隊那 2 則有寫到期');
 
 console.log(fail.length ? '失敗：\n- ' + fail.join('\n- ') : '', '\n通過 ' + pass + ' 項，失敗 ' + fail.length + ' 項');
 if (fail.length) process.exit(1);

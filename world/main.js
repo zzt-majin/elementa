@@ -1557,6 +1557,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
       applyHeld();
       if (on) { rideOff(true); walker.stop(); door = null; hud.setEnter(null); }
       else setTimeout(checkCelebrate, 800);
+      hud.setHint(hintNow()); // 潛水時寫怎麼游（2027-01-01）
       syncHotbar(true);
     },
     landY: (p) => (area ? surfaceAt(p, area, area.top).y : 0.6),
@@ -5448,6 +5449,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function isUnder(o, root) { for (let x = o; x; x = x.parent) if (x === root) return true; return false; }
   /** 點到海上：和草地同高的平面上的那一點（hitAt 之後呼叫，用同一條射線） */
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.9);
+  const seaPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0); // 海面
   function groundAt() {
     const p = new THREE.Vector3();
     return raycaster.ray.intersectPlane(ground, p) ? p : null;
@@ -5458,6 +5460,13 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     pendingHarvest = null;
     if (hud.isOpen()) backToAll();
     const w = hitAt(e);
+    if (diving()) { // 潛水：點海面就游過去（以前用陸地的範圍算，點哪裡都會被拉回岸邊，2027-01-01）
+      const q = new THREE.Vector3();
+      const sea = raycaster.ray.intersectPlane(seaPlane, q) ? q : null;
+      const up = screenToGround(0, 1, rig.yaw()); // 點到天空：往畫面前面游一段
+      diveMode.swimTo((w && w.island && w.point) || sea || { x: walker.x + up.x * 15, z: walker.z + up.z * 15 });
+      return;
+    }
     if (w && w.gwAction) {
       if (w.gwAction === 'gw-portal') { openGameWorldPortal(); return; }
       if (w.gwAction === 'gw-bigtwo') { playMode?.abort(); pokerRoom.open(); return; }
@@ -6058,7 +6067,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   function eyeAllowed() {
     return mode === 'walk' && !offIsland() && !growing && !diving() && !playMode?.active() && !craft?.active() && !play.locked && !vendFx.drinking() && !rpsUI.isOpen();
   }
-  function hintNow() { return (eyeWant ? (touch ? W.hintEyeTouch : W.hintEye) : touch ? W.hintTouch : text.hint) || text.hint; }
+  function hintNow() { if (diving()) return (touch ? DV().hintTouch : DV().hint) || text.hint; return (eyeWant ? (touch ? W.hintEyeTouch : W.hintEye) : touch ? W.hintTouch : text.hint) || text.hint; }
   /** C 鍵、「🎥 換鏡頭」 */
   function toggleEye() {
     if (!eyeAllowed()) { hud.flash(W.eyeNotHere || '', 2500); return true; }

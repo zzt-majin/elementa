@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import {
   diveRules, suitState, claimRecord, hasSuit, o2Record, o2Status, clockText, rollChest, boxRecord, diveBonuses,
   diveFirsts, firstDiveRecord, createO2Clock, createChestTimer, chestSpot, touchedChest, swimSpeed, DIVE_CODE,
-  seaBounds, shoreHit, landSpot, waterSpot, nearestShore, insideSea, rescuePhase, createSwimState, swimPose,
+  seaBounds, shoreHit, landSpot, waterSpot, nearestShore, insideSea, swimHeight, rescuePhase, createSwimState, swimPose,
 } from '../engine/diving.js';
 import { computeWallet, economyRules, walletStatement } from '../engine/economy.js';
 import { pressSlot, barView, hotbarRules, loadBar } from '../engine/hotbar.js';
@@ -19,7 +19,8 @@ function test(name, fn) {
 const root = new URL('../', import.meta.url);
 const toysJson = JSON.parse(await readFile(new URL('config/toys.json', root), 'utf8'));
 const textJson = JSON.parse(await readFile(new URL('config/text.json', root), 'utf8'));
-const R = diveRules(toysJson.diving);
+const SITE = diveRules(toysJson.diving);
+const R = { ...SITE, resetAt: 0 }; // 下面的日子都在重置以前，測試先不重置
 const TZ = 'Asia/Taipei';
 const at = (s) => Date.parse(s + 'T12:00:00+08:00');
 const login = (d) => ({ id: 'l' + d, at: at(d), kind: 'login', key: 'login-' + d.replace(/-/g, ''), coins: 0, gems: {} });
@@ -61,6 +62,23 @@ test('氧氣：認領當天馬上有 3 分鐘', () => {
   const s = o2Status({ builds: [claim('2026-12-18')], rules: R, now: at('2026-12-18'), timeZone: TZ });
   assert.equal(s.left, 180); assert.equal(s.full, false);
   assert.equal(o2Status({ builds: [], rules: R, now: at('2026-12-18') }).left, 0, '沒領就沒有氧氣');
+});
+
+test('氧氣重置：resetAt 以前用掉的都還回去，之後照樣扣（2027-01-01）', () => {
+  const q = { ...R, resetAt: at('2026-12-20') + 1000 };
+  const b = [claim('2026-12-18'), login('2026-12-18'), use('2026-12-18', 170), use('2026-12-20', 100, 0), use('2026-12-20', 60, 5)];
+  assert.equal(o2Status({ builds: b, rules: q, now: at('2026-12-20'), timeZone: TZ }).left, 300);
+  assert.equal(o2Status({ builds: b, rules: R, now: at('2026-12-20'), timeZone: TZ }).left, 30);
+  assert.ok(SITE.resetAt > 0);
+});
+test('下水的地方在水裡、不會馬上上岸；離岸越遠越深，水線上不埋進沙子（2027-01-01）', () => {
+  assert.ok(R.enterOut > R.landOut + 2 && R.deepOut >= R.enterOut);
+  assert.equal(swimHeight(R.landOut, R), 0 * R.swimY);
+  assert.equal(swimHeight(R.deepOut + 5, R), R.swimY);
+  assert.ok(swimHeight(R.enterOut, R) < swimHeight(R.landOut + 1, R));
+  const g = { cx: 0, cz: 0, r: 30 };
+  assert.equal(shoreHit(waterSpot({ x: 29, z: 0 }, g, R), [g], R.landOut), null);
+  for (const k of ['hint', 'hintTouch']) assert.ok(textJson.dive[k]);
 });
 
 test('氧氣：有上線的那天才加 3 分鐘，沒來的日子不加', () => {
@@ -210,8 +228,8 @@ test('文字：氧氣規則 4 條寫給小孩看、女神的話', () => {
 // ---------- 第二段（畫面用的計算） ----------
 const isles = [{ cx: 0, cz: 0, r: 38 }, { cx: -108, cz: -51, r: 38 }, { cx: 108, cz: -51, r: 38 }, { cx: -72, cz: 96, r: 38 }, { cx: 72, cz: 96, r: 38 }];
 
-test('第二段設定：下水跳出去 2.5 公尺、游泳到胸口、女神送回去四段', () => {
-  assert.equal(R.enterOut, 2.5);
+test('第二段設定：下水跳出去 7 公尺（水線外）、游泳到胸口、女神送回去四段', () => {
+  assert.equal(R.enterOut, 7);
   assert.ok(R.swimY < -0.5 && R.swimY > -1.6);
   assert.deepEqual(Object.keys(R.rescue), ['rise', 'lift', 'carry', 'down']);
   assert.equal(diveRules({ swimY: 5 }).swimY, -1.05, '亂填用預設');

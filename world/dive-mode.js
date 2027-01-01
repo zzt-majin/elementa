@@ -7,7 +7,7 @@
 //   寶箱：海上隨機浮出（最多 chest.max 個），碰到就打開（ctx.openChest 寫紀錄、回傳要跳的字）。
 // 小公主的位置還是用同一個 walker（點寵物、鏡頭都照舊），只是游泳時換成海上的範圍（seaArea）。
 import {
-  shoreHit, landSpot, waterSpot, nearestShore, seaBounds, insideSea, rescuePhase, createSwimState, swimPose,
+  shoreHit, landSpot, waterSpot, nearestShore, seaBounds, insideSea, swimHeight, rescuePhase, createSwimState, swimPose,
   createO2Clock, createChestTimer, chestSpot, touchedChest, clockText,
 } from '../engine/diving.js';
 import { edgeR } from '../engine/island-shape.js';
@@ -109,7 +109,7 @@ export function createDiveMode(ctx) {
     gear.wear(true);
     box.hidden = false;
     showO2(left);
-    ctx.model.group.position.set(spot.x, swimY(), spot.z);
+    ctx.model.group.position.set(spot.x, swimHeight(R.enterOut, R) * scale(), spot.z);
     for (let i = 0; i < 8; i++) bubbles.spawn(spot.x, swimY() + 0.4, spot.z, 0.08); // 撲通
     try { ctx.firstDive(); } catch (err) { console.error(err); }
     ctx.onChange(true);
@@ -217,15 +217,14 @@ export function createDiveMode(ctx) {
     if (free || w.target) w.update(dt, dir, seaArea);
     // 游到沙灘：上岸
     const lands = ctx.lands();
-    const hit = shoreHit(w, lands, (ctx.body || 0.35) * 0.5);
+    const hit = shoreHit(w, lands, R.landOut);
     if (hit) { landOn(hit); return; }
     // 靠近沙灘時慢慢浮起來（不會插進沙子裡）
     let edge = Infinity;
     for (const g of lands) edge = Math.min(edge, Math.hypot(w.x - g.cx, w.z - g.cz) - edgeR(g, w.x, w.z));
-    const deep = Math.max(0.35, Math.min(1, edge / 3));
     const t = performance.now() / 1000;
     const m = ctx.model.group;
-    m.position.set(w.x, swimY() * deep + Math.sin(t * 2.1) * 0.05, w.z);
+    m.position.set(w.x, swimHeight(edge, R) * scale() + Math.sin(t * 2.1) * 0.05, w.z);
     m.rotation.y = w.heading;
     ctx.model.animate(dt, w.moving, swimPose(swim, dt, w.moving));
     // 泡泡
@@ -245,7 +244,7 @@ export function createDiveMode(ctx) {
     const shut = chests.filter((c) => !c.opened);
     if (timer.tick(dt, shut.length)) {
       const all = ctx.islands();
-      const p = chestSpot({ x: w.x, z: w.z, others: chests, rules: R, isSea: (x, z) => insideSea(x, z, bounds, 3) && !shoreHit({ x, z }, all, 4) });
+      const p = chestSpot({ x: w.x, z: w.z, others: chests, rules: R, isSea: (x, z) => insideSea(x, z, bounds, 3) && !shoreHit({ x, z }, all, R.deepOut) });
       if (p) { const c = makeSeaChest(p.x, p.z); ctx.scene.add(c.group); chests.push(c); }
     }
     const i = touchedChest(w.x, w.z, shut, R);
@@ -282,6 +281,12 @@ export function createDiveMode(ctx) {
     step,
     update,
     left: () => o2Now,
+    /** 點畫面：游到那裡（點沙灘就游過去上岸）。手機、平板只能這樣游（2027-01-01） */
+    swimTo(p) {
+      if (!on || rescue || !p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return false;
+      ctx.walker.goTo({ x: p.x, z: p.z }, seaArea);
+      return true;
+    },
     /** 「上岸」：自己游回最近的沙灘（碰到沙灘就上岸） */
     swimHome() {
       if (!on || rescue) return false;

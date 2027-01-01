@@ -36,7 +36,7 @@ const DEFAULT_SUIT = Object.freeze({ name: '海洋藍', suit: '#1e6fd9', stripe:
 
 export const DIVE_DEFAULTS = Object.freeze({
   share: 0.5, perDay: 180, cap: 900, warnAt: 30, saveEvery: 30, swim: 1.2,
-  shoreIn: 0.9, edge: 1.35, enterOut: 2.5, swimY: -1.05,
+  shoreIn: 0.95, edge: 1.35, enterOut: 7, landOut: 3.5, deepOut: 8, swimY: -1.05, resetAt: 0,
   rescue: Object.freeze({ rise: 0.7, lift: 0.9, carry: 2.2, down: 0.7 }),
   chest: Object.freeze({ max: 3, every: Object.freeze([25, 40]), near: Object.freeze([8, 22]), min: 5, most: 15, gemShare: 0.5, touch: 1.8, firstAfter: 6 }),
 });
@@ -67,7 +67,10 @@ export function diveRules(raw = {}) {
     swim: num(r.swim, D.swim, 0.2, 5),
     shoreIn: num(r.shoreIn, D.shoreIn, 0.5, 1.2),
     edge: num(r.edge, D.edge, 1, 5),
-    enterOut: num(r.enterOut, D.enterOut, 0.5, 10),
+    enterOut: num(r.enterOut, D.enterOut, 0.5, 30),
+    landOut: num(r.landOut, D.landOut, 0, 20),
+    deepOut: num(r.deepOut, D.deepOut, 0.5, 40),
+    resetAt: Date.parse(r.resetAt) || D.resetAt, // 這個時間以前用掉的氧氣都不算（2027-01-01 手機游不出去，還給小孩）
     swimY: num(r.swimY, D.swimY, -3, 0),
     rescue: (() => {
       const q = isObj(r.rescue) ? r.rescue : {};
@@ -153,6 +156,7 @@ export function o2Status({ builds = [], rules = diveRules(), now = Date.now(), t
     const m = O2_KEY.exec(b.key);
     if (!m) continue;
     online.add(m[1]);
+    if ((Number(b.at) || 0) < rules.resetAt) continue; // 有上線照樣加氧氣，用掉的還回去
     used.set(m[1], (used.get(m[1]) || 0) + Math.max(0, Math.floor(Number(b.gems?.s) || 0)));
   }
   let left = 0;
@@ -310,7 +314,7 @@ export function waterSpot(p, g, rules = diveRules()) {
   const s = alongEdge(g, p, 1, rules.enterOut);
   return { x: s.x, z: s.z, heading: s.heading + Math.PI };
 }
-/** 最近的沙灘（女神送回去）：回傳 { g, land（上岸的點）, sea（女神站的海上，邊緣外 1.5 公尺）, dist } 或 null */
+/** 最近的沙灘（女神送回去）：回傳 { g, land（上岸的點）, sea（女神站的海上，水線外 1 公尺）, dist } 或 null */
 export function nearestShore(p, islands = [], rules = diveRules()) {
   let best = null;
   for (const g of islands) {
@@ -319,7 +323,12 @@ export function nearestShore(p, islands = [], rules = diveRules()) {
     if (!best || dist < best.dist) best = { g, dist };
   }
   if (!best) return null;
-  return { ...best, land: landSpot(p, best.g, rules), sea: alongEdge(best.g, p, 1, 1.5) };
+  return { ...best, land: landSpot(p, best.g, rules), sea: alongEdge(best.g, p, 1, rules.landOut + 1) };
+}
+/** 離走路範圍的邊 edge 公尺時，小公主的高度：水線（landOut）浮在水面，越往外越深，deepOut 以外是 swimY（2027-01-01，以前會埋在沙子裡） */
+export function swimHeight(edge, rules = diveRules()) {
+  const span = Math.max(0.5, rules.deepOut - rules.landOut);
+  return rules.swimY * Math.max(0, Math.min(1, (edge - rules.landOut) / span));
 }
 /** 在不在外圈邊界裡面（寶箱只放在海上、群島範圍內） */
 export const insideSea = (x, z, bounds, margin = 0) => Math.hypot(x - bounds.cx, z - bounds.cz) <= bounds.r - margin;

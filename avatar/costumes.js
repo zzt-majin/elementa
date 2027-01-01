@@ -1,5 +1,5 @@
 // avatar/costumes.js
-// 聖誕老人禮物裡的特殊服裝（2026-12-24 五套、12-25 加聖誕老公公裝、12-27 加小羊天使裝，家長都看過示意圖 ok）。全部自己設計、自己拼的，沒有用外面的素材，也不是卡通角色。
+// 聖誕老人禮物裡的特殊服裝（2026-12-24 五套、12-25 加聖誕老公公裝、12-27 加小羊天使裝、2027-01-01 加海洋冒險隊 6 套，家長都看過示意圖 ok）。全部自己設計、自己拼的，沒有用外面的素材，也不是卡通角色。
 // 一套＝衣服＋帽子（或護目鏡）＋鞋子＋手上的小道具，穿在平常造型的外面，臉和頭髮照小孩自己選的。
 //   parts：掛在身體各處的衣服（和 buildOutfit3D 一樣）；腰以下會蓋到腿的放在 skirtPivot，坐下時會跟著裙子一起彎（world/sit-skirt.js）。
 //   名字叫 'cape' 的（披風、氧氣瓶）坐下、躺下時先收起來，才不會穿過椅子和床。
@@ -375,6 +375,175 @@ const SETS = {
       A.prop.add(K.tube(0.014, 0.014, 0.46, '#ffffff', 0, 0.08, 0), K.mesh(sg, horn, 0, 0.38, -0.015));
       A.prop.rotation.x = 1.3;
       A.prop.position.set(0, -0.03, 0.03);
+    },
+  },
+  // ---- 海洋冒險隊 6 套（2027-01-01，家長看過示意圖 ok）----
+  // 燈塔守護員：紅白橫條長大衣、燈塔造型的帽子（燈會亮）、手提油燈
+  lighthouse: {
+    base: { style: 'explorer', c1: '#f4ead4', c2: '#ffffff', c3: '#34506e' },
+    shoes: { style: 'boot', c1: '#34506e', c2: '#ffd258', c3: '#22364c' },
+    make(K, A) {
+      const red = '#e2574c', cream = '#fff6e6', navy = '#34506e';
+      const lamp = K.M('#ffe27a', { emissive: '#ffc93c', emissiveIntensity: 0.9, roughness: 0.3 });
+      A.torso.add(K.cloth([[0.25, 0.02], [0.245, 0.14]], red), K.cloth([[0.246, 0.14], [0.245, 0.26]], cream), K.cloth([[0.245, 0.26], [0.235, 0.32], [0.16, 0.41]], red));
+      A.skirt.add(K.cloth([[0.30, -0.14], [0.25, 0.02]], cream), K.cloth([[0.37, -0.3], [0.30, -0.14]], red), K.cloth([[0.44, -0.46], [0.37, -0.3]], cream), K.hoop(0.44, 0.02, navy, -0.46));
+      A.torso.add(K.cloth([[0.258, -0.01], [0.262, 0.03], [0.256, 0.07]], navy), K.box(0.1, 0.08, 0.03, K.gold, 0, 0.03, 0.262), K.hoop(0.15, 0.045, navy, 0.4));
+      for (const s of [-1, 1]) for (const y of [0.3, 0.2, 0.12]) A.torso.add(K.ball(0.02, K.gold, s * 0.075, y, 0.24));
+      for (const a of [A.forearmL, A.forearmR]) a.add(K.tube(0.068, 0.074, 0.06, navy, 0, -0.15, 0));
+      A.hat.position.set(0, 0.2, -0.02);
+      A.hat.scale.y = 0.9; // 太高會碰到設施的屋頂（engine/headroom.js 的 TALLEST）
+      A.hat.add(K.tube(0.4, 0.42, 0.035, navy, 0, 0.02, 0, 36), K.cloth([[0.335, 0.02], [0.305, 0.12]], cream), K.cloth([[0.305, 0.12], [0.27, 0.22]], red), K.cloth([[0.27, 0.22], [0.235, 0.32]], cream));
+      A.hat.add(K.tube(0.29, 0.29, 0.03, navy, 0, 0.33, 0), K.tube(0.15, 0.15, 0.16, lamp, 0, 0.42, 0));
+      for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2; A.hat.add(K.tube(0.01, 0.01, 0.16, navy, Math.cos(a) * 0.17, 0.42, Math.sin(a) * 0.17, 6), K.tube(0.009, 0.009, 0.07, K.gold, Math.cos(a) * 0.27, 0.375, Math.sin(a) * 0.27, 6)); }
+      A.hat.add(K.hoop(0.27, 0.01, K.gold, 0.41), K.cloth([[0.215, 0.5], [0.12, 0.58], [0, 0.63]], red), K.ball(0.035, K.gold, 0, 0.65, 0));
+      const door = K.box(0.09, 0.11, 0.02, navy, 0, 0.1, 0.315); door.rotation.x = -0.3; A.hat.add(door);
+      A.prop.add(K.tube(0.08, 0.09, 0.03, navy, 0, -0.27, 0), K.tube(0.062, 0.062, 0.14, lamp, 0, -0.185, 0), K.cloth([[0.088, -0.115], [0.03, -0.06], [0, -0.05]], navy), K.ring(0.05, 0.01, K.gold, 0, -0.015, 0));
+      for (let i = 0; i < 4; i++) { const a = i / 4 * PI * 2 + 0.78; A.prop.add(K.tube(0.008, 0.008, 0.15, navy, Math.cos(a) * 0.075, -0.19, Math.sin(a) * 0.075, 6)); }
+      A.prop.position.set(0, -0.02, 0.03);
+    },
+  },
+  // 鯨魚潛航員：鯨魚帽（會噴水）、圓圓的舷窗、尾鰭背包、海螺號角
+  whale: {
+    base: { style: 'tracksuit', c1: '#3f7fc4', c2: '#3f7fc4', c3: '#2f629b' },
+    shoes: { style: 'boot', c1: '#ffcf5a', c2: '#ffffff', c3: '#d99a22' },
+    make(K, A) {
+      const blue = '#3f7fc4', belly = '#eaf5ff', water = K.M('#a9e2ff', { roughness: 0.15 });
+      A.torso.add(K.cloth([[0.235, -0.02], [0.262, 0.1], [0.25, 0.26], [0.16, 0.41]], blue), K.hoop(0.15, 0.05, belly, 0.4));
+      A.skirt.add(K.cloth([[0.33, -0.24], [0.33, -0.16], [0.235, 0.02]], blue), K.hoop(0.33, 0.035, belly, -0.24));
+      const port = K.tube(0.105, 0.105, 0.03, water, 0, 0.2, 0.255); port.rotation.x = PI / 2;
+      A.torso.add(port, K.ring(0.11, 0.022, K.gold, 0, 0.2, 0.27));
+      for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; A.torso.add(K.ball(0.012, '#8a5a22', Math.cos(a) * 0.11, 0.2 + Math.sin(a) * 0.11, 0.292)); }
+      A.torso.add(K.ball(0.022, '#ffffff', -0.035, 0.235, 0.27, [1, 1, 0.4]));
+      for (const a of [A.forearmL, A.forearmR]) a.add(K.hoop(0.068, 0.026, belly, -0.15), K.ball(0.062, '#ffcf5a', 0, -0.225, 0));
+      for (const k of [A.kneeL, A.kneeR]) k.add(K.hoop(0.088, 0.022, belly, -0.03));
+      // 鯨魚帽
+      A.hat.add(K.mesh(new THREE.SphereGeometry(0.37, 30, 18, 0, PI * 2, 0, PI * 0.5), blue, 0, 0.12, -0.03), K.hoop(0.365, 0.04, belly, 0.12));
+      A.hat.children[1].position.z = -0.03;
+      for (const s of [-1, 1]) {
+        A.hat.add(K.ball(0.042, '#22324a', s * 0.2, 0.28, 0.255, [1, 1.15, 0.6]), K.ball(0.014, '#ffffff', s * 0.19, 0.298, 0.28), K.ball(0.035, '#ffb3c0', s * 0.265, 0.215, 0.225, [1.2, 0.7, 0.5]));
+        const fin = K.ball(0.12, '#2f629b', s * 0.43, 0.13, -0.04, [1.15, 0.28, 0.7]); fin.rotation.z = -s * 0.5; A.hat.add(fin);
+      }
+      const smile = K.ring(0.06, 0.009, '#22324a', 0, 0.262, 0.322, PI); smile.rotation.order = 'YXZ'; smile.rotation.set(-0.42, 0, PI); A.hat.add(smile);
+      for (const s of [-1, 1]) { const pts = []; for (let i = 0; i <= 8; i++) { const a = i / 8 * PI * 1.1; pts.push(new THREE.Vector3(s * (0.085 - Math.cos(a) * 0.085), 0.49 + Math.sin(a) * 0.13 + 0.05 * Math.min(1, i / 2), -0.03)); } A.hat.add(K.mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.027, 8), water), K.ball(0.036, water, s * 0.18, 0.44 + 0.03, -0.03, [1, 1.3, 1])); }
+      // 背後的尾鰭
+      const tail = new THREE.Group(); tail.name = 'cape';
+      tail.add(K.ball(0.12, blue, 0, 0.0, -0.3, [0.9, 0.9, 1.1]), K.ball(0.08, blue, 0, 0.1, -0.42, [0.8, 1.3, 0.8]));
+      for (const s of [-1, 1]) { const f = K.ball(0.13, '#2f629b', s * 0.11, 0.24, -0.45, [1.25, 0.55, 0.3]); f.rotation.z = s * 0.55; tail.add(f); }
+      A.torso.add(tail);
+      // 海螺
+      for (let i = 0; i < 9; i++) { const u = i / 8; A.prop.add(K.ball(0.075 * (1 - u * 0.82), i % 2 ? '#ffb59a' : '#fff0dd', Math.sin(i * 1.1) * 0.02 * (1 - u), 0.02 + u * 0.24, 0, [1, 0.62, 1])); }
+      A.prop.add(K.ball(0.045, '#ff8f86', 0.045, -0.005, 0.045, [1, 1, 0.5]));
+      A.prop.rotation.x = 1.2; A.prop.position.set(0, -0.03, 0.05);
+    },
+  },
+  // 珊瑚舞者：一層一層的海浪裙、珊瑚頭冠、珍珠項鍊、貝殼扇子
+  coral: {
+    base: { style: 'princess', c1: '#ff8f80', c2: '#fff3ea', c3: '#f6c94c' },
+    shoes: { style: 'maryjane', c1: '#ff7f78', c2: '#ffffff', c3: '#d65a58' },
+    ownSkirt: true,
+    make(K, A) {
+      const cor = '#ff7f72', peach = '#ffc2a8', mint = '#8fe0d2';
+      const pearl = K.M('#fffaf4', { roughness: 0.18, metalness: 0.1 });
+      A.torso.add(K.cloth([[0.19, -0.14], [0.212, -0.06], [0.222, -0.03], [0.216, 0.1], [0.236, 0.26], [0.17, 0.39]], cor));
+      const wave = (r1, y1, r2, y2, c, n) => { const geo = new THREE.LatheGeometry(V2([[r1, y1], [(r1 + r2) / 2, (y1 + y2) / 2 - 0.02], [r2, y2]]), 96); const P = geo.attributes?.position; for (let i = 0; P && i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); const a = Math.atan2(z, x); const k = Math.max(0, (y2 - y) / (y2 - y1)); const q = 1 + 0.06 * k * Math.sin(a * n); P.setXYZ(i, x * q, y + 0.022 * k * Math.cos(a * n), z * q); } geo.computeVertexNormals(); return K.mesh(geo, K.M(c, { side: 2, roughness: 0.55 })); };
+      A.skirt.add(wave(0.52, -0.47, 0.3, -0.16, mint, 14), wave(0.45, -0.33, 0.25, -0.06, peach, 13), wave(0.37, -0.19, 0.2, 0.02, cor, 12));
+      for (let i = 0; i < 13; i++) { const a = PI * 0.08 + i / 12 * PI * 0.84; A.torso.add(K.ball(0.024, pearl, Math.cos(a) * 0.185, 0.375 - Math.sin(a) * 0.07, Math.sin(a) * 0.2 + 0.02)); }
+      for (let i = 0; i < 16; i++) { const a = i / 16 * PI * 2; A.torso.add(K.ball(0.02, pearl, Math.cos(a) * 0.226, 0.0, Math.sin(a) * 0.226)); }
+      const shell = (r, c, to, x, y, z, tilt = 0) => { const g = new THREE.Group(); for (let i = 0; i < 7; i++) { const a = PI * (0.12 + i / 6 * 0.76); const b = K.ball(r * 0.26, i % 2 ? '#ffffff' : c, Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55, 0, [2.3, 0.72, 0.5]); b.rotation.z = a; g.add(b); } g.add(K.ball(r * 0.2, K.gold, 0, 0, 0.01)); g.position.set(x, y, z); g.rotation.x = tilt; to.add(g); return g; };
+      shell(0.1, peach, A.torso, 0, 0.19, 0.245);
+      for (const a of [A.forearmL, A.forearmR]) for (let i = 0; i < 9; i++) { const t = i / 9 * PI * 2; a.add(K.ball(0.018, pearl, Math.cos(t) * 0.062, -0.16, Math.sin(t) * 0.062)); }
+      // 珊瑚頭冠
+      A.hat.position.set(0, 0.2, 0);
+      A.hat.add(K.hoop(0.315, 0.022, K.gold, 0.02));
+      const stick = (p, q, r, c) => { const a = new THREE.Vector3(...p), b = new THREE.Vector3(...q); A.hat.add(K.mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([a, b]), 1, r, 8), c), K.ball(r * 1.15, c, q[0], q[1], q[2])); };
+      for (let i = 0; i < 7; i++) { const a = PI * (0.1 + i / 6 * 0.8); const c = i % 2 ? '#ff9db0' : cor; const h = 0.17 + 0.13 * Math.sin(i / 6 * PI); const x = Math.cos(a) * 0.31, z = Math.sin(a) * 0.31; const tx = Math.cos(a) * 0.36; stick([x, 0.02, z], [tx, h, z], 0.026, c); stick([(x + tx) / 2, h * 0.5, z], [tx + 0.07, h * 0.85, z], 0.018, c); stick([(x + tx) / 2, h * 0.6, z], [tx - 0.065, h * 1.0, z], 0.018, c); if (i < 6) { const m = a + PI * 0.066; A.hat.add(K.ball(0.03, pearl, Math.cos(m) * 0.325, 0.045, Math.sin(m) * 0.325)); } }
+      const fan = shell(0.27, peach, A.prop, 0, 0.1, 0); fan.scale.set(1, 1, 0.7);
+      A.prop.add(K.tube(0.018, 0.018, 0.16, K.gold, 0, 0.02, 0));
+      A.prop.rotation.x = 1.3; A.prop.position.set(0, -0.03, 0.04);
+    },
+  },
+  // 飛魚信差：背後兩片魚鰭翅膀、斜背信袋、尖尖的魚鰭帽、手上一封信
+  flyfish: {
+    base: { style: 'explorer', c1: '#22a3a8', c2: '#ffffff', c3: '#2b4a63' },
+    shoes: { style: 'boot', c1: '#ff9f43', c2: '#ffffff', c3: '#c96f1c' },
+    make(K, A) {
+      const teal = '#1f9aa3', orange = '#ff9f43', paper = '#fffaf0';
+      const fin = K.M('#a6ecee', { transparent: true, opacity: 0.78, roughness: 0.2, side: 2 });
+      A.torso.add(K.cloth([[0.24, 0.0], [0.24, 0.26], [0.165, 0.41]], teal), K.hoop(0.15, 0.04, orange, 0.4));
+      A.skirt.add(K.cloth([[0.34, -0.26], [0.29, -0.1], [0.24, 0.03]], teal), K.hoop(0.34, 0.02, orange, -0.26));
+      for (let r = 0; r < 3; r++) for (let i = 0; i < 9; i++) { const a = PI * 0.12 + (i + (r % 2) / 2) / 9 * PI * 0.76; if (a > PI * 0.9) continue; A.torso.add(K.ball(0.034, r % 2 ? '#62cdd0' : '#3db6bc', Math.cos(a) * 0.236, 0.29 - r * 0.055, Math.sin(a) * 0.236, [1, 0.85, 0.4])); }
+      // 背帶和信袋
+      const strap = []; for (let i = 0; i <= 24; i++) { const a = i / 24 * PI * 2; strap.push(new THREE.Vector3(Math.cos(a) * 0.262, 0.17 - Math.cos(a) * 0.21, Math.sin(a) * 0.275)); }
+      A.torso.add(K.mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(strap, true), 60, 0.02, 6), '#8a5a34'));
+      const bag = new THREE.Group(); bag.add(K.box(0.1, 0.21, 0.25, '#b57a46', 0, 0, 0), K.box(0.11, 0.1, 0.26, '#8a5a34', 0.004, 0.06, 0), K.ball(0.024, K.gold, 0.06, 0.02, 0));
+      for (const [z, r] of [[-0.05, 0.2], [0.05, -0.15]]) { const l = K.box(0.012, 0.13, 0.15, paper, 0, 0.14, z); l.rotation.x = r; bag.add(l); }
+      bag.position.set(0.345, -0.08, 0.02); A.torso.add(bag);
+      for (const a of [A.forearmL, A.forearmR]) a.add(K.hoop(0.068, 0.02, orange, -0.15));
+      const finGeo = (pts) => { const s = new THREE.Shape(V2(pts)); return new THREE.ExtrudeGeometry(s, { depth: 0.012, bevelEnabled: false }); };
+      const wings = new THREE.Group(); wings.name = 'cape';
+      for (const s of [-1, 1]) { const g = new THREE.Group(); g.add(K.mesh(finGeo([[0, 0], [0.25, 0.36], [0.62, 0.52], [0.56, 0.3], [0.6, 0.12], [0.42, 0.02], [0.36, -0.14], [0.16, -0.14]]), fin)); for (const [x, y] of [[0.62, 0.52], [0.6, 0.12], [0.36, -0.14]]) g.add(K.mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0.006), new THREE.Vector3(x, y, 0.006)]), 1, 0.013, 6), teal)); g.scale.x = s; g.position.set(s * 0.08, 0.2, -0.3); g.rotation.y = s * 0.3; wings.add(g); }
+      A.torso.add(wings);
+      // 帽子：郵差帽加魚鰭
+      A.hat.add(K.mesh(new THREE.SphereGeometry(0.345, 28, 16, 0, PI * 2, 0, PI * 0.46), teal, 0, 0.12, -0.02), K.cloth([[0.348, 0.13], [0.345, 0.2]], orange));
+      A.hat.children[1].position.z = -0.02;
+      const visor = K.ball(0.24, teal, 0, 0.14, 0.27, [1, 0.1, 0.72]); visor.rotation.x = 0.16; A.hat.add(visor);
+      for (let i = 0; i < 5; i++) { const t = -0.75 + i * 0.36; const f = K.ball(0.05, fin, 0, 0.43 + Math.cos(t) * 0.085, -0.05 + Math.sin(t) * 0.16, [0.22, 2.3, 0.95]); f.rotation.x = t; A.hat.add(f); }
+      const pin = K.ball(0.05, K.gold, 0, 0.262, 0.318, [1.5, 0.75, 0.4]); pin.rotation.x = -0.4; const pinTail = K.mesh(new THREE.ConeGeometry(0.035, 0.05, 3), K.gold, -0.085, 0.262, 0.308); pinTail.rotation.z = -PI / 2; pinTail.scale.z = 0.4; A.hat.add(pin, pinTail, K.ball(0.01, '#22324a', 0.035, 0.272, 0.338));
+      const env = new THREE.Group(); env.add(K.box(0.24, 0.16, 0.014, paper, 0, 0.1, 0)); for (const s of [-1, 1]) { const l = K.box(0.145, 0.01, 0.018, '#d9b98a', s * 0.058, 0.138, 0.002); l.rotation.z = s * 0.56; env.add(l); } env.add(K.ball(0.028, '#e8515f', 0, 0.1, 0.006, [1, 1, 0.5]));
+      A.prop.add(env); A.prop.rotation.x = 1.3; A.prop.position.set(0, -0.03, 0.04);
+    },
+  },
+  // 月光水母：透明水母傘帽、長長的飄帶、半透明泡泡裙、會亮的月光球
+  jelly: {
+    base: { style: 'princess', c1: '#a58bea', c2: '#efe6ff', c3: '#8fd9f2' },
+    shoes: { style: 'maryjane', c1: '#a58bea', c2: '#ffffff', c3: '#7c62c4' },
+    ownSkirt: true,
+    make(K, A) {
+      const lilac = '#a58bea', glow = K.M('#fff3c0', { emissive: '#ffe68a', emissiveIntensity: 0.8, roughness: 0.3 });
+      const veil = (c, o) => K.M(c, { transparent: true, opacity: o, roughness: 0.15, side: 2 });
+      A.torso.add(K.cloth([[0.19, -0.14], [0.212, -0.06], [0.222, -0.03], [0.216, 0.1], [0.235, 0.26], [0.17, 0.4]], lilac), K.cloth([[0.33, 0.2], [0.29, 0.3], [0.17, 0.41]], veil('#d8f2ff', 0.7)));
+      A.skirt.add(K.cloth([[0.33, -0.34], [0.34, -0.18], [0.222, 0.02]], lilac), K.cloth([[0.4, -0.42], [0.5, -0.33], [0.47, -0.16], [0.3, -0.02], [0.222, 0.03]], veil('#c9dcff', 0.6)));
+      for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2; A.skirt.add(K.ball(0.026, glow, Math.cos(a) * 0.495, -0.33, Math.sin(a) * 0.495)); }
+      A.torso.add(K.ball(0.05, glow, 0, 0.33, 0.215, [1, 1, 0.6]), K.ring(0.055, 0.01, K.gold, 0, 0.33, 0.235));
+      const ribbon = (to, x, z, y0, len, c, ph) => { const pts = []; for (let i = 0; i <= 10; i++) { const u = i / 10; pts.push(new THREE.Vector3(x + Math.sin(u * 7 + ph) * 0.03 * (0.3 + u), y0 - u * len, z + Math.cos(u * 6 + ph) * 0.02)); } to.add(K.mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.016, 6), c), K.ball(0.024, glow, pts[10].x, pts[10].y, pts[10].z)); };
+      // 水母傘帽
+      A.hat.position.set(0, 0.17, -0.01);
+      A.hat.add(K.cloth([[0.43, 0], [0.475, 0.05], [0.45, 0.19], [0.34, 0.33], [0.18, 0.41], [0, 0.435]], veil('#cdb8ff', 0.72)), K.cloth([[0.32, 0.05], [0.3, 0.17], [0.2, 0.27], [0, 0.31]], veil('#ffd3ec', 0.9)));
+      for (let i = 0; i < 16; i++) { const a = i / 16 * PI * 2; A.hat.add(K.ball(0.06, '#e6dbff', Math.cos(a) * 0.445, 0.005, Math.sin(a) * 0.445, [1, 0.6, 1])); }
+      for (let i = 0; i < 9; i++) { const a = i * 2.4; const y = 0.4 - i * 0.026; const r = 0.1 + i * 0.037; A.hat.add(K.ball(0.02, glow, Math.cos(a) * r, y, Math.sin(a) * r)); }
+      [[0.42, 0.06, 0.52], [0.43, -0.12, 0.62], [0.33, -0.28, 0.7], [0.17, -0.39, 0.74]].forEach(([x, z, l], i) => { for (const s of [-1, 1]) ribbon(A.hat, s * x, z, 0, l, ['#8fd9f2', '#c9b3ff', '#ffb8dc'][i % 3], i * 1.3 + s); });
+      A.prop.add(K.tube(0.016, 0.016, 0.34, '#ffffff', 0, 0.05, 0), K.ball(0.085, glow, 0, 0.29, 0), K.cloth([[0.13, 0.27], [0.12, 0.35], [0.06, 0.41], [0, 0.425]], veil('#cdb8ff', 0.75)));
+      A.prop.rotation.x = 1.3; A.prop.position.set(0, -0.03, 0.03);
+    },
+  },
+  // 藏寶圖小海盜：羊皮紙地圖斗篷、藍綠頭巾、大羅盤腰帶、金鑰匙
+  treasure: {
+    base: { style: 'explorer', c1: '#6b4a86', c2: '#fff6e6', c3: '#4a3260' },
+    shoes: { style: 'boot', c1: '#8a5a34', c2: '#ffd258', c3: '#5c3c26' },
+    make(K, A) {
+      const plum = '#6b4a86', teal = '#2c8f8a';
+      const map = printed(K, pattern('treasure-map', 1024, 256, (x) => {
+        x.fillStyle = '#f0d9a6'; x.fillRect(0, 0, 1024, 256); x.fillStyle = 'rgba(160,110,50,.25)'; x.fillRect(0, 0, 1024, 14); x.fillRect(0, 242, 1024, 14);
+        for (let k = 0; k < 4; k++) { const o = k * 256; x.fillStyle = '#a9c98a'; x.beginPath(); x.ellipse(o + 70, 90, 44, 28, 0.3, 0, 7); x.ellipse(o + 190, 170, 40, 30, -0.4, 0, 7); x.fill(); x.strokeStyle = '#8a5a34'; x.lineWidth = 5; x.setLineDash([14, 10]); x.beginPath(); x.moveTo(o + 70, 92); x.bezierCurveTo(o + 130, 40, o + 120, 200, o + 186, 168); x.stroke(); x.setLineDash([]); x.strokeStyle = '#d8403a'; x.lineWidth = 10; x.beginPath(); x.moveTo(o + 176, 156); x.lineTo(o + 204, 184); x.moveTo(o + 204, 156); x.lineTo(o + 176, 184); x.stroke(); x.strokeStyle = '#5c8fb0'; x.lineWidth = 4; for (const [a, b] of [[130, 60], [40, 190], [225, 70]]) { x.beginPath(); x.arc(o + a, b, 9, PI, 0); x.arc(o + a + 18, b, 9, PI, 0); x.stroke(); } }
+      }), '#f0d9a6', 0.85);
+      A.torso.add(K.cloth([[0.235, 0.02], [0.236, 0.27], [0.18, 0.4]], plum), K.cloth([[0.37, 0.1], [0.32, 0.22], [0.25, 0.33], [0.14, 0.415]], map));
+      A.skirt.add(K.cloth([[0.47, -0.46], [0.36, -0.2], [0.235, 0.03]], map), K.hoop(0.47, 0.014, '#8a5a34', -0.46));
+      A.torso.add(K.cloth([[0.25, -0.03], [0.258, 0.02], [0.25, 0.07]], teal));
+      const dial = K.tube(0.088, 0.088, 0.03, '#fffaf0', 0, 0.015, 0.27); dial.rotation.x = PI / 2;
+      A.torso.add(dial, K.ring(0.09, 0.017, K.gold, 0, 0.015, 0.285));
+      const nd = (c, s) => { const n = K.mesh(new THREE.ConeGeometry(0.018, 0.065, 4), c, s * 0.022, 0.015 + s * 0.024, 0.292); n.rotation.z = s > 0 ? -0.75 : PI - 0.75; n.scale.z = 0.4; A.torso.add(n); }; nd('#e2574c', 1); nd('#34506e', -1);
+      for (const s of [0, 1]) { const t = K.ball(0.05, teal, -0.2 - s * 0.03, -0.09 - s * 0.03, 0.2, [0.7, 2.1, 0.4]); t.rotation.z = -0.25 - s * 0.3; A.skirt.add(t); }
+      A.torso.add(K.ball(0.04, K.gold, 0, 0.39, 0.16));
+      for (const a of [A.forearmL, A.forearmR]) a.add(K.tube(0.066, 0.072, 0.06, teal, 0, -0.15, 0));
+      // 頭巾和金幣
+      const cap = K.mesh(new THREE.SphereGeometry(0.345, 28, 16, 0, PI * 2, 0, PI * 0.47), teal, 0, 0.11, -0.02); cap.rotation.x = -0.12; A.hat.add(cap);
+      const band = K.hoop(0.345, 0.032, plum, 0.13); band.position.z = -0.02; band.rotation.x = PI / 2 - 0.12; A.hat.add(band);
+      for (let i = 0; i < 7; i++) { const a = PI * (0.17 + i / 6 * 0.66); const c = K.ball(0.036, K.gold, Math.cos(a) * 0.376, 0.115 + Math.sin(a) * 0.035, Math.sin(a) * 0.376 - 0.02, [1, 1, 0.3]); c.rotation.y = PI / 2 - a; A.hat.add(c); }
+      A.hat.add(K.ball(0.055, teal, 0.33, 0.1, -0.13)); for (const k of [0, 1]) { const t = K.ball(0.06, teal, 0.38 + k * 0.04, -0.03 - k * 0.02, -0.17, [0.6, 2, 0.35]); t.rotation.z = 0.3 + k * 0.35; A.hat.add(t); }
+      // 金鑰匙
+      A.prop.add(K.tube(0.018, 0.018, 0.3, K.gold, 0, 0.06, 0), K.box(0.08, 0.025, 0.02, K.gold, 0.045, 0.2, 0), K.box(0.06, 0.025, 0.02, K.gold, 0.035, 0.15, 0));
+      for (const [x, y] of [[0, -0.1], [-0.055, -0.15], [0.055, -0.15]]) A.prop.add(K.ring(0.04, 0.014, K.gold, x, y, 0));
+      A.prop.rotation.x = -1.7; A.prop.position.set(0, -0.03, 0.08); A.prop.scale.setScalar(1.15);
     },
   },
 };
