@@ -146,6 +146,14 @@
     "waveSpeed": 1.15,
     "crests": 44
   },
+  "seaLife": {
+    "_說明": "外海的鯨魚、海豚和大彩虹（2027-01-01 家長 ok，說明在 docs/鯨魚和海豚.md）。時間都是秒，只算真的在島上玩的時間（寫測驗、開面板時不算）。on 開關；apart 兩種中間至少隔多久；arrowSeconds 剛出現時箭頭指幾秒；diveWithin 下水後多久內一定有一次海豚（最少、最多；開始到看到要在 40 秒內）；hideIn 哪種天氣不出來（起霧看不到）；watch 按「看鯨魚」時鏡頭在小公主後面最多幾公尺（後面有房子就靠近一點）、多高、轉多快。whale、dolphin：first 進故事島後第一次、gap 之後每隔多久（最少、最多）；length 身長（黑龍大約 7 公尺，海豚 2 倍、鯨魚 10 倍）；dist 離小公主多遠、diveDist 潛水時多遠；clear 離島和橋至少多遠；lookUp 看過去時抬頭幾度。whale：time 一次幾秒、rise 浮出來幾秒、down 潛下去幾秒、speed 每秒往前游幾公尺、spoutAt 第幾秒噴水、spoutHeight 噴多高。dolphin：count 幾隻、jumps 每隻跳幾次、height 跳多高、leap 一跳往前多遠、jumpTime 一跳幾秒、under 兩跳中間在水裡幾秒。rainbow：after 第一次噴水後幾秒出現、fadeIn／stay／fadeOut 慢慢出現、停留、慢慢淡掉；alpha 多清楚（0～1）；radius、width、dist 多大、多寬、多遠；skies 哪些天氣有、notIn 哪些時段沒有。",
+    "on": true, "apart": 20, "arrowSeconds": 5, "diveWithin": [12, 30], "hideIn": ["fog"],
+    "watch": { "back": 11, "height": 4, "smooth": 3 },
+    "whale": { "first": 240, "gap": [600, 900], "time": 40, "length": 70, "dist": [160, 220], "diveDist": [160, 220], "clear": 30, "lookUp": 9, "rise": 7, "down": 9, "speed": 1.2, "spoutAt": [8, 16, 24], "spoutHeight": 40 },
+    "dolphin": { "first": 60, "gap": [180, 300], "length": 14, "dist": [70, 160], "diveDist": [50, 110], "clear": 9, "lookUp": 4, "count": [3, 5], "jumps": [2, 3], "height": 13, "leap": 24, "jumpTime": 2.5, "under": 1.6 },
+    "rainbow": { "after": 2, "fadeIn": 5, "stay": 60, "fadeOut": 10, "alpha": 0.6, "radius": 190, "width": 26, "dist": 420, "skies": ["sunny", "cloudy", "overcast"], "notIn": ["night"] }
+  },
   "skyBirds": {
     "_說明": "故事島天空飛過的海鷗與鴿子（2026-12-03 家長選方案 C 兩種都有）：seagulls 海鷗隻數（海上盤旋滑翔）、doves 鴿子隻數（成對飛過村莊上空），進入遊戲世界自動隱藏。",
     "seagulls": 5,

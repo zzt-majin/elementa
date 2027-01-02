@@ -3,9 +3,10 @@
 //   follow（跟著小公主）：斜上方固定角度，小公主一直在畫面中間；拖曳可以小轉角度，滾輪或雙指小幅拉近拉遠。
 //   眼睛（第一人稱，2026-12-22）：setEye(true) 時蓋在 follow 上面，從小公主的眼睛看出去；follow 還是照常在後面算，
 //     setEye(false) 就直接回到原本的鏡頭。怎麼轉頭、怎麼走在 engine/eye-cam.js，數字在 config/world.json 的 camera.eye。
+//   看過去（2027-01-01）：setWatch(點) 時鏡頭轉到小公主後面、往那個點看（外海的鯨魚、海豚）；第一人稱就是慢慢轉頭。
 //   free（地圖）：繞著一個點轉，拖曳轉方向、滾輪拉遠近、點島時飛過去，放著不動會慢慢轉。
 import * as THREE from 'three';
-import { eyeRules, eyeStart, eyeTurn, eyeDrag, eyeFollow, eyeMove, eyeLook, eyeFov } from '../engine/eye-cam.js';
+import { eyeRules, eyeStart, eyeTurn, eyeDrag, eyeFollow, eyeMove, eyeLook, eyeFov, wrap } from '../engine/eye-cam.js';
 
 export function createCameraRig(camera, dom, cfg) {
   const fc = { distance: 11, height: 8, lookHeight: 1.2, yaw: 0, maxTurnDegrees: 35, smooth: 5, minZoom: 0.7, maxZoom: 1.4, ...(cfg.follow || {}) };
@@ -38,6 +39,11 @@ export function createCameraRig(camera, dom, cfg) {
     idle = 0;
     if (pointers.size === 2) pinchStart = pinchSpan() || 0;
   });
+  let watchAt = null; // 回傳 { x, z, up } 的函式：看過去的地方、抬頭幾度
+  let watchOpt = { back: 11, height: 4, smooth: 3 };
+  let watchK = 0; // 鏡頭轉過去多少（0～1）
+  const watchFrom = new THREE.Vector3();
+  const watchTo = new THREE.Vector3();
   let locked = false; // 調整位置拖建築的時候，拖曳不轉鏡頭（world/main.js 的 lockDrag）
   dom.addEventListener('pointermove', (e) => {
     if (!dragging || locked) return;
@@ -128,17 +134,38 @@ export function createCameraRig(camera, dom, cfg) {
     }
     if (eyeFollows()) {
       const p = followPoint();
+      const w = watchAt?.();
+      watchK = 0;
+      if (w && !dragging) {
+        const k = 1 - Math.exp(-watchOpt.smooth * dt);
+        eye.yaw = wrap(eye.yaw + wrap(Math.atan2(w.x - p.x, w.z - p.z) - eye.yaw) * k);
+        eye.pitch += ((w.up * Math.PI) / 180 - eye.pitch) * k;
+      }
       const l = eyeLook(eye);
       camera.position.set(p.x, p.y + er.height, p.z);
       camera.lookAt(p.x + l.x, p.y + er.height + l.y, p.z + l.z);
       setFov(eyeFov(camera.aspect || 1, er));
       return;
     }
-    setFov(baseFov);
     const zm = mode === 'follow' && followOpt.fixed ? 1 : state.zoom;
     const d = state.distance * zm;
     camera.position.set(target.x + Math.sin(state.angle) * d, target.y + state.height * zm, target.z + Math.cos(state.angle) * d);
-    camera.lookAt(target);
+    const w = mode === 'follow' ? watchAt?.() : null;
+    if (w) watchK += (1 - watchK) * (1 - Math.exp(-watchOpt.smooth * dt));
+    else watchK = mode === 'follow' && watchK > 0.002 ? watchK * Math.exp(-watchOpt.smooth * 2 * dt) : 0;
+    if (!watchK) { setFov(baseFov); camera.lookAt(target); return; }
+    // 看過去：鏡頭到小公主後面，越過她的頭往外海看（沒有在看了就慢慢回來）
+    if (w) {
+      const p = followPoint();
+      const a = Math.atan2(w.x - p.x, w.z - p.z);
+      const up = (w.up * Math.PI) / 180;
+      const back = w.back ?? watchOpt.back;
+      watchFrom.set(p.x - Math.sin(a) * back, p.y + watchOpt.height, p.z - Math.cos(a) * back);
+      watchTo.set(watchFrom.x + Math.sin(a) * 20, watchFrom.y + Math.tan(up) * 20, watchFrom.z + Math.cos(a) * 20);
+    }
+    camera.position.lerp(watchFrom, watchK);
+    setFov(lerp(baseFov, eyeFov(camera.aspect || 1, er), watchK));
+    camera.lookAt(lerp(target.x, watchTo.x, watchK), lerp(target.y, watchTo.y, watchK), lerp(target.z, watchTo.z, watchK));
   }
 
   const center = cfg.overviewCenter || [0, 0];
@@ -215,6 +242,8 @@ export function createCameraRig(camera, dom, cfg) {
       if (walking && !axis.x && !axis.y && !dragging) eyeFollow(eye, heading, dt, er);
       return { dir: eyeMove(eye, axis.y), yaw: eye.yaw };
     },
+    /** 鏡頭轉過去看一個地方：getPoint 回傳 { x, z, up（抬頭幾度） }，null 就慢慢回來；opt：{ back, height, smooth } */
+    setWatch(getPoint, opt = {}) { watchAt = getPoint || null; watchOpt = { ...watchOpt, ...opt }; },
     /** 拖曳先不轉鏡頭（拖建築的時候） */
     lockDrag(on) { locked = !!on; },
     /** 相機現在的方位（方向鍵換成地面方向用） */

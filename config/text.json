@@ -740,6 +740,12 @@
     "diveBoxTitle": "海上的寶箱！",
     "diveBoxBody": "今天第一次在海上打開寶箱，拿到好多寶物！",
     "diveBoxDiary": "{m}/{d} 第一次在海上打開寶箱！",
+    "whaleTitle": "第一次看到鯨魚！",
+    "whaleBody": "大海裡浮出一隻好大好大的鯨魚，還噴出高高的水柱！",
+    "whaleDiary": "{m}/{d} 第一次看到鯨魚噴水！",
+    "dolphinTitle": "第一次看到海豚！",
+    "dolphinBody": "一群海豚在海上跳得好高，撲通撲通，好開心！",
+    "dolphinDiary": "{m}/{d} 第一次看到海豚跳出海面！",
     "gameWorldTitle": "恭喜開啟遊戲世界！",
     "gameWorldBody": "魔法任意門打開囉！現在可以穿過任意門，傳送到夢幻 3D 遊樂園玩大老二囉！",
     "gameWorldDiary": "{m}/{d} 開啟魔法任意門，解鎖遊戲世界！",
@@ -1813,6 +1819,12 @@
     "entered": "🧪 已進入測試模式（全功能解鎖，本次操作不會做任何紀錄）",
     "exited": "已離開測試模式，已還原原本資料",
     "noRecord": "（測試模式：不記錄成績與收支）"
+  },
+  "seaLife": {
+    "_說明": "外海的鯨魚和海豚（2027-01-01，engine/sea-life.js）。hello 出現時下面的提示；watch 按鈕；back 正在看時的按鈕；name、short 是箭頭上的字；diary 是寫進試算表的名字。",
+    "back": "↩️ 看回小公主",
+    "whale": { "name": "鯨魚", "short": "鯨", "color": "#86b9e6", "hello": "🐳 快看！鯨魚來了！按上面的「看鯨魚」，轉頭看大海！", "watch": "👀 看鯨魚", "diary": "第一次看到鯨魚！" },
+    "dolphin": { "name": "海豚", "short": "豚", "color": "#7fb2d6", "hello": "🐬 快看！海豚在跳！按上面的「看海豚」，轉頭看大海！", "watch": "👀 看海豚", "diary": "第一次看到海豚！" }
   },
   "dive": {
     "_說明": "潛水衣（2026-12-17 家長 ok，engine/diving.js）。{pct} 現在幾 %、{need} 還差幾關、{time} 氧氣剩多久（2:05）、{n} 拿到幾個、{unit} 枚或顆、{what} 歐巴幣或寶石名字。practice 開頭是「每天先通過幾關才能潛水」（2027-01-01）：{levels} 要幾關、{done} 通過幾關、{left} 還差幾關、{tenth} 答對幾成。chestName、chestShort 是指引寶箱的箭頭上的字。",

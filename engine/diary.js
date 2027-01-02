@@ -10,6 +10,7 @@ import { parseCraft, layoutOf } from './craft.js';
 import { firstPlayType } from './playground.js';
 import { rideOrder } from './rides.js';
 import { isFirstRide } from './skateboard.js';
+import { isFirstSea } from './sea-life.js';
 import { diveFirsts, FIRST_DIVE_KEY, DIVE_CODE } from './diving.js';
 
 const NUM = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
@@ -121,6 +122,15 @@ export function milestones({ builds = [], plan = [], names = {}, text = {}, time
         continue;
       }
       if (b.key.startsWith('dive-')) continue;
+      // 第一次看到鯨魚、海豚（2027-01-01）：「1/1 第一次看到鯨魚！」
+      const seen = isFirstSea(b);
+      if (seen) {
+        if (!text[seen + 'Title']) continue;
+        const d = localDate(b.at, timeZone);
+        const vals = { m: d.month, d: d.day };
+        out.push({ id: b.key, day: dayOf(d), at: b.at, art: 'craft', title: fill(text[seen + 'Title'], vals), body: fill(text[seen + 'Body'], vals), line: fill(text[seen + 'Diary'], vals) });
+        continue;
+      }
       // 第一次溜滑板（2026-12-13）：「12/13 第一次溜滑板！」
       if (isFirstRide(b)) {
         if (!text.skateTitle) continue;

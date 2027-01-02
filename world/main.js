@@ -28,6 +28,8 @@ import { createPhoneUi } from './phone.js';
 import { milestones } from '../engine/diary.js';
 import { diveRules, suitState, claimRecord as diveClaimRecord, hasSuit, o2Status, o2Record, rollChest, boxRecord, diveBonuses, diveFirsts, firstDiveRecord, clockText as o2Clock, practiceToday, DIVE_CODE, suitColors, currentSuitColor, suitColorState, suitColorRecord } from '../engine/diving.js'; // 潛水衣（2026-12-17）
 import { createDiveMode } from './dive-mode.js';
+import { seaLifeRules, sawSea, firstSeaRecord } from '../engine/sea-life.js'; // 鯨魚、海豚、大彩虹（2027-01-01）
+import { createSeaLife } from './sea-life.js';
 import { petRules, ownedPets, petFees, feeSpends, shopState, petRecord, dailyFee, isHungry, pendingGift, giftRecord, petMax, slotState, slotRecord, recolorState, lookRecord, paletteSet, recolored, petPalettes, isDragon, breedFee } from '../engine/pets.js';
 import { loginRules, loginSummary, loginRecord, loginKey, nextReward, loginStatus, waitRecord, waitKey } from '../engine/login.js';
 import { newsRules, parseUpdates, readSeen, newsToShow, historyPage } from '../engine/news.js';
@@ -1506,6 +1508,8 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   // ---------- 潛水衣（2026-12-17 家長 ok；規則 engine/diving.js、畫面 world/dive-mode.js、文件 docs/潛水衣.md）----------
   const diveR = diveRules(toysConfig?.diving);
   function DV() { return text.dive || {}; }
+  var seaLife = null; // eslint-disable-line no-var -- 鯨魚、海豚（2027-01-01），下面才做好
+  var seaLifeErr = false; // eslint-disable-line no-var
   var diveMode = null; // eslint-disable-line no-var -- 做好以前 diving() 都是 false
   function diving() { return !!diveMode && diveMode.active(); }
   const islandCircle = (g) => { const w = walkAreaOf(g); return { type: 'circle', cx: w.cx, cz: w.cz, r: w.radius, shape: w.shape, island: w.island }; };
@@ -1791,7 +1795,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   const monShort = Object.fromEntries((monstersConfig?.species || []).map((s) => [s.code, String(s.short || '')]));
   const monTipKey = () => 'monTip.' + kid;
   const monTipOn = () => store.get(monTipKey()) !== 'off';
-  const AVOID_SEL = '#calendar, header.top > *, .santa-bar > *, .where-tag, .update-btn, .dive-o2, .dive-got, #enter, #throw, #ring, #putaway, .hotbar, .exam-chip';
+  const AVOID_SEL = '#calendar, header.top > *, .santa-bar > *, .where-tag, .update-btn, .dive-o2, .dive-got, .sea-watch, #enter, #throw, #ring, #putaway, .hotbar, .exam-chip';
   let monAvoid = [];
   let monAvoidAt = 0;
   function monAvoidBoxes(now) {
@@ -1810,12 +1814,22 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   /** 每一格：走路模式、在自己的群島上才標；其他時候收起來 */
   function stepMonArrows() {
     if (!monArrowView) return;
+    if (kid && canThrow() && showSeaArrow()) return;
     if (!kid || offIsland() || onVisit || !canThrow() || !monsterOn() || !monTipOn()) { monArrowView.hide(); return; }
     showArrows(monView.marks().map((mk) => ({ ...mk, short: monShort[mk.species] || '' })), MON().arrowLabel);
+  }
+  /** 鯨魚、海豚剛出現的那幾秒：箭頭先指牠們（2027-01-01） */
+  function showSeaArrow() {
+    if (seaLife?.watching()) { monArrowView.hide(); return true; } // 正在看：畫面乾淨一點
+    const list = seaLife?.marks() || [];
+    if (!list.length) return false;
+    showArrows(list, MON().arrowLabel);
+    return true;
   }
   /** 潛水時：海上寶箱的箭頭（2027-01-01 小孩要的，畫法和小怪一樣） */
   function stepChestArrows() {
     if (!monArrowView) return;
+    if (canThrow() && showSeaArrow()) return;
     const list = diveMode.marks();
     if (!list.length || !canThrow()) { monArrowView.hide(); return; }
     showArrows(list.map((c) => ({ ...c, name: DV().chestName || '', short: DV().chestShort || '', color: '#ffc928' })), MON().arrowLabel);
@@ -5610,6 +5624,30 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     ready: () => started && !paused && !calendar.isOpen() && !hud.isOpen() && !playMode?.active(),
   });
 
+  // ---------- 外海的鯨魚、海豚和大彩虹（2027-01-01 家長 ok；engine/sea-life.js、world/sea-life.js、docs/鯨魚和海豚.md）----------
+  const SEA = () => text.seaLife || {};
+  seaLife = createSeaLife({
+    scene: view.scene, camera: view.camera, root: hudRoot, rules: seaLifeRules(world.seaLife), text: SEA, rig,
+    from: () => playerPoint(),
+    look: () => (eyeNow ? rig.yaw() + Math.PI : null), // 第一人稱：儘量出現在正在看的那一邊
+    islands: () => islandsGroup.children.filter((g) => g.userData?.walk).map(islandCircle),
+    lines: () => plan.map(lineOf), // 還沒蓋的橋也避開
+    blocks: () => (diving() ? [] : area?.obstacles || []),
+    sky: () => weather.state(),
+    playing: () => started && !!kid && canThrow() && !santa?.greeting() && !costumeOpen(),
+    here: () => !offIsland() && !!kid,
+    canWatch: () => canThrow() && !play.locked && !vendFx.drinking(),
+    diving,
+    moving: () => { const a = controls.axis(); return !!(a.x || a.y || walker.target); },
+    halt: () => walker.stop(),
+    flash: (t, ms) => hud.flash(t, ms),
+    onSeen: (kind) => {
+      if (sawSea(builds.effective(kid), kind)) return;
+      const now = Date.now();
+      if (diveSave(firstSeaRecord({ id: newEntryId(now), at: now, kind }), SEA()[kind]?.diary || '')) setTimeout(checkCelebrate, 1500);
+    },
+  });
+
   // ---------- 會發禮物的聖誕老人（2026-12-24 家長 ok；engine/santa.js、world/santa.js、docs/聖誕老人.md）----------
   santa = createSanta({
     scene: view.scene, camera: view.camera, root: hudRoot, rules: santaR, text: santaText,
@@ -6062,6 +6100,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
     syncEye();
     stepPrincess(dt);
     diveMode.update(dt, t); // 海上的寶箱、泡泡、女神（2026-12-17）
+    try { seaLife?.update(dt); } catch (err) { seaLife.stop(); if (!seaLifeErr) { seaLifeErr = true; console.error(err); } } // 鯨魚、海豚（2027-01-01）
     if (!inGameWorld) {
       // 錯題小怪：每 8 秒重算一次哪些要上岸（換小孩、換日、雲端合併紀錄都會跟上），每一格爬來爬去
       if (performance.now() >= monRefreshAt) { monRefreshAt = performance.now() + 8000; refreshMonsters(); }
@@ -6318,7 +6357,7 @@ export async function startWorld({ canvas, hudRoot, quizRoot, cardsRoot, gameRoo
   return {
     ...api, openIsland, openBuilding, backToAll, setMode, resetView, mode: () => mode, quiz, cards: cardsUI, race: raceUI, pokerRoom, cloudRun, pinball, boardUI, openBoard, openGameWorldPortal, enterGameWorld, exitGameWorld, openGameWorldRecords, enterTestMode, exitTestMode, testMode: () => testMode, openBridge, openRoad, calendar, openShop, buyPet, buySlot, buyItem, recolorPet, openEquip, useItem, putAway, openChest,
     /** 檢查用（自動測試讀小公主在哪、走得到哪些島）；網站本身不用 */
-    debug: { guardians: () => guardians, weather, startCabin, enterRoom, roomMode, eye: () => ({ want: eyeWant, now: eyeNow }), toggleEye, monsters: () => monView.debug(), arrows: () => monArrowView?.debug() || [], ride: () => ({ on: riding(), active: rideActive, boost: walker.boost, y: princessModel.group.position.y, board: skateView.group.visible }), rideOn, rideOff, battle: () => (lastMonLv ? lastMonLv.questions.map((q) => (q.type === '選擇' ? { pick: q.options.findIndex((o) => o.correct) } : { ans: (q.answers || [])[0] ?? '' , tiles: Array.isArray(q.tiles) })) : null), monsterList, startMonster, refreshMonsters: () => { monRefreshAt = 0; }, focusNow, news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory, openLoginInfo, progressNow,
+    debug: { seaLife: () => seaLife, guardians: () => guardians, weather, startCabin, enterRoom, roomMode, eye: () => ({ want: eyeWant, now: eyeNow }), toggleEye, monsters: () => monView.debug(), arrows: () => monArrowView?.debug() || [], ride: () => ({ on: riding(), active: rideActive, boost: walker.boost, y: princessModel.group.position.y, board: skateView.group.visible }), rideOn, rideOff, battle: () => (lastMonLv ? lastMonLv.questions.map((q) => (q.type === '選擇' ? { pick: q.options.findIndex((o) => o.correct) } : { ans: (q.answers || [])[0] ?? '' , tiles: Array.isArray(q.tiles) })) : null), monsterList, startMonster, refreshMonsters: () => { monRefreshAt = 0; }, focusNow, news: () => ({ ready: newsReady, list: newsList.map((v) => v.id), open: newsOpen, seen: kid ? readSeen(store.get('news.' + kid)) : null }), loginNow, loginOpen: () => loginOpen, openHistory, openLoginInfo, progressNow,
       footprints: () => footprints.count(), wheelTracks: () => wheelTracks?.count() || 0, walker, area: () => area, reach: () => [...reach], mist: () => mistGroup.children.map((m) => m.userData.mist), bridges: () => [...bridgeViews].map(([k, v]) => k + ':' + v.kind), growing: () => !!growing, road: () => roadView?.kind || null, roadOwner: () => roadInfo?.kid || null, visitReach: () => [...visitReach], onVisit: () => onVisit, roadLine: () => roadLine, visitRoot,
       pets: () => [...petViews.values()].map((p) => ({ key: p.pet.key, name: p.pet.name, gift: !!p.pet.gift, look: p.look.look, voice: p.look.voice, x: p.walker.x, z: p.walker.z, moving: p.walker.moving, tag: p.tagText, target: !!p.walker.target, size: p.look.size, speed: p.look.speed, body: petBody(p.look), palette: p.pet.palette || 0, color: p.look.colors.body, gather: p.gather?.phase || '', wait: !!p.gather?.fixed, parade: !!p.gather?.parade, slot: p.gather?.parade ? p.gather.slot ?? -1 : -1, cat: p.look.look === 'cat', trick: p.brain.trick ? { name: p.brain.trick.name, t: p.brain.trick.t, dur: p.brain.trick.dur } : null, rotY: p.model.group.rotation.y, heading: p.walker.heading, boost: p.walker.boost })),
       seaPets: () => [...petViews.values()].filter((p) => p.sea).map((p) => ({ key: p.pet.key, name: p.pet.name, species: p.look.species, mode: p.sea.mode, x: p.sea.x, z: p.sea.z, gather: p.gather?.phase || '', wx: p.walker.x, wz: p.walker.z, color: p.look.colors.body, palette: p.pet.palette || 0, y: p.model.group.position.y })),
